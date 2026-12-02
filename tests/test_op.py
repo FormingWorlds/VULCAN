@@ -1089,9 +1089,8 @@ def test_photo_rates_do_not_depend_on_the_string_hash_seed(tmp_path):
     the photolysis rates of the first evaluation are compared bit for bit for seeds 0 to 7,
     with the order of the photo species. Several seeds can give the same order by chance.
     """
-    src = os.path.dirname(
-        os.path.dirname(vulcan.__file__)
-    )  # the child imports the vulcan under test
+    # the child imports the vulcan under test
+    src = os.path.dirname(os.path.dirname(vulcan.__file__))
     path = os.pathsep.join(filter(None, (src, os.environ.get('PYTHONPATH'))))
     results = []
     for seed in map(str, range(8)):
@@ -1128,41 +1127,31 @@ def test_photo_species_are_listed_once_in_network_order(state):
     assert var.photo_sp == sorted(first, key=first.get)
 
 
-# cross sections [cm2] with y = dz = 1: 1 + 2**-53 rounds to 1, 2**-53 + 2**-53 does not
-_ONE, _HALF_ULP = 1.0, 2.0**-53
+class _ReadOrder(dict):
+    """Dict that records the order in which its keys are read."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.reads = []
+
+    def __getitem__(self, key):
+        self.reads.append(key)
+        return super().__getitem__(key)
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(
-    ('photo', 'ion', 'cross', 'wrong'),
-    [
-        # absorbers in list order: a wrong order gives other bits
-        ((0, 1), (2,), (_ONE, _HALF_ULP, _HALF_ULP), (2, 1, 0)),
-        # a species in both lists absorbs once
-        ((0, 1), (1, 2), (_ONE, 0.5, 0.25), (0, 1, 1, 2)),
-    ],
-)
-def test_compute_tau_sums_absorbers_in_list_order_once(state, photo, ion, cross, wrong):
-    """Each layer adds the absorbers left to right in `photo_sp` then `ion_sp` order, each once."""
+def test_compute_tau_sums_absorbers_in_list_order_once(state):
+    """Each layer adds the absorbers in `photo_sp` then `ion_sp` order, a shared species once."""
     cfg, var, atm, _ = state
-    names = spec_list[:3]
+    a, b, c = spec_list[:3]
     cfg.T_cross_sp, cfg.scat_sp = [], []
-    var.photo_sp, var.ion_sp = [names[i] for i in photo], [names[i] for i in ion]
-    var.cross = {sp: np.array([value]) for sp, value in zip(names, cross)}
+    var.photo_sp, var.ion_sp = [a, b], [b, c]
+    var.cross = _ReadOrder({a: np.array([1.0]), b: np.array([0.5]), c: np.array([0.25])})
     var.y = np.ones((NZ, ni))
     atm.dz = np.ones(NZ)
     var.tau = np.zeros((NZ + 1, 1))
     op.Ros2(cfg).compute_tau(var, atm)
 
-    def layer_sum(order):
-        total = np.zeros(1)
-        for i in order:
-            total += cross[i]
-        return total[0]
-
-    layer = layer_sum(range(3))
-    assert layer_sum(wrong) != layer  # the case tells the right sum from the wrong one
-    expected = np.zeros(NZ + 1)
-    for j in range(NZ - 1, -1, -1):
-        expected[j] = layer + expected[j + 1]
+    assert var.cross.reads == [a, b, c] * NZ
+    expected = 1.75 * np.arange(NZ, -1, -1)  # b counted twice would give 2.25 per layer
     assert np.array_equal(var.tau[:, 0], expected)
