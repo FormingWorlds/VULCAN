@@ -10,11 +10,14 @@ import copy
 import logging
 import os
 import pickle
+import subprocess
+import sys
 
 import numpy as np
 import pytest
 import scipy.linalg
 
+import vulcan
 from vulcan import Config, build_atm, op, store
 from vulcan.chem_funs import ni, nr, spec_list
 from vulcan.climate import ClimateUpdate
@@ -1070,11 +1073,11 @@ solver.compute_tau(var, atm)
 solver.compute_flux(var, atm)
 solver.compute_J(var, atm)
 J = {f'J_{sp}_{bn}': v for (sp, bn), v in var.J_sp.items()}
-np.savez(save_to, tau=var.tau, aflux=var.aflux, sflux=var.sflux, photo_sp=np.array(list(var.photo_sp)), **J)
+np.savez(save_to, tau=var.tau, aflux=var.aflux, sflux=var.sflux, photo_sp=np.array(var.photo_sp), **J)
 """
 
 
-@pytest.mark.smoke
+@pytest.mark.integration
 @pytest.mark.timeout(300)
 @pytest.mark.physics_invariant
 def test_photo_rates_do_not_depend_on_the_string_hash_seed(tmp_path):
@@ -1083,23 +1086,24 @@ def test_photo_rates_do_not_depend_on_the_string_hash_seed(tmp_path):
     Python seeds the hash of a string per process, so a loop over a set of species names
     runs in a different order in each process, and a floating-point sum in that loop rounds
     differently. A run must not depend on that seed: the optical depth, the actinic flux and
-    the photolysis rates of the first evaluation are compared bit for bit for seeds 0 to 3,
-    with the order of the photo species. Two seeds can give the same order by chance.
+    the photolysis rates of the first evaluation are compared bit for bit for seeds 0 to 7,
+    with the order of the photo species. Several seeds can give the same order by chance.
     """
-    import subprocess
-    import sys
-
+    src = os.path.dirname(
+        os.path.dirname(vulcan.__file__)
+    )  # the child imports the vulcan under test
+    path = os.pathsep.join(filter(None, (src, os.environ.get('PYTHONPATH'))))
     results = []
-    for seed in ('0', '1', '2', '3'):
+    for seed in map(str, range(8)):
         save_to = tmp_path / f'seed{seed}.npz'
-        env = dict(os.environ, PYTHONHASHSEED=seed)
-        subprocess.run(
+        env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONPATH=path)
+        run = subprocess.run(
             [sys.executable, '-c', _PHOTO_SCRIPT, str(tmp_path / f'run{seed}'), str(save_to)],
             env=env,
-            check=True,
             capture_output=True,
-            cwd=os.getcwd(),
+            text=True,
         )
+        assert run.returncode == 0, run.stderr
         results.append(np.load(save_to))
     a = results[0]
     assert len(a['photo_sp']) >= 3  # an order needs several species to matter
@@ -1107,4 +1111,58 @@ def test_photo_rates_do_not_depend_on_the_string_hash_seed(tmp_path):
     for seed, b in enumerate(results[1:], start=1):
         assert sorted(a.files) == sorted(b.files)
         for key in a.files:
-            assert np.array_equal(a[key], b[key]), f'{key} differs between hash seeds 0 and {seed}'
+            assert np.array_equal(a[key], b[key]), (
+                f'{key} differs between hash seeds 0 and {seed}'
+            )
+
+
+@pytest.mark.unit
+def test_photo_species_are_listed_once_in_network_order(state):
+    """`photo_sp` holds each photodissociating species once, in the order of its first reaction."""
+    _, var, _, _ = state
+    first = {}
+    for (sp, _branch), index in var.pho_rate_index.items():
+        first[sp] = min(index, first.get(sp, index))
+    assert isinstance(var.photo_sp, list)
+    assert len(var.photo_sp) >= 3
+    assert var.photo_sp == sorted(first, key=first.get)
+
+
+# cross sections [cm2] with y = dz = 1: 1 + 2**-53 rounds to 1, 2**-53 + 2**-53 does not
+_ONE, _HALF_ULP = 1.0, 2.0**-53
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ('photo', 'ion', 'cross', 'wrong'),
+    [
+        # absorbers in list order: a wrong order gives other bits
+        ((0, 1), (2,), (_ONE, _HALF_ULP, _HALF_ULP), (2, 1, 0)),
+        # a species in both lists absorbs once
+        ((0, 1), (1, 2), (_ONE, 0.5, 0.25), (0, 1, 1, 2)),
+    ],
+)
+def test_compute_tau_sums_absorbers_in_list_order_once(state, photo, ion, cross, wrong):
+    """Each layer adds the absorbers left to right in `photo_sp` then `ion_sp` order, each once."""
+    cfg, var, atm, _ = state
+    names = spec_list[:3]
+    cfg.T_cross_sp, cfg.scat_sp = [], []
+    var.photo_sp, var.ion_sp = [names[i] for i in photo], [names[i] for i in ion]
+    var.cross = {sp: np.array([value]) for sp, value in zip(names, cross)}
+    var.y = np.ones((NZ, ni))
+    atm.dz = np.ones(NZ)
+    var.tau = np.zeros((NZ + 1, 1))
+    op.Ros2(cfg).compute_tau(var, atm)
+
+    def layer_sum(order):
+        total = np.zeros(1)
+        for i in order:
+            total += cross[i]
+        return total[0]
+
+    layer = layer_sum(range(3))
+    assert layer_sum(wrong) != layer  # the case tells the right sum from the wrong one
+    expected = np.zeros(NZ + 1)
+    for j in range(NZ - 1, -1, -1):
+        expected[j] = layer + expected[j + 1]
+    assert np.array_equal(var.tau[:, 0], expected)

@@ -4808,7 +4808,7 @@ class ODESolver(object):
         # reset to zero
         var.tau.fill(0)
         # absorption species
-        absp_sp = var.photo_sp + [sp for sp in var.ion_sp if sp not in var.photo_sp]
+        absp_sp = list(dict.fromkeys(var.photo_sp + var.ion_sp))
 
         for j in range(nz - 1, -1, -1):
             for sp in absp_sp:

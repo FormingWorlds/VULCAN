@@ -187,10 +187,8 @@ class Variables(object):
             {},
             {},
         )
-        self.charge_list, self.ion_sp = (
-            [],
-            [],
-        )  # charge_list: list of species with non-zero charge; ion_sp: species subjected to photoionisation
+        self.charge_list = []  # species with non-zero charge
+        self.ion_sp = []  # species subjected to photoionisation
 
         self.kinf_fun = {}
         self.k_fun_new = {}
