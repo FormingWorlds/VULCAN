@@ -1084,7 +1084,7 @@ solver.compute_flux(var, atm)
 var.cross = cross
 solver.compute_J(var, atm)
 J = {f'J_{sp}_{bn}': v for (sp, bn), v in var.J_sp.items()}
-np.savez(save_to, tau=var.tau, aflux=var.aflux, sflux=var.sflux, photo_sp=np.array(var.photo_sp), flux_reads=np.array(flux_reads), **J)
+np.savez(save_to, tau=var.tau, aflux=var.aflux, sflux=var.sflux, photo_sp=np.array(list(var.photo_sp)), ion_sp=np.array(list(var.ion_sp), dtype=str), flux_reads=np.array(flux_reads), **J)
 """
 
 
