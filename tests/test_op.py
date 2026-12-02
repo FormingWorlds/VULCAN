@@ -1154,17 +1154,96 @@ class _ReadOrder(dict):
 
 @pytest.mark.unit
 def test_compute_tau_sums_absorbers_in_list_order_once(state):
-    """Each layer adds the absorbers in `photo_sp` then `ion_sp` order, a shared species once."""
+    """Each layer adds y dz sigma of the absorbers in `photo_sp` then `ion_sp` order, a shared species once."""
     cfg, var, atm, _ = state
     a, b, c = spec_list[:3]
     cfg.T_cross_sp, cfg.scat_sp = [], []
     var.photo_sp, var.ion_sp = [a, b], [b, c]
-    var.cross = _ReadOrder({a: np.array([1.0]), b: np.array([0.5]), c: np.array([0.25])})
-    var.y = np.ones((NZ, ni))
-    atm.dz = np.ones(NZ)
+    rng = np.random.default_rng(1)
+    var.y = rng.uniform(1.0, 2.0, (NZ, ni)) * 1.0e10
+    atm.dz = rng.uniform(1.0, 3.0, NZ) * 1.0e5
+    cross = {a: 1.0e-18, b: 3.0e-19, c: 7.0e-21}
+    var.cross = _ReadOrder({sp: np.array([value]) for sp, value in cross.items()})
     var.tau = np.zeros((NZ + 1, 1))
     op.Ros2(cfg).compute_tau(var, atm)
 
+    def tau_for(order):
+        tau = np.zeros(NZ + 1)
+        for j in range(NZ - 1, -1, -1):
+            for sp in order:
+                tau[j] += var.y[j, spec_list.index(sp)] * atm.dz[j] * cross[sp]
+            tau[j] += tau[j + 1]
+        return tau
+
+    expected = tau_for([a, b, c])
     assert var.cross.reads == [a, b, c] * NZ
-    expected = 1.75 * np.arange(NZ, -1, -1)  # b counted twice would give 2.25 per layer
     assert np.array_equal(var.tau[:, 0], expected)
+    for wrong in ([c, b, a], [a, b, b, c]):  # the case tells the right sum from these
+        assert not np.array_equal(tau_for(wrong), expected)
+
+
+_ION_SECTION = """# ionisation
+{0}  [ H2 -> H2 + H                       ]             H2      1
+{1}  [ H -> H + H                         ]             H       1
+{2}  [ H2 -> H + H                        ]             H2      2
+"""
+
+
+@pytest.mark.unit
+def test_ion_species_are_listed_once_in_file_order(state, tmp_path):
+    """With `use_ion`, `ion_sp` holds each photoionised species once, in the order of the network."""
+    cfg, _, atm, _ = state
+    cfg = copy.deepcopy(cfg)
+    with open(cfg.network) as f:
+        text = f.read()
+    last = max(int(line.split()[0]) for line in text.splitlines() if line[:1].isdigit())
+    network = tmp_path / 'network_with_ions.txt'
+    network.write_text(
+        text.rstrip('\n') + '\n' + _ION_SECTION.format(last + 2, last + 4, last + 6)
+    )
+    cfg.network = str(network)
+    var = store.Variables(cfg)  # built before use_ion: the electron is not in this network
+    cfg.use_ion = True
+    var = op.ReadRate(cfg).read_rate(var, atm)
+    assert var.ion_sp == ['H2', 'H']
+    assert var.photo_sp[0] == 'H2O'  # the photo section is read as before
+
+
+_CHEM_FUNS_SCRIPT = """
+import shutil
+import sys
+
+from vulcan import Config
+from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
+from vulcan.paths import GIBBS_FILE
+
+work, save_to = sys.argv[1:]
+cfg = Config()
+cfg.network = shutil.copy(cfg.network, work)  # read_network renumbers its file in place
+re_table, _, _ = read_network(cfg)
+make_chemdf(re_table, save_to)
+make_Gibbs(re_table, GIBBS_FILE, save_to)
+"""
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(300)
+def test_generated_rate_functions_do_not_depend_on_the_string_hash_seed(tmp_path):
+    """The rate and equilibrium-constant code generated for `chem_funs.py` is byte-equal for hash seeds 0 to 3."""
+    src = os.path.dirname(os.path.dirname(vulcan.__file__))
+    path = os.pathsep.join(filter(None, (src, os.environ.get('PYTHONPATH'))))
+    texts = []
+    for seed in map(str, range(4)):
+        save_to = tmp_path / f'chem_funs_{seed}.py'
+        env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONPATH=path)
+        run = subprocess.run(
+            [sys.executable, '-c', _CHEM_FUNS_SCRIPT, str(tmp_path), str(save_to)],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert run.returncode == 0, run.stderr
+        texts.append(save_to.read_bytes())
+    assert len(texts[0]) > 10000
+    for seed, text in enumerate(texts[1:], start=1):
+        assert text == texts[0], f'generated code differs between hash seeds 0 and {seed}'

@@ -437,7 +437,7 @@ class ReadRate(object):
         var.k_fun = k_fun
         var.kinf_fun = kinf_fun
 
-        # lists in network order: a set of strings iterates in a per-process hash order
+        # network order, each species once
         var.photo_sp = list(dict.fromkeys(photo_sp))
         if self.cfg.use_ion:
             var.ion_sp = list(dict.fromkeys(ion_sp))
@@ -599,8 +599,7 @@ class ReadRate(object):
         IOError
             If a cross-section file starts or ends with a zero.
         """
-        photo_sp = list(var.photo_sp)
-        ion_sp = list(var.ion_sp)
+        photo_sp, ion_sp = var.photo_sp, var.ion_sp
         absp_sp = photo_sp + ion_sp
         sp0 = photo_sp[0]
         nz = self.cfg.nz
