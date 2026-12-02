@@ -1028,3 +1028,83 @@ def test_steady_state_test_ignores_steps_before_a_climate_update(state):
     para.climate_count = para.count - 5
     assert not integ.stop(var, para, atm)
     assert para.end_case == 0
+
+
+# ---------------------------------------------------------------------------
+# Order of the photo-species sums
+# ---------------------------------------------------------------------------
+
+# Builds the photochemistry of the default model on a small grid, as run_vulcan does, and
+# saves tau, the fluxes and the photolysis rates of the first evaluation
+_PHOTO_SCRIPT = """
+import sys
+import numpy as np
+from vulcan import Config, build_atm, op, store
+
+out_dir, save_to = sys.argv[1], sys.argv[2]
+cfg = Config()
+cfg.nz = 10
+cfg.ini_mix = 'const_mix'
+cfg.output_dir = out_dir + '/out/'
+cfg.plot_dir = out_dir + '/out/plot/'
+cfg.plot_TP = False
+cfg.use_photo = True
+var, atm = store.Variables(cfg), store.AtmData(cfg)
+make_atm = build_atm.Atm(cfg)
+output = op.Output(cfg)
+atm = make_atm.f_pico(atm)
+atm = make_atm.load_TPK(atm)
+make_atm.mol_diff(atm)
+rate = op.ReadRate(cfg)
+var = rate.read_rate(var, atm)
+var = rate.rev_rate(var, atm)
+var = rate.remove_rate(var)
+ini = build_atm.InitialAbun(cfg)
+var = ini.ini_y(var, atm)
+var = ini.ele_sum(var)
+atm = make_atm.f_mu_dz(var, atm, output)
+solver = op.Ros2(cfg)
+rate.make_bins_read_cross(var, atm)
+make_atm.read_sflux(var, atm)
+solver.compute_tau(var, atm)
+solver.compute_flux(var, atm)
+solver.compute_J(var, atm)
+J = {f'J_{sp}_{bn}': v for (sp, bn), v in var.J_sp.items()}
+np.savez(save_to, tau=var.tau, aflux=var.aflux, sflux=var.sflux, photo_sp=np.array(list(var.photo_sp)), **J)
+"""
+
+
+@pytest.mark.smoke
+@pytest.mark.timeout(300)
+@pytest.mark.physics_invariant
+def test_photo_rates_do_not_depend_on_the_string_hash_seed(tmp_path):
+    """Processes with different string hash seeds give bitwise equal tau, fluxes and J.
+
+    Python seeds the hash of a string per process, so a loop over a set of species names
+    runs in a different order in each process, and a floating-point sum in that loop rounds
+    differently. A run must not depend on that seed: the optical depth, the actinic flux and
+    the photolysis rates of the first evaluation are compared bit for bit for seeds 0 to 3,
+    with the order of the photo species. Two seeds can give the same order by chance.
+    """
+    import subprocess
+    import sys
+
+    results = []
+    for seed in ('0', '1', '2', '3'):
+        save_to = tmp_path / f'seed{seed}.npz'
+        env = dict(os.environ, PYTHONHASHSEED=seed)
+        subprocess.run(
+            [sys.executable, '-c', _PHOTO_SCRIPT, str(tmp_path / f'run{seed}'), str(save_to)],
+            env=env,
+            check=True,
+            capture_output=True,
+            cwd=os.getcwd(),
+        )
+        results.append(np.load(save_to))
+    a = results[0]
+    assert len(a['photo_sp']) >= 3  # an order needs several species to matter
+    assert np.all(a['tau'][:-1] > 0.0)  # every layer below the top absorbs
+    for seed, b in enumerate(results[1:], start=1):
+        assert sorted(a.files) == sorted(b.files)
+        for key in a.files:
+            assert np.array_equal(a[key], b[key]), f'{key} differs between hash seeds 0 and {seed}'

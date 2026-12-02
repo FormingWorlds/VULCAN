@@ -96,14 +96,14 @@ class Variables(object):
         merged into `k_fun` by `op.ReadRate.read_rate`.
     k_inf : dict
         Not filled by the current code.
-    photo_sp : set
-        Species with photodissociation reactions in the network.
+    photo_sp : list
+        Species with photodissociation reactions, in the order of the network, each once.
     pho_rate_index : dict
         Reaction number keyed by (species, branch index) for photodissociation.
     n_branch : dict
         Number of photodissociation branches per species.
-    ion_sp : set
-        Species with photoionisation reactions in the network.
+    ion_sp : list
+        Species with photoionisation reactions, in the order of the network, each once.
     ion_rate_index, ion_branch : dict
         As `pho_rate_index` and `n_branch`, for photoionisation.
     charge_list : list
@@ -179,7 +179,7 @@ class Variables(object):
             self.E_inf,
         ) = [{} for i in range(6)]
         self.k_fun, self.k_inf = [{} for i in range(2)]
-        self.photo_sp = set()
+        self.photo_sp = []
         self.pho_rate_index, self.n_branch, self.wavelen = {}, {}, {}
         self.ion_rate_index, self.ion_branch, self.ion_wavelen, self.ion_br_ratio = (
             {},
@@ -189,7 +189,7 @@ class Variables(object):
         )
         self.charge_list, self.ion_sp = (
             [],
-            set(),
+            [],
         )  # charge_list: list of species with non-zero charge; ion_sp: species subjected to photoionisation
 
         self.kinf_fun = {}

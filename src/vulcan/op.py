@@ -437,9 +437,10 @@ class ReadRate(object):
         var.k_fun = k_fun
         var.kinf_fun = kinf_fun
 
-        var.photo_sp = set(photo_sp)
+        # lists in network order: a set of strings iterates in a per-process hash order
+        var.photo_sp = list(dict.fromkeys(photo_sp))
         if self.cfg.use_ion:
-            var.ion_sp = set(ion_sp)
+            var.ion_sp = list(dict.fromkeys(ion_sp))
 
         return var
 
@@ -4807,7 +4808,7 @@ class ODESolver(object):
         # reset to zero
         var.tau.fill(0)
         # absorption species
-        absp_sp = set.union(var.photo_sp, var.ion_sp)
+        absp_sp = var.photo_sp + [sp for sp in var.ion_sp if sp not in var.photo_sp]
 
         for j in range(nz - 1, -1, -1):
             for sp in absp_sp:
