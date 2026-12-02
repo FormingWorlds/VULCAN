@@ -10,11 +10,14 @@ import copy
 import logging
 import os
 import pickle
+import subprocess
+import sys
 
 import numpy as np
 import pytest
 import scipy.linalg
 
+import vulcan
 from vulcan import Config, build_atm, op, store
 from vulcan.chem_funs import ni, nr, spec_list
 from vulcan.climate import ClimateUpdate
@@ -1028,3 +1031,228 @@ def test_steady_state_test_ignores_steps_before_a_climate_update(state):
     para.climate_count = para.count - 5
     assert not integ.stop(var, para, atm)
     assert para.end_case == 0
+
+
+# ---------------------------------------------------------------------------
+# Order of the photo-species sums
+# ---------------------------------------------------------------------------
+
+# Builds the photochemistry of the default model on a small grid, as run_vulcan does, and
+# saves tau, the fluxes and the photolysis rates of the first evaluation
+_PHOTO_SCRIPT = """
+import sys
+import numpy as np
+from vulcan import Config, build_atm, op, store
+
+out_dir, save_to = sys.argv[1], sys.argv[2]
+cfg = Config()
+cfg.nz = 10
+cfg.ini_mix = 'const_mix'
+cfg.output_dir = out_dir + '/out/'
+cfg.plot_dir = out_dir + '/out/plot/'
+cfg.plot_TP = False
+cfg.use_photo = True
+var, atm = store.Variables(cfg), store.AtmData(cfg)
+make_atm = build_atm.Atm(cfg)
+output = op.Output(cfg)
+atm = make_atm.f_pico(atm)
+atm = make_atm.load_TPK(atm)
+make_atm.mol_diff(atm)
+rate = op.ReadRate(cfg)
+var = rate.read_rate(var, atm)
+var = rate.rev_rate(var, atm)
+var = rate.remove_rate(var)
+ini = build_atm.InitialAbun(cfg)
+var = ini.ini_y(var, atm)
+var = ini.ele_sum(var)
+atm = make_atm.f_mu_dz(var, atm, output)
+solver = op.Ros2(cfg)
+rate.make_bins_read_cross(var, atm)
+make_atm.read_sflux(var, atm)
+solver.compute_tau(var, atm)
+flux_reads = []
+
+
+class ReadOrder(dict):
+    def __getitem__(self, key):
+        flux_reads.append(key)
+        return super().__getitem__(key)
+
+
+cross, var.cross = var.cross, ReadOrder(var.cross)
+solver.compute_flux(var, atm)
+var.cross = cross
+solver.compute_J(var, atm)
+J = {f'J_{sp}_{bn}': v for (sp, bn), v in var.J_sp.items()}
+np.savez(save_to, tau=var.tau, aflux=var.aflux, sflux=var.sflux, photo_sp=np.array(list(var.photo_sp)), ion_sp=np.array(list(var.ion_sp), dtype=str), flux_reads=np.array(flux_reads), **J)
+"""
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(300)
+@pytest.mark.physics_invariant
+def test_photo_rates_do_not_depend_on_the_string_hash_seed(tmp_path):
+    """Processes with different string hash seeds give bitwise equal tau, fluxes and J.
+
+    Python seeds the hash of a string per process, so a loop over a set of species names
+    runs in a different order in each process, and a floating-point sum in that loop rounds
+    differently. A run must not depend on that seed: the optical depth, the actinic flux and
+    the photolysis rates of the first evaluation are compared bit for bit for seeds 0 to 7,
+    with the order of the photo species. Several seeds can give the same order by chance, so
+    the test also requires compute_flux to read the absorbers in `photo_sp` order.
+    """
+    # the child imports the vulcan under test
+    src = os.path.dirname(os.path.dirname(vulcan.__file__))
+    path = os.pathsep.join(filter(None, (src, os.environ.get('PYTHONPATH'))))
+    results = []
+    for seed in map(str, range(8)):
+        save_to = tmp_path / f'seed{seed}.npz'
+        env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONPATH=path)
+        run = subprocess.run(
+            [sys.executable, '-c', _PHOTO_SCRIPT, str(tmp_path / f'run{seed}'), str(save_to)],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert run.returncode == 0, run.stderr
+        results.append(np.load(save_to))
+    a = results[0]
+    assert len(a['photo_sp']) >= 3  # an order needs several species to matter
+    assert list(a['flux_reads']) == list(a['photo_sp'])  # compute_flux absorbers in list order
+    assert np.all(a['tau'][:-1] > 0.0)  # every layer below the top absorbs
+    for seed, b in enumerate(results[1:], start=1):
+        assert sorted(a.files) == sorted(b.files)
+        for key in a.files:
+            assert np.array_equal(a[key], b[key]), (
+                f'{key} differs between hash seeds 0 and {seed}'
+            )
+
+
+@pytest.mark.unit
+def test_photo_species_are_listed_once_in_network_order(state):
+    """`photo_sp` holds each photodissociating species once, in the order of its first reaction."""
+    _, var, _, _ = state
+    first = {}
+    for (sp, _branch), index in var.pho_rate_index.items():
+        first[sp] = min(index, first.get(sp, index))
+    assert isinstance(var.photo_sp, list)
+    assert len(var.photo_sp) >= 3
+    assert var.photo_sp == sorted(first, key=first.get)
+
+
+class _ReadOrder(dict):
+    """Dict that records the order in which its keys are read."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.reads = []
+
+    def __getitem__(self, key):
+        self.reads.append(key)
+        return super().__getitem__(key)
+
+
+@pytest.mark.unit
+def test_compute_tau_sums_absorbers_in_list_order_once(state):
+    """Each layer adds y dz sigma of the absorbers in `photo_sp` then `ion_sp` order, a shared species once."""
+    cfg, var, atm, _ = state
+    a, b, c, d = spec_list[:4]
+    cfg.T_cross_sp, cfg.scat_sp = [], []
+    var.photo_sp, var.ion_sp = [a, b], [b, c, d]
+    rng = np.random.default_rng(1)
+    var.y = rng.uniform(1.0, 2.0, (NZ, ni)) * 1.0e10
+    atm.dz = rng.uniform(1.0, 3.0, NZ) * 1.0e5
+    cross = {
+        a: 1.0e-18,
+        b: 3.0e-19,
+        c: 5.0e-19,
+        d: 7.5e-20,
+    }  # 22 of the 23 other orders change the bits
+    var.cross = _ReadOrder({sp: np.array([value]) for sp, value in cross.items()})
+    var.tau = np.zeros((NZ + 1, 1))
+    op.Ros2(cfg).compute_tau(var, atm)
+
+    def tau_for(order):
+        tau = np.zeros(NZ + 1)
+        for j in range(NZ - 1, -1, -1):
+            for sp in order:
+                tau[j] += var.y[j, spec_list.index(sp)] * atm.dz[j] * cross[sp]
+            tau[j] += tau[j + 1]
+        return tau
+
+    expected = tau_for([a, b, c, d])
+    assert var.cross.reads == [a, b, c, d] * NZ
+    assert np.array_equal(var.tau[:, 0], expected)
+    for wrong in (
+        [d, c, b, a],
+        [a, b, d, c],
+        [a, b, b, c, d],
+    ):  # the case tells the right sum from these
+        assert not np.array_equal(tau_for(wrong), expected)
+
+
+# 6 species: a set of them kept file order for 1 of 1000 hash seeds
+_ION_SPECIES = ['H2', 'H', 'O2', 'CO', 'H2O', 'CH4', 'H']
+_ION_SECTION = '# ionisation\n' + ''.join(
+    f'{{{n}}}  [ {sp} -> {sp} + H ]  {sp}  {_ION_SPECIES[: n + 1].count(sp)}\n'
+    for n, sp in enumerate(_ION_SPECIES)
+)
+
+
+@pytest.mark.unit
+def test_ion_species_are_listed_once_in_file_order(state, tmp_path):
+    """With `use_ion`, `ion_sp` holds each photoionised species once, in the order of the network."""
+    cfg, _, atm, _ = state
+    cfg = copy.deepcopy(cfg)
+    with open(cfg.network) as f:
+        text = f.read()
+    last = max(int(line.split()[0]) for line in text.splitlines() if line[:1].isdigit())
+    network = tmp_path / 'network_with_ions.txt'
+    numbers = range(last + 2, last + 2 + 2 * len(_ION_SPECIES), 2)
+    network.write_text(text.rstrip('\n') + '\n' + _ION_SECTION.format(*numbers))
+    cfg.network = str(network)
+    var = store.Variables(cfg)  # built before use_ion: the electron is not in this network
+    cfg.use_ion = True
+    var = op.ReadRate(cfg).read_rate(var, atm)
+    assert var.ion_sp == list(dict.fromkeys(_ION_SPECIES))
+    assert var.photo_sp[0] == 'H2O'  # the photo section is read as before
+
+
+_CHEM_FUNS_SCRIPT = """
+import shutil
+import sys
+
+from vulcan import Config
+from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
+from vulcan.paths import GIBBS_FILE
+
+work, save_to = sys.argv[1:]
+cfg = Config()
+cfg.network = shutil.copy(cfg.network, work)  # read_network renumbers its file in place
+re_table, _, _ = read_network(cfg)
+make_chemdf(re_table, save_to)
+make_Gibbs(re_table, GIBBS_FILE, save_to)
+"""
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(300)
+def test_generated_rate_functions_do_not_depend_on_the_string_hash_seed(tmp_path):
+    """The rate and equilibrium-constant code generated for `chem_funs.py` is byte-equal for hash seeds 0 to 3."""
+    src = os.path.dirname(os.path.dirname(vulcan.__file__))
+    path = os.pathsep.join(filter(None, (src, os.environ.get('PYTHONPATH'))))
+    texts = []
+    for seed in map(str, range(4)):
+        save_to = tmp_path / f'chem_funs_{seed}.py'
+        env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONPATH=path)
+        run = subprocess.run(
+            [sys.executable, '-c', _CHEM_FUNS_SCRIPT, str(tmp_path), str(save_to)],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert run.returncode == 0, run.stderr
+        texts.append(save_to.read_bytes())
+    assert len(texts[0]) > 10000
+    for seed, text in enumerate(texts[1:], start=1):
+        assert text == texts[0], f'generated code differs between hash seeds 0 and {seed}'

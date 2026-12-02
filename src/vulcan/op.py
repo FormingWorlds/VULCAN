@@ -437,9 +437,10 @@ class ReadRate(object):
         var.k_fun = k_fun
         var.kinf_fun = kinf_fun
 
-        var.photo_sp = set(photo_sp)
+        # network order, each species once
+        var.photo_sp = list(dict.fromkeys(photo_sp))
         if self.cfg.use_ion:
-            var.ion_sp = set(ion_sp)
+            var.ion_sp = list(dict.fromkeys(ion_sp))
 
         return var
 
@@ -598,8 +599,7 @@ class ReadRate(object):
         IOError
             If a cross-section file starts or ends with a zero.
         """
-        photo_sp = list(var.photo_sp)
-        ion_sp = list(var.ion_sp)
+        photo_sp, ion_sp = var.photo_sp, var.ion_sp
         absp_sp = photo_sp + ion_sp
         sp0 = photo_sp[0]
         nz = self.cfg.nz
@@ -4807,7 +4807,7 @@ class ODESolver(object):
         # reset to zero
         var.tau.fill(0)
         # absorption species
-        absp_sp = set.union(var.photo_sp, var.ion_sp)
+        absp_sp = list(dict.fromkeys(var.photo_sp + var.ion_sp))
 
         for j in range(nz - 1, -1, -1):
             for sp in absp_sp:

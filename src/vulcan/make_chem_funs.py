@@ -259,8 +259,7 @@ def make_chemdf(re_table, ofname):
 
             j += 2
 
-            reac_args = list(set(mol_reac + mol_prod))  # Remove repeating elements
-            # because set exclude duplicates
+            reac_args = list(dict.fromkeys(mol_reac + mol_prod))  # each species once, in order
 
             # v_i() is the rate equation function for i
             rate_str = 'v_' + str(j) + '(k, M, '
@@ -613,8 +612,7 @@ def make_Gibbs(re_table, gibbs_text, ofname):
 
             j += 2
 
-            reac_args = list(set(mol_reac + mol_prod))  # Remove repeating elements
-            # because set exclude duplicates
+            reac_args = list(dict.fromkeys(mol_reac + mol_prod))  # each species once, in order
 
             # v_i() is the rate equation function for i
             rate_str = 'v_' + str(j) + '('
