@@ -1070,10 +1070,21 @@ solver = op.Ros2(cfg)
 rate.make_bins_read_cross(var, atm)
 make_atm.read_sflux(var, atm)
 solver.compute_tau(var, atm)
+flux_reads = []
+
+
+class ReadOrder(dict):
+    def __getitem__(self, key):
+        flux_reads.append(key)
+        return super().__getitem__(key)
+
+
+cross, var.cross = var.cross, ReadOrder(var.cross)
 solver.compute_flux(var, atm)
+var.cross = cross
 solver.compute_J(var, atm)
 J = {f'J_{sp}_{bn}': v for (sp, bn), v in var.J_sp.items()}
-np.savez(save_to, tau=var.tau, aflux=var.aflux, sflux=var.sflux, photo_sp=np.array(var.photo_sp), **J)
+np.savez(save_to, tau=var.tau, aflux=var.aflux, sflux=var.sflux, photo_sp=np.array(var.photo_sp), flux_reads=np.array(flux_reads), **J)
 """
 
 
@@ -1087,7 +1098,8 @@ def test_photo_rates_do_not_depend_on_the_string_hash_seed(tmp_path):
     runs in a different order in each process, and a floating-point sum in that loop rounds
     differently. A run must not depend on that seed: the optical depth, the actinic flux and
     the photolysis rates of the first evaluation are compared bit for bit for seeds 0 to 7,
-    with the order of the photo species. Several seeds can give the same order by chance.
+    with the order of the photo species. Several seeds can give the same order by chance, so
+    the test also requires compute_flux to read the absorbers in `photo_sp` order.
     """
     # the child imports the vulcan under test
     src = os.path.dirname(os.path.dirname(vulcan.__file__))
@@ -1106,6 +1118,7 @@ def test_photo_rates_do_not_depend_on_the_string_hash_seed(tmp_path):
         results.append(np.load(save_to))
     a = results[0]
     assert len(a['photo_sp']) >= 3  # an order needs several species to matter
+    assert list(a['flux_reads']) == list(a['photo_sp'])  # compute_flux absorbers in list order
     assert np.all(a['tau'][:-1] > 0.0)  # every layer below the top absorbs
     for seed, b in enumerate(results[1:], start=1):
         assert sorted(a.files) == sorted(b.files)
