@@ -24,7 +24,7 @@ Temperature-dependent photoabsorption cross sections are included for:
 | NH$_3$ | ExoMol |
 | O$_2$ | Frederick & Mentall (1982)[^cite-frederick1982]; Vattulainen et al. (1997)[^cite-vattulainen1997] |
 | SH | Gorman et al. (2019)[^cite-gorman2019] |
-| H$_2$S, OCS, CS$_2$ | Grosch et al. (2015)[^cite-grosch2015], at 423, 573 and 773 K |
+| H$_2$S, OCS, CS$_2$ | Grosch et al. (2015)[^cite-grosch2015] at 423, 573 and 773 K, the source that the headers of the data files name; Tsai et al. (2021)[^cite-tsai2021] cite Gorman et al. (2019), a line list of SH and its isotopologues |
 
 For H$_2$O the noisy data above 216 nm are fitted log-linearly as a conservative estimate.
 
