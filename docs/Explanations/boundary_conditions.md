@@ -2,9 +2,9 @@
 
 The solution of the ODE system (Eq. 1 in [basic equations](basic_equations.md)) requires
 boundary conditions at the top and bottom of the column. VULCAN supports the three standard
-quantities used in photochemical models (Hu et al. 2012 [^hu2012]): **flux**, **velocity**,
+quantities used in photochemical models (Hu et al. (2012)[^cite-hu2012]): **flux**, **velocity**,
 and **mixing ratio**, plus a diffusion-limited escape option (Section 2.2 of
-Tsai et al. 2021 [^tsai2021]).
+Tsai et al. (2021)[^cite-tsai2021]).
 
 ## Flux boundary conditions
 
@@ -61,7 +61,5 @@ variant. When all bottom-layer species are held fixed (`solver_fix_all_bot`,
 `lhs_jac_*_fix_all_bot`), the entire bottom column of the Jacobian is zeroed and the layer
 is reset to its initial (equilibrium) composition each step.
 
-
-[^tsai2021]: Tsai, S.-M., Malik, M., Kitzmann, D., et al. (2021). A comparative study of atmospheric chemistry with VULCAN. *The Astrophysical Journal, 923*(2), 264. https://doi.org/10.3847/1538-4357/ac29bc
-
-[^hu2012]: Hu, R., Seager, S., & Bains, W. (2012). Photochemistry in terrestrial exoplanet atmospheres. I. Photochemistry model and benchmark cases. *The Astrophysical Journal, 761*(2), 166. https://doi.org/10.1088/0004-637X/761/2/166
+[^cite-hu2012]: R. Hu, S. Seager, W. Bains, *[Photochemistry in Terrestrial Exoplanet Atmospheres. I. Photochemistry Model and Benchmark Cases](https://doi.org/10.1088/0004-637x/761/2/166)*, The Astrophysical Journal, 761, 166, 2012. [SciX](https://scixplorer.org/abs/2012ApJ...761..166H/abstract).
+[^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).

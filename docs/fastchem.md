@@ -34,10 +34,10 @@ License v3.0**.
 FastChem has been developed through several major versions, each documented
 in its own paper:
 
-- **FastChem 1** ([Stock et al. 2018](https://doi.org/10.1093/mnras/sty1531)): the original release, solving the gas-phase equilibrium for neutral and ionised species. It required hydrogen to be present as a reference element.
-- **FastChem 2** ([Stock et al. 2022](https://doi.org/10.1093/mnras/stac2623)): generalised the formalism so that it no longer relies on hydrogen as a reference element, allowing it to be applied to arbitrary (even hydrogen-free) element mixtures. This version also introduced the `pyFastChem` Python interface, distributed via PyPI.
-- **FastChem Cond** ([Kitzmann, Stock & Patzer 2024](https://doi.org/10.1093/mnras/stad3515)): added equilibrium condensation and a rainout approximation, together with thermochemical data for roughly 290 condensate species, enabling cloud-relevant chemistry for cool planets and brown dwarfs.
-- **FastChem 4** ([Kitzmann, Stock & Patzer 2026](https://arxiv.org/abs/2605.18264)): a major update focused on robustness and coverage. The thermochemical database is expanded to 800 gas-phase molecules/ions and 511 condensates across 44 elements, adding rare-earth, transition, and heavy elements such as Sc, Y, Ba, and Li. 
+- **FastChem 1** (Stock et al. (2018)[^cite-stock2018]): the original release, solving the gas-phase equilibrium for neutral and ionised species. It required hydrogen to be present as a reference element.
+- **FastChem 2** (Stock et al. (2022)[^cite-stock2022]): generalised the formalism so that it no longer relies on hydrogen as a reference element, allowing it to be applied to arbitrary (even hydrogen-free) element mixtures. This version also introduced the `pyFastChem` Python interface, distributed via PyPI.
+- **FastChem Cond** (Kitzmann et al. (2024)[^cite-kitzmann2024]): added equilibrium condensation and a rainout approximation, together with thermochemical data for roughly 290 condensate species, enabling cloud-relevant chemistry for cool planets and brown dwarfs.
+- **FastChem 4** (Kitzmann et al. (2026)[^cite-kitzmann2026]): a major update focused on robustness and coverage. The thermochemical database is expanded to 800 gas-phase molecules/ions and 511 condensates across 44 elements, adding rare-earth, transition, and heavy elements such as Sc, Y, Ba, and Li. 
 
 ## How VULCAN uses FastChem
 
@@ -63,7 +63,7 @@ make
 | `config.py` option | Description |
 | --- | --- |
 | `ini_mix = 'eq'` | Use FastChem to compute the initial composition (default). Other options (`const_mix`, `vulcan_ini`, `table`) bypass FastChem entirely. |
-| `use_solar` | If `True`, use solar elemental abundances (Lodders 2009) as-is. If `False`, use the custom abundances below. |
+| `use_solar` | If `True`, use solar elemental abundances (Lodders et al. (2009)[^cite-lodders2009]) as-is. If `False`, use the custom abundances below. |
 | `O_H`, `C_H`, `N_H`, `S_H`, `He_H`, ... | Elemental abundance ratios (relative to H) for the elements in `atom_list`, used when `use_solar = False`. |
 | `fastchem_met_scale` | Scaling factor applied to the solar abundances of elements known to FastChem but not tracked by the VULCAN network (e.g. Si, Mg, Ti). A value of `0.1` gives these elements 0.1x solar abundance. |
 | `use_ion` | Whether ionised species are included in the equilibrium calculation (selects `parameters_ion.dat` vs `parameters_wo_ion.dat`). |
@@ -77,3 +77,9 @@ The FastChem source code is hosted at
 [github.com/NewStrangeWorlds/FastChem](https://github.com/NewStrangeWorlds/FastChem) and is
 released under the GNU General Public License v3.0, the same licence used by
 VULCAN.
+
+[^cite-stock2018]: J. W. Stock, D. Kitzmann, A. B. C. Patzer, E. Sedlmayr, *[FastChem: A computer program for efficient complex chemical equilibrium calculations in the neutral/ionized gas phase with applications to stellar and planetary atmospheres](https://doi.org/10.1093/mnras/sty1531)*, Monthly Notices of the Royal Astronomical Society, 479, 865-874, 2018. [SciX](https://scixplorer.org/abs/2018MNRAS.479..865S/abstract).
+[^cite-stock2022]: J. W. Stock, D. Kitzmann, A. B. C. Patzer, *[FastChem 2: an improved computer program to determine the gas-phase chemical equilibrium composition for arbitrary element distributions](https://doi.org/10.1093/mnras/stac2623)*, Monthly Notices of the Royal Astronomical Society, 517, 4070-4080, 2022. [SciX](https://scixplorer.org/abs/2022MNRAS.517.4070S/abstract).
+[^cite-kitzmann2024]: D. Kitzmann, J. W. Stock, A. B. C. Patzer, *[FastChem Cond: equilibrium chemistry with condensation and rainout for cool planetary and stellar environments](https://doi.org/10.1093/mnras/stad3515)*, Monthly Notices of the Royal Astronomical Society, 527, 7263-7283, 2024. [SciX](https://scixplorer.org/abs/2024MNRAS.527.7263K/abstract).
+[^cite-kitzmann2026]: D. Kitzmann, J. W. Stock, A. B. C. Patzer, *[FastChem 4: New chemical elements and improved convergence behaviour](https://doi.org/10.48550/arXiv.2605.18264)*, arXiv:2605.18264, 2026.
+[^cite-lodders2009]: K. Lodders, H. Palme, H. P. Gail, *[Abundances of the elements in the Solar System](https://doi.org/10.1007/978-3-540-88055-4_34)*, Landolt-Börnstein, Group VI Astronomy and Astrophysics, Solar System, 4B, 712-770, 2009. [SciX](https://scixplorer.org/abs/2009LanB...4B..712L/abstract).

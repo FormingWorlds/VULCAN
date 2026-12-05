@@ -3,7 +3,7 @@
 VULCAN's chemistry is defined by editable network files listing forward reactions and their
 rate coefficients. The code reverses every thermochemical reaction internally so that
 chemical equilibrium is recovered kinetically, and it generates the source term and Jacobian
-from the network at runtime (Section 2.3 of Tsai et al. 2021 [^tsai2021]).
+from the network at runtime (Section 2.3 of Tsai et al. (2021)[^cite-tsai2021]).
 
 ## Network hierarchy
 
@@ -45,7 +45,7 @@ $a, n, E$ (and $a_\infty, n_\infty, E_\infty$ for three-body reactions) and buil
 `k = k0 / (1 + k0·M / k_inf)` with $M$ the third-body number density ($M = p/k_B T$).
 
 A few reactions use **hard-coded special forms**: the methanol-forming reaction
-`OH + CH3 + M -> CH3OH + M` uses the Jasper (2007) [^jasper2007] rate coefficients because of its thorough treatment of the reaction. For the reaction `CH3OH + H -> CH3 + H2O` the rate coefficient by Moses et al. (2011) [^moses2011] is used. 
+`OH + CH3 + M -> CH3OH + M` uses the Jasper (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. For the reaction `CH3OH + H -> CH3 + H2O` the rate coefficient by Moses et al. (2011)[^cite-moses2011] is used. 
 
 ## Reversing reactions
 
@@ -100,7 +100,7 @@ per reaction) and `check_duplicate` (no repeated reactions).
 
 A simplified benzene mechanism is embedded for haze-precursor studies (see
 [haze precursors](haze_precursors.md)): benzene forms through propargyl recombination
-$\mathrm{C_3H_3 + C_3H_3 \xrightarrow{M} C_6H_6}$ (Frenklach 2002 [^frenklach2002]), with
+$\mathrm{C_3H_3 + C_3H_3 \xrightarrow{M} C_6H_6}$ (Frenklach (2002)[^cite-frenklach2002]), with
 $\mathrm{C_3H_3}$ produced from $\mathrm{CH_3 + C_2H}$ and supporting species
 (C$_3$H$_2$, C$_3$H$_4$, C$_6$H$_5$) added for the hydrogen-abstraction steps.
 
@@ -108,10 +108,7 @@ A user can also build a **modular** network by picking a subset of species. Only
 involving the selected species are retained. Unlike Gibbs-minimization equilibrium codes,
 care is needed to keep important trace intermediates in the subset.
 
-[^tsai2021]: Tsai, S.-M., Malik, M., Kitzmann, D., et al. (2021). A comparative study of atmospheric chemistry with VULCAN. *The Astrophysical Journal, 923*(2), 264. https://doi.org/10.3847/1538-4357/ac29bc
-
-[^frenklach2002]: Frenklach, M. (2002). Reaction mechanism of soot formation in flames. *Physical Chemistry Chemical Physics, 4*(11), 2028–2037. https://doi.org/10.1039/B110045A
-
-[^jasper2007]: Jasper, A. W., Klippenstein, S. J., Harding, L. B., & Ruscic, B. (2007). Kinetics of the reaction of methyl radical with hydroxyl radical and methanol decomposition. *The Journal of Physical Chemistry A, 111*(19), 3932-3950. https://doi.org/10.1021/jp067585p
-
-[^moses2011]: Moses, J. I., Visscher, C., Fortney, J. J., Showman, A. P., Lewis, N. K., Griffith, C. A., ... & Freedman, R. S. (2011). Disequilibrium carbon, oxygen, and nitrogen chemistry in the atmospheres of HD 189733b and HD 209458b. *The Astrophysical Journal, 737*(1), 15. https://doi.org/10.1088/0004-637X/737/1/15
+[^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
+[^cite-jasper2007]: A. W. Jasper, S. J. Klippenstein, L. B. Harding, B. Ruscic, *[Kinetics of the Reaction of Methyl Radical with Hydroxyl Radical and Methanol Decomposition](https://doi.org/10.1021/jp067585p)*, The Journal of Physical Chemistry A, 111, 3932-3950, 2007. [SciX](https://scixplorer.org/abs/2007JPCA..111.3932J/abstract).
+[^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
+[^cite-frenklach2002]: M. Frenklach, *[Reaction mechanism of soot formation in flames](https://doi.org/10.1039/b110045a)*, Physical Chemistry Chemical Physics, 4, 2028-2037, 2002. [SciX](https://scixplorer.org/abs/2002PCCP....4.2028F/abstract).

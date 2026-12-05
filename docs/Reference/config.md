@@ -52,7 +52,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `atm_type` | `'file'` | T-P source: `'file'`, `'analytical'`, `'isothermal'`, `'vulcan_ini'`, `'table'`. |
 | `atm_file` | `atm/atm_HD189_Kzz.txt` | Atmosphere file (P, T, and optionally $K_{zz}$, $v_z$) when `atm_type='file'`. |
 | `Tiso` | `1000.0` | Isothermal temperature (K) when `atm_type='isothermal'`. |
-| `para_anaTP` | `[120, 1500, 0.1, 0.02, 1.0, 1.0]` | Analytic T(P) parameters `[T_int, T_irr, ka_0, ka_s, beta_s, beta_l]` (Heng et al. 2014) when `atm_type='analytical'`. |
+| `para_anaTP` | `[120, 1500, 0.1, 0.02, 1.0, 1.0]` | Analytic T(P) parameters `[T_int, T_irr, ka_0, ka_s, beta_s, beta_l]` (Heng et al. (2014)[^cite-heng2014]) when `atm_type='analytical'`. |
 
 ---
 
@@ -110,7 +110,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | Parameter | Default | Description |
 |---|---|---|
 | `use_Kzz` | `True` | Enable eddy diffusion. |
-| `Kzz_prof` | `'file'` | $K_{zz}$ source: `'file'`, `'const'`, `'Pfunc'` (Tsai 2021 form), `'JM16'` (Moses 2016 form), `'climate'` (from the climate model at each climate update; needs a climate hook or `agni_call_frq > 0`). |
+| `Kzz_prof` | `'file'` | $K_{zz}$ source: `'file'`, `'const'`, `'Pfunc'` (Tsai et al. (2021)[^cite-tsai2021] form), `'JM16'` (Moses et al. (2016)[^cite-moses2016] form), `'climate'` (from the climate model at each climate update; needs a climate hook or `agni_call_frq > 0`). |
 | `const_Kzz` | `1e10` | Constant $K_{zz}$ (cm$^2$ s$^{-1}$), used **only** when `Kzz_prof='const'`. |
 | `K_max`, `K_p_lev` | `1e5`, `0.1` | Parameters for `Kzz_prof='Pfunc'`. |
 | `use_vz` | `True` | Enable vertical advection. |
@@ -238,3 +238,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
     `OSError: [Errno 39] Directory not empty` because the open log file is silly-renamed during
     the directory wipe. Set `clean_output = False`, or point `output_dir`/`plot_dir` at local
     scratch.
+
+[^cite-heng2014]: K. Heng, J. M. Mendonça, J.-M. Lee, *[Analytical Models of Exoplanetary Atmospheres. II. Radiative Transfer via the Two-stream Approximation](https://doi.org/10.1088/0067-0049/215/1/4)*, The Astrophysical Journal Supplement Series, 215, 4, 2014. [SciX](https://scixplorer.org/abs/2014ApJS..215....4H/abstract).
+[^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
+[^cite-moses2016]: J. I. Moses, M. S. Marley, K. Zahnle, M. R. Line, J. J. Fortney, T. S. Barman, C. Visscher, N. K. Lewis, M. J. Wolff, *[On the Composition of Young, Directly Imaged Giant Planets](https://doi.org/10.3847/0004-637x/829/2/66)*, The Astrophysical Journal, 829, 66, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...829...66M/abstract).
