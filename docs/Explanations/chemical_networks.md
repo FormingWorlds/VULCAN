@@ -45,7 +45,7 @@ $a, n, E$ (and $a_\infty, n_\infty, E_\infty$ for three-body reactions) and buil
 `k = k0 / (1 + k0·M / k_inf)` with $M$ the third-body number density ($M = p/k_B T$).
 
 A few reactions use **hard-coded special forms**: the methanol-forming reaction
-`OH + CH3 + M -> CH3OH + M` uses the Jasper (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. For the reaction `CH3OH + H -> CH3 + H2O` the rate coefficient by Moses et al. (2011)[^cite-moses2011] is used. 
+`OH + CH3 + M -> CH3OH + M` uses the Jasper et al. (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. For the reaction `CH3OH + H -> CH3 + H2O` the rate coefficient by Moses et al. (2011)[^cite-moses2011] is used. 
 
 ## Reversing reactions
 
