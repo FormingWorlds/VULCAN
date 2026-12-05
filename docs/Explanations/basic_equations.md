@@ -64,9 +64,10 @@ The upwind advection appears as the `(vz>0)`/`(vz<0)` masks. Interface quantitie
 precomputed in [`build_atm.Atm.f_mu_dz`](../Reference/api/build_atm.md), and the molecular
 diffusion coefficients $D_{zz}$ and thermal diffusion factors $\alpha_T$ in
 [`build_atm.Atm.mol_diff`](../Reference/api/build_atm.md). The latter scales a reference binary
-diffusion coefficient (per background gas `atm_base`: H$_2$, N$_2$, O$_2$, or CO$_2$, after
-Marrero & Mason (1972)[^cite-marrero1972] / Banks & Kockarts (1973)[^cite-banks1973]) by molecular mass,
-corresponding to Appendix A of Tsai et al. (2021)[^cite-tsai2021].
+diffusion coefficient of the background gas `atm_base` (H$_2$, N$_2$, O$_2$ or CO$_2$) by molecular mass.
+Appendix A of Tsai et al. (2021)[^cite-tsai2021] takes this reference from Marrero & Mason (1972)[^cite-marrero1972]
+for H$_2$ and from Banks & Kockarts (1973)[^cite-banks1973] for N$_2$ and CO$_2$. In the code, O$_2$ also scales
+a Banks & Kockarts value, and CO$_2$ scales an H$_2$-CO$_2$ value.
 
 ## Time integration
 

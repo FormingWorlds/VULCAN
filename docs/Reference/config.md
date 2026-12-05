@@ -73,7 +73,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `ini_mix` | `'eq'` | Initial composition: `'eq'` (FastChem equilibrium), `'const_mix'`, `'const_lowt'`, `'vulcan_ini'`, `'table'`. |
 | `const_mix` | `{...}` | Well-mixed initial mixing ratios, used when `ini_mix='const_mix'`. |
 | `vul_ini` | `'_unset_'` | Path to a previous run (pickle/table) for `ini_mix='vulcan_ini'`/`'table'` and `atm_type='vulcan_ini'`/`'table'`. |
-| `use_solar` | `True` | If `True`, FastChem uses built-in solar abundances; the custom `*_H` values below are ignored. |
+| `use_solar` | `True` | If `True`, FastChem uses built-in protosolar abundances; the custom `*_H` values below are ignored. |
 | `fastchem_met_scale` | `1.0` | Metallicity scaling for elements not tracked by VULCAN (used when `use_solar=False`). |
 | `O_H`, `C_H`, `N_H`, `S_H` | `5.37e-4`, `2.95e-4`, `7.08e-5`, `1.41e-5` | Custom elemental abundances relative to H (used only when `ini_mix='eq'` and `use_solar=False`). |
 | `He_H` | `0.0838` | Helium-to-hydrogen ratio. |

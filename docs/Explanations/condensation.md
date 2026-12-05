@@ -40,14 +40,14 @@ condensable species:
 | Species | Parameterization |
 |---|---|
 | H$_2$O | Ackerman & Marley (2001)[^cite-ackerman2001], separate ice ($T<0$ °C) and liquid branches |
-| NH$_3$ | Weast (1971) |
+| NH$_3$ | Weast (1971)[^cite-weast1971], as fitted by Ackerman & Marley (2001) |
 | H$_2$SO$_4$ | Ayers form |
 | S$_2$, S$_8$ | Zahnle et al. (2016)[^cite-zahnle2016], refit from Lyons (2008)[^cite-lyons2008]; piecewise at 413 K |
 | S$_4$ | Lyons (2008) |
 | C | NIST fit |
-| H$_2$S | Giauque & Blue (1936)[^cite-giauque1936], separate ice/liquid branches |
+| H$_2$S | Giauque & Blue (1936), separate ice/liquid branches |
 
-The dynamic viscosity used in Eq. (15) is taken per background gas (`atm_base`) from the
+The dynamic viscosity used in Eq. (21) is taken per background gas (`atm_base`) from the
 Cloutman (2000)[^cite-cloutman2000] combustion-coefficient table in [`build_atm.Atm.f_mu_dz`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.f_mu_dz).
 
 ## Implementation in VULCAN
@@ -55,7 +55,7 @@ Cloutman (2000)[^cite-cloutman2000] combustion-coefficient table in [`build_atm.
 Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration) and applied within the transport operator:
 
 - `Integration.conden` updates the condensation/evaporation rate coefficients each step
-  using the continuum form of Eq. (14), one branch per species
+  using the continuum form of Eq. (20), one branch per species
   (`H2O → H2O_l_s`, `NH3 → NH3_l`, `H2SO4 → H2SO4_l`, `S2/S4/S8 → *_l_s`, `C → C_s`).
 - Settling enters the transport operator and Jacobian through the
   `diffdf_settling` / `lhs_jac_settling` variants when `use_settling = True`; the settling
@@ -87,7 +87,7 @@ densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas ph
 [^cite-hu2012]: R. Hu, S. Seager, W. Bains, *[Photochemistry in Terrestrial Exoplanet Atmospheres. I. Photochemistry Model and Benchmark Cases](https://doi.org/10.1088/0004-637x/761/2/166)*, The Astrophysical Journal, 761, 166, 2012. [SciX](https://scixplorer.org/abs/2012ApJ...761..166H/abstract).
 [^cite-rimmer2016]: P. B. Rimmer, C. Helling, *[A Chemical Kinetics Network for Lightning and Life in Planetary Atmospheres](https://doi.org/10.3847/0067-0049/224/1/9)*, The Astrophysical Journal Supplement Series, 224, 9, 2016. [SciX](https://scixplorer.org/abs/2016ApJS..224....9R/abstract).
 [^cite-ackerman2001]: A. S. Ackerman, M. S. Marley, *[Precipitating Condensation Clouds in Substellar Atmospheres](https://doi.org/10.1086/321540)*, The Astrophysical Journal, 556, 872-884, 2001. [SciX](https://scixplorer.org/abs/2001ApJ...556..872A/abstract).
+[^cite-weast1971]: R. C. Weast (ed.), *Handbook of Chemistry and Physics*, 1971.
 [^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
 [^cite-lyons2008]: J. R. Lyons, *[An estimate of the equilibrium speciation of sulfur vapor over solid sulfur and implications for planetary atmospheres](https://doi.org/10.1080/17415990802195615)*, Journal of Sulfur Chemistry, 29, 269-279, 2008.
-[^cite-giauque1936]: W. F. Giauque, R. W. Blue, *[Hydrogen Sulfide. The Heat Capacity and Vapor Pressure of Solid and Liquid. The Heat of Vaporization. A Comparison of Thermodynamic and Spectroscopic Values of the Entropy](https://doi.org/10.1021/ja01296a045)*, Journal of the American Chemical Society, 58, 831-837, 1936. [SciX](https://scixplorer.org/abs/1936JAChS..58..831G/abstract).
-[^cite-cloutman2000]: L. D. Cloutman, *[A Selected Library of Transport Coefficients for Combustion and Plasma Physics Applications](https://doi.org/10.2172/793685)*, Lawrence Livermore National Laboratory report, 2000.
+[^cite-cloutman2000]: L. D. Cloutman, *[A Selected Library of Transport Coefficients for Combustion and Plasma Physics Applications](https://doi.org/10.2172/793685)*, Lawrence Livermore National Laboratory report UCRL-ID-139893, 2000.
