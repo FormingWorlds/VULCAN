@@ -4,8 +4,8 @@ VULCAN is an open-source, one-dimensional chemical kinetics code for planetary a
 exoplanetary atmospheres. It solves the coupled set of vertical continuity equations
 for every chemical species, accounting for thermochemical reactions, photochemistry,
 vertical transport (advection, eddy diffusion, molecular and thermal diffusion),
-condensation and particle settling. The code was introduced in Tsai et al. (2017) [^tsai2017]
-with a reduced C–H–O thermochemical network and extended in Tsai et al. (2021) [^tsai2021]
+condensation and particle settling. The code was introduced in Tsai et al. (2017)[^cite-tsai2017]
+with a reduced C–H–O thermochemical network and extended in Tsai et al. (2021)[^cite-tsai2021]
 to C–H–N–O–S networks with photochemistry, condensation, advection, flexible boundary
 conditions and temperature-dependent UV cross sections.
 
@@ -30,9 +30,9 @@ atmospheres down to cold, photochemistry-dominated stratospheres.
 
 ## Scope and validation
 
-The released model has been validated against three reference cases spanning a wide
-range of temperature and oxidation state [^tsai2021]: the hot Jupiter HD 189733b
-(intercompared with Moses et al. 2011 and Venot et al. 2012), Jupiter (low-temperature
+Tsai et al. (2021)[^cite-tsai2021] validate the released model against three reference cases spanning a wide
+range of temperature and oxidation state: the hot Jupiter HD 189733b
+(intercompared with Moses et al. (2011)[^cite-moses2011] and Venot et al. (2012)[^cite-venot2012]), Jupiter (low-temperature
 hydrocarbon and condensation chemistry), and present-day Earth (an oxidizing atmosphere
 with surface sources and sinks). The default configuration shipped in `config.py`
 reproduces the HD 189733b setup ($R_\star = 0.805\,R_\odot$, $R_p = 1.138\,R_\mathrm{J}$,
@@ -64,6 +64,7 @@ The physics described in the Methods pages maps onto the source code, located in
 7. [Chemistry of Ti and V compounds](titanium_vanadium.md)
 8. [Photochemical haze precursors](haze_precursors.md)
 
-[^tsai2017]: Tsai, S.-M., Lyons, J. R., Grosheintz, L., et al. (2017). VULCAN: An open-source, validated chemical kinetics Python code for exoplanetary atmospheres. *The Astrophysical Journal Supplement Series, 228*(2), 20. https://doi.org/10.3847/1538-4365/228/2/20
-
-[^tsai2021]: Tsai, S.-M., Malik, M., Kitzmann, D., et al. (2021). A comparative study of atmospheric chemistry with VULCAN. *The Astrophysical Journal, 923*(2), 264. https://doi.org/10.3847/1538-4357/ac29bc
+[^cite-tsai2017]: S.-M. Tsai, J. R. Lyons, L. Grosheintz, P. B. Rimmer, D. Kitzmann, K. Heng, *[VULCAN: An Open-source, Validated Chemical Kinetics Python Code for Exoplanetary Atmospheres](https://doi.org/10.3847/1538-4365/228/2/20)*, The Astrophysical Journal Supplement Series, 228, 20, 2017. [SciX](https://scixplorer.org/abs/2017ApJS..228...20T/abstract).
+[^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
+[^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
+[^cite-venot2012]: O. Venot, E. Hébrard, M. Agúndez, M. Dobrijevic, F. Selsis, F. Hersant, N. Iro, R. Bounaceur, *[A chemical model for the atmosphere of hot Jupiters](https://doi.org/10.1051/0004-6361/201219310)*, Astronomy & Astrophysics, 546, A43, 2012. [SciX](https://scixplorer.org/abs/2012A%26A...546A..43V/abstract).

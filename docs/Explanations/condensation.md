@@ -1,14 +1,14 @@
 # Condensation and rainout
 
 VULCAN treats condensation and evaporation through a particle growth rate, and lets the
-resulting particles fall under gravity (Section 2.6 of Tsai et al. 2021 [^tsai2021]).
+resulting particles fall under gravity (Section 2.6 of Tsai et al. (2021)[^cite-tsai2021]).
 
 ## Growth rate
 
 For the schematic condensation/evaporation reaction
 $A_\mathrm{(gas)} \leftrightarrow A_\mathrm{(particle)}$, the growth rate in the
 **continuum regime** (particles larger than the mean free path, Knudsen number $\mathrm{Kn} < 1$)
-follows the mass-balance expression (Seinfeld & Pandis 2016 [^sp2016]):
+follows the mass-balance expression (Seinfeld & Pandis (2016)[^cite-seinfeld2016]):
 
 $$\frac{\mathrm{d}n_A}{\mathrm{d}t} = -\frac{D_A\,m_A}{\rho_\text{p}\,r_\text{p}^{2}}\left(n_A - n_A^\mathrm{sat}\right) n_A \tag{20}$$
 
@@ -18,7 +18,7 @@ A negative value (when $n_A > n_A^\mathrm{sat}$) is condensation; a positive val
 (when $n_A < n_A^\mathrm{sat}$) is evaporation.
 
 !!! note "Difference from earlier models"
-    Hu et al. (2012) [^hu2012] and Rimmer & Helling (2016) [^rh2016] use the *kinetic*-regime
+    Hu et al. (2012)[^cite-hu2012] and Rimmer & Helling (2016)[^cite-rimmer2016] use the *kinetic*-regime
     growth rate. VULCAN uses the **continuum** form because, for most applications,
     condensation occurs in the lower atmosphere with micron-size or larger particles. The
     code does contain a commented-out kinetic-regime expression (`rate_c`) for reference.
@@ -39,23 +39,23 @@ condensable species:
 
 | Species | Parameterization |
 |---|---|
-| H$_2$O | Ackerman & Marley (2001), separate ice ($T<0$ °C) and liquid branches |
-| NH$_3$ | Weast (1971) |
+| H$_2$O | Ackerman & Marley (2001)[^cite-ackerman2001], separate ice ($T<0$ °C) and liquid branches |
+| NH$_3$ | Weast (1971)[^cite-weast1971], as fitted by Ackerman & Marley (2001) |
 | H$_2$SO$_4$ | Ayers form |
-| S$_2$, S$_8$ | Zahnle et al. (2016), refit from Lyons (2008) [^lyons2008]; piecewise at 413 K |
+| S$_2$, S$_8$ | Zahnle et al. (2016)[^cite-zahnle2016], refit from Lyons (2008)[^cite-lyons2008]; piecewise at 413 K |
 | S$_4$ | Lyons (2008) |
 | C | NIST fit |
-| H$_2$S | Giauque & Blue (1936), separate ice/liquid branches |
+| H$_2$S | Giauque & Blue (1936)[^cite-giauque1936], separate ice/liquid branches |
 
-The dynamic viscosity used in Eq. (15) is taken per background gas (`atm_base`) from the
-Cloutman (2000) combustion-coefficient table in [`build_atm.Atm.f_mu_dz`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.f_mu_dz).
+The dynamic viscosity used in Eq. (21) is taken per background gas (`atm_base`) from the
+Cloutman (2000)[^cite-cloutman2000] combustion-coefficient table in [`build_atm.Atm.settling_velocity`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.settling_velocity); for a CO$_2$ background the code uses the N$_2$ values.
 
 ## Implementation in VULCAN
 
 Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration) and applied within the transport operator:
 
 - `Integration.conden` updates the condensation/evaporation rate coefficients each step
-  using the continuum form of Eq. (14), one branch per species
+  using the continuum form of Eq. (20), one branch per species
   (`H2O → H2O_l_s`, `NH3 → NH3_l`, `H2SO4 → H2SO4_l`, `S2/S4/S8 → *_l_s`, `C → C_s`).
 - Settling enters the transport operator and Jacobian through the
   `diffdf_settling` / `lhs_jac_settling` variants when `use_settling = True`; the settling
@@ -82,12 +82,13 @@ densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas ph
 | `humidity` | relative-humidity multiplier applied to the H$_2$O saturation |
 | `fix_species`, `start_conden_time`, `stop_conden_time` | quasi-steady-state fixing controls |
 
-[^tsai2021]: Tsai, S.-M., Malik, M., Kitzmann, D., et al. (2021). A comparative study of atmospheric chemistry with VULCAN. *The Astrophysical Journal, 923*(2), 264. https://doi.org/10.3847/1538-4357/ac29bc
-
-[^sp2016]: Seinfeld, J. H., & Pandis, S. N. (2016). *Atmospheric Chemistry and Physics: From Air Pollution to Climate Change*, 3rd ed. Wiley.
-
-[^hu2012]: Hu, R., Seager, S., & Bains, W. (2012). Photochemistry in terrestrial exoplanet atmospheres. I. *The Astrophysical Journal, 761*(2), 166. https://doi.org/10.1088/0004-637X/761/2/166
-
-[^rh2016]: Rimmer, P. B., & Helling, C. (2016). A chemical kinetics network for lightning and life in planetary atmospheres. *The Astrophysical Journal Supplement Series, 224*(1), 9. https://doi.org/10.3847/0067-0049/224/1/9
-
-[^lyons2008]: Lyons, J. R. (2008). An estimate of the equilibrium speciation of sulfur vapor over solid sulfur and implications for planetary atmospheres. *Journal of Sulfur Chemistry, 29*(3–4), 269–279. https://doi.org/10.1080/17415990802208743
+[^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
+[^cite-seinfeld2016]: J. H. Seinfeld, S. N. Pandis, *Atmospheric Chemistry and Physics: From Air Pollution to Climate Change*, 3rd ed., Wiley, 2016.
+[^cite-hu2012]: R. Hu, S. Seager, W. Bains, *[Photochemistry in Terrestrial Exoplanet Atmospheres. I. Photochemistry Model and Benchmark Cases](https://doi.org/10.1088/0004-637x/761/2/166)*, The Astrophysical Journal, 761, 166, 2012. [SciX](https://scixplorer.org/abs/2012ApJ...761..166H/abstract).
+[^cite-rimmer2016]: P. B. Rimmer, C. Helling, *[A Chemical Kinetics Network for Lightning and Life in Planetary Atmospheres](https://doi.org/10.3847/0067-0049/224/1/9)*, The Astrophysical Journal Supplement Series, 224, 9, 2016. [SciX](https://scixplorer.org/abs/2016ApJS..224....9R/abstract).
+[^cite-ackerman2001]: A. S. Ackerman, M. S. Marley, *[Precipitating Condensation Clouds in Substellar Atmospheres](https://doi.org/10.1086/321540)*, The Astrophysical Journal, 556, 872-884, 2001. [SciX](https://scixplorer.org/abs/2001ApJ...556..872A/abstract).
+[^cite-weast1971]: R. C. Weast (ed.), *Handbook of Chemistry and Physics*, 52nd ed., CRC Press, 1971.
+[^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
+[^cite-lyons2008]: J. R. Lyons, *[An estimate of the equilibrium speciation of sulfur vapor over solid sulfur and implications for planetary atmospheres](https://doi.org/10.1080/17415990802195615)*, Journal of Sulfur Chemistry, 29, 269-279, 2008.
+[^cite-giauque1936]: W. F. Giauque, R. W. Blue, *[Hydrogen Sulfide. The Heat Capacity and Vapor Pressure of Solid and Liquid. The Heat of Vaporization. A Comparison of Thermodynamic and Spectroscopic Values of the Entropy](https://doi.org/10.1021/ja01296a045)*, Journal of the American Chemical Society, 58, 831-837, 1936. [SciX](https://scixplorer.org/abs/1936JAChS..58..831G/abstract).
+[^cite-cloutman2000]: L. D. Cloutman, *[A Selected Library of Transport Coefficients for Combustion and Plasma Physics Applications](https://doi.org/10.2172/793685)*, Lawrence Livermore National Laboratory report UCRL-ID-139893, 2000.

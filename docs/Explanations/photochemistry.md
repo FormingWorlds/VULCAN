@@ -2,7 +2,7 @@
 
 Stellar radiation drives disequilibrium chemistry through photodissociation. VULCAN computes
 the wavelength-dependent radiation field, then integrates it against absorption cross sections
-to obtain photolysis rates (Section 2.4 of Tsai et al. 2021 [^tsai2021]).
+to obtain photolysis rates (Section 2.4 of Tsai et al. (2021)[^cite-tsai2021]).
 
 ## Photodissociation
 
@@ -31,9 +31,9 @@ $$\tau(z,\lambda) = \int \sum_\text{i} \big[\sigma_{\text{a},\text{i}}(\lambda) 
 where the absorption cross section $\sigma_{\text{a},\text{i}}$ can differ from the photodissociation cross
 section (absorption is not always followed by dissociation).
 
-The diffuse flux is obtained with the two-stream approximation of Malik et al. (2019) [^malik2019]
+The diffuse flux is obtained with the two-stream approximation of Malik et al. (2019)[^cite-malik2019]
 and converted to total intensity using the first Eddington coefficient $\bar\epsilon$
-(Heng et al. 2018 [^heng2018]):
+(Heng et al. (2018)[^cite-heng2018]):
 
 $$J_\mathrm{diff}(z,\lambda) = \frac{F_\mathrm{diff}(z,\lambda)}{\bar\epsilon}, \qquad \bar\epsilon = 0.5 \tag{18}$$
 
@@ -49,7 +49,7 @@ $$k = \int \sigma_\text{a}(\lambda)\,q(\lambda)\,J(z,\lambda)\,\mathrm{d}\lambda
 
 with $q(\lambda)$ the quantum yield (probability of a given branch per absorbed photon), and
 the photolysis rate of the reaction is $\mathrm{d}n_A/\mathrm{d}t = -k\,n_A$. Cross sections
-are taken from the Leiden Observatory database (Heays et al. 2017 [^heays2017]) where available.
+are taken from the Leiden Observatory database (Heays et al. (2017)[^cite-heays2017]) where available.
 
 ## Implementation in VULCAN
 
@@ -57,9 +57,9 @@ The radiative-transfer and photolysis routines live in [`op.ODESolver`](../Refer
 
 | Step | Routine | Notes |
 |---|---|---|
-| Optical depth, Eq. (9) | `compute_tau` | accumulates `y·dz·cross` (and scattering `cross_scat`) downward; uses `cross_T` for T-dependent species |
-| Radiation field, Eqs. (8),(10) | `compute_flux` | two-stream with $\zeta_\pm$, transmission `tran`, Eddington `edd`; direct beam by Beer's law `sflux_top·exp(-tau/cos(sl_angle))` |
-| Photolysis rates, Eq. (11) | `compute_J` | trapezoidal sum over the two-resolution bin grid; writes `k[pho_rate_index]` |
+| Optical depth, Eq. (17) | `compute_tau` | accumulates `y·dz·cross` (and scattering `cross_scat`) downward; uses `cross_T` for T-dependent species |
+| Radiation field, Eqs. (16), (18) | `compute_flux` | two-stream with $\zeta_\pm$, transmission `tran`, Eddington `edd`; direct beam by Beer's law `sflux_top·exp(-tau/cos(sl_angle))` |
+| Photolysis rates, Eq. (19) | `compute_J` | trapezoidal sum over the two-resolution bin grid; writes `k[pho_rate_index]` |
 | Photoionization rates | `compute_Jion` | only when `use_ion = True` |
 
 The stellar spectrum is read and scaled to the planet in [`build_atm.Atm.read_sflux`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.read_sflux), by the
@@ -67,7 +67,7 @@ factor $(R_\star R_\odot / a\,\mathrm{au})^2$, and interpolated onto the bin gri
 energy-conservation check logged as a percentage. The wavelength grid is built in
 [`ReadRate.make_bins_read_cross`](../Reference/api/op.md#vulcan.op.ReadRate.make_bins_read_cross) using two uniform resolutions, `dbin1` below `dbin_12trans`
 and `dbin2` above, so that the fine structure in the (X)UV is resolved without oversampling
-the longer wavelengths (resolution errors are quantified in Appendix B of the paper).
+the longer wavelengths (Appendix B of Tsai et al. (2021) gives the resolution errors).
 
 Each computed branch rate is multiplied by `f_diurnal`, the diurnal-averaging factor
 (`1.0` for a tidally locked planet, `0.5` for a rotating planet such as Earth). The actinic
@@ -85,10 +85,7 @@ initially, switching to `final_update_photo_frq` once the solution is near conve
 | `scat_sp` | species included in Rayleigh scattering (e.g. H$_2$, He) |
 | `r_star`, `orbit_radius` | stellar radius and orbital distance for flux scaling |
 
-[^tsai2021]: Tsai, S.-M., Malik, M., Kitzmann, D., et al. (2021). A comparative study of atmospheric chemistry with VULCAN. *The Astrophysical Journal, 923*(2), 264. https://doi.org/10.3847/1538-4357/ac29bc
-
-[^malik2019]: Malik, M., Kitzmann, D., Mendonça, J. M., et al. (2019). Self-luminous and irradiated exoplanetary atmospheres explored with HELIOS. *The Astronomical Journal, 157*(5), 170. https://doi.org/10.3847/1538-3881/ab1084
-
-[^heng2018]: Heng, K., Malik, M., & Kitzmann, D. (2018). Analytical models of exoplanetary atmospheres. VI. VI. Full Solutions for Improved Two-stream Radiative Transfer, Including Direct Stellar Beam. *The Astrophysical Journal Supplement Series, 237*(2), 29. https://doi.org/10.3847/1538-4365/aad199
-
-[^heays2017]: Heays, A. N., Bosman, A. D., & van Dishoeck, E. F. (2017). Photodissociation and photoionisation of atoms and molecules of astrophysical interest. *Astronomy & Astrophysics, 602*, A105. https://doi.org/10.1051/0004-6361/201628742
+[^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
+[^cite-malik2019]: M. Malik, D. Kitzmann, J. M. Mendonça, S. L. Grimm, G.-D. Marleau, E. F. Linder, S.-M. Tsai, K. Heng, *[Self-luminous and Irradiated Exoplanetary Atmospheres Explored with HELIOS](https://doi.org/10.3847/1538-3881/ab1084)*, The Astronomical Journal, 157, 170, 2019. [SciX](https://scixplorer.org/abs/2019AJ....157..170M/abstract).
+[^cite-heng2018]: K. Heng, M. Malik, D. Kitzmann, *[Analytical Models of Exoplanetary Atmospheres. VI. Full Solutions for Improved Two-stream Radiative Transfer, Including Direct Stellar Beam](https://doi.org/10.3847/1538-4365/aad199)*, The Astrophysical Journal Supplement Series, 237, 29, 2018. [SciX](https://scixplorer.org/abs/2018ApJS..237...29H/abstract).
+[^cite-heays2017]: A. N. Heays, A. D. Bosman, E. F. van Dishoeck, *[Photodissociation and photoionisation of atoms and molecules of astrophysical interest](https://doi.org/10.1051/0004-6361/201628742)*, Astronomy & Astrophysics, 602, A105, 2017. [SciX](https://scixplorer.org/abs/2017A%26A...602A.105H/abstract).

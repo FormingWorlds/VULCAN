@@ -3,7 +3,7 @@
 Titanium and vanadium oxides (TiO, VO) are strong optical absorbers thought to cause
 thermal inversions in highly irradiated atmospheres. VULCAN includes a first kinetic
 treatment of titanium and vanadium species, used in the WASP-33b case study
-(Section 2.7 of Tsai et al. 2021 [^tsai2021]).
+(Section 2.7 of Tsai et al. (2021)[^cite-tsai2021]).
 
 ## Species and thermodynamic data
 
@@ -14,9 +14,9 @@ as follows:
 | Species | Thermodynamic source |
 |---|---|
 | Ti, TiO, TiO$_2$ | NASA polynomials |
-| TiH | Burrows et al. (2005) [^burrows2005], from ab-initio Gibbs free energy |
-| TiC | Woitke et al. (2018) [^woitke2018] |
-| TiN, V, VO | Tsuji (1973) [^tsuji1973] |
+| TiH | Burrows et al. (2005)[^cite-burrows2005], from ab-initio Gibbs free energy |
+| TiC | Woitke et al. (2018)[^cite-woitke2018] |
+| TiN, V, VO | Tsuji (1973)[^cite-tsuji1973] |
 
 ## Rate-coefficient estimates
 
@@ -32,9 +32,9 @@ High-temperature kinetics data for Ti/V species are essentially nonexistent, so 
    reactions.
 3. The pre-exponential factor is then adjusted to match the reference value at low temperature.
 
-The adopted Ti/V reactions and rates are tabulated in Table B1 of the paper [^tsai2021]. For photolysis,
+The adopted Ti/V reactions and rates are tabulated in Table B2 of Tsai et al. (2021)[^cite-tsai2021] (the text of the paper calls it Table B1). For photolysis,
 TiO, TiO$_2$, TiH, TiC, and VO are included, with UV cross sections estimated from FeO
-(Chestakov et al. 2005 [^chestakov2005]) at 252.39 nm and the threshold scaled by each species' bond
+(Chestakov et al. (2005)[^cite-chestakov2005]) at 252.39 nm and the threshold scaled by each species' bond
 dissociation energy.
 
 ## Implementation in VULCAN
@@ -43,7 +43,7 @@ Unlike the transport, photochemistry, and condensation routines, the Ti/V chemis
 hard-coded in the Python modules**. It enters entirely through the data layer that the general
 machinery already supports:
 
-- the Ti/V reactions (Table B1) live in the network file and are parsed by
+- the Ti/V reactions (Table B2) live in the network file and are parsed by
   [`op.ReadRate.read_rate`](../Reference/api/op.md#vulcan.op.ReadRate.read_rate) like any other reaction, including the modified-Arrhenius and
   three-body forms;
 - the thermodynamic data sit in `thermo/NASA9/` (with the externally sourced fits for TiH,
@@ -56,12 +56,8 @@ machinery already supports:
 In other words, modeling Ti/V is a matter of selecting a network and thermo dataset that
 include these species; no dedicated code path is required.
 
-[^tsai2021]: Tsai, S.-M., Malik, M., Kitzmann, D., et al. (2021). A comparative study of atmospheric chemistry with VULCAN. *The Astrophysical Journal, 923*(2), 264. https://doi.org/10.3847/1538-4357/ac29bc
-
-[^burrows2005]: Burrows, A., Dulick, M., Bauschlicher, C. W., et al. (2005). Spectroscopic constants, abundances, and opacities of the TiH molecule. *The Astrophysical Journal, 624*(2), 988. https://doi.org/10.1086/429366
-
-[^woitke2018]: Woitke, P., Helling, C., Hunter, G. H., et al. (2018). Equilibrium chemistry down to 100 K. *Astronomy & Astrophysics, 614*, A1. https://doi.org/10.1051/0004-6361/201732193
-
-[^tsuji1973]: Tsuji, T. (1973). Molecular abundances in stellar atmospheres. II. *Astronomy & Astrophysics, 23*, 411.
-
-[^chestakov2005]: Chestakov, D. A., Parker, D. H., & Baklanov, A. V. (2005). Iron monoxide photodissociation. *The Journal of chemical physics, 122*(8). https://doi.org/10.1063/1.1844271
+[^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
+[^cite-burrows2005]: A. Burrows, M. Dulick, C. W. Bauschlicher, Jr., P. F. Bernath, R. S. Ram, C. M. Sharp, J. A. Milsom, *[Spectroscopic Constants, Abundances, and Opacities of the TiH Molecule](https://doi.org/10.1086/429366)*, The Astrophysical Journal, 624, 988-1002, 2005. [SciX](https://scixplorer.org/abs/2005ApJ...624..988B/abstract).
+[^cite-woitke2018]: P. Woitke, C. Helling, G. H. Hunter, J. D. Millard, G. E. Turner, M. Worters, J. Blecic, J. W. Stock, *[Equilibrium chemistry down to 100 K. Impact of silicates and phyllosilicates on the carbon to oxygen ratio](https://doi.org/10.1051/0004-6361/201732193)*, Astronomy & Astrophysics, 614, A1, 2018. [SciX](https://scixplorer.org/abs/2018A%26A...614A...1W/abstract).
+[^cite-tsuji1973]: T. Tsuji, *Molecular abundances in stellar atmospheres. II.*, Astronomy and Astrophysics, 23, 411, 1973. [SciX](https://scixplorer.org/abs/1973A%26A....23..411T/abstract).
+[^cite-chestakov2005]: D. A. Chestakov, D. H. Parker, A. V. Baklanov, *[Iron monoxide photodissociation](https://doi.org/10.1063/1.1844271)*, The Journal of Chemical Physics, 122, 084302, 2005. [SciX](https://scixplorer.org/abs/2005JChPh.122h4302C/abstract).

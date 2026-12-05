@@ -19,3 +19,7 @@
 }
 
 
+/* Back-links are positioned absolutely so they add no line; only the first back-link of a footnote shows. */
+.md-typeset .footnote > ol > li { position: relative; padding-right: 1em; }
+.md-typeset .footnote-backref { position: absolute; }
+.md-typeset .footnote-backref ~ .footnote-backref { display: none; }

@@ -2,11 +2,11 @@
 
 Most laboratory UV cross sections are measured at or below room temperature, which raises
 reliability concerns for hot atmospheres. VULCAN can interpolate photoabsorption cross
-sections in temperature, layer by layer (Section 2.5 of Tsai et al. 2021 [^tsai2021]).
+sections in temperature, layer by layer (Section 2.5 of Tsai et al. (2021)[^cite-tsai2021]).
 
 ## Motivation
 
-Heays et al. (2017) [^heays2017] noted that for many molecules a temperature increase of a few
+Heays et al. (2017)[^cite-heays2017] noted that for many molecules a temperature increase of a few
 hundred kelvin only broadens the cross section slightly and leaves its wavelength integral
 unchanged. However, for molecules with prominent transitions between excited vibrational
 states (CO$_2$ in particular) both the absorption threshold and the cross section depend
@@ -19,13 +19,17 @@ Temperature-dependent photoabsorption cross sections are included for:
 
 | Species | Source |
 |---|---|
-| H$_2$O | ExoMol; with the above-200 nm measurement of Ranjan et al. (2020) and Schulz et al. (2002) above 1500 K |
-| CO$_2$ | Venot et al. (2018); 1160 K from ExoMol |
+| H$_2$O | ExoMol; with the above-200 nm measurement of Ranjan et al. (2020)[^cite-ranjan2020] and Schulz et al. (2002)[^cite-schulz2002] above 1500 K |
+| CO$_2$ | Venot et al. (2018)[^cite-venot2018]; 1160 K from ExoMol |
 | NH$_3$ | ExoMol |
-| O$_2$ | Frederick & Mentall (1982); Vattulainen et al. (1997) |
-| SH, H$_2$S, OCS, CS$_2$ | Gorman et al. (2019) |
+| O$_2$ | Frederick & Mentall (1982)[^cite-frederick1982]; Vattulainen et al. (1997)[^cite-vattulainen1997] |
+| SH | Gorman et al. (2019)[^cite-gorman2019], above 314 nm |
+| H$_2$S, OCS (`COS` in VULCAN), CS$_2$ | Grosch et al. (2015)[^cite-grosch2015], at 423, 573 and 773 K |
 
 For H$_2$O the noisy data above 216 nm are fitted log-linearly as a conservative estimate.
+
+The headers of the H$_2$S, COS and CS$_2$ data files at 423, 573 and 773 K name Grosch et al. (2015); the room-temperature files of H$_2$S and COS name no source.
+In the text of Section 2.5, Tsai et al. (2021) cite Gorman et al. (2019) for these 3 species; that work is a line list of SH and its isotopologues.
 
 ## Interpolation scheme
 
@@ -59,6 +63,12 @@ These layer-resolved arrays then feed `compute_tau` (optical depth) and `compute
     may be larger than the current model implies. The CO$_2$ shielding effect on other species
     is real but, in the cases studied, was found to be masked once sulfur species are included.
 
-[^tsai2021]: Tsai, S.-M., Malik, M., Kitzmann, D., et al. (2021). A comparative study of atmospheric chemistry with VULCAN. *The Astrophysical Journal, 923*(2), 264. https://doi.org/10.3847/1538-4357/ac29bc
-
-[^heays2017]: Heays, A. N., Bosman, A. D., & van Dishoeck, E. F. (2017). Photodissociation and photoionisation of atoms and molecules of astrophysical interest. *Astronomy & Astrophysics, 602*, A105. https://doi.org/10.1051/0004-6361/201628742
+[^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
+[^cite-heays2017]: A. N. Heays, A. D. Bosman, E. F. van Dishoeck, *[Photodissociation and photoionisation of atoms and molecules of astrophysical interest](https://doi.org/10.1051/0004-6361/201628742)*, Astronomy & Astrophysics, 602, A105, 2017. [SciX](https://scixplorer.org/abs/2017A%26A...602A.105H/abstract).
+[^cite-ranjan2020]: S. Ranjan, E. W. Schwieterman, C. Harman, A. Fateev, C. Sousa-Silva, S. Seager, R. Hu, *[Photochemistry of Anoxic Abiotic Habitable Planet Atmospheres: Impact of New H₂O Cross Sections](https://doi.org/10.3847/1538-4357/ab9363)*, The Astrophysical Journal, 896, 148, 2020. [SciX](https://scixplorer.org/abs/2020ApJ...896..148R/abstract).
+[^cite-schulz2002]: C. Schulz, J. D. Koch, D. F. Davidson, J. B. Jeffries, R. K. Hanson, *[Ultraviolet absorption spectra of shock-heated carbon dioxide and water between 900 and 3050 K](https://doi.org/10.1016/s0009-2614(02)00190-2)*, Chemical Physics Letters, 355, 82-88, 2002. [SciX](https://scixplorer.org/abs/2002CPL...355...82S/abstract).
+[^cite-venot2018]: O. Venot, Y. Bénilan, N. Fray, M. C. Gazeau, F. Lefèvre, E. Es-sebbar, E. Hébrard, M. Schwell, C. Bahrini, F. Montmessin, M. Lefèvre, I. P. Waldmann, *[VUV-absorption cross section of carbon dioxide from 150 to 800 K and applications to warm exoplanetary atmospheres](https://doi.org/10.1051/0004-6361/201731295)*, Astronomy & Astrophysics, 609, A34, 2018. [SciX](https://scixplorer.org/abs/2018A%26A...609A..34V/abstract).
+[^cite-frederick1982]: J. E. Frederick, J. E. Mentall, *[Solar irradiance in the stratosphere: Implications for the Herzberg continuum absorption of O₂](https://doi.org/10.1029/gl009i004p00461)*, Geophysical Research Letters, 9, 461-464, 1982. [SciX](https://scixplorer.org/abs/1982GeoRL...9..461F/abstract).
+[^cite-vattulainen1997]: J. Vattulainen, L. Wallenius, J. Stenberg, R. Hernberg, V. Linna, *[Experimental Determination of SO₂, C₂H₂, and O₂ UV Absorption Cross Sections at Elevated Temperatures and Pressures](https://doi.org/10.1366/0003702971942312)*, Applied Spectroscopy, 51, 1311-1315, 1997. [SciX](https://scixplorer.org/abs/1997ApSpe..51.1311V/abstract).
+[^cite-gorman2019]: M. N. Gorman, S. N. Yurchenko, J. Tennyson, *[ExoMol molecular line lists XXXVI: X²Π-X²Π and A²Σ⁺-X²Π transitions of SH](https://doi.org/10.1093/mnras/stz2517)*, Monthly Notices of the Royal Astronomical Society, 490, 1652-1665, 2019. [SciX](https://scixplorer.org/abs/2019MNRAS.490.1652G/abstract).
+[^cite-grosch2015]: H. Grosch, A. Fateev, S. Clausen, *[UV absorption cross-sections of selected sulfur-containing compounds at temperatures up to 500 °C](https://doi.org/10.1016/j.jqsrt.2014.11.020)*, Journal of Quantitative Spectroscopy and Radiative Transfer, 154, 28-34, 2015. [SciX](https://scixplorer.org/abs/2015JQSRT.154...28G/abstract).

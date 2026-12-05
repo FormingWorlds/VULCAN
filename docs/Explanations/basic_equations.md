@@ -1,7 +1,7 @@
 # Basic equations and numerics
 
 VULCAN solves the one-dimensional Eulerian continuity equation (Section 2.1 of
-Tsai et al. 2021 [^tsai2021]) for the number density of each species. This page covers
+Tsai et al. (2021)[^cite-tsai2021]) for the number density of each species. This page covers
 the transport flux, its spatial discretization, and the time-integration scheme.
 
 ## Continuity equation
@@ -18,7 +18,7 @@ is evaluated by `chemdf` in the generated module `chem_funs.py`; see
 ## Transport flux
 
 Assuming hydrostatic balance, the flux combines advection, eddy diffusion, and molecular
-plus thermal diffusion (following Chamberlain & Hunten 1987 [^ch1987]):
+plus thermal diffusion (following Chamberlain & Hunten (1987)[^cite-chamberlain1987]):
 
 $$\Phi_{\text{i}} = n_{\text{i}} v
 \;-\; K_{zz}\,n_\mathrm{tot}\,\frac{\partial X_{\text{i}}}{\partial z}
@@ -33,14 +33,14 @@ molecular diffusion driving each species toward its own diffusive equilibrium, a
 diffusion (a secondary effect except for light species in the thermosphere).
 
 !!! info "Two forms of Equation 2"
-    Eq. 2 given above is the version as published in Tsai et al. (2021) [^tsai2021]. In the code, the term in round brackets is written as $-1/H_0 + 1/H_{\text{i}} + (\alpha_T/T)\,\mathrm{d}T/\mathrm{d}z$, where $H_0 = k_B T/(\bar m g)$ is the
+    Eq. 2 given above is the version as published in Tsai et al. (2021)[^cite-tsai2021]. In the code, the term in round brackets is written as $-1/H_0 + 1/H_{\text{i}} + (\alpha_T/T)\,\mathrm{d}T/\mathrm{d}z$, where $H_0 = k_B T/(\bar m g)$ is the
     atmospheric (mean) scale height. The two forms are related by the hydrostatic identity
     $\,n_\mathrm{tot}^{-1}\,\partial n_\mathrm{tot}/\partial z = -1/H_0 - T^{-1}\,\mathrm{d}T/\mathrm{d}z\,$.
 
 ## Spatial discretization
 
 The diffusive terms use a **second-order central difference** and the advective term a
-**first-order upwind** scheme (Brasseur & Jacob 2017 [^bj2017]). On the staggered grid the
+**first-order upwind** scheme (Brasseur & Jacob (2017)[^cite-brasseur2017]). On the staggered grid the
 flux divergence in layer $\text{j}$ is
 
 $$\frac{\partial \Phi_{\text{i}}}{\partial z}\bigg|_{\text{j}} \approx \frac{\Phi_{\text{i},\,\text{j}+1/2} - \Phi_{\text{i},\,\text{j}-1/2}}{\Delta z_{\text{j}}} \tag{3}$$
@@ -64,13 +64,14 @@ The upwind advection appears as the `(vz>0)`/`(vz<0)` masks. Interface quantitie
 precomputed in [`build_atm.Atm.f_mu_dz`](../Reference/api/build_atm.md), and the molecular
 diffusion coefficients $D_{zz}$ and thermal diffusion factors $\alpha_T$ in
 [`build_atm.Atm.mol_diff`](../Reference/api/build_atm.md). The latter scales a reference binary
-diffusion coefficient (per background gas `atm_base`: H$_2$, N$_2$, O$_2$, or CO$_2$, after
-Marrero & Mason 1972 [^mm1972] / Banks & Kockarts 1973 [^bk1973]) by molecular mass,
-corresponding to Appendix A of the paper [^tsai2021].
+diffusion coefficient of the background gas `atm_base` (H$_2$, N$_2$, O$_2$ or CO$_2$) by molecular mass.
+Appendix A of Tsai et al. (2021)[^cite-tsai2021] takes this reference from Marrero & Mason (1972)[^cite-marrero1972]
+for H$_2$ and from Banks & Kockarts (1973)[^cite-banks1973] for N$_2$ and CO$_2$. The code differs in 2 places: an O$_2$ background takes
+the coefficient of the CO$_2$ case of the paper, $7.51\times10^{16}\,T^{0.759}$, and a CO$_2$ background takes $2.15\times10^{17}\,T^{0.750}$.
 
 ## Time integration
 
-The stiff ODE system is integrated with a **second-order Rosenbrock** method [^verwer1999] in
+The stiff ODE system is integrated with a **second-order Rosenbrock** method of Verwer et al. (1999)[^cite-verwer1999] in
 [`op.Ros2.solver`](../Reference/api/op.md#vulcan.op.Ros2.solver). For $\mathrm{d}n/\mathrm{d}t = f(n)$,
 explicit (forward-Euler) differencing is cheap but unstable at the large steps stiff chemistry
 needs, while fully implicit (backward-Euler) differencing is stable but requires an expensive
@@ -83,7 +84,7 @@ $$n_{\text{k}+1} = n_{\text{k}} + \tfrac{3}{2}\Delta t\, g_1 + \tfrac{1}{2}\Delt
 $$(I - \gamma \Delta t J)\,g_1 = f(n_{\text{k}}), \qquad
 (I - \gamma \Delta t J)\,g_2 = f(n_{\text{k}} + \Delta t\, g_1) - 2 g_1 \tag{5}$$
 
-with $\gamma = 1 + 1/\sqrt{2}$. Verwer et al. (1999) [^verwer1999] recommend this method for
+with $\gamma = 1 + 1/\sqrt{2}$. Verwer et al. (1999)[^cite-verwer1999] recommend this method for
 its stability over large stepsizes, which suits the needs of chemical kinetics. Both stages
 share the same left-hand-side matrix
 
@@ -109,7 +110,7 @@ and `dt_var_max` — and the step itself to $[10^{-8},\ 10^{18}]$ s (`dt_min`, `
 with $\mathcal{E} > \mathrm{rtol}$ is rejected and retried with a smaller stepsize.
  
 Steady state is declared in [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration.conv)
-from the long-term relative variation, following the criteria of Tsai et al. (2017) [^tsai2017],
+from the long-term relative variation, following the criteria of Tsai et al. (2017)[^cite-tsai2017],
 evaluated over a look-back window from $f\tau$ to the current integration time $\tau$ (with $f$
 set by `st_factor`):
 
@@ -124,17 +125,10 @@ or the relaxed thresholds (`yconv_min`, `slope_min`), where the relaxed slope ad
 local vertical-diffusion timescale, $\sim \min_{\text{j}} K_{zz,\text{j}}/(0.1\,H_{p,\text{j}})^2$. With photochemistry
 enabled, both conditions additionally require the actinic-flux change to fall below `flux_cri`.
 
-
-[^tsai2021]: Tsai, S.-M., Malik, M., Kitzmann, D., et al. (2021). A comparative study of atmospheric chemistry with VULCAN. *The Astrophysical Journal, 923*(2), 264. https://doi.org/10.3847/1538-4357/ac29bc
-
-[^tsai2017]: Tsai, S.-M., Lyons, J. R., Grosheintz, L., et al. (2017). VULCAN: An open-source, validated chemical kinetics Python code for exoplanetary atmospheres. *The Astrophysical Journal Supplement Series, 228*(2), 20. https://doi.org/10.3847/1538-4365/228/2/20
-
-[^ch1987]: Chamberlain, J. W., & Hunten, D. M. (1987). *Theory of Planetary Atmospheres*, 2nd ed. Academic Press.
-
-[^bj2017]: Brasseur, G. P., & Jacob, D. J. (2017). *Modeling of Atmospheric Chemistry*. Cambridge University Press.
-
-[^verwer1999]: Verwer, J. G., Spee, E. J., Blom, J. G., & Hundsdorfer, W. (1999). A second-order Rosenbrock method applied to photochemical dispersion problems. *SIAM Journal on Scientific Computing, 20*(4), 1456–1480. https://doi.org/10.1137/S1064827597326651
-
-[^mm1972]: Marrero, T. R., & Mason, E. A. (1972). Gaseous diffusion coefficients. *Journal of Physical and Chemical Reference Data, 1*(1), 3–118. https://doi.org/10.1063/1.3253094
-
-[^bk1973]: Banks, P. M., & Kockarts, G. (1973). *Aeronomy*. Academic Press.
+[^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
+[^cite-chamberlain1987]: J. W. Chamberlain, D. M. Hunten, *Theory of Planetary Atmospheres: An Introduction to Their Physics and Chemistry*, 2nd ed., International Geophysics Series, 36, Academic Press, 1987. [SciX](https://scixplorer.org/abs/1987InGeo..36.....C/abstract).
+[^cite-brasseur2017]: G. P. Brasseur, D. J. Jacob, *[Modeling of Atmospheric Chemistry](https://doi.org/10.1017/9781316544754)*, Cambridge University Press, 2017. [SciX](https://scixplorer.org/abs/2017mac..book.....B/abstract).
+[^cite-marrero1972]: T. R. Marrero, E. A. Mason, *[Gaseous Diffusion Coefficients](https://doi.org/10.1063/1.3253094)*, Journal of Physical and Chemical Reference Data, 1, 3-118, 1972. [SciX](https://scixplorer.org/abs/1972JPCRD...1....3M/abstract).
+[^cite-banks1973]: P. M. Banks, G. Kockarts, *Aeronomy*, Academic Press, 1973. [SciX](https://scixplorer.org/abs/1973aero.book.....B/abstract).
+[^cite-verwer1999]: J. G. Verwer, E. J. Spee, J. G. Blom, W. Hundsdorfer, *[A Second-Order Rosenbrock Method Applied to Photochemical Dispersion Problems](https://doi.org/10.1137/s1064827597326651)*, SIAM Journal on Scientific Computing, 20, 1456-1480, 1999. [SciX](https://scixplorer.org/abs/1999SJSC...20.1456V/abstract).
+[^cite-tsai2017]: S.-M. Tsai, J. R. Lyons, L. Grosheintz, P. B. Rimmer, D. Kitzmann, K. Heng, *[VULCAN: An Open-source, Validated Chemical Kinetics Python Code for Exoplanetary Atmospheres](https://doi.org/10.3847/1538-4365/228/2/20)*, The Astrophysical Journal Supplement Series, 228, 20, 2017. [SciX](https://scixplorer.org/abs/2017ApJS..228...20T/abstract).
