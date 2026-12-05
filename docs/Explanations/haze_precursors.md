@@ -23,12 +23,11 @@ $$\mathrm{C_2H_2,\ C_2H_6,\ C_4H_2,\ C_6H_6,\ HCN,\ HC_3N,\ CH_2NH,\ CH_3CN,\ CS
 
 ## Benzene mechanism
 
-The simplified benzene-forming pathway uses propargyl recombination,
+The simplified benzene-forming pathway uses propargyl recombination (Frenklach (2002)[^cite-frenklach2002]),
 
 $$\mathrm{C_3H_3 + C_3H_3 \xrightarrow{M} C_6H_6}$$
 
-with $\mathrm{C_3H_3}$ produced from $\mathrm{CH_3 + C_2H \rightarrow C_3H_3 + H}$
-(Frenklach (2002)[^cite-frenklach2002]). The intention is to capture the main formation pathway at
+with $\mathrm{C_3H_3}$ produced from $\mathrm{CH_3 + C_2H \rightarrow C_3H_3 + H}$. The intention is to capture the main formation pathway at
 minimum network cost; benzene photodissociation branches are poorly constrained, so the
 dominant channel is assumed to yield phenyl (C$_6$H$_5$) with a small (~15%) fraction to
 C$_3$H$_3$ (Kislov et al. (2004)[^cite-kislov2004]). See [chemical networks](chemical_networks.md)
