@@ -32,7 +32,7 @@ High-temperature kinetics data for Ti/V species are essentially nonexistent, so 
    reactions.
 3. The pre-exponential factor is then adjusted to match the reference value at low temperature.
 
-The adopted Ti/V reactions and rates are tabulated in Table B1 of Tsai et al. (2021)[^cite-tsai2021]. For photolysis,
+The adopted Ti/V reactions and rates are tabulated in Table B2 of Tsai et al. (2021)[^cite-tsai2021] (the text of the paper calls it Table B1). For photolysis,
 TiO, TiO$_2$, TiH, TiC, and VO are included, with UV cross sections estimated from FeO
 (Chestakov et al. (2005)[^cite-chestakov2005]) at 252.39 nm and the threshold scaled by each species' bond
 dissociation energy.
@@ -43,7 +43,7 @@ Unlike the transport, photochemistry, and condensation routines, the Ti/V chemis
 hard-coded in the Python modules**. It enters entirely through the data layer that the general
 machinery already supports:
 
-- the Ti/V reactions (Table B1) live in the network file and are parsed by
+- the Ti/V reactions (Table B2) live in the network file and are parsed by
   [`op.ReadRate.read_rate`](../Reference/api/op.md#vulcan.op.ReadRate.read_rate) like any other reaction, including the modified-Arrhenius and
   three-body forms;
 - the thermodynamic data sit in `thermo/NASA9/` (with the externally sourced fits for TiH,

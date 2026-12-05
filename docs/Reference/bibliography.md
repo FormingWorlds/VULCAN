@@ -12,19 +12,19 @@ VULCAN is built on two layers of published methodology. The core kinetics framew
 
 **Version 1.0:**
 
-- Stock et al. (2018)[^cite-stock2018].
+- Stock et al. (2018)[^cite-stock2018]: FastChem 1, gas-phase equilibrium for neutral and ionised species.
 
 **Version 2.0:**
 
-- Stock et al. (2022)[^cite-stock2022].
+- Stock et al. (2022)[^cite-stock2022]: FastChem 2, mixtures dominated by species other than hydrogen; the version bundled with VULCAN.
 
-**Version 3.0:**
+**Version 3.0 (FastChem Cond):**
 
-- Kitzmann et al. (2024)[^cite-kitzmann2024].
+- Kitzmann et al. (2024)[^cite-kitzmann2024]: equilibrium condensation and rainout.
 
 **Version 4.0 (paper submitted):**
 
-- Kitzmann et al. (2026)[^cite-kitzmann2026].
+- Kitzmann et al. (2026)[^cite-kitzmann2026]: FastChem 4, more elements and a more robust solver.
 
 [^cite-tsai2017]: S.-M. Tsai, J. R. Lyons, L. Grosheintz, P. B. Rimmer, D. Kitzmann, K. Heng, *[VULCAN: An Open-source, Validated Chemical Kinetics Python Code for Exoplanetary Atmospheres](https://doi.org/10.3847/1538-4365/228/2/20)*, The Astrophysical Journal Supplement Series, 228, 20, 2017. [SciX](https://scixplorer.org/abs/2017ApJS..228...20T/abstract).
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).

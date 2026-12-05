@@ -57,9 +57,9 @@ The radiative-transfer and photolysis routines live in [`op.ODESolver`](../Refer
 
 | Step | Routine | Notes |
 |---|---|---|
-| Optical depth, Eq. (9) | `compute_tau` | accumulates `y·dz·cross` (and scattering `cross_scat`) downward; uses `cross_T` for T-dependent species |
-| Radiation field, Eqs. (8),(10) | `compute_flux` | two-stream with $\zeta_\pm$, transmission `tran`, Eddington `edd`; direct beam by Beer's law `sflux_top·exp(-tau/cos(sl_angle))` |
-| Photolysis rates, Eq. (11) | `compute_J` | trapezoidal sum over the two-resolution bin grid; writes `k[pho_rate_index]` |
+| Optical depth, Eq. (17) | `compute_tau` | accumulates `y·dz·cross` (and scattering `cross_scat`) downward; uses `cross_T` for T-dependent species |
+| Radiation field, Eqs. (16), (18) | `compute_flux` | two-stream with $\zeta_\pm$, transmission `tran`, Eddington `edd`; direct beam by Beer's law `sflux_top·exp(-tau/cos(sl_angle))` |
+| Photolysis rates, Eq. (19) | `compute_J` | trapezoidal sum over the two-resolution bin grid; writes `k[pho_rate_index]` |
 | Photoionization rates | `compute_Jion` | only when `use_ion = True` |
 
 The stellar spectrum is read and scaled to the planet in [`build_atm.Atm.read_sflux`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.read_sflux), by the
@@ -67,7 +67,7 @@ factor $(R_\star R_\odot / a\,\mathrm{au})^2$, and interpolated onto the bin gri
 energy-conservation check logged as a percentage. The wavelength grid is built in
 [`ReadRate.make_bins_read_cross`](../Reference/api/op.md#vulcan.op.ReadRate.make_bins_read_cross) using two uniform resolutions, `dbin1` below `dbin_12trans`
 and `dbin2` above, so that the fine structure in the (X)UV is resolved without oversampling
-the longer wavelengths (resolution errors are quantified in Appendix B of the paper).
+the longer wavelengths (Appendix B of Tsai et al. (2021) gives the resolution errors).
 
 Each computed branch rate is multiplied by `f_diurnal`, the diurnal-averaging factor
 (`1.0` for a tidally locked planet, `0.5` for a rotating planet such as Earth). The actinic

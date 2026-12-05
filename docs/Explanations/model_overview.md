@@ -30,8 +30,8 @@ atmospheres down to cold, photochemistry-dominated stratospheres.
 
 ## Scope and validation
 
-The released model has been validated against three reference cases spanning a wide
-range of temperature and oxidation state [^cite-tsai2021]: the hot Jupiter HD 189733b
+Tsai et al. (2021)[^cite-tsai2021] validate the released model against three reference cases spanning a wide
+range of temperature and oxidation state: the hot Jupiter HD 189733b
 (intercompared with Moses et al. (2011)[^cite-moses2011] and Venot et al. (2012)[^cite-venot2012]), Jupiter (low-temperature
 hydrocarbon and condensation chemistry), and present-day Earth (an oxidizing atmosphere
 with surface sources and sinks). The default configuration shipped in `config.py`
