@@ -23,7 +23,8 @@ Temperature-dependent photoabsorption cross sections are included for:
 | CO$_2$ | Venot et al. (2018)[^cite-venot2018]; 1160 K from ExoMol |
 | NH$_3$ | ExoMol |
 | O$_2$ | Frederick & Mentall (1982)[^cite-frederick1982]; Vattulainen et al. (1997)[^cite-vattulainen1997] |
-| SH, H$_2$S, OCS, CS$_2$ | Gorman et al. (2019)[^cite-gorman2019] |
+| SH | Gorman et al. (2019)[^cite-gorman2019] |
+| H$_2$S, OCS, CS$_2$ | Grosch et al. (2015)[^cite-grosch2015], at 423, 573 and 773 K |
 
 For H$_2$O the noisy data above 216 nm are fitted log-linearly as a conservative estimate.
 
@@ -67,3 +68,4 @@ These layer-resolved arrays then feed `compute_tau` (optical depth) and `compute
 [^cite-frederick1982]: J. E. Frederick, J. E. Mentall, *[Solar irradiance in the stratosphere: Implications for the Herzberg continuum absorption of O₂](https://doi.org/10.1029/gl009i004p00461)*, Geophysical Research Letters, 9, 461-464, 1982. [SciX](https://scixplorer.org/abs/1982GeoRL...9..461F/abstract).
 [^cite-vattulainen1997]: J. Vattulainen, L. Wallenius, J. Stenberg, R. Hernberg, V. Linna, *[Experimental Determination of SO₂, C₂H₂, and O₂ UV Absorption Cross Sections at Elevated Temperatures and Pressures](https://doi.org/10.1366/0003702971942312)*, Applied Spectroscopy, 51, 1311-1315, 1997. [SciX](https://scixplorer.org/abs/1997ApSpe..51.1311V/abstract).
 [^cite-gorman2019]: M. N. Gorman, S. N. Yurchenko, J. Tennyson, *[ExoMol molecular line lists XXXVI: X²Π-X²Π and A²Σ⁺-X²Π transitions of SH](https://doi.org/10.1093/mnras/stz2517)*, Monthly Notices of the Royal Astronomical Society, 490, 1652-1665, 2019. [SciX](https://scixplorer.org/abs/2019MNRAS.490.1652G/abstract).
+[^cite-grosch2015]: H. Grosch, A. Fateev, S. Clausen, *[UV absorption cross-sections of selected sulfur-containing compounds at temperatures up to 500 °C](https://doi.org/10.1016/j.jqsrt.2014.11.020)*, Journal of Quantitative Spectroscopy and Radiative Transfer, 154, 28-34, 2015. [SciX](https://scixplorer.org/abs/2015JQSRT.154...28G/abstract).
