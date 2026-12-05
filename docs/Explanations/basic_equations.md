@@ -66,8 +66,8 @@ diffusion coefficients $D_{zz}$ and thermal diffusion factors $\alpha_T$ in
 [`build_atm.Atm.mol_diff`](../Reference/api/build_atm.md). The latter scales a reference binary
 diffusion coefficient of the background gas `atm_base` (H$_2$, N$_2$, O$_2$ or CO$_2$) by molecular mass.
 Appendix A of Tsai et al. (2021)[^cite-tsai2021] takes this reference from Marrero & Mason (1972)[^cite-marrero1972]
-for H$_2$ and from Banks & Kockarts (1973)[^cite-banks1973] for N$_2$ and CO$_2$. In the code, O$_2$ also scales
-a Banks & Kockarts value, and CO$_2$ scales an H$_2$-CO$_2$ value.
+for H$_2$ and from Banks & Kockarts (1973)[^cite-banks1973] for N$_2$ and CO$_2$. The code differs in 2 places: an O$_2$ background takes
+the coefficient of the CO$_2$ case of the paper, $7.51\times10^{16}\,T^{0.759}$, and a CO$_2$ background takes $2.15\times10^{17}\,T^{0.750}$.
 
 ## Time integration
 

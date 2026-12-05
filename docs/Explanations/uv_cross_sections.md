@@ -23,13 +23,13 @@ Temperature-dependent photoabsorption cross sections are included for:
 | CO$_2$ | Venot et al. (2018)[^cite-venot2018]; 1160 K from ExoMol |
 | NH$_3$ | ExoMol |
 | O$_2$ | Frederick & Mentall (1982)[^cite-frederick1982]; Vattulainen et al. (1997)[^cite-vattulainen1997] |
-| SH | Gorman et al. (2019)[^cite-gorman2019] |
+| SH | Gorman et al. (2019)[^cite-gorman2019], above 314 nm |
 | H$_2$S, OCS (`COS` in VULCAN), CS$_2$ | Grosch et al. (2015)[^cite-grosch2015], at 423, 573 and 773 K |
 
 For H$_2$O the noisy data above 216 nm are fitted log-linearly as a conservative estimate.
 
 The headers of the H$_2$S, COS and CS$_2$ data files at 423, 573 and 773 K name Grosch et al. (2015); the room-temperature files of H$_2$S and COS name no source.
-Tsai et al. (2021) cite Gorman et al. (2019) for these 3 species; that work is a line list of SH and its isotopologues.
+In the text of Section 2.5, Tsai et al. (2021) cite Gorman et al. (2019) for these 3 species; that work is a line list of SH and its isotopologues.
 
 ## Interpolation scheme
 
