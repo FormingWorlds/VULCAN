@@ -1,9 +1,11 @@
-"""Stored long runs of molecular diffusion: the element columns of a chemistry replay and of
-coupled PROTEUS runs, read from tests/validation/data with their provenance."""
+"""Stored long runs of molecular diffusion: element columns of a chemistry replay and atom ratios
+of coupled PROTEUS runs, read from tests/validation/data. These tests run no VULCAN code; they
+check that the stored files are intact and hold the numbers on the Validation page."""
 
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -13,51 +15,61 @@ import pytest
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
 
 DATA = Path(__file__).resolve().parent / 'validation' / 'data'
-TIP_OP = 'f469111f05c16c5b'
-OWN_OP = '4e4909c273251ea5'
+OPS = {'boundary_gravity': 'f469111f05c16c5b', 'own_gravity': '4e4909c273251ea5'}
+
+
+def _checked(name):
+    """Return the text of a stored CSV after checking its sha256 against the provenance."""
+    prov = json.loads((DATA / 'vulcan_moldiff_long_runs_provenance.json').read_text())
+    raw = (DATA / name).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == prov['csv_sha256'][name]
+    return raw.decode().splitlines()
 
 
 def _replay():
-    """Return {case: (t [s], dH, dC, dO [%])} of the stored replay."""
+    """Return {case: array of (t [s], dH, dC, dO [%])} of the stored replay."""
     out = {}
-    with (DATA / 'vulcan_moldiff_replay.csv').open() as fh:
-        for row in csv.DictReader(fh):
-            out.setdefault(row['case'], []).append(
-                [float(row[k]) for k in ('t_s', 'dH_pct', 'dC_pct', 'dO_pct')]
-            )
+    for row in csv.DictReader(_checked('vulcan_moldiff_replay.csv')):
+        out.setdefault(row['case'], []).append(
+            [float(row[k]) for k in ('t_s', 'dH_pct', 'dC_pct', 'dO_pct')]
+        )
     return {k: np.array(v) for k, v in out.items()}
 
 
-def _coupled():
-    """Return the 20 stored coupled runs as dicts."""
-    with (DATA / 'vulcan_moldiff_coupled.csv').open() as fh:
-        return list(csv.DictReader(fh))
+def _at(run, t):
+    """Return the stored row nearest to time t [s]."""
+    return run[np.argmin(np.abs(run[:, 0] - t))]
 
 
-@pytest.mark.physics_invariant
-@pytest.mark.reference_pinned
-def test_the_replay_keeps_the_element_columns_until_1e16_s(validation_plot):
-    """With the gravity of each layer at the boundary rows the H, C and O columns stay within
-    0.01 % up to 4.4e15 s; rows with their own gravity change them by more than 4 % by
-    1.2e15 s. Past 1e16 s the boundary-gravity run still changes H by up to 3.1 %, 9 times
-    the 0.34 % of the run without molecular diffusion: a remainder of unknown cause."""
-    prov = json.loads((DATA / 'vulcan_moldiff_long_runs_provenance.json').read_text())
-    assert TIP_OP in prov['vulcan_moldiff_replay']['cases']['fix']
+def test_the_replay_element_columns_up_to_4e15_s_and_after_1e16_s(validation_plot):
+    """With the gravity of each layer at the boundary rows the H, C and O measures stay within
+    0.01 % up to 4.4e15 s; with their own gravity H falls by 4.04 % and C rises by 4.14 % by
+    1.16e15 s. After 1e16 s the boundary-gravity run changes H by up to 3.08 %, 2.77 % up to
+    the end of the run without molecular diffusion, which changes H by up to 0.34 %."""
     run = _replay()
     assert sorted(run) == ['base', 'fix', 'off']
+    for case, end in (('fix', 1.6314e19), ('off', 6.6273e18), ('base', 1.0424e16)):
+        t = run[case][:, 0]
+        assert np.all(np.isfinite(run[case])) and len(t) >= 90 and np.all(np.diff(t) > 0)
+        assert t[0] < 1e-7 and t[-1] == pytest.approx(end, rel=1e-4)
     fix, off, base = run['fix'], run['off'], run['base']
-    early = fix[:, 0] <= 4.4e15
-    assert np.abs(fix[early, 1:]).max() < 0.01
-    assert np.abs(base[base[:, 0] <= 1.2e15, 1:3]).max() > 4.0
-    assert np.abs(base[-1, 1:3]).min() > 25.0
-    late_fix = np.abs(fix[fix[:, 0] > 1e16, 1]).max()
-    late_off = np.abs(off[off[:, 0] > 1e16, 1]).max()
-    assert late_fix == pytest.approx(3.08, abs=0.01)
-    assert late_off == pytest.approx(0.338, abs=0.001)
-    assert late_fix > 5 * late_off
+    assert np.abs(fix[fix[:, 0] <= 4.4e15, 1:]).max() < 0.01
+    assert (
+        np.abs(fix[fix[:, 0] < 8.74e15, 1:]).max()
+        < 0.01
+        < np.abs(_at(fix, 8.7414e15)[1:]).max()
+    )
+    np.testing.assert_allclose(_at(base, 1.1626e15)[1:], [-4.041, 4.143, -0.480], atol=0.001)
+    np.testing.assert_allclose(base[-1, 1:], [-27.185, 29.036, -3.451], atol=0.001)
+    late = fix[fix[:, 0] > 1e16]
+    assert np.abs(late[:, 1]).max() == pytest.approx(3.082, abs=0.001)
+    assert late[np.argmax(np.abs(late[:, 1])), 0] == pytest.approx(9.314e18, rel=1e-3)
+    shared = fix[fix[:, 0] <= off[-1, 0], 1]
+    assert np.abs(shared).max() == pytest.approx(2.771, abs=0.001)
+    assert np.abs(off[off[:, 0] > 1e16, 1]).max() == pytest.approx(0.338, abs=0.001)
 
     def figure():
-        """Plot the change of the H column against time for the 3 cases."""
+        """Plot the change of the H measure against time for the 3 cases."""
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6.4, 4.2))
@@ -74,7 +86,7 @@ def test_the_replay_keeps_the_element_columns_until_1e16_s(validation_plot):
         ax.axvline(4.4e15, color='0.55', ls='--', lw=1)
         ax.set(
             xlabel='Model time [s]',
-            ylabel='|change of the H column| [%]',
+            ylabel='|change of the H measure| [%]',
             ylim=(floor / 2, 1e4),
             xlim=(1e10, 3e19),
         )
@@ -85,58 +97,66 @@ def test_the_replay_keeps_the_element_columns_until_1e16_s(validation_plot):
     validation_plot(figure, 'molecular_diffusion_long_replay')
 
 
-@pytest.mark.physics_invariant
-@pytest.mark.reference_pinned
-def test_the_coupled_runs_keep_the_atom_ratios_with_the_step_limit(validation_plot):
-    """In 20 coupled runs (2 operators, step limit on and off, 5 starts each) the operator with
-    the gravity of each layer keeps H/O and C/O within 1e-7 with the PROTEUS step limit, where
-    rows with their own gravity change them by 1.3e-4 to 1.5e-4; both reach the same CO
-    maximum to 1e-4. Without the limit the own-gravity runs change H/O by up to 78 %, the
-    boundary-gravity runs by up to 9.1 %."""
-    rows = _coupled()
-    assert len(rows) == 20
+def test_the_coupled_runs_atom_ratios_with_and_without_the_step_limit(validation_plot):
+    """In 20 coupled runs (2 operators, step limit on and off, starts 0 to 4) the gravity of each
+    layer changes H/O by at most 2.1e-8 with the step limit, own gravity by 1.49e-4; per start
+    both reach the same CO maximum to 3e-5. Without the limit H/O changes by up to 78 % (own
+    gravity) and 9.1 % (gravity of each layer)."""
     group = {}
-    for r in rows:
-        group.setdefault((r['operator'], r['step_limit']), []).append(r)
-    assert {k: len(v) for k, v in group.items()} == dict.fromkeys(group, 5) and len(group) == 4
-    assert {r['op_sha256_prefix'] for r in group[('boundary_gravity', 'on')]} == {TIP_OP}
-    assert {r['op_sha256_prefix'] for r in group[('own_gravity', 'on')]} == {OWN_OP}
-    ratio = {
-        k: np.array([[float(r['dHO_rel']), float(r['dCO_rel'])] for r in v])
+    for r in csv.DictReader(_checked('vulcan_moldiff_coupled.csv')):
+        group.setdefault((r['operator'], r['step_limit']), {})[int(r['start'])] = r
+    assert sorted(group) == [(o, s) for o in sorted(OPS) for s in ('off', 'on')]
+    for (op, _), runs in group.items():
+        assert sorted(runs) == [0, 1, 2, 3, 4]
+        assert {r['op_sha256_prefix'] for r in runs.values()} == {OPS[op]}
+        assert {r['termination'] for r in runs.values()} == {'converged to steady state'}
+    num = {
+        k: np.array(
+            [
+                [float(v[i][c]) for c in ('dHO_rel', 'dCO_rel', 'co_max_vmr', 'model_time_s')]
+                for i in range(5)
+            ]
+        )
         for k, v in group.items()
     }
-    co = {k: np.array([float(r['co_max_vmr']) for r in v]) for k, v in group.items()}
-    assert np.abs(ratio[('boundary_gravity', 'on')]).max() < 1e-7
-    assert 1e-4 < np.abs(ratio[('own_gravity', 'on')]).min()
+    assert all(
+        np.all(np.isfinite(a)) and np.all(a[:, 2:] > 0) and np.all(a[:, 2] < 1)
+        for a in num.values()
+    )
+    fix_on, own_on = num['boundary_gravity', 'on'], num['own_gravity', 'on']
+    assert np.abs(fix_on[:, :2]).max() < 2.2e-8 and fix_on[:, 0].max() < 0
+    np.testing.assert_allclose(own_on[:, :2], [[-1.491e-4, 1.329e-4]] * 5, rtol=1e-3)
+    np.testing.assert_allclose(fix_on[:, 2] / own_on[:, 2] - 1, 2.77e-5, atol=3e-6)
+    np.testing.assert_allclose(np.r_[fix_on[:, 3], own_on[:, 3]], 5.695e12, rtol=1e-3)
+    own_off, fix_off = num['own_gravity', 'off'], num['boundary_gravity', 'off']
     assert (
-        abs(co[('boundary_gravity', 'on')].mean() / co[('own_gravity', 'on')].mean() - 1) < 1e-4
+        own_off[:, 0].min() == pytest.approx(-0.784, abs=0.001) and own_off[:, 0].max() < -0.3
     )
-    assert np.abs(ratio[('own_gravity', 'off')][:, 0]).max() == pytest.approx(0.784, abs=0.001)
-    assert np.abs(ratio[('boundary_gravity', 'off')][:, 0]).max() == pytest.approx(
-        0.0907, abs=0.0005
-    )
-    assert all(r['termination'] == 'converged to steady state' for r in rows)
+    assert own_off[:, 1].max() == pytest.approx(0.854, abs=0.001) and own_off[:, 1].min() > 0.3
+    assert fix_off[:, 0].max() == pytest.approx(0.0907, abs=0.0005)
+    assert np.abs(fix_off[:, 1]).max() == pytest.approx(0.0877, abs=0.0005)
+    assert own_off[:, 3].max() < 4e16 < 2e19 < fix_off[:, 3].min()
 
     def figure():
-        """Plot |change of H/O| of each run against its model time."""
+        """Plot |relative change of H/O| of each run against its model time."""
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6.4, 4.2))
         floor = 1e-10  # values below it are drawn on it
         styles = {
             ('boundary_gravity', 'on'): ('o', 'gravity of each layer, step limit'),
-            ('own_gravity', 'on'): ('s', 'own gravity, step limit'),
+            ('own_gravity', 'on'): ('s', 'own gravity, step limit (5 runs overlap)'),
             ('boundary_gravity', 'off'): ('^', 'gravity of each layer, no limit'),
             ('own_gravity', 'off'): ('x', 'own gravity, no limit'),
         }
         for key, (marker, label) in styles.items():
-            t = np.array([float(r['model_time_s']) for r in group[key]])
+            a = num[key]
             ax.loglog(
-                t, np.maximum(np.abs(ratio[key][:, 0]), floor), marker, mfc='none', label=label
+                a[:, 3], np.maximum(np.abs(a[:, 0]), floor), marker, mfc='none', label=label
             )
         ax.set(
             xlabel='Model time at the end of the run [s]',
-            ylabel='|change of H/O|',
+            ylabel='|relative change of H/O|',
             ylim=(floor / 3, 3.0),
         )
         ax.minorticks_off()
