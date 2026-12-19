@@ -71,15 +71,15 @@ the coefficient of the CO$_2$ case of the paper, $7.51\times10^{16}\,T^{0.759}$,
 
 ### The molecular flux at an interface
 
-How does the code make sure that 2 neighbouring layers agree on the molecular flux between them? Each interface flux enters 2 equations: that of the layer below, with a minus sign, and that of the layer above, with a plus sign. The code builds both from the same numbers, so the flux that leaves one layer is the flux that enters the other.
+How does the code make sure that 2 neighbouring layers agree on the molecular flux between them? Each interface flux enters 2 equations, that of the layer below with a minus sign and that of the layer above with a plus sign, so both must use the same numbers.
 
-For the interface $\text{j}+1/2$ between layers $\text{j}$ and $\text{j}+1$, the gravity term of Eq. (2) is the mean of the 2 layers, each with its own gravity $g$:
+For the interface $\text{j}+1/2$ between layers $\text{j}$ and $\text{j}+1$, the gravity part of the upward flux of Eq. (2) pairs the density of each layer with the gravity $g$ of that layer:
 
-$$\frac{D_{\text{i}}}{2}\left(\frac{n_{\text{i},\text{j}}\, m_{\text{i}}\, g_{\text{j}}}{N_A k_B T_{\text{j}+1/2}} + \frac{n_{\text{i},\text{j}+1}\, m_{\text{i}}\, g_{\text{j}+1}}{N_A k_B T_{\text{j}+1/2}}\right)$$
+$$-\frac{D_{\text{i}}}{2\,k_B T_{\text{j}+1/2}}\left(n_{\text{i},\text{j}}\, m_{\text{i}}\, g_{\text{j}} + n_{\text{i},\text{j}+1}\, m_{\text{i}}\, g_{\text{j}+1}\right)$$
 
-Here $m_{\text{i}}$ is the molar mass, $N_A$ the Avogadro number and $T_{\text{j}+1/2}$ the interface temperature. Tsai et al. (2021)[^cite-tsai2021] Eq. 5 takes the mean mixing ratio times the inverse scale height at the interface instead. The same rule holds in the first and the last layer pair. In a column where gravity falls by 2 % from one layer to the next, a row that used its own gravity for its neighbour would add about 1 % of the gravity term (for similar densities in the 2 layers) to the flux at that interface, and the column would gain molecules there.
+Here $m_{\text{i}}$ is the mass of one molecule, as in $H_{\text{i}}$ above (the code stores the molar mass in g/mol and divides it by the Avogadro number $N_A$), and $T_{\text{j}+1/2}$ is the interface temperature. The minus sign means that gravity pulls the gas down. The same rule holds in the first and the last layer pair. Tsai et al. (2021)[^cite-tsai2021] Eq. 5 writes this term as the mean mixing ratio times the inverse scale height at the interface; the code uses number densities, which give the flux its units of molecules cm$^{-2}$ s$^{-1}$. In a column where gravity falls by 2 % from one layer to the next, a row that used its own gravity for its neighbour would change the gravity term at that interface by about 1 % (for similar densities in the 2 layers), and the column would gain molecules there.
 
-With these weights, the sum of $w_{\text{j}}\,\mathrm{d}n_{\text{i},\text{j}}/\mathrm{d}t$ over all layers is zero for every species, where $w_{\text{j}}$ is the mean of the 2 interface spacings of layer $\text{j}$, or the single spacing at the top and bottom layers.
+For transport alone and with no flux through the top and the bottom, the sum of $w_{\text{j}}\,\mathrm{d}n_{\text{i},\text{j}}/\mathrm{d}t$ over all layers is then zero for every species. Here $w_{\text{j}}$ is the width that the transport equations give layer $\text{j}$: the mean of its 2 interface spacings, or the single spacing at the top and bottom layers. These widths differ from the layer thicknesses of the grid, most near the ends of the column, so this sum is not the column over the layer thicknesses.
 
 **Where this is checked.** [Atoms in a closed column](../Validation/molecular_diffusion.md).
 

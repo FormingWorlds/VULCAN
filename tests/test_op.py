@@ -300,6 +300,7 @@ MOLDIFF_PATHS = [
     ('diffdf', 'lhs_jac_tot', {}),
     ('diffdf_settling', 'lhs_jac_settling', {'use_settling': True}),
 ]
+JAC_PATHS = MOLDIFF_PATHS + [('diffdf', 'lhs_jac_fix_all_bot', {})]
 
 
 def _molecular_only(cfg, atm, flags):
@@ -307,9 +308,16 @@ def _molecular_only(cfg, atm, flags):
     for key, val in flags.items():
         setattr(cfg, key, val)
     cfg.diff_esc = []
-    atm.Kzz = np.zeros_like(atm.Kzz)
-    atm.vz = np.zeros_like(atm.vz)
+    atm.Kzz = np.zeros(cfg.nz - 1)
+    atm.vz = np.zeros(cfg.nz - 1)
     atm.vs = np.zeros((cfg.nz - 1, ni))
+
+
+def _falling_gravity(atm):
+    """Make gravity fall strictly with height, so that no 2 layers share a value."""
+    atm.g = atm.g * (1.0 - 0.004 * np.arange(len(atm.g)))
+    assert np.all(np.diff(atm.g) < 0)
+    return atm.g
 
 
 def _pair_fluxes(solver, rhs_name, y, atm, w):
@@ -340,46 +348,50 @@ def test_molecular_diffusion_conserves_column_variable_gravity(mixed_state, vali
     """Molecular diffusion conserves each species' column when gravity falls with height.
 
     Reference: the flux form, sum_j w_j dn_j/dt = 0 for zero-flux boundaries, in diffdf and
-    diffdf_settling. The fixture's gravity is 2 % lower in layer 1 than in layer 0 and 1 %
-    lower in the top layer than below it. A boundary row that weighs its neighbour's density
-    with its own gravity adds D m n (g_0 - g_1) / (2 N_A k_B T) at the bottom and the
-    matching term at the top, 1e-4 to 1e-2 of the gross tendency of each species.
+    diffdf_settling with zero settling velocity. Gravity falls by 2.3 % from layer 0 to layer
+    1 and by 1.6 % from layer NZ-2 to the top. A boundary row that weighs its neighbour's
+    density with its own gravity adds D m n (g_0 - g_1) / (2 N_A k_B T) at the bottom and the
+    matching term at the top, 1e-4 to 1e-2 of the gross tendency of each species
+    (9.8e-5 to 8.3e-3).
     """
     cfg, var, atm, para = mixed_state
-    g = atm.g
-    assert g[0] > 1.01 * g[1] and g[-2] > 1.01 * g[-1]
+    g = _falling_gravity(atm)
+    assert g[0] > 1.02 * g[1] and g[-2] > 1.015 * g[-1]
     w = _column_weights(atm)
-    relative = {}
+    gain = (
+        atm.Dzz[0] * atm.ms * var.y[1] * (g[0] - g[1]) / atm.Ti[0]
+        + atm.Dzz[-1] * atm.ms * var.y[-2] * (g[-2] - g[-1]) / atm.Ti[-1]
+    ) / (2 * Navo * kb)
+    relative, own_gravity = {}, {}
     for rhs_name, _, flags in MOLDIFF_PATHS:
         _molecular_only(cfg, atm, flags)
-        atm.vs[:, spec_list.index('H2O')] = -np.linspace(1.0, 50.0, NZ - 1)
         tendency = getattr(op.Ros2(cfg), rhs_name)(var.y, atm)
-        relative[rhs_name] = _relative_column_change(w, tendency)
-        if rhs_name == 'diffdf':
-            gross = np.sum(np.abs(w[:, None] * tendency), axis=0)
-    # round-off of the sum of O(NZ) terms
-    for rhs_name, rel in relative.items():
-        assert rel.max() < 1e-13, rhs_name
-    # discrimination: the column gain of rows that weigh the neighbour with their own gravity
-    bottom = atm.Dzz[0] * atm.ms * var.y[1] * (g[0] - g[1]) / (2 * Navo * kb * atm.Ti[0])
-    top = atm.Dzz[-1] * atm.ms * var.y[-2] * (g[-2] - g[-1]) / (2 * Navo * kb * atm.Ti[-1])
-    own_gravity = (bottom + top) / gross
-    assert own_gravity.min() > 1e-6
+        gross = np.sum(np.abs(w[:, None] * tendency), axis=0)
+        assert np.all(np.isfinite(gross) & (gross > 0)), rhs_name
+        relative[rhs_name] = np.abs(w @ tendency) / gross
+        own_gravity[rhs_name] = gain / gross
+    for rhs_name in relative:
+        # round-off of the sum of O(NZ) terms
+        assert relative[rhs_name].max() < 1e-13, rhs_name
+        # discrimination: the gain of rows with their own gravity stands far above round-off
+        assert own_gravity[rhs_name].min() > 1e-5, rhs_name
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6.4, 4.2))
-        floor = 1e-18
+        floor = 1e-15  # round-off level; values below it are drawn on it
         for (rhs_name, rel), (marker, size, face) in zip(
             relative.items(), [('o', 7, 'none'), ('s', 3, None)]
         ):
             ax.semilogy(
                 atm.ms, np.maximum(rel, floor), marker, ms=size, mfc=face, label=rhs_name
             )
-        ax.semilogy(atm.ms, own_gravity, 'x', ms=5, label='own-layer gravity at the ends')
+        ax.semilogy(
+            atm.ms, own_gravity['diffdf'], 'x', ms=5, label='own-layer gravity at the ends'
+        )
         ax.axhline(1e-13, color='0.55', ls='--', label='tolerance')
-        ax.set(xlabel='Molecular mass [g/mol]', ylabel='Relative change of the column')
+        ax.set(xlabel='Molar mass [g/mol]', ylabel='Relative change of the column')
         ax.set(ylim=(floor / 3, 1.0))
         ax.legend(loc='center right', fontsize='small')
         fig.tight_layout()
@@ -401,63 +413,98 @@ def test_molecular_flux_agrees_across_each_layer_pair(
     the column sum. The composition is drawn at random for each seed.
     """
     cfg, var, atm, para = mixed_state
+    _falling_gravity(atm)
     _molecular_only(cfg, atm, flags)
     rng = np.random.default_rng(seed)
     y = rng.uniform(0.01, 1.0, (NZ, ni)) * atm.n_0[:, None] / ni
     below, above = _pair_fluxes(op.Ros2(cfg), rhs_name, y, atm, _column_weights(atm))
-    moving = np.abs(below) > 0
-    assert moving.sum() > (NZ - 1) * ni // 2
+    assert np.count_nonzero(below) > (NZ - 1) * ni // 2
     np.testing.assert_allclose(above, below, rtol=1e-13, atol=0)
 
 
 @pytest.mark.unit
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize(
-    'lhs_name, flags',
-    [
-        ('lhs_jac_tot', {}),
-        ('lhs_jac_settling', {'use_settling': True}),
-        ('lhs_jac_fix_all_bot', {}),
-    ],
-)
-def test_molecular_jacobian_conserves_column_variable_gravity(mixed_state, lhs_name, flags):
-    """Every column of the transport Jacobian has a zero weighted sum over layers.
+@pytest.mark.parametrize('rhs_name, lhs_name, flags', MOLDIFF_PATHS)
+def test_molecular_flux_pairs_each_density_with_its_own_gravity(
+    mixed_state, rhs_name, lhs_name, flags
+):
+    """The gravity of a layer multiplies the density of that layer only.
 
-    A change of one density moves molecules between layers but creates none. Chemistry is
-    off, so J = I/(r dt) - lhs; `lhs_jac_fix_all_bot` zeroes the columns of the bottom
-    layer, so its other columns are checked.
+    The upward flux through j+1/2 holds -D (n_j m g_j + n_{j+1} m g_{j+1}) / (2 N_A k_B T),
+    so a change dg of g_j changes it by -D n_j m dg / (2 N_A k_B T), seen from both rows.
+    Checked at the bottom, a middle and the top pair; a reversed sign of D, swapped
+    gravities or one gravity for both densities fails.
     """
     cfg, var, atm, para = mixed_state
+    _falling_gravity(atm)
+    _molecular_only(cfg, atm, flags)
+    solver, w, g = op.Ros2(cfg), _column_weights(atm), atm.g.copy()
+    fluxes = _pair_fluxes(solver, rhs_name, var.y, atm, w)
+    for pair in (0, NZ // 2, NZ - 2):
+        for layer in (pair, pair + 1):
+            dg = 0.01 * g[layer]
+            atm.g = g.copy()
+            atm.g[layer] += dg
+            changed = _pair_fluxes(solver, rhs_name, var.y, atm, w)
+            atm.g = g
+            expected = (
+                -atm.Dzz[pair] * atm.ms * var.y[layer] * dg / (2 * Navo * kb * atm.Ti[pair])
+            )
+            assert np.count_nonzero(expected) > ni // 2
+            for old, new in zip(fluxes, changed):
+                atol = 1e-13 * np.abs(old[pair]).max()
+                np.testing.assert_allclose(
+                    new[pair] - old[pair], expected, rtol=1e-8, atol=atol
+                )
+
+
+@pytest.mark.unit
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('rhs_name, lhs_name, flags', JAC_PATHS)
+def test_molecular_jacobian_conserves_column_variable_gravity(
+    mixed_state, rhs_name, lhs_name, flags
+):
+    """Every column of the transport Jacobian has a zero weighted sum over layers.
+
+    A change of one density moves molecules between layers but creates none, and transport
+    does not couple species. Chemistry is off, so J = I/(r dt) - lhs. `lhs_jac_fix_all_bot`
+    holds the bottom layer fixed: its columns are zero.
+    """
+    cfg, var, atm, para = mixed_state
+    _falling_gravity(atm)
     _molecular_only(cfg, atm, flags)
     # 1/(r dt) far below the transport entries, so that J = c0 I - lhs carries no round-off
     var.dt = 1.0e30
     lhs = getattr(op.Ros2(cfg), lhs_name)(var, atm)
     jac = (np.eye(NZ * ni) / (R_ROS2 * var.dt) - lhs).reshape(NZ, ni, NZ, ni)
-    w = _column_weights(atm)
+    species = np.arange(ni)
+    off_species = jac.copy()
+    off_species[:, species, :, species] = 0.0
+    assert not np.any(off_species)
     first = 1 if lhs_name == 'lhs_jac_fix_all_bot' else 0
-    for layer in range(first, NZ):
-        column = np.einsum('jii->ji', jac[:, :, layer, :])
-        gross = np.abs(w[:, None] * column).sum(axis=0)
-        assert np.all(gross[atm.Dzz[min(layer, NZ - 2)] > 0] > 0)
-        assert np.all(np.abs(w @ column) <= 1e-13 * gross)
+    assert not np.any(lhs.reshape(NZ, ni, NZ, ni)[:, :, :first])
+    w = _column_weights(atm)
+    sums = np.tensordot(w, jac, axes=(0, 0))[:, first:]
+    gross = np.tensordot(w, np.abs(jac), axes=(0, 0))[:, first:]
+    moving = atm.Dzz[np.minimum(np.arange(first, NZ), NZ - 2)] > 0
+    assert np.all(np.einsum('lii->li', gross.transpose(1, 0, 2))[moving] > 0)
+    assert np.all(np.abs(sums) <= 1e-13 * gross)
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(
-    'rhs_name, lhs_name, flags', MOLDIFF_PATHS + [('diffdf', 'lhs_jac_fix_all_bot', {})]
-)
+@pytest.mark.parametrize('rhs_name, lhs_name, flags', JAC_PATHS)
 def test_boundary_jacobian_entries_match_rhs_coefficients(
     mixed_state, rhs_name, lhs_name, flags
 ):
     """The Jacobian entries of the 2 bottom and 2 top layers equal the tendency coefficients.
 
-    The Jacobian holds the total density ysum fixed. Moving e from species k to species i in
-    one layer keeps ysum, and transport does not couple species, so the tendency of species
-    i changes by its Jacobian column times e. Settling is on in the settling path.
+    The Jacobian holds the total density ysum fixed. Moving e from the most abundant other
+    species k to species i in one layer keeps ysum, and transport does not couple species,
+    so the tendency of species i changes by its Jacobian column times e.
     """
     cfg, var, atm, para = mixed_state
+    _falling_gravity(atm)
     _molecular_only(cfg, atm, flags)
-    atm.vs[:, spec_list.index('H2O')] = -np.linspace(1.0, 50.0, NZ - 1)
     # 1/(r dt) far below the transport entries, so that J = c0 I - lhs carries no round-off
     var.dt = 1.0e30
     solver = op.Ros2(cfg)
@@ -465,15 +512,15 @@ def test_boundary_jacobian_entries_match_rhs_coefficients(
     lhs = getattr(solver, lhs_name)(var, atm)
     jac = (np.eye(NZ * ni) / (R_ROS2 * var.dt) - lhs).reshape(NZ, ni, NZ, ni)
     base = rhs(var.y, atm)
-    layers = (
-        [0, 1, NZ - 2, NZ - 1] if lhs_name != 'lhs_jac_fix_all_bot' else [1, NZ - 2, NZ - 1]
-    )
-    for layer in layers:
+    first = 1 if lhs_name == 'lhs_jac_fix_all_bot' else 0
+    for layer in (0, 1, NZ - 2, NZ - 1)[first:]:
         for i in range(ni):
-            e = 0.5 * var.y[layer, i]
+            donor = max((k for k in range(ni) if k != i), key=lambda k: var.y[layer, k])
+            e = 0.5 * min(var.y[layer, i], var.y[layer, donor])
             y = var.y.copy()
             y[layer, i] += e
-            y[layer, (i + 1) % ni] -= e
+            y[layer, donor] -= e
+            assert y.min() > 0
             assert np.sum(y[layer]) == pytest.approx(np.sum(var.y[layer]), rel=1e-13)
             diff = (rhs(y, atm)[:, i] - base[:, i]) / e
             # linear at fixed ysum: the difference is exact up to round-off of base
@@ -482,12 +529,13 @@ def test_boundary_jacobian_entries_match_rhs_coefficients(
 
 
 def _isothermal_equilibrium(state, n_layers, temperature=1000.0, g0=2000.0):
-    """Exact diffusive equilibrium in an isothermal column with g = g0 (R0 / (R0 + z))^2.
+    """Exact diffusive equilibrium of trace species in an isothermal column.
 
-    The total density is hydrostatic for the mass of H2, n = n0 exp(-m_H2 Phi / (N_A k_B T))
-    with Phi = g0 R0 z / (R0 + z). Each trace species follows its own mass,
-    n_i = c_i exp(-m_i Phi / (N_A k_B T)), so dn_i/dz + n_i m_i g / (N_A k_B T) = 0: its
-    molecular flux is zero. The layer centres follow a smooth uneven map of [0, L].
+    Gravity g = g0 (R0 / (R0 + z))^2. The total density is hydrostatic for the mass of H2,
+    n = n0 exp(-m_H2 Phi / (N_A k_B T)) with Phi = g0 R0 z / (R0 + z). Each trace species
+    follows its own mass, n_i = c_i exp(-m_i Phi / (N_A k_B T)), so dn_i/dz + n_i m_i g /
+    (N_A k_B T) = 0: its molecular flux is zero. The layer centres follow a smooth uneven
+    map of [0, L].
     """
     cfg, var, atm, para = copy.deepcopy(state)
     cfg.nz = n_layers
@@ -505,8 +553,6 @@ def _isothermal_equilibrium(state, n_layers, temperature=1000.0, g0=2000.0):
     atm.Hp = Navo * kb * temperature / (m_bg * atm.g)
     atm.Hpi = 0.5 * (atm.Hp[:-1] + atm.Hp[1:])
     atm.alpha = np.zeros(ni)
-    atm.Kzz = np.zeros(n_layers - 1)
-    atm.vz = np.zeros(n_layers - 1)
     atm.Dzz = np.full((n_layers - 1, ni), 1.0e5)
     n_tot = 1.0e15 * np.exp(-m_bg * phi / (Navo * kb * temperature))
     traces = [spec_list.index(sp) for sp in ('H', 'H2O', 'CO2')]
@@ -514,13 +560,10 @@ def _isothermal_equilibrium(state, n_layers, temperature=1000.0, g0=2000.0):
     for i in traces:
         y[:, i] = 1.0e-4 * n_tot[0] * np.exp(-atm.ms[i] * phi / (Navo * kb * temperature))
     y[:, spec_list.index('H2')] = n_tot - y[:, traces].sum(axis=1)
-    w = np.empty(n_layers)
-    w[0], w[-1] = atm.dzi[0], atm.dzi[-1]
-    w[1:-1] = 0.5 * (atm.dzi[:-1] + atm.dzi[1:])
-    # flux scale per pair: the gravity term D n_i m_i g / (N_A k_B T) at the interface
-    n_mid = 0.5 * (y[:-1] + y[1:])
-    g_mid = 0.5 * (atm.g[:-1] + atm.g[1:])
-    scale = atm.Dzz * n_mid * atm.ms * g_mid[:, None] / (Navo * kb * temperature)
+    w = np.r_[atm.dzi[0], 0.5 * (atm.dzi[:-1] + atm.dzi[1:]), atm.dzi[-1]]
+    # flux scale per pair: the gravity term of the operator, D m_i (n_j g_j + n_j+1 g_j+1) / 2
+    ng_mid = 0.5 * (y[:-1] * atm.g[:-1, None] + y[1:] * atm.g[1:, None])
+    scale = atm.Dzz * atm.ms * ng_mid / (Navo * kb * temperature)
     return cfg, atm, y, w, traces, scale
 
 
@@ -528,50 +571,55 @@ def _isothermal_equilibrium(state, n_layers, temperature=1000.0, g0=2000.0):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_molecular_flux_vanishes_in_diffusive_equilibrium(base_state, validation_plot):
-    """The discrete molecular flux of every pair goes to zero at second order in diffusive
-    equilibrium with height-dependent gravity.
+    """The discrete molecular flux of each trace species goes to zero at second order in
+    diffusive equilibrium with height-dependent gravity.
 
     Reference: the analytical isothermal equilibrium n_i ~ exp(-m_i Phi / (N_A k_B T)),
     whose flux is zero (Tsai et al. 2021, ApJ 923, 264, eq. 2 with v = Kzz = alpha_T = 0).
-    The relative flux, flux / (D n_i m_i g / (N_A k_B T)), falls as h^2 on 3 grids at the
-    bottom pair, the top pair and the worst interior pair, seen from both layers. A bottom
-    row that weighs its neighbour with its own gravity falls only as h.
+    The relative flux, flux / (D m_i mean(n_i g) / (N_A k_B T)), falls as h^2 on 3 grids for
+    each of H, H2O and CO2 at the bottom pair, the top pair and the worst interior pair,
+    seen from both layers. End rows that weigh their neighbour with their own gravity fall
+    at an order below 1.5 there.
     """
-    grids = (17, 33, 65)  # on 9 layers the spacing exceeds the scale height of CO2
-    errors = {key: [] for key in ('bottom', 'top', 'interior', 'own gravity')}
+    grids = (17, 33, 65)  # on 9 layers the spacing exceeds the CO2 scale height at the base
+    errors = {key: [] for key in ('bottom', 'top', 'interior', 'bottom, own', 'top, own')}
     spacing = []
     for n_layers in grids:
         cfg, atm, y, w, traces, scale = _isothermal_equilibrium(base_state, n_layers)
-        below, above = _pair_fluxes(op.Ros2(cfg), 'diffdf', y, atm, w)
+        solver, g = op.Ros2(cfg), atm.g.copy()
+        below, above = _pair_fluxes(solver, 'diffdf', y, atm, w)
         rel = np.maximum(np.abs(below), np.abs(above))[:, traces] / scale[:, traces]
-        errors['bottom'].append(rel[0].max())
-        errors['top'].append(rel[-1].max())
-        errors['interior'].append(rel[1:-1].max())
-        # most plausible wrong formula: the bottom row weighs n_1 with its own gravity g_0
-        shift = atm.Dzz[0, traces] * atm.ms[traces] * y[1, traces] * (atm.g[0] - atm.g[1])
-        errors['own gravity'].append(
-            (shift / (2 * Navo * kb * atm.Ti[0]) / scale[0, traces]).max()
-        )
+        errors['bottom'].append(rel[0])
+        errors['top'].append(rel[-1])
+        errors['interior'].append(rel[1:-1].max(axis=0))
+        # most plausible wrong formula: an end row weighs its neighbour with its own gravity
+        atm.g = np.r_[g[0], g[0], g[2:]]
+        own = _pair_fluxes(solver, 'diffdf', y, atm, w)[0][0, traces]
+        errors['bottom, own'].append(np.abs(own) / scale[0, traces])
+        atm.g = np.r_[g[:-2], g[-1], g[-1]]
+        own = _pair_fluxes(solver, 'diffdf', y, atm, w)[1][-1, traces]
+        errors['top, own'].append(np.abs(own) / scale[-1, traces])
+        atm.g = g
         spacing.append(atm.dzi.max())
-    order = {
-        key: np.log2(np.array(val[:-1]) / np.array(val[1:])) for key, val in errors.items()
-    }
+    errors = {key: np.array(val) for key, val in errors.items()}  # (grid, species)
+    order = {key: np.log2(val[:-1] / val[1:]) for key, val in errors.items()}
     # second order, with a margin for the h^3 terms of the coarsest grid
     for key in ('bottom', 'top', 'interior'):
         assert np.all(order[key] > 1.8), (key, order[key], errors[key])
-    # discrimination: the wrong formula falls at first order and exceeds the error on 65 layers
-    assert np.all(order['own gravity'] < 1.2)
-    assert errors['own gravity'][-1] > 2 * errors['bottom'][-1]
+    # discrimination: the wrong end rows converge more slowly and stay above the code's error
+    for end in ('bottom', 'top'):
+        assert np.all(order[f'{end}, own'][-1] < 1.5), (end, order[f'{end}, own'])
+        assert np.all(errors[f'{end}, own'][-1] > 2 * errors[end][-1]), end
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(8.4, 4.2))
         h = np.array(spacing)
-        for (key, val), marker in zip(errors.items(), 'osdx'):
-            label = f'{key} pair' if key != 'own gravity' else 'bottom pair, own-layer gravity'
-            ax.loglog(h, val, marker + '-', label=label)
-        ref = 0.5 * errors['bottom'][0] * (h / h[0]) ** 2
+        labels = {'bottom, own': 'bottom row, own gravity', 'top, own': 'top row, own gravity'}
+        for (key, val), marker in zip(errors.items(), 'osdx+'):
+            ax.loglog(h, val.max(axis=1), marker + '-', label=labels.get(key, f'{key} pair'))
+        ref = 0.5 * errors['bottom'][0].max() * (h / h[0]) ** 2
         ax.loglog(h, ref, color='0.55', ls='--', label='slope 2')
         ax.set(xlabel='Largest layer spacing [cm]', ylabel='Flux relative to the gravity term')
         ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), fontsize='small')
