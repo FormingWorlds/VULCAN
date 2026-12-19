@@ -1,0 +1,40 @@
+{
+ "vulcan_moldiff_replay": {
+  "what": "VULCAN chemistry alone on one stored AGNI atmosphere (CHO network, photochemistry on), integrated to steady state; relative change in percent of the H, C and O column (pressure-interface weights) from the first step; rows thinned to a log-spaced time grid plus the rows of each maximum",
+  "cases": {
+   "fix": "molecular diffusion with the gravity of each layer at the boundary rows (op.py sha256 prefix f469111f05c16c5b)",
+   "off": "molecular diffusion off",
+   "base": "boundary rows with their own gravity (op.py sha256 prefix 4e4909c273251ea5)"
+  },
+  "sources": {
+   "fix": {
+    "file": "vmol-runs/item4_fix/steps_q0_repeat/trace.csv",
+    "rows": 446,
+    "sha256": "1720d2d8313f21ea0df5cc91bdc299bcf91599fd4c85ba0157521d724ded71b4"
+   },
+   "off": {
+    "file": "vmol-runs/item4_fix/steps_q0_off/trace.csv",
+    "rows": 431,
+    "sha256": "1d2b1e54b227e7e23dbb5755e9ce7cdad65525f1354b95c22e77db0c92354f1a"
+   },
+   "base": {
+    "file": "vmol-runs/item4_base/steps_q0_repeat/trace.csv",
+    "rows": 566,
+    "sha256": "55e9fbc90a68e8197a0f5bc93a9310f9dc3bebee3886267c67a45586af9e9fd9"
+   }
+  },
+  "host": "norma2 (AMD EPYC 7713)"
+ },
+ "vulcan_moldiff_coupled": {
+  "what": "PROTEUS coupled AGNI and VULCAN runs, 2 operators x PROTEUS step limit on and off x 5 starts; start i scales the surface pressure by 1 + i * 1e-12; atom ratios H/O and C/O relative to the start, CO maximum volume mixing ratio",
+  "source": "coupled.csv, 20 rows",
+  "sha256": "3780ada4a92cd5f4bde85e6281955c4d8bda9150711e3e27c194946c095d51f6",
+  "host": "norma3 (Intel Xeon Gold 6148)"
+ },
+ "code": {
+  "VULCAN": "4e8cee4f458839af9dd1439ad61e04ad7743c20e (op.py of the tip, sha256 prefix f469111f05c16c5b)",
+  "PROTEUS": "380d89426e7f153c1292b459bcc7eb1baeb7e2f7",
+  "AGNI": "861d7a3375185b503f22cc6e0d6c4db2a920b46b",
+  "julia": "1.13.5"
+ }
+}

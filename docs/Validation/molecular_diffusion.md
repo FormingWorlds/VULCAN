@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-This page checks the molecular diffusion of VULCAN: the slow separation of gases by mass, in which gravity pulls heavy molecules down more strongly than light ones, so that each gas tends towards its own scale height. Transport with closed boundaries moves molecules between layers but must never create or destroy them. Validation here means that we run the code on a case where we know the right answer, from conservation or from an analytical solution, and check that the code gives it. The first case checks that the column keeps its molecules, and the second checks that the flux goes to zero in diffusive equilibrium. If the 2 layers of one interface used different numbers for its flux, transport would create or destroy molecules with no physical cause. Each case below says why it exists, what it tests, how we know the answer and why it matters, followed by a plot and the test details; the [overview](index.md) lists every case of the tab.
+This page checks the molecular diffusion of VULCAN: the slow separation of gases by mass, in which gravity pulls heavy molecules down more strongly than light ones, so that each gas tends towards its own scale height. Transport with closed boundaries moves molecules between layers but must never create or destroy them. Validation here means that we run the code on a case where we know the right answer, from conservation or from an analytical solution, and check that the code gives it. The first case checks that the column keeps its molecules, the second checks that the flux goes to zero in diffusive equilibrium, and the third shows the element columns over stored long runs. If the 2 layers of one interface used different numbers for its flux, transport would create or destroy molecules with no physical cause. Each case below says why it exists, what it tests, how we know the answer and why it matters, followed by a plot and the test details; the [overview](index.md) lists every case of the tab.
 
 ## The column keeps its molecules when gravity falls with height
 
@@ -51,5 +51,34 @@ This page checks the molecular diffusion of VULCAN: the slow separation of gases
     - Tolerance: for each trace species, the order of convergence, log2 of the ratio of the errors of 2 successive grids (each with twice the intervals of the one before), above 1.8 for the bottom pair, the top pair and the worst inner pair (measured: 1.97 to 2.03); for the end rows with their own gravity, an order below 1.5 from 33 to 65 layers (measured: 0.77 to 1.23) and an error on 65 layers more than 2 times that of the code
     - Test id: `tests/test_op.py::test_molecular_flux_vanishes_in_diffusive_equilibrium`
     - Command: `pytest tests/test_op.py::test_molecular_flux_vanishes_in_diffusive_equilibrium` (add `--validation-plots` to write the plot pair)
+
+## The element columns over long runs
+
+**Why this check exists.** The 2 cases above check one evaluation of the flux. A small loss per step can add up over the many steps of a long run.
+
+**What it shows.** This case reads stored runs, because the runs take hours. The first set is VULCAN alone on one stored AGNI atmosphere (CHO network, photochemistry on), run 3 times until VULCAN stops: with the boundary rows of the code, with boundary rows that use their own gravity, and with molecular diffusion off. For each run it records the change of the H, C and O columns from the first step, with each layer weighted by its pressure thickness. The second set is 20 runs of PROTEUS with AGNI and VULCAN coupled: the 2 operators, with the largest chemistry step limited to $10^{11}$ s or with a largest step of $10^{-4}$ times the run time, and 5 starts each whose surface pressures differ by 1 part in $10^{12}$. Each run records the change of its H/O and C/O ratios and its largest CO volume mixing ratio. The test checks that the stored files hold the numbers on this page.
+
+**How we know the right answer.** Chemistry and transport with closed boundaries keep every element column, so each change should stay at round-off. The run with molecular diffusion off shows what the rest of the model does over the same times.
+
+**Why it matters.** In a coupled run a column that drifts shifts the H/O and C/O ratios of the gas that the climate model receives.
+
+![Change of the H column against model time for the 2 operators and with molecular diffusion off](../assets/validation/molecular_diffusion_long_replay.svg#only-light){ width="80%" }
+![Change of the H column against model time for the 2 operators and with molecular diffusion off](../assets/validation/molecular_diffusion_long_replay_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The horizontal axis is the model time in s, the vertical axis the absolute change of the H column in percent; values below $10^{-6}$ % are drawn there. The dashed vertical line is at $4.4 \times 10^{15}$ s. With their own gravity the rows lose 4.0 % of H by $1.16 \times 10^{15}$ s and 27 % by the end of the run. With the gravity of each layer the change stays below 0.01 % up to $4.4 \times 10^{15}$ s.
+
+![Change of the H/O ratio at the end of each of 20 coupled runs against its model time](../assets/validation/molecular_diffusion_coupled_runs.svg#only-light){ width="80%" }
+![Change of the H/O ratio at the end of each of 20 coupled runs against its model time](../assets/validation/molecular_diffusion_coupled_runs_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Each marker is one coupled run: the horizontal axis is the model time at which it reached steady state, the vertical axis the absolute change of its H/O ratio. With the step limit both operators stop at $5.7 \times 10^{12}$ s with the same largest CO mixing ratio to 3 parts in $10^5$; the rows with the gravity of each layer keep H/O to $2 \times 10^{-8}$, the rows with their own gravity change it by $1.5 \times 10^{-4}$. Without the limit the runs go on to $10^{16}$ to $3 \times 10^{19}$ s, and both operators change H/O by much more.
+
+**Known limit.** Past $10^{16}$ s the rows with the gravity of each layer still change the H column, by up to 3.1 % in the replay and the H/O ratio by up to 9.1 % in the coupled runs without the step limit. The run with molecular diffusion off changes the H column by up to 0.34 % over the same times. The cause of this remainder is not known. In coupled runs, limit the largest chemistry step to $10^{11}$ s, as in the runs with the step limit above.
+
+??? info "Test details"
+    - Reference: conservation of each element column with closed boundaries; the run with molecular diffusion off as a control
+    - Checks on the stored runs: replay with the gravity of each layer below 0.01 % up to $4.4 \times 10^{15}$ s, with own gravity above 4 % by $1.2 \times 10^{15}$ s and above 25 % at the end, remainder past $10^{16}$ s 3.08 % against 0.338 % with molecular diffusion off; coupled runs with the step limit below $10^{-7}$ (gravity of each layer) and above $10^{-4}$ (own gravity), CO maxima within $10^{-4}$ of each other, without the limit 0.784 (own gravity) and 0.0907 (gravity of each layer)
+    - Data: `tests/validation/data/vulcan_moldiff_replay.csv`, `vulcan_moldiff_coupled.csv` and `vulcan_moldiff_long_runs_provenance.json` (code versions, hosts, how the runs were made)
+    - Test id: `tests/test_moldiff_long_runs.py` (unit tier)
+    - Command: `pytest tests/test_moldiff_long_runs.py` (add `--validation-plots` to write the plot pairs)
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
