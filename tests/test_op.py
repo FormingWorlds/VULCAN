@@ -517,7 +517,7 @@ def _isothermal_equilibrium(state, n_layers, temperature=1000.0, g0=2000.0):
     w = np.empty(n_layers)
     w[0], w[-1] = atm.dzi[0], atm.dzi[-1]
     w[1:-1] = 0.5 * (atm.dzi[:-1] + atm.dzi[1:])
-    # flux scale per pair: the drift term D n_i m_i g / (N_A k_B T) at the interface
+    # flux scale per pair: the gravity term D n_i m_i g / (N_A k_B T) at the interface
     n_mid = 0.5 * (y[:-1] + y[1:])
     g_mid = 0.5 * (atm.g[:-1] + atm.g[1:])
     scale = atm.Dzz * n_mid * atm.ms * g_mid[:, None] / (Navo * kb * temperature)
@@ -573,7 +573,7 @@ def test_molecular_flux_vanishes_in_diffusive_equilibrium(base_state, validation
             ax.loglog(h, val, marker + '-', label=label)
         ref = 0.5 * errors['bottom'][0] * (h / h[0]) ** 2
         ax.loglog(h, ref, color='0.55', ls='--', label='slope 2')
-        ax.set(xlabel='Largest layer spacing [cm]', ylabel='Flux relative to the drift term')
+        ax.set(xlabel='Largest layer spacing [cm]', ylabel='Flux relative to the gravity term')
         ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), fontsize='small')
         fig.tight_layout()
         return fig

@@ -2481,7 +2481,8 @@ class ODESolver(object):
         As `diffdf_no_mol`, plus the molecular flux
         phi_i = -D_i [n d(n_i/n)/dz + n_i (m_i g / (N_A k_B T) - 1/H_p + alpha_i / T dT/dz)],
         with m_i the molar mass and alpha_i the thermal diffusion factor, evaluated on the
-        interfaces.
+        interfaces. The term with g is the mean of n_i m_i g of the 2 layers of each interface,
+        each with its own gravity, so that both layers see the same flux.
 
         Parameters
         ----------

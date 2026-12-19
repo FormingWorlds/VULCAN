@@ -69,6 +69,20 @@ Appendix A of Tsai et al. (2021)[^cite-tsai2021] takes this reference from Marre
 for H$_2$ and from Banks & Kockarts (1973)[^cite-banks1973] for N$_2$ and CO$_2$. The code differs in 2 places: an O$_2$ background takes
 the coefficient of the CO$_2$ case of the paper, $7.51\times10^{16}\,T^{0.759}$, and a CO$_2$ background takes $2.15\times10^{17}\,T^{0.750}$.
 
+### The molecular flux at an interface
+
+How does the code make sure that 2 neighbouring layers agree on the molecular flux between them? Each interface flux enters 2 equations: that of the layer below, with a minus sign, and that of the layer above, with a plus sign. The code builds both from the same numbers, so the flux that leaves one layer is the flux that enters the other.
+
+For the interface $\text{j}+1/2$ between layers $\text{j}$ and $\text{j}+1$, the gravity term of Eq. (2) is the mean of the 2 layers, each with its own gravity $g$:
+
+$$\frac{D_{\text{i}}}{2}\left(\frac{n_{\text{i},\text{j}}\, m_{\text{i}}\, g_{\text{j}}}{N_A k_B T_{\text{j}+1/2}} + \frac{n_{\text{i},\text{j}+1}\, m_{\text{i}}\, g_{\text{j}+1}}{N_A k_B T_{\text{j}+1/2}}\right)$$
+
+Here $m_{\text{i}}$ is the molar mass, $N_A$ the Avogadro number and $T_{\text{j}+1/2}$ the interface temperature. Tsai et al. (2021)[^cite-tsai2021] Eq. 5 takes the mean mixing ratio times the inverse scale height at the interface instead. The same rule holds in the first and the last layer pair. In a column where gravity falls by 2 % from one layer to the next, a row that used its own gravity for its neighbour would add about 1 % of the gravity term (for similar densities in the 2 layers) to the flux at that interface, and the column would gain molecules there.
+
+With these weights, the sum of $w_{\text{j}}\,\mathrm{d}n_{\text{i},\text{j}}/\mathrm{d}t$ over all layers is zero for every species, where $w_{\text{j}}$ is the mean of the 2 interface spacings of layer $\text{j}$, or the single spacing at the top and bottom layers.
+
+**Where this is checked.** [Atoms in a closed column](../Validation/molecular_diffusion.md).
+
 ## Time integration
 
 The stiff ODE system is integrated with a **second-order Rosenbrock** method of Verwer et al. (1999)[^cite-verwer1999] in
