@@ -335,23 +335,57 @@ def _pair_fluxes(solver, rhs_name, y, atm, w):
 
 @pytest.mark.unit
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('rhs_name, lhs_name, flags', MOLDIFF_PATHS)
-def test_molecular_diffusion_conserves_column_variable_gravity(
-    mixed_state, rhs_name, lhs_name, flags
-):
+@pytest.mark.reference_pinned
+def test_molecular_diffusion_conserves_column_variable_gravity(mixed_state, validation_plot):
     """Molecular diffusion conserves each species' column when gravity falls with height.
 
-    The fixture's gravity drops by 2 % across the bottom pair of layers and by 1 % across
-    the top pair. A boundary row that weighs its neighbour's density with its own gravity
-    adds D m n (g_0 - g_1) / (2 N_A k_B T) per species, 1e-4 to 1e-2 of the gross tendency.
+    Reference: the flux form, sum_j w_j dn_j/dt = 0 for zero-flux boundaries, in diffdf and
+    diffdf_settling. The fixture's gravity is 2 % lower in layer 1 than in layer 0 and 1 %
+    lower in the top layer than below it. A boundary row that weighs its neighbour's density
+    with its own gravity adds D m n (g_0 - g_1) / (2 N_A k_B T) at the bottom and the
+    matching term at the top, 1e-4 to 1e-2 of the gross tendency of each species.
     """
     cfg, var, atm, para = mixed_state
-    assert atm.g[0] > 1.01 * atm.g[1] and atm.g[-2] > 1.01 * atm.g[-1]
-    _molecular_only(cfg, atm, flags)
-    atm.vs[:, spec_list.index('H2O')] = -np.linspace(1.0, 50.0, NZ - 1)
-    tendency = getattr(op.Ros2(cfg), rhs_name)(var.y, atm)
+    g = atm.g
+    assert g[0] > 1.01 * g[1] and g[-2] > 1.01 * g[-1]
+    w = _column_weights(atm)
+    relative = {}
+    for rhs_name, _, flags in MOLDIFF_PATHS:
+        _molecular_only(cfg, atm, flags)
+        atm.vs[:, spec_list.index('H2O')] = -np.linspace(1.0, 50.0, NZ - 1)
+        tendency = getattr(op.Ros2(cfg), rhs_name)(var.y, atm)
+        relative[rhs_name] = _relative_column_change(w, tendency)
+        if rhs_name == 'diffdf':
+            gross = np.sum(np.abs(w[:, None] * tendency), axis=0)
     # round-off of the sum of O(NZ) terms
-    assert _relative_column_change(_column_weights(atm), tendency).max() < 1e-13
+    for rhs_name, rel in relative.items():
+        assert rel.max() < 1e-13, rhs_name
+    # discrimination: the column gain of rows that weigh the neighbour with their own gravity
+    bottom = atm.Dzz[0] * atm.ms * var.y[1] * (g[0] - g[1]) / (2 * Navo * kb * atm.Ti[0])
+    top = atm.Dzz[-1] * atm.ms * var.y[-2] * (g[-2] - g[-1]) / (2 * Navo * kb * atm.Ti[-1])
+    own_gravity = (bottom + top) / gross
+    assert own_gravity.min() > 1e-6
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        floor = 1e-18
+        for (rhs_name, rel), (marker, size, face) in zip(
+            relative.items(), [('o', 7, 'none'), ('s', 3, None)]
+        ):
+            ax.semilogy(
+                atm.ms, np.maximum(rel, floor), marker, ms=size, mfc=face, label=rhs_name
+            )
+        ax.semilogy(atm.ms, own_gravity, 'x', ms=5, label='own-layer gravity at the ends')
+        ax.axhline(1e-13, color='0.55', ls='--', label='tolerance')
+        ax.set(xlabel='Molecular mass [g/mol]', ylabel='Relative change of the column')
+        ax.set(ylim=(floor / 3, 1.0))
+        ax.legend(loc='center right', fontsize='small')
+        fig.tight_layout()
+        return fig
+
+    validation_plot(figure, 'molecular_diffusion_column_variable_gravity')
 
 
 @pytest.mark.unit
