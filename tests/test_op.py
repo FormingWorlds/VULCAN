@@ -12,6 +12,7 @@ import os
 import pickle
 import subprocess
 import sys
+from functools import partial
 
 import numpy as np
 import pytest
@@ -564,6 +565,22 @@ def test_jacobian_entries_match_rhs_coefficients(
             # linear at fixed ysum: the difference is exact up to round-off of base
             atol = 1e-12 * np.abs(base[:, i]).max() / e
             np.testing.assert_allclose(jac[:, i, layer, i], diff, rtol=1e-9, atol=atol)
+
+
+def test_direct_transport_jacobian_matches_ros2(mixed_state, monkeypatch):
+    """Compare J with the Ros2 matrix at fixed total density and zero chemical rates.
+
+    Supply the layer count that jac_tot omits in the call to symjac. This isolates
+    the transport coefficients and leaves the solver call path unchanged.
+    """
+    cfg, var, atm, _ = mixed_state
+    _falling_gravity(atm)
+    _molecular_only(cfg, atm, {})
+    solver = op.Ros2(cfg)
+    monkeypatch.setattr(op, 'achemjac', partial(op.achemjac, nz=cfg.nz))
+    var.dt = 1e30
+    expected = np.eye(NZ * ni) / (R_ROS2 * var.dt) - solver.lhs_jac_tot(var, atm)
+    np.testing.assert_allclose(solver.jac_tot(var, atm), expected, rtol=1e-12, atol=1e-27)
 
 
 def _isothermal_equilibrium(state, n_layers, temperature=1000.0, g0=2000.0):

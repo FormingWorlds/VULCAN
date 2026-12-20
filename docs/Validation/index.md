@@ -9,7 +9,8 @@ This tab lists the tests that compare VULCAN with an independent result: a publi
 | [Stellar irradiation](stellar_irradiation.md) | Top-of-atmosphere flux | `tests/test_integration_quick.py::test_top_of_atmosphere_flux_is_diluted_stellar_spectrum` | stellar input file diluted by (R_star / a)^2, interpolated with numpy | integration tier; plot pair |
 | [Molecular diffusion](molecular_diffusion.md#the-column-keeps-its-molecules-when-gravity-falls-with-height) | Column budget with gravity that falls with height | `tests/test_op.py::test_molecular_diffusion_conserves_column_variable_gravity` | flux form of the transport equations, zero-flux boundaries | unit tier; plot pair |
 | [Molecular diffusion](molecular_diffusion.md#the-flux-vanishes-in-diffusive-equilibrium) | Flux in diffusive equilibrium | `tests/test_op.py::test_molecular_flux_vanishes_in_diffusive_equilibrium` | analytical isothermal equilibrium, second-order convergence | unit tier; plot pair |
-| [Molecular diffusion](molecular_diffusion.md#the-element-columns-over-long-runs) | Element columns over stored long runs | `tests/test_moldiff_long_runs.py` | conservation of each element column; run with molecular diffusion off | unit tier; 2 plot pairs; stored runs, not run in the test |
+| [Molecular diffusion](molecular_diffusion.md#pressure-weighted-changes-in-a-chemistry-replay) | Pressure-weighted changes | `tests/test_moldiff_long_runs.py::test_the_replay_pressure_weighted_changes` | chemistry replay with three transport choices | unit tier, stored data, plot pair |
+| [Molecular diffusion](molecular_diffusion.md#atom-ratios-in-coupled-runs) | H/O and C/O in coupled runs | `tests/test_moldiff_long_runs.py::test_the_coupled_atom_ratios_at_two_step_limits` | initial atmosphere and stored final ratios | unit tier, stored data, plot pair |
 | Chemical kinetics | none yet | | | no published or analytical benchmark of the chemistry is tested yet |
 
 ## Numerical checks
@@ -21,10 +22,11 @@ Two tests compare the linear solvers with `numpy.linalg.solve` on the same matri
 
 ## Plots written by the tests
 
-A case with a plot pair shows the tested values against their reference in a light and a dark version. The test writes the pair with the same numbers it asserts, through the `validation_plot` fixture of proteus-mpl. This command writes all pairs to `docs/assets/validation/`:
+A case with a plot pair shows the tested values against their reference in a light and a dark version. The test writes the pair with the same numbers it asserts, through the `validation_plot` fixture of proteus-mpl. These commands write all pairs to `docs/assets/validation/`:
 
 ```console
 pytest -m reference_pinned tests --validation-plots
+pytest tests/test_moldiff_long_runs.py --validation-plots
 ```
 
-Without `--validation-plots` the tests assert and write nothing. The command makes every plot again; commit only the pair of the case you changed, because the bytes match only for the same matplotlib and Pillow versions. The integration cases need the FastChem executable (`make` in `fastchem_vulcan/`).
+Without `--validation-plots` the tests assert and write nothing. Commit only the pair of the case you changed, because the bytes match only for the same matplotlib and Pillow versions. The integration cases need the FastChem executable (`make` in `fastchem_vulcan/`).

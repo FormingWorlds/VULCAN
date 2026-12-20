@@ -1,61 +1,7 @@
 {
- "vulcan_moldiff_replay": {
-  "what": "VULCAN alone on one stored AGNI atmosphere (CHO network, photochemistry on), 3 runs until the VULCAN stop criterion: boundary rows with the gravity of each layer (fix), with their own gravity (base), molecular diffusion off (off).",
-  "measure": "B_E = sum_j dp_j (sum_i n_ij A_iE) / (sum_i n_ij m_i), dp_j the pressure thickness of layer j, A_iE the atoms of element E in species i, m_i the molar mass; column dH_pct etc. = 100 (B_E / B_E,0 - 1), B_E,0 from the state before the first step. Since dp_j / rho_j = g_j dz_j, B_E weights the atoms of each layer with its gravity; the transport conserves sum_j w_j n_ij (tests/test_op.py), not B_E.",
-  "inputs": {
-   "source": "stored PROTEUS run b1/vaspread/q0 (VULCAN 26.11.18, model time 3.287e15 s)",
-   "100p000_atm.nc": "113dbf41d6f993b1aae8532485a22427232de49f983495304911b6414eaa9850",
-   "100.sflux": "735fc36cf992904e897b7e6234e14de40ba361f7c8edadbe017eb4bc52add8a7",
-   "100p000_chem.nc": "814890f9720a3069016ac4e9cedb7c67b835dca67e793edacf12934ed381a6a0",
-   "note": "the inputs are not in the repository (size); 17 of the 31 levels of the atmosphere lie below 200 K (lowest 127 K), and VULCAN prints that temperatures exceed the valid range of its Gibbs free energy data"
-  },
-  "settings": "rtol 0.9, yconv_cri 0.05, slope_cri 1e-4, yconv_min 0.5, loss_eps 0.1, update_frq 50, runtime 1e22 s, dt_max 1e18 s, count_max 30000 (vulcan_cfg.txt of the fix run)",
-  "driver": {
-   "history.py sha256": "fba0f9dd7058a53cf05299eaf833bdae6564f3358ee75ba6896ac1cd766e6d64",
-   "regrid.py sha256": "1fe9478a60150e6829eafb3283eb07e4c0c1cfb41ce4fb85c5e133845fc3157c"
-  },
-  "traces": {
-   "fix": {
-    "file": "vmol-runs/item4_fix/steps_q0_repeat/trace.csv",
-    "rows": 446,
-    "sha256": "1720d2d8313f21ea0df5cc91bdc299bcf91599fd4c85ba0157521d724ded71b4"
-   },
-   "off": {
-    "file": "vmol-runs/item4_fix/steps_q0_off/trace.csv",
-    "rows": 431,
-    "sha256": "1d2b1e54b227e7e23dbb5755e9ce7cdad65525f1354b95c22e77db0c92354f1a"
-   },
-   "base": {
-    "file": "vmol-runs/item4_base/steps_q0_repeat/trace.csv",
-    "rows": 566,
-    "sha256": "55e9fbc90a68e8197a0f5bc93a9310f9dc3bebee3886267c67a45586af9e9fd9"
-   }
-  },
-  "thinning": "thin_replay.py (sha256 76bcc6af65e3661de3ffd866fd3990f663a6cb9b3bdaac2b8bbe51e1404415a5): rows nearest to 90 log-spaced times; per element the largest absolute change overall and after 1e16 s; the largest |H| up to the end of the off run; the first row above 0.01 %; rows nearest to and at or before 1.16e15 s and 4.4e15 s; first and last row",
-  "host": "norma2 (AMD EPYC 7713)",
-  "operator": {
-   "fix": "op.py sha256 prefix f469111f05c16c5b",
-   "base": "op.py sha256 prefix 4e4909c273251ea5"
-  }
- },
- "vulcan_moldiff_coupled": {
-  "what": "PROTEUS coupled AGNI and VULCAN runs, 2 operators x PROTEUS step limit on and off x 5 starts; start i scales the surface pressure by 1 + i * 1e-12; atom ratios H/O and C/O relative to the start, CO maximum volume mixing ratio",
-  "measure": "ratio change = (sum_j n_Hj dz_j / sum_j n_Oj dz_j) / (X_H / X_O of the bottom layer of the initial snapshot, coupled.py snap[\"x\"][0]) - 1 with n_j = p_j / (k T_j) times the atom count of the mixing ratios, likewise C/O; co_max_vmr the largest CO mixing ratio of the column",
-  "driver": {
-   "coupled.py sha256": "a4a1405673e7c65302aac47045c49671006764a4c3b701818872465e133c0344",
-   "source csv sha256": "3780ada4a92cd5f4bde85e6281955c4d8bda9150711e3e27c194946c095d51f6"
-  },
-  "step_limit": "on: the 1e11 s chemistry step limit of PROTEUS tl/agni-continuum; off: dt_max = runtime * 1e-4",
-  "host": "norma3 (Intel Xeon Gold 6148)"
- },
- "code": {
-  "VULCAN": "4e8cee4f458839af9dd1439ad61e04ad7743c20e (op.py of the tip, sha256 prefix f469111f05c16c5b)",
-  "PROTEUS": "380d89426e7f153c1292b459bcc7eb1baeb7e2f7",
-  "AGNI": "861d7a3375185b503f22cc6e0d6c4db2a920b46b",
-  "julia": "1.13.5"
- },
- "csv_sha256": {
-  "vulcan_moldiff_replay.csv": "02cafa1dff92075b5853f5e81068c393dba47f5d0b8aff6d9f89d6954a2ee170",
-  "vulcan_moldiff_coupled.csv": "cb75e84863ecce2613e8ee72e8ada3e11f11ccab936eec7aa40ffb1429cec88a"
- }
+"vulcan_moldiff_replay":{"driver":{"PROTEUS files sha256":{"input/dummy.toml":"bbc1489e33dc104549db682f820f2d71a06bc7b7627cb901557c55bf0eb1443a","src/proteus/atmos_chem/vulcan.py":"3c2fd12a6fe41a688ba9fdbc6d04b1e1b59c1838b64df1be5410f961162e704f","src/proteus/config/_atmos_chem.py":"affe6eb81f2772e68b95a8ebb08ea6af465190605c070f0fa293b4cfde18533c"},"command":"python history.py repeat with each operator, python history.py off with fix. The driver expects p and v source trees, q0data and compiled CHO reactions.","configuration":"PROTEUS input/dummy.toml, atmos_clim.module=agni, atmos_chem.module=vulcan, vulcan.network=CHO, photo_on=true, couple_agni=false, moldiff_on=false only for off, network_compiled=true. Start with ZeroHelpfileRow and the fields below.","helpfile":{"CO2_vmr":0.3,"H2O_vmr":0.6,"H2_vmr":0.1,"P_surf":10,"R_int":6371000,"R_star":695700000.0,"T_surf":1500,"Time":100,"gravity":9.81,"semimajorax":149597870700.0},"history.py sha256":"fba0f9dd7058a53cf05299eaf833bdae6564f3358ee75ba6896ac1cd766e6d64","regrid.py sha256":"1fe9478a60150e6829eafb3283eb07e4c0c1cfb41ce4fb85c5e133845fc3157c"},"host":"norma2 (AMD EPYC 7713)","inputs":{"100.sflux":"735fc36cf992904e897b7e6234e14de40ba361f7c8edadbe017eb4bc52add8a7","100p000_atm.nc":"113dbf41d6f993b1aae8532485a22427232de49f983495304911b6414eaa9850","100p000_chem.nc":"814890f9720a3069016ac4e9cedb7c67b835dca67e793edacf12934ed381a6a0","note":"The atmosphere and spectrum supply the replay. The chemistry file supplies metadata only. Below 200 K are 17 of 31 AGNI levels (minimum 127 K) and 18 of 31 chemistry input levels (minimum 180 K). The Gibbs data warning applies to the chemistry grid.","source":"stored PROTEUS run b1/vaspread/q0 (VULCAN 26.11.18, model time 3.287e15 s)"},"measure":"B_E = sum_j dp_j N_Ej / sum_i(n_ij M_i), with N_Ej = sum_i(n_ij A_iE). Each layer has its own denominator. dp_j is pressure thickness, n_ij number density, A_iE atoms per molecule and M_i molar mass in g/mol. dE_pct = 100 (B_E/B_E_initial - 1) relative to the state before step 1. Transport widths w_j differ from dp_j / sum_i(n_ij M_i).","operator":{"base":"op.py sha256 prefix 4e4909c273251ea5","fix":"op.py sha256 prefix f469111f05c16c5b","off":"op.py sha256 prefix f469111f05c16c5b"},"settings":"rtol 0.9, yconv_cri 0.05, slope_cri 1e-4, yconv_min 0.5, loss_eps 0.1, update_frq 50, runtime 1e22 s, dt_max 1e18 s, count_max 30000 (vulcan_cfg.txt of the fix run)","thinning":"thin_replay.py (sha256 76bcc6af65e3661de3ffd866fd3990f663a6cb9b3bdaac2b8bbe51e1404415a5): rows nearest in log time to 90 log-spaced times; per element the largest absolute change overall and after 1e16 s; the largest |H| up to the end of the off run; the first row with any absolute change above 0.01 %; rows nearest to and at or before 1.16e15 s and 4.4e15 s; first and last row. The two explicit targets use linear distance. Sort unique indices and write each number with %.6e.","traces":{"base":{"file":"vmol-runs/item4_base/steps_q0_repeat/trace.csv","rows":566,"sha256":"55e9fbc90a68e8197a0f5bc93a9310f9dc3bebee3886267c67a45586af9e9fd9"},"fix":{"file":"vmol-runs/item4_fix/steps_q0_repeat/trace.csv","rows":446,"sha256":"1720d2d8313f21ea0df5cc91bdc299bcf91599fd4c85ba0157521d724ded71b4"},"off":{"file":"vmol-runs/item4_fix/steps_q0_off/trace.csv","rows":431,"sha256":"1d2b1e54b227e7e23dbb5755e9ce7cdad65525f1354b95c22e77db0c92354f1a"}},"what":"VULCAN alone on one stored AGNI atmosphere (CHO network, photochemistry on), 3 runs until the VULCAN stop criterion: boundary rows with the gravity of each layer (fix), with their own gravity (base), molecular diffusion off (off)."},
+"vulcan_moldiff_coupled":{"driver":{"command":"From the PROTEUS tree with VULCAN_SRC and PYTHONPATH set to the selected source and OUT to the results file, run python coupled.py LABEL LIMIT 5 for LABEL fix or base and LIMIT on or off.","configuration":"tests/integration/test_integration_vulcan_agni_climate.py, _make_snapshot and _hf_row with P_surf = 10 (1 + i 1e-12) bar, i = 0 to 4. Fixed 1500 K surface, H2O/CO2/H2 = 0.6/0.3/0.1, 30 levels, Proudspire 64, no rainout, oceans, Rayleigh scattering or AGNI chemistry. Set atmos_chem.module=vulcan, photo_on=true, network=CHO, make_funs=true, couple_agni=true, agni_call_frq=0, agni_T_rtol=0.01, agni_max_calls=10.","coupled.py sha256":"a4a1405673e7c65302aac47045c49671006764a4c3b701818872465e133c0344","source csv sha256":"3780ada4a92cd5f4bde85e6281955c4d8bda9150711e3e27c194946c095d51f6"},"host":"norma3 (Intel Xeon Gold 6148)","measure":"For E = H or C, sum_j (p_j/T_j) dz_j sum_i x_ij A_iE in the final chemistry column and divide by the analogous O sum. dz is the difference of adjacent zl interfaces. Divide this ratio by the initial AGNI top layer ratio (snapshot x[0], H/O = 7/6 and C/O = 1/4) and subtract one. The initial mixture is uniform. The transport widths w are absent.","step_limit":"runtime = 1e22 s. on retains the PROTEUS coupled maximum step of 1e11 s. off sets dt_max to runtime times 1e-4 (1e18 s) at entry to vulcan.run_vulcan. Both use the steady state criteria in the replay settings.","what":"AGNI and VULCAN in PROTEUS with two gravity prescriptions, two maximum steps and five pressure starts. co_max_vmr is the largest final CO volume mixing ratio over height."},
+"code":{"AGNI":"861d7a3375185b503f22cc6e0d6c4db2a920b46b","PROTEUS coupled":"380d89426e7f153c1292b459bcc7eb1baeb7e2f7","VULCAN":"4e8cee4f458839af9dd1439ad61e04ad7743c20e (coupled checkout for both operators, distinguished by op.py digest)","julia":"1.13.5","op.py":{"4e8cee4f458839af9dd1439ad61e04ad7743c20e":"f469111f05c16c5ba49148ea171b33875f49db742cfe73dc8315a4f66ca36473","5b51f0ee6385b1933dba7788199547a29a6fe984":"4e4909c273251ea519211fb9347154ec472fcbf5fcc19e92a378259fc00744ec"}},
+"csv_sha256":{"vulcan_moldiff_coupled.csv":"8a87f726ab553b9c2dc62854da61cede5febc11066d04fd5be2d5338d02821ff","vulcan_moldiff_replay.csv":"02cafa1dff92075b5853f5e81068c393dba47f5d0b8aff6d9f89d6954a2ee170"},
+"scope":"The CSV files reproduce the figures. The original drivers, profiles and full traces are separate archives. CSV checksums use LF line endings. Archive checksums use original bytes."
 }

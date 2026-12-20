@@ -2,7 +2,9 @@
 
 ## What this page checks
 
-This page checks the molecular diffusion of VULCAN: gravity pulls heavy molecules down more strongly than light ones, so each gas tends towards its own scale height. Transport with closed boundaries moves molecules between layers but must never create or destroy them. We run the code on cases with a known answer, from conservation or an analytical solution. The first case checks that the column keeps its molecules, the second checks that the flux goes to zero in diffusive equilibrium, and the third shows stored long runs. If the 2 layers of one interface used different numbers for its flux, transport would create or destroy molecules with no physical cause. The [overview](index.md) lists every case of the tab.
+Gravity separates light and heavy gases. Molecular diffusion can move molecules between layers of a closed atmosphere, but it must conserve each species in the absence of reactions. If two layers assign different fluxes to their shared interface, PROTEUS can pass a different gas mixture to the AGNI climate model.
+
+The first two cases test conservation and diffusive equilibrium. The last two compare stored chemistry and climate runs. Each case gives the reference, the result and a command to repeat the check. The [overview](index.md) lists all cases.
 
 ## The column keeps its molecules when gravity falls with height
 
@@ -26,18 +28,18 @@ This page checks the molecular diffusion of VULCAN: gravity pulls heavy molecule
     - Command: `pytest tests/test_op.py::test_molecular_diffusion_conserves_column_variable_gravity` (add `--validation-plots` to write the plot pair)
     - Related tests in the same file:
         - `test_molecular_flux_agrees_across_each_layer_pair`: both layers of every pair compute the same flux, to 1e-13, for 3 random compositions
-        - `test_molecular_flux_pairs_each_density_with_its_own_gravity`: a 1 % change of the gravity of any one layer, with temperature, scale heights and densities held fixed, changes the flux of its 2 pairs by the term of that layer's density alone, to 1e-8 of that term plus 1e-13 of the old flux, and leaves every other pair unchanged
-        - `test_molecular_flux_thermal_term_follows_eq2`: a change of the thermal diffusion factor $\alpha_T$ changes the flux of every pair by the thermal term of Tsai et al. (2021)[^cite-tsai2021] Eq. 2, $-D\,n\,\alpha_T\,T^{-1}\,\mathrm{d}T/\mathrm{d}z$, to 1e-8 of that term plus 1e-13 of the old flux
-        - `test_molecular_jacobian_conserves_column_variable_gravity`: the same sum for every column of the 3 solver Jacobians. These hold the total density fixed, and at fixed total density transport couples no species; the tendency itself recomputes the total density, so its full derivative has cross-species terms that the solver leaves out. For `lhs_jac_fix_all_bot` the solver matrix has zero columns for the bottom layer, and the test checks the other columns
-        - `test_jacobian_entries_match_rhs_coefficients`: at fixed total density, the Jacobian entries of every layer that is not held fixed equal the coefficients of the tendency, also with a settling velocity that differs at every interface
+        - `test_molecular_flux_pairs_each_density_with_its_own_gravity` changes one gravity by 1 %. Only the corresponding density term changes, at one interface for an end layer and two for an interior layer.
+        - `test_molecular_flux_thermal_term_follows_eq2` varies the thermal diffusion factor and checks the thermal term in Eq. 2 of Tsai et al. (2021)[^cite-tsai2021].
+        - `test_molecular_jacobian_conserves_column_variable_gravity` checks the column sum of each solver Jacobian. It excludes the prescribed bottom columns of `lhs_jac_fix_all_bot`.
+        - `test_jacobian_entries_match_rhs_coefficients` compares the free entries with tendency differences at fixed total density, including a case with settling. The solver Jacobians omit derivatives of the total density.
 
 ## The flux vanishes in diffusive equilibrium
 
-**Why this check exists.** The first case shows that the column keeps its molecules, and a related test shows that the 2 rows of each pair agree on one flux. Neither shows that they agree on the right flux: a wrong formula used in both rows would still conserve the column.
+**Why this check exists.** Both rows can agree on an incorrect flux. Here the exact flux is zero. The test supplies gravity at layer centres. Its convergence rate applies only to this choice.
 
 **What it tests.** The test builds an isothermal column at 1000 K, with gravity $g = g_0 \left(R_0/(R_0+z)\right)^2$, where $z$ is the height in cm, $g_0$ = 2000 cm/s² and $R_0$ is twice the height of the column. The total density follows hydrostatic balance for H$_2$. In this H$_2$ background, 3 trace species (H, H$_2$O and CO$_2$) each follow their own equilibrium profile, $n_i \propto \exp\left(-m_i \Phi / (k_B T)\right)$. Here $m_i$ is the mass of one molecule, $\Phi = g_0 R_0 z/(R_0+z)$ is the gravitational potential and $k_B$ is the Boltzmann constant. The test computes the molecular flux of each trace species through every interface, from both layers, on 3 grids of 17, 33 and 65 layers. It divides the flux by the gravity term of the code, $D_i m_i (n_{i,j} g_j + n_{i,j+1} g_{j+1})/(2 k_B T)$, where $D_i$ is the molecular diffusion coefficient in cm²/s.
 
-**How we know the right answer.** In diffusive equilibrium the downward pull of gravity balances the upward diffusion along the density gradient of each trace species exactly, so its flux is zero (Tsai et al. (2021)[^cite-tsai2021], Eq. 2, with no wind, no eddy diffusion and no thermal diffusion). The H$_2$ background is not itself in diffusive equilibrium, so the test checks only the trace species. The discrete flux is not exactly zero, but the scheme is second order: as the layer spacing goes to zero, halving it divides the flux by a factor that tends to 4. The test gives each layer the gravity at its centre height. The grid builder of VULCAN evaluates the gravity of a layer at its lower interface above the reference pressure and at its upper interface below it, which adds an error of first order in the layer spacing; this page does not check that case.
+**How we know the right answer.** In diffusive equilibrium the downward pull of gravity balances the upward diffusion along the density gradient of each trace species exactly, so its flux is zero (Tsai et al. (2021)[^cite-tsai2021], Eq. 2, with no wind, no eddy diffusion and no thermal diffusion). The H$_2$ background is not itself in diffusive equilibrium, so the test checks only the trace species. With centre values, halving the layer spacing reduces the leading error by a factor of four. The VULCAN grid builder evaluates gravity at an interface towards the reference pressure. That displacement introduces a first-order error which this test excludes.
 
 **Why it matters.** An end row that weighs its neighbour with its own gravity is only first order: as the spacing goes to zero, halving it divides its error by a factor that tends to 2, against 4 in the rest of the column. On a fine grid this error at the 2 ends then dominates the error of the whole column.
 
@@ -52,45 +54,56 @@ This page checks the molecular diffusion of VULCAN: gravity pulls heavy molecule
     - Test id: `tests/test_op.py::test_molecular_flux_vanishes_in_diffusive_equilibrium`
     - Command: `pytest tests/test_op.py::test_molecular_flux_vanishes_in_diffusive_equilibrium` (add `--validation-plots` to write the plot pair)
 
-## The element columns over long runs
+## Pressure-weighted changes in a chemistry replay
 
-The 2 cases above check one evaluation of the flux; a small loss per step can add up over a long run. The runs take hours, so the tests read stored results and run no VULCAN code.
+**Why this check exists.** A small difference in flux can affect the composition after many steps. The two long-run tests read stored results. They reproduce the plots without rerunning the solvers. The original drivers and inputs are separate from the repository.
 
-### A chemistry replay on one atmosphere
+**What it tests.** VULCAN runs CHO photochemistry on one AGNI atmosphere with three choices for molecular diffusion. The boundary rows use each layer's gravity or their own gravity for both densities, or molecular diffusion is off. For element $E$ the replay records the percentage change from the initial value of
 
-**What it tests.** VULCAN runs alone on one stored AGNI atmosphere (CHO network, photochemistry on) until its stop criterion: with the boundary rows of the code, with boundary rows that use their own gravity, and with molecular diffusion off. For each element $E$ it records $B_E = \sum_j \Delta p_j N_{E,j}/\rho_j$, with $\Delta p_j$ the pressure thickness, $N_{E,j}$ the atoms of $E$ per volume and $\rho_j$ the mass density of layer $j$, relative to the state before the first step.
+$$
+B_E = \sum_j \frac{\Delta p_j N_{E,j}}{\sum_i n_{ij} M_i}.
+$$
 
-**How we know the right answer.** Since $\Delta p_j/\rho_j = g_j \Delta z_j$, $B_E$ weights each layer with its gravity, while the transport conserves the column without that weight. So $B_E$ can change when atoms move between layers, also with exact conservation. The run with molecular diffusion off shows how much it changes from the rest of the model.
+Here $\Delta p_j$ is the pressure thickness of layer $j$, $N_{E,j}$ its number density of atoms of $E$, $n_{ij}$ the number density of species $i$ and $M_i$ its molar mass in g/mol.
 
-**Why it matters.** A loss of atoms at the boundary rows changes the composition of a long run.
+**How we know the right answer.** The reference is the stored time series. The denominator equals $N_A\rho_j$, where $N_A$ is the Avogadro constant and $\rho_j$ the mass density. Hydrostatic balance gives $\Delta p_j/\rho_j \simeq g_j\Delta z_j$ for a thin layer. The ratio $\Delta p_j/(N_A\rho_j w_j)$ varies between layers. Redistribution can therefore change $B_E$ even when transport conserves $\sum_j w_j N_{E,j}$ exactly.
+
+**Why it matters.** A change in $B_E$ alone cannot establish atom loss. Suppressing molecular diffusion changes the chemical trajectory, so the difference between runs cannot isolate the cause.
 
 ![Change of the H measure against model time for the 2 operators and with molecular diffusion off](../assets/validation/molecular_diffusion_long_replay.svg#only-light){ width="80%" }
 ![Change of the H measure against model time for the 2 operators and with molecular diffusion off](../assets/validation/molecular_diffusion_long_replay_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the model time in s, the vertical axis the absolute change of $B_\mathrm{H}$ in percent; values below $10^{-6}$ % are drawn there. The dashed vertical line is at $4.4 \times 10^{15}$ s. With their own gravity (solid) the rows lose 4.0 % of H and gain 4.1 % of C by about $1.16 \times 10^{15}$ s, and 27 % and 29 % by the end. With the gravity of each layer (dashed) H, C and O stay within 0.01 % up to $4.4 \times 10^{15}$ s, and first pass it at $8.7 \times 10^{15}$ s.
+**How to read the plot.** The curves show the absolute change in $B_\mathrm{H}$ against time in seconds, with a floor of $10^{-6}$ %. The vertical line marks $4.4\times10^{15}$ s. With each layer's gravity (dashed), the first samples beyond 0.01 % occur at $8.74\times10^{15}$ s for H and C and $1.75\times10^{16}$ s for O. With the boundary row's gravity (solid), the H and C measures change by −4.04 % and +4.14 % at $1.16\times10^{15}$ s and by −27.18 % and +29.04 % at the last step.
 
-**Known limit.** After $10^{16}$ s the run with the gravity of each layer changes $B_\mathrm{H}$ by up to 3.1 % (at $9.3 \times 10^{18}$ s), and by up to 2.8 % before $6.6 \times 10^{18}$ s, the end of the run without molecular diffusion, which changes it by up to 0.34 %. Molecular diffusion moves atoms between layers of different gravity, so part of this can come from the weight in $B_E$; the cause is not known. 17 of the 31 levels of this atmosphere lie below 200 K, and VULCAN warns that this is outside the range of its Gibbs free energy data.
+Between $10^{16}$ s and the end of the run without molecular diffusion ($6.63\times10^{18}$ s), the largest absolute H changes are 2.77 % with each layer's gravity and 0.338 % without molecular diffusion (dotted). The dashed curve reaches 3.082 % at $9.31\times10^{18}$ s. The chemistry input has 18 of 31 levels below 200 K (minimum 180 K), outside the Gibbs data range. The AGNI input has 17 (minimum 127 K).
 
-### Coupled runs
+??? info "Test details"
+    - Reference: `tests/validation/data/vulcan_moldiff_replay.csv` and `vulcan_moldiff_long_runs_provenance.json` in the same directory.
+    - Tolerance: 0.001 percentage points for the quoted changes against the stored values, relative tolerance $10^{-6}$ for sample times before rounding for display.
+    - Test id: `tests/test_moldiff_long_runs.py::test_the_replay_pressure_weighted_changes`
+    - Command: `pytest tests/test_moldiff_long_runs.py -k pressure_weighted --validation-plots`
 
-**What it tests.** 20 stored PROTEUS runs couple VULCAN to AGNI: the 2 operators, each with the largest chemistry step limited to $10^{11}$ s (on PROTEUS `tl/agni-continuum`) or to $10^{-4}$ times the run time, and 5 starts each whose surface pressures differ by 1 part in $10^{12}$. Each run records the relative change of its column H/O and C/O ratios and its largest CO mixing ratio.
+## Atom ratios in coupled runs
 
-**How we know the right answer.** If every element column is kept, H/O and C/O stay fixed.
+**Why this check exists.** Changes in relative abundances can affect the composition that AGNI receives.
 
-**Why it matters.** A drift of one element against another changes the gas that the climate model receives.
+**What it tests.** PROTEUS couples VULCAN to AGNI for both gravity choices. Each uses maximum chemistry steps of $10^{11}$ and $10^{18}$ s, each with five starts at $10(1+i\times10^{-12})$ bar for $i=0,\ldots,4$.
+
+**How we know the right answer.** The initial mixture contains 60 % water, 30 % carbon dioxide and 10 % hydrogen by volume. The driver takes H/O and C/O from the top AGNI layer. For this uniform mixture they equal the column ratios, 7/6 and 1/4. The final ratios use the column sums of atomic abundances per molecule weighted by $p_j\Delta z_j/T_j$. Here $p_j$ is pressure, $T_j$ temperature and $\Delta z_j$ geometric thickness. The common Boltzmann factor cancels. Each result is the final ratio divided by its initial reference, minus one.
+
+**Why it matters.** The geometric thickness differs from the transport width. Even a closed transport budget cannot guarantee constant ratios under this measure.
 
 ![Relative change of H/O at the end of each of 20 coupled runs against its model time](../assets/validation/molecular_diffusion_coupled_runs.svg#only-light){ width="80%" }
 ![Relative change of H/O at the end of each of 20 coupled runs against its model time](../assets/validation/molecular_diffusion_coupled_runs_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each marker is one run; the 5 squares overlap. The horizontal axis is the model time at the stop, the vertical axis the absolute relative change of H/O. With the step limit both operators stop at $5.7 \times 10^{12}$ s, with the same CO maximum to 3 parts in $10^5$; H/O changes by at most $2.1 \times 10^{-8}$ with the gravity of each layer and by $1.5 \times 10^{-4}$ with own gravity.
+**How to read the plot.** Each marker gives the absolute relative H/O change at the stop time. The five squares overlap. With the shorter step limit both operators stop near $5.70\times10^{12}$ s. The maximum CO mixing ratios differ by less than 3 parts in $10^5$ per start. H/O changes by less than $2.2\times10^{-8}$ with each layer's gravity and by about −0.000149 with the boundary row's gravity.
 
-**Known limit.** Without the step limit the runs go on to $10^{16}$ to $3 \times 10^{19}$ s, and H/O changes by up to 78 % with own gravity and 9.1 % with the gravity of each layer. These runs differ from the limited ones in step size and in run time, so they do not show which causes the change.
+With the relaxed limit the respective H/O ranges are −1.74 % to +9.07 % and −78.4 % to −32.8 %. Stop times range from $2.36$ to $3.36\times10^{19}$ s for the first group and $1.11$ to $3.76\times10^{16}$ s for the second. Both the step size and duration differ, so the comparison cannot separate their effects.
 
 ??? info "Test details"
-    - Reference: conservation of each element; molecular diffusion off as a control
-    - Checks: file sha256 against the provenance, ordered finite times, the 5 starts and code version of each group, the numbers on this page
-    - Data: `tests/validation/data/vulcan_moldiff_replay.csv`, `vulcan_moldiff_coupled.csv` and `vulcan_moldiff_long_runs_provenance.json` (inputs, settings, code versions, hosts, measures, row selection)
-    - Test id: `tests/test_moldiff_long_runs.py` (unit tier)
-    - Command: `pytest tests/test_moldiff_long_runs.py` (add `--validation-plots` to write the plot pairs)
+    - Reference: `tests/validation/data/vulcan_moldiff_coupled.csv` and the same provenance record.
+    - Tolerance: the bounds above for the shorter steps, 0.1 % for their stop times and own-gravity ratio changes. For relaxed steps the relative tolerance is $10^{-6}$ on the stored extrema of both ratio changes and stop times.
+    - Test id: `tests/test_moldiff_long_runs.py::test_the_coupled_atom_ratios_at_two_step_limits`
+    - Command: `pytest tests/test_moldiff_long_runs.py -k coupled --validation-plots`
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
