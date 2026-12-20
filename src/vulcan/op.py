@@ -2481,7 +2481,8 @@ class ODESolver(object):
         As `diffdf_no_mol`, plus the molecular flux
         phi_i = -D_i [n d(n_i/n)/dz + n_i (m_i g / (N_A k_B T) - 1/H_p + alpha_i / T dT/dz)],
         with m_i the molar mass and alpha_i the thermal diffusion factor, evaluated on the
-        interfaces.
+        interfaces. The term with g is the mean of n_i m_i g of the 2 layers of each interface,
+        each with its own gravity, so that both layers see the same flux.
 
         Parameters
         ----------
@@ -2571,7 +2572,7 @@ class ODESolver(object):
             1
         ] + 1.0 / (dzi[0]) * Dzz[0] / 2.0 * (
             -1.0 / Hpi[0]
-            + ms * g[0] / (Navo * kb * Ti[0])
+            + ms * g[1] / (Navo * kb * Ti[0])
             + alpha / Ti[0] * (Tco[1] - Tco[0]) / dzi[0]
         )
         Ci[0] = 0
@@ -2587,7 +2588,7 @@ class ODESolver(object):
             ysum[nz - 1] + ysum[nz - 2]
         ) / 2.0 / ysum[nz - 2] - 1.0 / (dzi[-1]) * Dzz[-1] / 2.0 * (
             -1.0 / Hpi[-1]
-            + ms * g[-1] / (Navo * kb * Ti[-1])
+            + ms * g[-2] / (Navo * kb * Ti[-1])
             + alpha / Ti[-1] * (Tco[-1] - Tco[-2]) / dzi[-1]
         )
 
@@ -2802,7 +2803,7 @@ class ODESolver(object):
             / 2.0
             * (
                 -1.0 / Hpi[0]
-                + ms * g[0] / (Navo * kb * Ti[0])
+                + ms * g[1] / (Navo * kb * Ti[0])
                 + alpha / Ti[0] * (Tco[1] - Tco[0]) / dzi[0]
             )
             - ((vs[0] < 0) * vs[0]) / dzi[0]
@@ -2840,7 +2841,7 @@ class ODESolver(object):
             / 2.0
             * (
                 -1.0 / Hpi[-1]
-                + ms * g[-1] / (Navo * kb * Ti[-1])
+                + ms * g[-2] / (Navo * kb * Ti[-1])
                 + alpha / Ti[-1] * (Tco[-1] - Tco[-2]) / dzi[-1]
             )
             + ((vs[-1] > 0) * vs[-1]) / dzi[-1]
@@ -3293,7 +3294,7 @@ class ODESolver(object):
             ysum[1] + ysum[0]
         ) / (2.0 * ysum[1]) + 1.0 / (dzi[0]) * Dzz[0] / 2.0 * (
             -1.0 / Hpi[0]
-            + ms * g[0] / (Navo * kb * Ti[0])
+            + ms * g[1] / (Navo * kb * Ti[0])
             + alpha / Ti[0] * (Tco[1] - Tco[0]) / dzi[0]
         )
 
@@ -3328,7 +3329,7 @@ class ODESolver(object):
             -1
         ] / 2.0 * (
             -1.0 / Hpi[-1]
-            + ms * g[-1] / (Navo * kb * Ti[-1])
+            + ms * g[-2] / (Navo * kb * Ti[-1])
             + alpha / Ti[-1] * (Tco[-1] - Tco[-2]) / dzi[-1]
         )
 
@@ -3499,7 +3500,7 @@ class ODESolver(object):
             ysum[1] + ysum[0]
         ) / (2.0 * ysum[1]) + 1.0 / (dzi[0]) * Dzz[0] / 2.0 * (
             -1.0 / Hpi[0]
-            + ms * g[0] / (Navo * kb * Ti[0])
+            + ms * g[1] / (Navo * kb * Ti[0])
             + alpha / Ti[0] * (Tco[1] - Tco[0]) / dzi[0]
         )
 
@@ -3534,7 +3535,7 @@ class ODESolver(object):
             -1
         ] / 2.0 * (
             -1.0 / Hpi[-1]
-            + ms * g[-1] / (Navo * kb * Ti[-1])
+            + ms * g[-2] / (Navo * kb * Ti[-1])
             + alpha / Ti[-1] * (Tco[-1] - Tco[-2]) / dzi[-1]
         )
 
@@ -3949,7 +3950,7 @@ class ODESolver(object):
             ysum[1] + ysum[0]
         ) / (2.0 * ysum[1]) + 1.0 / (dzi[0]) * Dzz[0] / 2.0 * (
             -1.0 / Hpi[0]
-            + ms * g[0] / (Navo * kb * Ti[0])
+            + ms * g[1] / (Navo * kb * Ti[0])
             + alpha / Ti[0] * (Tco[1] - Tco[0]) / dzi[0]
         )
 
@@ -3984,7 +3985,7 @@ class ODESolver(object):
             -1
         ] / 2.0 * (
             -1.0 / Hpi[-1]
-            + ms * g[-1] / (Navo * kb * Ti[-1])
+            + ms * g[-2] / (Navo * kb * Ti[-1])
             + alpha / Ti[-1] * (Tco[-1] - Tco[-2]) / dzi[-1]
         )
 
@@ -4269,7 +4270,7 @@ class ODESolver(object):
             / 2.0
             * (
                 -1.0 / Hpi[0]
-                + ms * g[0] / (Navo * kb * Ti[0])
+                + ms * g[1] / (Navo * kb * Ti[0])
                 + alpha / Ti[0] * (Tco[1] - Tco[0]) / dzi[0]
             )
             - ((vs[0] < 0) * vs[0]) / dzi[0]
@@ -4320,7 +4321,7 @@ class ODESolver(object):
             / 2.0
             * (
                 -1.0 / Hpi[-1]
-                + ms * g[-1] / (Navo * kb * Ti[-1])
+                + ms * g[-2] / (Navo * kb * Ti[-1])
                 + alpha / Ti[-1] * (Tco[-1] - Tco[-2]) / dzi[-1]
             )
             + ((vs[-1] > 0) * vs[-1]) / dzi[-1]

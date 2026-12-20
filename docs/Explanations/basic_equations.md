@@ -69,13 +69,27 @@ Appendix A of Tsai et al. (2021)[^cite-tsai2021] takes this reference from Marre
 for H$_2$ and from Banks & Kockarts (1973)[^cite-banks1973] for N$_2$ and CO$_2$. The code differs in 2 places: an O$_2$ background takes
 the coefficient of the CO$_2$ case of the paper, $7.51\times10^{16}\,T^{0.759}$, and a CO$_2$ background takes $2.15\times10^{17}\,T^{0.750}$.
 
+### The molecular flux at an interface
+
+How does the code make sure that 2 neighbouring layers agree on the molecular flux between them? Each interface flux enters 2 equations, that of the layer below with a minus sign and that of the layer above with a plus sign, so both must use the same numbers.
+
+For the interface $\text{j}+1/2$ between layers $\text{j}$ and $\text{j}+1$, the gravity part of the upward flux of Eq. (2) pairs the density of each layer with the gravity $g$ of that layer:
+
+$$-\frac{D_{\text{i}}}{2\,k_B T_{\text{j}+1/2}}\left(n_{\text{i},\text{j}}\, m_{\text{i}}\, g_{\text{j}} + n_{\text{i},\text{j}+1}\, m_{\text{i}}\, g_{\text{j}+1}\right)$$
+
+Here $m_{\text{i}}$ is the mass of one molecule, as in $H_{\text{i}}$ above (the code stores the molar mass in g/mol and divides it by the Avogadro number $N_A$), and $T_{\text{j}+1/2}$ is the interface temperature. The minus sign means that gravity pulls the gas down. The same rule holds in the first and the last layer pair. Tsai et al. (2021)[^cite-tsai2021] Eq. 5, as printed, multiplies this term by the interface mixing ratio $X_{\text{i},\text{j}+1/2}$ alone, which lacks the total density that a number flux needs. The code uses the number densities $n_{\text{i},\text{j}}$, which give the flux its units of molecules cm$^{-2}$ s$^{-1}$, and it averages the products of density and gravity of the 2 layers instead of multiplying interface means.
+
+For transport alone and with no flux through the top and the bottom, the sum of $w_{\text{j}}\,\mathrm{d}n_{\text{i},\text{j}}/\mathrm{d}t$ over all layers is then zero for every species. Here $w_{\text{j}}$ is the width that the transport equations give layer $\text{j}$. It is the mean distance from its centre to the centres of its 2 neighbours. At either end it is the distance to the only neighbouring centre. These widths differ from the layer thicknesses of the grid, most near the ends of the column, so this sum is not the column over the layer thicknesses.
+
+**Where this is checked.** [Atoms in a closed column](../Validation/molecular_diffusion.md).
+
 ## Time integration
 
 The stiff ODE system is integrated with a **second-order Rosenbrock** method of Verwer et al. (1999)[^cite-verwer1999] in
 [`op.Ros2.solver`](../Reference/api/op.md#vulcan.op.Ros2.solver). For $\mathrm{d}n/\mathrm{d}t = f(n)$,
 explicit (forward-Euler) differencing is cheap but unstable at the large steps stiff chemistry
 needs, while fully implicit (backward-Euler) differencing is stable but requires an expensive
-Newton–Raphson iteration for $n_{\text{k}+1}$. The Rosenbrock method is *linearly implicit*: it uses
+Newton-Raphson iteration for $n_{\text{k}+1}$. The Rosenbrock method is *linearly implicit*: it uses
 the Jacobian $J \equiv \partial f/\partial n$ directly, avoiding iteration. The two-stage,
 second-order scheme is
 
@@ -105,8 +119,8 @@ $n^*_{\text{k}+1} = n_{\text{k}} + \Delta t\, g_1$ is the embedded first-order e
 $$\Delta t_{\text{k}+1} = \Delta t_{\text{k}} \cdot \mathrm{clamp}\!\left(0.9\,(\mathrm{rtol}/\mathcal{E})^{1/2},\ r_{\min},\ r_{\max}\right) \tag{7}$$
  
 where `rtol` is the desired relative tolerance and 0.9 is a safety factor. The step-change
-factor is bounded to $[r_{\min}, r_{\max}] = [0.5,\ 2]$ — the config parameters `dt_var_min`
-and `dt_var_max` — and the step itself to $[10^{-8},\ 10^{18}]$ s (`dt_min`, `dt_max`). A step
+factor is bounded to $[r_{\min}, r_{\max}] = [0.5,\ 2]$ (the config parameters `dt_var_min`
+and `dt_var_max`) and the step itself to $[10^{-8},\ 10^{18}]$ s (`dt_min`, `dt_max`). A step
 with $\mathcal{E} > \mathrm{rtol}$ is rejected and retried with a smaller stepsize.
  
 Steady state is declared in [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration.conv)
