@@ -165,3 +165,27 @@ def test_the_coupled_runs_atom_ratios_with_and_without_the_step_limit(validation
         return fig
 
     validation_plot(figure, 'molecular_diffusion_coupled_runs')
+
+
+def test_replay_checksum_accepts_crlf(tmp_path, monkeypatch):
+    """A checkout can use CRLF without changing the table."""
+    name = 'vulcan_moldiff_replay.csv'
+    meta = 'vulcan_moldiff_long_runs_provenance.json'
+    lines = (DATA / name).read_text().splitlines()
+    (tmp_path / name).write_bytes(('\r\n'.join(lines) + '\r\n').encode())
+    (tmp_path / meta).write_bytes((DATA / meta).read_bytes())
+    monkeypatch.setitem(globals(), 'DATA', tmp_path)
+    assert _checked(name) == lines
+
+
+def test_replay_requires_code_provenance(tmp_path, monkeypatch):
+    """A matching table checksum cannot identify the solver versions."""
+    name = 'vulcan_moldiff_replay.csv'
+    meta = 'vulcan_moldiff_long_runs_provenance.json'
+    provenance = json.loads((DATA / meta).read_text())
+    del provenance['code']
+    (tmp_path / name).write_bytes((DATA / name).read_bytes())
+    (tmp_path / meta).write_text(json.dumps(provenance))
+    monkeypatch.setitem(globals(), 'DATA', tmp_path)
+    with pytest.raises(AssertionError, match='provenance'):
+        _checked(name)
