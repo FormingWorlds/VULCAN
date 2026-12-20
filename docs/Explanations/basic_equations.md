@@ -79,7 +79,7 @@ $$-\frac{D_{\text{i}}}{2\,k_B T_{\text{j}+1/2}}\left(n_{\text{i},\text{j}}\, m_{
 
 Here $m_{\text{i}}$ is the mass of one molecule, as in $H_{\text{i}}$ above (the code stores the molar mass in g/mol and divides it by the Avogadro number $N_A$), and $T_{\text{j}+1/2}$ is the interface temperature. The minus sign means that gravity pulls the gas down. The same rule holds in the first and the last layer pair. Tsai et al. (2021)[^cite-tsai2021] Eq. 5, as printed, multiplies this term by the interface mixing ratio $X_{\text{i},\text{j}+1/2}$ alone, which lacks the total density that a number flux needs. The code uses the number densities $n_{\text{i},\text{j}}$, which give the flux its units of molecules cm$^{-2}$ s$^{-1}$, and it averages the products of density and gravity of the 2 layers instead of multiplying interface means.
 
-For transport alone and with no flux through the top and the bottom, the sum of $w_{\text{j}}\,\mathrm{d}n_{\text{i},\text{j}}/\mathrm{d}t$ over all layers is then zero for every species. Here $w_{\text{j}}$ is the width that the transport equations give layer $\text{j}$: the mean of its 2 interface spacings, or the single spacing at the top and bottom layers. These widths differ from the layer thicknesses of the grid, most near the ends of the column, so this sum is not the column over the layer thicknesses.
+For transport alone and with no flux through the top and the bottom, the sum of $w_{\text{j}}\,\mathrm{d}n_{\text{i},\text{j}}/\mathrm{d}t$ over all layers is then zero for every species. Here $w_{\text{j}}$ is the width that the transport equations give layer $\text{j}$. It is the mean distance from its centre to the centres of its 2 neighbours. At either end it is the distance to the only neighbouring centre. These widths differ from the layer thicknesses of the grid, most near the ends of the column, so this sum is not the column over the layer thicknesses.
 
 **Where this is checked.** [Atoms in a closed column](../Validation/molecular_diffusion.md).
 
@@ -89,7 +89,7 @@ The stiff ODE system is integrated with a **second-order Rosenbrock** method of 
 [`op.Ros2.solver`](../Reference/api/op.md#vulcan.op.Ros2.solver). For $\mathrm{d}n/\mathrm{d}t = f(n)$,
 explicit (forward-Euler) differencing is cheap but unstable at the large steps stiff chemistry
 needs, while fully implicit (backward-Euler) differencing is stable but requires an expensive
-Newton–Raphson iteration for $n_{\text{k}+1}$. The Rosenbrock method is *linearly implicit*: it uses
+Newton-Raphson iteration for $n_{\text{k}+1}$. The Rosenbrock method is *linearly implicit*: it uses
 the Jacobian $J \equiv \partial f/\partial n$ directly, avoiding iteration. The two-stage,
 second-order scheme is
 
@@ -119,8 +119,8 @@ $n^*_{\text{k}+1} = n_{\text{k}} + \Delta t\, g_1$ is the embedded first-order e
 $$\Delta t_{\text{k}+1} = \Delta t_{\text{k}} \cdot \mathrm{clamp}\!\left(0.9\,(\mathrm{rtol}/\mathcal{E})^{1/2},\ r_{\min},\ r_{\max}\right) \tag{7}$$
  
 where `rtol` is the desired relative tolerance and 0.9 is a safety factor. The step-change
-factor is bounded to $[r_{\min}, r_{\max}] = [0.5,\ 2]$ — the config parameters `dt_var_min`
-and `dt_var_max` — and the step itself to $[10^{-8},\ 10^{18}]$ s (`dt_min`, `dt_max`). A step
+factor is bounded to $[r_{\min}, r_{\max}] = [0.5,\ 2]$ (the config parameters `dt_var_min`
+and `dt_var_max`) and the step itself to $[10^{-8},\ 10^{18}]$ s (`dt_min`, `dt_max`). A step
 with $\mathcal{E} > \mathrm{rtol}$ is rejected and retried with a smaller stepsize.
  
 Steady state is declared in [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration.conv)

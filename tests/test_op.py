@@ -91,14 +91,11 @@ def mixed_state(state):
 def _column_weights(atm):
     """Control-volume widths implied by the flux-form discretisation of the transport.
 
-    Interior layers use the mean of the two adjacent interface spacings; the boundary
-    layers use the single adjacent spacing. With these weights a conservative flux-form
+    Interior layers use the mean distance to the two neighbouring layer centres. Boundary
+    layers use the only adjacent distance. With these weights a conservative flux-form
     operator telescopes, so sum_j w_j * (dn_j/dt) = 0 for zero-flux boundaries.
     """
-    w = np.empty(NZ)
-    w[0], w[-1] = atm.dzi[0], atm.dzi[-1]
-    w[1:-1] = 0.5 * (atm.dzi[:-1] + atm.dzi[1:])
-    return w
+    return np.r_[atm.dzi[0], 0.5 * (atm.dzi[:-1] + atm.dzi[1:]), atm.dzi[-1]]
 
 
 def _relative_column_change(w, tendency):
@@ -487,11 +484,14 @@ def test_molecular_flux_thermal_term_follows_eq2(mixed_state, rhs_name, lhs_name
         assert np.all(np.abs(new - old - expected) <= bound)
 
 
+JAC_CASES = [(*path, False) for path in JAC_PATHS] + [(*MOLDIFF_PATHS[1], True)]
+
+
 @pytest.mark.unit
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('rhs_name, lhs_name, flags', JAC_PATHS)
+@pytest.mark.parametrize('rhs_name, lhs_name, flags, settling', JAC_CASES)
 def test_molecular_jacobian_conserves_column_variable_gravity(
-    mixed_state, rhs_name, lhs_name, flags
+    mixed_state, rhs_name, lhs_name, flags, settling
 ):
     """Every column of the transport Jacobian has a zero weighted sum over layers.
 
@@ -503,6 +503,15 @@ def test_molecular_jacobian_conserves_column_variable_gravity(
     cfg, var, atm, para = mixed_state
     _falling_gravity(atm)
     _molecular_only(cfg, atm, flags)
+    w = _column_weights(atm)
+    if settling:
+        water = spec_list.index('H2O')
+        rhs = getattr(op.Ros2(cfg), rhs_name)
+        still = rhs(var.y, atm)
+        atm.vs[:, water] = -np.linspace(1.0, 50.0, NZ - 1)
+        tendency = rhs(var.y, atm)
+        assert not np.array_equal(tendency[:, water], still[:, water])
+        assert np.all(np.abs(w @ tendency) <= 1e-13 * (w @ np.abs(tendency)))
     # 1/(r dt) far below the transport entries, so that J = c0 I - lhs carries no round-off
     var.dt = 1.0e30
     lhs = getattr(op.Ros2(cfg), lhs_name)(var, atm)
@@ -514,7 +523,6 @@ def test_molecular_jacobian_conserves_column_variable_gravity(
     assert not np.any(off_species)
     first = 1 if lhs_name == 'lhs_jac_fix_all_bot' else 0
     assert not np.any(lhs.reshape(NZ, ni, NZ, ni)[:, :, :first])
-    w = _column_weights(atm)
     sums = np.tensordot(w, jac, axes=(0, 0))[:, first:]
     gross = np.tensordot(w, np.abs(jac), axes=(0, 0))[:, first:]
     moving = atm.Dzz[np.minimum(np.arange(first, NZ), NZ - 2)] > 0
@@ -524,11 +532,7 @@ def test_molecular_jacobian_conserves_column_variable_gravity(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(
-    'rhs_name, lhs_name, flags, settling',
-    [(*path, False) for path in JAC_PATHS]
-    + [('diffdf_settling', 'lhs_jac_settling', {'use_settling': True}, True)],
-)
+@pytest.mark.parametrize('rhs_name, lhs_name, flags, settling', JAC_CASES)
 def test_jacobian_entries_match_rhs_coefficients(
     mixed_state, rhs_name, lhs_name, flags, settling
 ):
@@ -567,6 +571,8 @@ def test_jacobian_entries_match_rhs_coefficients(
             np.testing.assert_allclose(jac[:, i, layer, i], diff, rtol=1e-9, atol=atol)
 
 
+@pytest.mark.unit
+@pytest.mark.physics_invariant
 def test_direct_transport_jacobian_matches_ros2(mixed_state, monkeypatch):
     """Compare J with the Ros2 matrix at fixed total density and zero chemical rates.
 
@@ -596,7 +602,7 @@ def _isothermal_equilibrium(state, n_layers, temperature=1000.0, g0=2000.0):
     cfg.nz = n_layers
     m_bg = atm.ms[spec_list.index('H2')]
     h0 = Navo * kb * temperature / (m_bg * g0)  # scale height at the base [cm]
-    length, r0 = 0.5 * h0, h0  # gravity falls by a factor 0.44 over the column
+    length, r0 = 0.5 * h0, h0  # gravity falls to 0.44 of its value at the base
     s = np.linspace(0.0, 1.0, n_layers)
     z = length * (s + 0.5 * s**2) / 1.5
     phi = g0 * r0 * z / (r0 + z)
@@ -615,7 +621,7 @@ def _isothermal_equilibrium(state, n_layers, temperature=1000.0, g0=2000.0):
     for i in traces:
         y[:, i] = 1.0e-4 * n_tot[0] * np.exp(-atm.ms[i] * phi / (Navo * kb * temperature))
     y[:, spec_list.index('H2')] = n_tot - y[:, traces].sum(axis=1)
-    w = np.r_[atm.dzi[0], 0.5 * (atm.dzi[:-1] + atm.dzi[1:]), atm.dzi[-1]]
+    w = _column_weights(atm)
     # flux scale per pair: the operator's gravity term D m_i (n_j g_j + n_j+1 g_j+1) / (2 N_A k_B T)
     ng_mid = 0.5 * (y[:-1] * atm.g[:-1, None] + y[1:] * atm.g[1:, None])
     scale = atm.Dzz * atm.ms * ng_mid / (Navo * kb * temperature)
@@ -643,6 +649,8 @@ def test_molecular_flux_vanishes_in_diffusive_equilibrium(base_state, validation
         cfg, atm, y, w, traces, scale = _isothermal_equilibrium(base_state, n_layers)
         solver, g = op.Ros2(cfg), atm.g.copy()
         below, above = _pair_fluxes(solver, 'diffdf', y, atm, w)
+        settling = _pair_fluxes(solver, 'diffdf_settling', y, atm, w)
+        np.testing.assert_allclose(settling, (below, above), rtol=1e-12, atol=0)
         rel = np.maximum(np.abs(below), np.abs(above))[:, traces] / scale[:, traces]
         errors['bottom'].append(rel[0])
         errors['top'].append(rel[-1])
@@ -660,7 +668,17 @@ def test_molecular_flux_vanishes_in_diffusive_equilibrium(base_state, validation
     order = {key: np.log2(val[:-1] / val[1:]) for key, val in errors.items()}
     # second order, with a margin for the h^3 terms of the coarsest grid
     for key in ('bottom', 'top', 'interior'):
+        assert np.all(errors[key][-1] < 2e-3), (key, errors[key][-1])
         assert np.all(order[key] > 1.8), (key, order[key], errors[key])
+    # A local excess at fixed total density must diffuse away in both directions.
+    mid = len(y) // 2
+    excess = 0.1 * y[mid, traces]
+    y[mid, traces] += excess
+    y[mid, spec_list.index('H2')] -= excess.sum()
+    for path in ('diffdf', 'diffdf_settling'):
+        for flux in _pair_fluxes(solver, path, y, atm, w):
+            assert np.all(flux[mid - 1, traces] < 0)
+            assert np.all(flux[mid, traces] > 0)
     # discrimination: the wrong end rows converge more slowly and stay above the code's error
     for end in ('bottom', 'top'):
         assert np.all(order[f'{end}, own'][-1] < 1.5), (end, order[f'{end}, own'])
@@ -784,6 +802,31 @@ def test_ros2_is_second_order_against_matrix_exponential(mixed_state):
     # still lower it by a few per cent at these steps
     assert np.all((ratios > 7.0) & (ratios < 9.0)), ratios
     assert errors[0] < 1e-8
+
+
+@pytest.mark.unit
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('settling', [False, True])
+def test_ros2_molecular_step_conserves_column(mixed_state, settling):
+    """A molecular diffusion step changes the profile and preserves each column."""
+    cfg, var, atm, para = mixed_state
+    _falling_gravity(atm)
+    _molecular_only(cfg, atm, {'use_settling': settling})
+    water = spec_list.index('H2O')
+    if settling:
+        atm.vs[:, water] = -np.linspace(1.0, 50.0, NZ - 1)
+    cfg.use_moldiff = True
+    v, _ = _ros2_step(cfg, var, atm, para, 1e5)
+    w = _column_weights(atm)
+    np.testing.assert_allclose(w @ v.y, w @ var.y, rtol=1e-12, atol=0)
+    cfg.use_moldiff = False
+    control, _ = _ros2_step(cfg, var, atm, para, 1e5)
+    assert not np.allclose(v.y, control.y, rtol=1e-10, atol=0)
+    if settling:
+        cfg.use_moldiff = True
+        cfg.use_settling = False
+        still, _ = _ros2_step(cfg, var, atm, para, 1e5)
+        assert not np.allclose(v.y[:, water], still.y[:, water], rtol=1e-10, atol=0)
 
 
 @pytest.mark.unit

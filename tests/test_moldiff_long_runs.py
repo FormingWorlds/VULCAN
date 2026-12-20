@@ -15,20 +15,20 @@ import pytest
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
 
 DATA = Path(__file__).resolve().parent / 'validation' / 'data'
+META = 'vulcan_moldiff_long_runs_provenance.json'
 OPS = {'boundary_gravity': 'f469111f05c16c5b', 'own_gravity': '4e4909c273251ea5'}
 
 
-def _checked(name):
+def _checked(name, data_dir=DATA):
     """Return the text of a stored CSV after checking its sha256 against the provenance."""
-    prov = json.loads((DATA / 'vulcan_moldiff_long_runs_provenance.json').read_text())
-    checksums = prov.pop('csv_sha256')
+    prov = json.loads((data_dir / META).read_text())
     record = json.dumps(prov, sort_keys=True, separators=(',', ':')).encode()
     assert (
         hashlib.sha256(record).hexdigest()
-        == '13dba95460d56db87bd6833e2a4218b75b45dc49bb7fd0c164f816cb1c45378f'
+        == 'df96883f27310768b2b9d5b032bffe00c93578b72e091c1a3f678801f411d806'
     ), 'run provenance changed'
-    raw = (DATA / name).read_bytes().replace(b'\r\n', b'\n')
-    assert hashlib.sha256(raw).hexdigest() == checksums[name]
+    raw = (data_dir / name).read_bytes().replace(b'\r\n', b'\n')
+    assert hashlib.sha256(raw).hexdigest() == prov['csv_sha256'][name]
     return raw.decode().splitlines()
 
 
@@ -184,25 +184,39 @@ def test_the_coupled_atom_ratios_at_two_step_limits(validation_plot):
     validation_plot(figure, 'molecular_diffusion_coupled_runs')
 
 
-def test_replay_checksum_accepts_crlf(tmp_path, monkeypatch):
+def test_replay_checksum_accepts_crlf(tmp_path):
     """A checkout can use CRLF without changing the table."""
     name = 'vulcan_moldiff_replay.csv'
-    meta = 'vulcan_moldiff_long_runs_provenance.json'
     lines = (DATA / name).read_text().splitlines()
     (tmp_path / name).write_bytes(('\r\n'.join(lines) + '\r\n').encode())
-    (tmp_path / meta).write_bytes((DATA / meta).read_bytes())
-    monkeypatch.setitem(globals(), 'DATA', tmp_path)
-    assert _checked(name) == lines
+    (tmp_path / META).write_bytes((DATA / META).read_bytes())
+    assert _checked(name, tmp_path) == lines
 
 
-def test_replay_requires_code_provenance(tmp_path, monkeypatch):
+def test_replay_requires_code_provenance(tmp_path):
     """A matching table checksum cannot identify the solver versions."""
     name = 'vulcan_moldiff_replay.csv'
-    meta = 'vulcan_moldiff_long_runs_provenance.json'
-    provenance = json.loads((DATA / meta).read_text())
+    provenance = json.loads((DATA / META).read_text())
     del provenance['code']
     (tmp_path / name).write_bytes((DATA / name).read_bytes())
-    (tmp_path / meta).write_text(json.dumps(provenance))
-    monkeypatch.setitem(globals(), 'DATA', tmp_path)
+    (tmp_path / META).write_text(json.dumps(provenance))
     with pytest.raises(AssertionError, match='provenance'):
-        _checked(name)
+        _checked(name, tmp_path)
+
+
+def test_replay_rejects_changed_value_and_checksum(tmp_path):
+    """The record digest detects a change to both a value and its checksum."""
+    name = 'vulcan_moldiff_replay.csv'
+    prov = json.loads((DATA / META).read_text())
+    rows = _checked(name)
+    mid = len(rows) // 2
+    fields = rows[mid].split(',')
+    fields[rows[0].split(',').index('dH_pct')] = '100'
+    assert ','.join(fields) != rows[mid]
+    rows[mid] = ','.join(fields)
+    raw = ('\n'.join(rows) + '\n').encode()
+    (tmp_path / name).write_bytes(raw)
+    prov['csv_sha256'][name] = hashlib.sha256(raw).hexdigest()
+    (tmp_path / META).write_text(json.dumps(prov))
+    with pytest.raises(AssertionError, match='run provenance changed'):
+        _checked(name, tmp_path)

@@ -46,7 +46,7 @@ The first two cases test conservation and diffusive equilibrium. The last two co
 ![Molecular flux in diffusive equilibrium, relative to the gravity term, against the layer spacing](../assets/validation/molecular_flux_diffusive_equilibrium.svg#only-light){ width="80%" }
 ![Molecular flux in diffusive equilibrium, relative to the gravity term, against the layer spacing](../assets/validation/molecular_flux_diffusive_equilibrium_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the largest layer spacing of each grid in cm. For each trace species the test divides the flux by its gravity term; the vertical axis is the largest absolute value of these ratios over the 3 species, an envelope that hides the species with smaller errors. The lines show the bottom pair, the top pair and the worst pair inside the column, each with the larger flux of its 2 layers. The dashed line has slope 2, the order of the scheme. The crosses and plus signs show the flux of a bottom row and a top row that weigh their neighbour with their own gravity; they fall with a slope near 1. A pass means that for every species on its own, which the plot does not show, the order of the 3 pairs of the code is above 1.8.
+**How to read the plot.** The horizontal axis is the largest layer spacing of each grid in cm. For each trace species the test divides the flux by its gravity term; the vertical axis is the largest absolute value of these ratios over the 3 species, an envelope that hides the species with smaller errors. The lines show the bottom pair, the top pair and the worst pair inside the column, each with the larger flux of its 2 layers. The dashed line has slope 2, the order of the scheme. The crosses and plus signs show the flux of a bottom row and a top row that weigh their neighbour with their own gravity; they fall with a slope near 1. Each species must converge at order above 1.8 and have a relative flux magnitude below 0.002 on the finest grid. The settling operator at zero velocity must give the same flux. A local excess of trace gas at fixed total density must diffuse away on both sides.
 
 ??? info "Test details"
     - Reference: the analytical diffusive equilibrium of trace species in an isothermal column, whose molecular flux is zero
@@ -56,7 +56,7 @@ The first two cases test conservation and diffusive equilibrium. The last two co
 
 ## Pressure-weighted changes in a chemistry replay
 
-**Why this check exists.** A small difference in flux can affect the composition after many steps. The two long-run tests read stored results. They reproduce the plots without rerunning the solvers. The original drivers and inputs are separate from the repository.
+**Why this check exists.** A small difference in flux can affect the composition after many steps. This test reads stored results from an earlier version of VULCAN. It does not test the current code. The original drivers and inputs are separate from the repository.
 
 **What it tests.** VULCAN runs CHO photochemistry on one AGNI atmosphere with three choices for molecular diffusion. The boundary rows use each layer's gravity or their own gravity for both densities, or molecular diffusion is off. For element $E$ the replay records the percentage change from the initial value of
 
@@ -73,7 +73,7 @@ Here $\Delta p_j$ is the pressure thickness of layer $j$, $N_{E,j}$ its number d
 ![Change of the H measure against model time for the 2 operators and with molecular diffusion off](../assets/validation/molecular_diffusion_long_replay.svg#only-light){ width="80%" }
 ![Change of the H measure against model time for the 2 operators and with molecular diffusion off](../assets/validation/molecular_diffusion_long_replay_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The curves show the absolute change in $B_\mathrm{H}$ against time in seconds, with a floor of $10^{-6}$ %. The vertical line marks $4.4\times10^{15}$ s. With each layer's gravity (dashed), the first samples beyond 0.01 % occur at $8.74\times10^{15}$ s for H and C and $1.75\times10^{16}$ s for O. With the boundary row's gravity (solid), the H and C measures change by −4.04 % and +4.14 % at $1.16\times10^{15}$ s and by −27.18 % and +29.04 % at the last step.
+**How to read the plot.** The curves show the magnitude of the percentage change in $B_\mathrm{H}$ from its initial value against time in seconds, with a floor of $10^{-6}$ %. The vertical line marks the last sample (rounded to $4.4\times10^{15}$ s) before the H and C changes first exceed 0.01 % in magnitude with each layer's gravity. With each layer's gravity (dashed), the first samples beyond 0.01 % occur at $8.74\times10^{15}$ s for H and C and $1.75\times10^{16}$ s for O. With the boundary row's gravity (solid), the H and C measures change by −4.04 % and +4.14 % at $1.16\times10^{15}$ s and by −27.18 % and +29.04 % at the last step.
 
 Between $10^{16}$ s and the end of the run without molecular diffusion ($6.63\times10^{18}$ s), the largest absolute H changes are 2.77 % with each layer's gravity and 0.338 % without molecular diffusion (dotted). The dashed curve reaches 3.082 % at $9.31\times10^{18}$ s. The chemistry input has 18 of 31 levels below 200 K (minimum 180 K), outside the Gibbs data range. The AGNI input has 17 (minimum 127 K).
 
@@ -85,20 +85,20 @@ Between $10^{16}$ s and the end of the run without molecular diffusion ($6.63\ti
 
 ## Atom ratios in coupled runs
 
-**Why this check exists.** Changes in relative abundances can affect the composition that AGNI receives.
+**Why this check exists.** Changes in relative abundances can affect the composition that AGNI receives. This test reads stored results from earlier versions of the coupled models. It does not test the current code.
 
 **What it tests.** PROTEUS couples VULCAN to AGNI for both gravity choices. Each uses maximum chemistry steps of $10^{11}$ and $10^{18}$ s, each with five starts at $10(1+i\times10^{-12})$ bar for $i=0,\ldots,4$.
 
-**How we know the right answer.** The initial mixture contains 60 % water, 30 % carbon dioxide and 10 % hydrogen by volume. The driver takes H/O and C/O from the top AGNI layer. For this uniform mixture they equal the column ratios, 7/6 and 1/4. The final ratios use the column sums of atomic abundances per molecule weighted by $p_j\Delta z_j/T_j$. Here $p_j$ is pressure, $T_j$ temperature and $\Delta z_j$ geometric thickness. The common Boltzmann factor cancels. Each result is the final ratio divided by its initial reference, minus one.
+**How we know the right answer.** The initial mixture contains 60 % water, 30 % carbon dioxide and 10 % hydrogen by volume. The driver takes H/O and C/O from the top AGNI layer. For this uniform mixture they equal the column ratios, 7/6 and 1/4. The final ratios use the column sums of atomic abundances per molecule weighted by $p_j\Delta z_j/T_j$. Here $p_j$ is pressure, $T_j$ temperature and $\Delta z_j$ geometric thickness. The ideal gas law gives the number density $p_j/(k_B T_j)$. The factor $1/k_B$ cancels in the ratio, where $k_B$ is the Boltzmann constant. Each result is the final ratio divided by its initial reference, minus one.
 
 **Why it matters.** The geometric thickness differs from the transport width. Even a closed transport budget cannot guarantee constant ratios under this measure.
 
 ![Relative change of H/O at the end of each of 20 coupled runs against its model time](../assets/validation/molecular_diffusion_coupled_runs.svg#only-light){ width="80%" }
 ![Relative change of H/O at the end of each of 20 coupled runs against its model time](../assets/validation/molecular_diffusion_coupled_runs_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each marker gives the absolute relative H/O change at the stop time. The five squares overlap. With the shorter step limit both operators stop near $5.70\times10^{12}$ s. The maximum CO mixing ratios differ by less than 3 parts in $10^5$ per start. H/O changes by less than $2.2\times10^{-8}$ with each layer's gravity and by about −0.000149 with the boundary row's gravity.
+**How to read the plot.** Each marker gives the magnitude of the relative H/O change as a fraction at the stop time. The ranges below give signed percentage changes. The five squares overlap. With the shorter step limit both operators stop near $5.70\times10^{12}$ s. The maximum CO mixing ratios differ by less than 3 parts in $10^5$ per start. The relative H/O change has magnitude below $2.2\times10^{-6}$ % with each layer's gravity and is about −0.0149 % with the boundary row's gravity.
 
-With the relaxed limit the respective H/O ranges are −1.74 % to +9.07 % and −78.4 % to −32.8 %. Stop times range from $2.36$ to $3.36\times10^{19}$ s for the first group and $1.11$ to $3.76\times10^{16}$ s for the second. Both the step size and duration differ, so the comparison cannot separate their effects.
+With the relaxed limit the relative H/O changes range from −1.74 % to +9.07 % and −78.4 % to −32.8 %. Stop times range from $2.36$ to $3.36\times10^{19}$ s for the first group and $1.11$ to $3.76\times10^{16}$ s for the second. Both the step size and duration differ, so the comparison cannot separate their effects.
 
 ??? info "Test details"
     - Reference: `tests/validation/data/vulcan_moldiff_coupled.csv` and the same provenance record.
