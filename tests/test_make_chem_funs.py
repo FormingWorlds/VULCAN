@@ -59,12 +59,18 @@ def _networks_with(reaction):
 
 
 def _reactions(network, tmp_path):
-    """Reaction table of a copy of `network`, as text and as {number: (reactants, products)}."""
+    """Reaction table of a copy of `network`, as text and as {number: (reactants, products)}.
+
+    The table must hold the reactions of the file in their order.
+    """
     cfg = Config()
     cfg.network = str(shutil.copy(THERMO / network, tmp_path))
     table, _, _ = read_network(cfg)  # renumbers the file in place
     lines = [line for line in table.splitlines() if line.strip()][1:]
-    return table, {int(label[2:]): _sides(r) for label, r in zip(lines[::2], lines[1::2])}
+    reactions = {int(label[2:]): _sides(r) for label, r in zip(lines[::2], lines[1::2])}
+    listed = LISTED.findall((THERMO / network).read_text())
+    assert list(reactions.values()) == [_sides(reaction) for reaction in listed]
+    return table, reactions
 
 
 def _compile(table, tmp_path):
@@ -91,9 +97,11 @@ def _read_rates(network, tco, density, tmp_path):
 
 
 def _forward_rate(reaction, var):
-    """Forward rate coefficient of `reaction`, which the network must list once."""
-    numbers = [i for i, name in var.Rf.items() if _sides(name) == _sides(reaction)]
+    """Forward rate coefficient of `reaction`, which the network must list once and reverse."""
+    target = _sides(reaction)
+    numbers = [i for i, name in var.Rf.items() if _sides(name) == target]
     assert len(numbers) == 1, reaction
+    assert numbers[0] < var.stop_rev_indx, 'no reverse rate'
     return var.k[numbers[0]]
 
 
@@ -113,8 +121,9 @@ def test_third_body_is_a_reactant_and_a_product(network):
         number = int(header in ('3-body', 'special'))
         sides = [_sides(reaction) for reaction in LISTED.findall(section)]
         assert [r for r in sides if [side.count('M') for side in r] != [number, number]] == []
-    irreversible = LISTED.findall(text.partition('# reverse stops')[2])
-    assert [reaction for reaction in irreversible if 'M' in _sides(reaction)[0]] == []
+    _, marker, irreversible = text.partition('# reverse stops')
+    assert marker
+    assert [r for r in LISTED.findall(irreversible) if 'M' in _sides(r)[0]] == []
 
 
 @pytest.mark.physics_invariant
@@ -165,9 +174,14 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
     reader, var, atm = _read_rates(network, temperature, density, tmp_path)
     stored = var.k
     made_up = {j: j * np.array([1.0, 2.0]) for j in range(1, chem.nr, 2)}
-    var.k = dict(made_up)
+    var.k = {j: coefficient.copy() for j, coefficient in made_up.items()}
     k = reader.rev_rate(var, atm).k
     assert sorted(k) == list(range(1, chem.nr + 1))
+    reversible = (THERMO / network).read_text().partition('# reverse stops')[0]
+    assert var.stop_rev_indx == 2 * len(LISTED.findall(reversible)) + 1
+    np.testing.assert_array_equal(
+        [k[i] for i in range(var.stop_rev_indx + 1, chem.nr + 1, 2)], 0
+    )
     n = {
         sp: P_STANDARD / (kb * temperature) * np.exp(-chem.gibbs_sp(sp, temperature))
         for sp in chem.spec_list
