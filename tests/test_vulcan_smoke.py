@@ -47,6 +47,17 @@ def test_a_run_of_one_step_writes_the_same_state_to_both_output_files(tmp_path, 
     np.testing.assert_array_equal(run['variable']['ymix'], x)
     with netCDF4.Dataset(tmp_path / f'{cfg.out_name}.nc') as ds:
         assert ds.steps == 1
-        for name, values in (('x_gas', x), ('N_gas', run['variable']['y'])):
-            assert not np.ma.is_masked(ds[name][:]), name  # an unwritten cell is masked
-            np.testing.assert_array_equal(ds[name][:], values)
+        masked = {name: int(np.ma.count_masked(ds[name][:])) for name in ds.variables}
+        assert {name: n for name, n in masked.items() if n} == {'Kzz': 2, 'vz': 2}  # the ends
+        var, atm = run['variable'], run['atm']
+        state = {
+            'x_gas': x,
+            'N_gas': var['y'],
+            'N_gas_ini': var['y_ini'],
+            'number_density_total': atm['n_0'],
+            'tmp': atm['Tco'],
+            'p': atm['pco'],
+        }
+        assert state.keys() <= masked.keys()
+        for name, values in state.items():
+            np.testing.assert_array_equal(ds[name][:], values, err_msg=name)

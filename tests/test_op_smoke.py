@@ -6,13 +6,17 @@ composition from the FastChem executable.
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import numpy as np
 import pytest
-from scipy.constants import c, h
+from scipy.constants import R, c, h
 
 from vulcan import Config, build_atm, op, store
 from vulcan.build_atm import compo, compo_row
 from vulcan.chem_funs import spec_list
+from vulcan.paths import CROSS_DIR
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
@@ -22,12 +26,13 @@ N_ATOMS = {
     el: np.array([compo[compo_row.index(sp)][el] for sp in spec_list], dtype=float)
     for el in ('H', 'O', 'C', 'He')
 }
-# Each set of options selects its own form of the transport equation and its Jacobian
-each_transport_form = pytest.mark.parametrize(
-    'transport',
-    [{}, {'use_moldiff': False}, {'use_settling': True}],
-    ids=['molecular-diffusion', 'eddy-diffusion-only', 'settling'],
-)
+# The function of `op.ODESolver` for each form of the transport equation, and its options
+TRANSPORT = {
+    'diffdf': {},
+    'diffdf_no_mol': {'use_moldiff': False},
+    'diffdf_settling': {'use_settling': True},
+}
+each_transport_form = pytest.mark.parametrize('form', TRANSPORT)
 
 
 def _start(tmp_path, **settings):
@@ -120,9 +125,52 @@ def test_one_step_conserves_the_atoms_of_a_closed_column(tmp_path, settings, dt)
 
 @pytest.mark.physics_invariant
 @each_transport_form
-def test_a_bottom_flux_adds_its_molecules_to_the_column(tmp_path, transport):
+def test_each_layer_gains_what_its_interfaces_carry(tmp_path, form):
+    """dy/dt is the difference of the fluxes [cm-2 s-1] at the 2 interfaces, over the cell height.
+
+    The flux at an interface is that of `op.ODESolver.diffdf`: eddy and molecular diffusion of
+    the mixing ratio, molecular separation, wind and settling with the density upwind. Every
+    profile is uneven, so a value of the wrong layer or interface shows.
+    """
+    solver, var, atm, _ = _start(
+        tmp_path, use_botflux=True, use_topflux=True, **TRANSPORT[form]
+    )
+    rng = np.random.default_rng(1)
+    y = atm.n_0[:, None] * rng.dirichlet(np.ones(len(spec_list)), NZ)
+    atm.Kzz = 10 ** rng.uniform(6, 10, NZ - 1)
+    atm.Dzz = 10 ** rng.uniform(6, 10, (NZ - 1, len(spec_list)))
+    atm.vz = rng.uniform(-500, 500, NZ - 1)
+    atm.vs = rng.uniform(-500, 500, atm.Dzz.shape)
+    atm.g = atm.g * rng.uniform(0.5, 1.5, NZ)
+    atm.alpha = rng.uniform(-0.5, 0.5, len(spec_list))
+    # the fluxes at the ends, of the size of a flow of 100 cm s-1
+    atm.bot_flux, atm.top_flux = rng.uniform(-100, 100, (2, len(spec_list))) * y[[0, -1]]
+    atm.bot_vdep = rng.uniform(0, 100, len(spec_list))
+
+    n = y.sum(axis=1)[:, None]
+    dz, kzz, vz = (a[:, None] for a in (atm.dzi, atm.Kzz, atm.vz))
+    ti, hp = (0.5 * (a[1:] + a[:-1])[:, None] for a in (atm.Tco, atm.Hp))
+    d = atm.Dzz if form != 'diffdf_no_mol' else 0.0
+    n_mean, dx_dz = 0.5 * (n[1:] + n[:-1]), np.diff(y / n, axis=0) / dz
+    weight = atm.ms * atm.g[:, None] / (R * 1e7)  # [K cm-1], R from [J] to [erg]
+    rest = atm.alpha / ti * np.diff(atm.Tco)[:, None] / dz - 1 / hp
+    separation = 0.5 * (y[1:] * (weight[1:] / ti + rest) + y[:-1] * (weight[:-1] / ti + rest))
+    flux = -(kzz + d) * n_mean * dx_dz - d * separation
+    for speed in [vz, atm.vs] if form == 'diffdf_settling' else [vz]:
+        flux = flux + speed * np.where(speed > 0, y[:-1], y[1:])
+    flux = np.vstack([atm.bot_flux - atm.bot_vdep * y[0], flux, -atm.top_flux])
+    height = _cell_heights(atm)[:, None]
+    tendency = getattr(solver, form)(y, atm)
+    size = (np.abs(flux[1:]) + np.abs(flux[:-1])) / height
+    # N_A k_B of VULCAN differs from R by 3e-7, and the terms of a flux partly cancel
+    assert np.all(np.abs(tendency + np.diff(flux, axis=0) / height) < 1e-5 * size)
+
+
+@pytest.mark.physics_invariant
+@each_transport_form
+def test_a_bottom_flux_adds_its_molecules_to_the_column(tmp_path, form):
     """With an H2O flux of 1e15 cm-2 s-1 the column gains flux x time atoms of O and twice H."""
-    run = _start(tmp_path, use_botflux=True, **transport)
+    run = _start(tmp_path, use_botflux=True, **TRANSPORT[form])
     _, _, atm, _ = run
     atm.bot_flux[H2O] = 1e15
     change = _step(run, 1.0)
@@ -133,7 +181,7 @@ def test_a_bottom_flux_adds_its_molecules_to_the_column(tmp_path, transport):
 
 @pytest.mark.physics_invariant
 @each_transport_form
-def test_deposition_and_escape_remove_their_molecules(tmp_path, transport):
+def test_deposition_and_escape_remove_their_molecules(tmp_path, form):
     """CO that sticks to the surface and He that escapes leave the lowest and the highest layer.
 
     Against a step without both, the lowest layer loses v y[0] dt of CO and the highest layer
@@ -141,7 +189,7 @@ def test_deposition_and_escape_remove_their_molecules(tmp_path, transport):
     """
     change = {}
     for name in ('closed', 'open'):
-        run = _start(tmp_path / name, use_botflux=True, use_topflux=True, **transport)
+        run = _start(tmp_path / name, use_botflux=True, use_topflux=True, **TRANSPORT[form])
         _, var, atm, _ = run
         if name == 'open':
             atm.bot_vdep[CO] = 0.5  # [cm s-1]
@@ -177,11 +225,11 @@ def test_settling_moves_the_falling_species_down(tmp_path):
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('wind', [500.0, -500.0], ids=['up', 'down'])
 @each_transport_form
-def test_wind_carries_every_species_along(tmp_path, transport, wind):
+def test_wind_carries_every_species_along(tmp_path, form, wind):
     """A wind v [cm s-1] moves each centre of mass by v dt sum(y dz) / N, with y upwind."""
     height = []
     for name, speed in (('still', 0.0), ('windy', wind)):
-        run = _start(tmp_path / name, const_vz=speed, **transport)
+        run = _start(tmp_path / name, const_vz=speed, **TRANSPORT[form])
         _, var, atm, _ = run
         below, above = (
             wind * (atm.dzi @ y) / _column(var.y, atm) for y in (var.y[:-1], var.y[1:])
@@ -215,9 +263,10 @@ def test_molecular_diffusion_removes_the_heavy_gas_from_the_top(tmp_path, use_se
 def test_photolysis_splits_water_at_the_rate_j(tmp_path):
     """In the light H2O loses J n dt more molecules than in the dark; most of them become OH.
 
-    For every branch, J is the trapezoid integral of the actinic flux times the cross section,
-    on each of the two wavelength grids. The light shines during a fifth of the time, so each
-    photolysis reaction has the rate coefficient J / 5.
+    For every branch in the network file, J is the trapezoid integral of the actinic flux times
+    the dissociation cross section and the branching ratio of the data files, on each of the two
+    wavelength grids. The light shines during a fifth of the time, so the reaction of the branch
+    has the rate coefficient J / 5.
     """
     dt = 1e-6  # [s]
     dark = _step(_start(tmp_path / 'dark', use_photo=False), dt)
@@ -225,11 +274,19 @@ def test_photolysis_splits_water_at_the_rate_j(tmp_path):
     light = _step(run, dt)
     var = run[1]
     grids = slice(var.sflux_din12_indx), slice(var.sflux_din12_indx, None)
-    for branch, cross in var.cross_J.items():
-        absorbed = var.aflux * cross
+    photo_lines = Path(Config().network).read_text().split('# photo diss')[1]
+    branches = re.findall(r'^\s*(\d+)\s*\[(.+?)\s*\]\s+(\w+)\s+(\d+)', photo_lines, re.M)
+    assert len(branches) == len(var.pho_rate_index) > 30
+    for number, reaction, species, index in branches:
+        branch, folder = (species, int(index)), f'{CROSS_DIR}{species}/{species}'
+        assert var.Rf[int(number)] == reaction.strip()
+        data = np.genfromtxt(f'{folder}_cross.csv', delimiter=',', comments='#')
+        ratio = np.genfromtxt(f'{folder}_branch.csv', delimiter=',', comments='#')
+        cross = np.interp(var.bins, data[:, 0], data[:, 2], left=0, right=0)
+        absorbed = var.aflux * cross * np.interp(var.bins, ratio[:, 0], ratio[:, int(index)])
         j = sum(np.trapezoid(absorbed[:, grid], var.bins[grid]) for grid in grids)
         np.testing.assert_allclose(var.J_sp[branch], j, rtol=1e-9, err_msg=str(branch))
-        k = var.k[var.pho_rate_index[branch]]
+        k = var.k[int(number)]
         np.testing.assert_allclose(k, 0.2 * j, rtol=1e-9, err_msg=str(branch))
     layer = NZ // 2
     j_water = var.J_sp['H2O', 0][layer]  # branch 0: all branches
