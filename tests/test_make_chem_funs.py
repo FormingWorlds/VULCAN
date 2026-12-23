@@ -166,15 +166,18 @@ def test_forward_rate_reaches_both_density_limits(tmp_path):
     """CH3 + CH3 + M -> C2H6 + M has the low- and high-density Arrhenius rates of its line.
 
     Every temperature exponent and activation temperature of this reaction is non-zero, so a
-    wrong sign or a swap of two columns changes at least one of the two limits.
+    wrong sign or a swap of two columns changes at least one of the two limits. The rate
+    function `k_fun`, which a climate update calls, has the same limits as the stored rate.
     """
     tco = np.array([500.0, 1000.0, 2000.0])
     low = 3.5e-7 * tco**-7.0 * np.exp(-1390.0 / tco)  # [cm6 s-1]
     high = 1.58e-9 * tco**-0.54 * np.exp(-68.6 / tco)  # [cm3 s-1]
     for density, expected in ((1e10, low), (1e30, high / 1e30)):
         _, var, _ = _read_rates('SNCHO_photo_network.txt', tco, np.full(3, density), tmp_path)
-        rate = _forward_rate('CH3 + CH3 + M -> C2H6 + M', var)
-        np.testing.assert_allclose(rate, expected, rtol=1e-5)
+        i = next(i for i, name in var.Rf.items() if name == 'CH3 + CH3 + M -> C2H6 + M')
+        for rate in (var.k[i], var.k_fun[i](tco, density)):
+            np.testing.assert_allclose(rate, expected, rtol=1e-5)
+        np.testing.assert_allclose(var.kinf_fun[i](tco), high, rtol=1e-12)
 
 
 @pytest.mark.physics_invariant
