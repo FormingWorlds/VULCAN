@@ -163,7 +163,7 @@ exclude_lines = [
     "def (solver_fix_all_bot|lhs_jac_fix_all_bot|lhs_jac_no_mol_fix_all_bot)\\(",
     # Older forms of the water condensation and of the hot start abundances: nothing calls them
     "def (h2o_conden_relax|abun_highT)\\(",
-    # Pressure-dependent rates as functions: nothing evaluates them, because `read_rate` computes `k`
+    # Pressure-dependent rates as functions: no code of VULCAN calls them, `read_rate` computes `k`
     # itself. That of OH + CH3 + M lacks the broadening factor, so it is not the rate in use.
     "k_fun_new\\[i\\] = lambda",
 ]
