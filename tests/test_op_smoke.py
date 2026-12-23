@@ -16,7 +16,7 @@ from vulcan.chem_funs import spec_list
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
 NZ = 10
-H2O, CO = spec_list.index('H2O'), spec_list.index('CO')
+H2O, CO, HE = (spec_list.index(sp) for sp in ('H2O', 'CO', 'He'))
 N_ATOMS = {
     el: np.array([compo[compo_row.index(sp)][el] for sp in spec_list], dtype=float)
     for el in ('H', 'O', 'C', 'He')
@@ -68,10 +68,19 @@ def _step(run, dt):
     return var.y - before
 
 
+def _cell_heights(atm):
+    """Heights [cm] of the cells of the solver."""
+    return np.r_[atm.dzi[0], 0.5 * (atm.dzi[1:] + atm.dzi[:-1]), atm.dzi[-1]]
+
+
 def _column(density, atm):
-    """Integral of `density` [cm-3] over height [cm-2], with the cell heights of the solver."""
-    dz = np.r_[atm.dzi[0], 0.5 * (atm.dzi[1:] + atm.dzi[:-1]), atm.dzi[-1]]
-    return dz @ density
+    """Integral of `density` [cm-3] over height [cm-2]."""
+    return _cell_heights(atm) @ density
+
+
+def _mean_height(var, atm):
+    """Centre of mass [cm] of each species."""
+    return _column(atm.zmco[:, None] * var.y, atm) / _column(var.y, atm)
 
 
 @pytest.mark.physics_invariant
@@ -81,9 +90,10 @@ def _column(density, atm):
         ({}, 1.0),
         ({'use_moldiff': False}, 1.0),
         ({'use_settling': True}, 1.0),
+        ({'const_vz': 100.0}, 1.0),
         ({'use_photo': True}, 1e-6),
     ],
-    ids=['molecular-diffusion', 'eddy-diffusion-only', 'settling', 'photolysis'],
+    ids=['molecular-diffusion', 'eddy-diffusion-only', 'settling', 'wind', 'photolysis'],
 )
 def test_one_step_conserves_the_atoms_of_a_closed_column(tmp_path, settings, dt):
     """Chemistry and transport move atoms between species and layers and keep their number."""
@@ -116,19 +126,25 @@ def test_a_bottom_flux_adds_its_molecules_to_the_column(tmp_path):
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('use_moldiff', [True, False])
 def test_deposition_and_escape_remove_their_molecules(tmp_path, use_moldiff):
-    """CO that sticks to the surface at 1 cm s-1 and He that escapes leave the column.
+    """CO that sticks to the surface and He that escapes leave the lowest and the highest layer.
 
-    The column loses v y[0] dt of C at the bottom and the escape flux x dt of He at the top. In
-    1 s the escape of He is 2000 times the round-off of its column.
+    Against a step without both, the lowest layer loses v y[0] dt of CO and the highest layer
+    the escape flux x dt of He. In 1 s the escape is 2000 times the round-off of the He column.
     """
-    run = _start(tmp_path, use_botflux=True, use_topflux=True, use_moldiff=use_moldiff)
-    _, var, atm, _ = run
-    atm.bot_vdep[CO] = 1.0
-    atm.top_flux[spec_list.index('He')] = -1e15
-    deposited = var.y[0, CO]
-    change = _step(run, 1.0)
-    assert _column(change @ N_ATOMS['C'], atm) == pytest.approx(-deposited, rel=1e-3)
-    assert _column(change @ N_ATOMS['He'], atm) == pytest.approx(-1e15, rel=1e-3)
+    change = {}
+    for name in ('closed', 'open'):
+        run = _start(
+            tmp_path / name, use_botflux=True, use_topflux=True, use_moldiff=use_moldiff
+        )
+        _, var, atm, _ = run
+        if name == 'open':
+            atm.bot_vdep[CO] = 0.5  # [cm s-1]
+            atm.top_flux[HE] = -1e15  # [cm-2 s-1]
+        deposited = 0.5 * var.y[0, CO]
+        change[name] = _step(run, 1.0)
+    loss = _cell_heights(atm)[:, None] * (change['open'] - change['closed'])
+    np.testing.assert_allclose(loss[:, CO], -deposited * np.eye(NZ)[0], atol=2e-3 * deposited)
+    np.testing.assert_allclose(loss[:, HE], -1e15 * np.eye(NZ)[-1], atol=1e12)
 
 
 @pytest.mark.physics_invariant
@@ -144,12 +160,29 @@ def test_settling_moves_the_falling_species_down(tmp_path):
         _, var, atm, _ = run
         if settling:
             atm.vs[:, H2O] = -500.0
-        expected = -500.0 * (atm.dzi @ var.y[1:]) / _column(var.y, atm)
+            expected = -500.0 * (atm.dzi @ var.y[1:, H2O]) / _column(var.y[:, H2O], atm)
         _step(run, 1.0)
-        height.append(_column(atm.zmco[:, None] * var.y, atm) / _column(var.y, atm))
+        height.append(_mean_height(var, atm))
     shift = height[1] - height[0]
-    assert shift[H2O] == pytest.approx(expected[H2O], rel=1e-3)
+    assert shift[H2O] == pytest.approx(expected, rel=1e-3)
     assert abs(shift[CO]) < 1e-2 * abs(shift[H2O])
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('wind', [500.0, -500.0], ids=['up', 'down'])
+def test_wind_carries_every_species_along(tmp_path, wind):
+    """A wind v [cm s-1] moves each centre of mass by v dt sum(y dz) / N, with y upwind."""
+    height = []
+    for name, speed in (('still', 0.0), ('windy', wind)):
+        run = _start(tmp_path / name, const_vz=speed)
+        _, var, atm, _ = run
+        upwind = var.y[:-1] if wind > 0 else var.y[1:]
+        expected = wind * (atm.dzi @ upwind) / _column(var.y, atm)
+        _step(run, 1.0)
+        height.append(_mean_height(var, atm))
+    shift = height[1] - height[0]
+    for species in (H2O, CO, HE):
+        assert shift[species] == pytest.approx(expected[species], rel=2e-3)
 
 
 @pytest.mark.physics_invariant
@@ -168,33 +201,39 @@ def test_molecular_diffusion_removes_the_heavy_gas_from_the_top(tmp_path):
 def test_photolysis_splits_water_at_the_rate_j(tmp_path):
     """In the light H2O loses J n dt more molecules than in the dark; most of them become OH.
 
-    For every species, J is the trapezoid integral of the actinic flux times the cross section,
-    on each of the two wavelength grids. The light shines during half of the time.
+    For every branch, J is the trapezoid integral of the actinic flux times the cross section,
+    on each of the two wavelength grids. The light shines during a fifth of the time, so each
+    photolysis reaction has the rate coefficient J / 5.
     """
-    change, dt = {}, 1e-6
-    for light in (False, True):
-        run = _start(tmp_path / str(light), use_photo=light, f_diurnal=0.5)
-        change[light] = _step(run, dt)
-    _, var, _, _ = run
+    dt = 1e-6  # [s]
+    dark = _step(_start(tmp_path / 'dark', use_photo=False), dt)
+    run = _start(tmp_path / 'light', use_photo=True, f_diurnal=0.2)
+    light = _step(run, dt)
+    var = run[1]
     grids = slice(var.sflux_din12_indx), slice(var.sflux_din12_indx, None)
     for branch, cross in var.cross_J.items():
         absorbed = var.aflux * cross
         j = sum(np.trapezoid(absorbed[:, grid], var.bins[grid]) for grid in grids)
         np.testing.assert_allclose(var.J_sp[branch], j, rtol=1e-9, err_msg=str(branch))
+        k = var.k[var.pho_rate_index[branch]]
+        np.testing.assert_allclose(k, 0.2 * j, rtol=1e-9, err_msg=str(branch))
     layer = NZ // 2
     j_water = var.J_sp['H2O', 0][layer]  # branch 0: all branches
-    photolysed = 0.5 * j_water * var.y[layer, H2O] * dt
+    photolysed = 0.2 * j_water * var.y[layer, H2O] * dt
     assert photolysed > 0
-    difference = change[True][layer] - change[False][layer]
+    difference = light[layer] - dark[layer]
     assert difference[H2O] == pytest.approx(-photolysed, rel=1e-2)
     assert difference[spec_list.index('OH')] == pytest.approx(photolysed, rel=1e-2)
 
 
 def test_a_fixed_bottom_mixing_ratio_holds_after_the_step(tmp_path):
-    """The lowest layer takes the prescribed H2O; the layer above keeps the step of the solver."""
-    x_start = _start(tmp_path / 'free')[1].ymix[0, H2O]
-    run = _start(tmp_path / 'fixed', use_fix_sp_bot={'H2O': 1.001 * x_start})
+    """The lowest layer takes the prescribed H2O; the layers above keep the step of the solver."""
+    free = _start(tmp_path / 'free')
+    x_fixed = 1.001 * free[1].ymix[0, H2O]
+    free_change = _step(free, 1e-2)
+    run = _start(tmp_path / 'fixed', use_fix_sp_bot={'H2O': x_fixed})
     _, var, atm, _ = run
     change = _step(run, 1e-2)
-    assert var.y[0, H2O] == pytest.approx(1.001 * x_start * atm.n_0[0], rel=1e-12)
-    assert abs(change[1, H2O]) < 1e-6 * var.y[1, H2O]
+    assert var.y[0, H2O] == pytest.approx(x_fixed * atm.n_0[0], rel=1e-12)
+    np.testing.assert_allclose(change[1:, H2O], free_change[1:, H2O], rtol=1e-6)
+    assert np.all(change[1:, H2O] != 0)
