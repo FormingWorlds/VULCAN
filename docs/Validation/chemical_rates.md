@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, a shock tube measurement, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
+A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, 2 shock tube measurements, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
 
 ## Reactions balance at chemical equilibrium
 
@@ -12,7 +12,7 @@ A chemical network is a list of reactions with their rate coefficients. VULCAN r
 
 $$n_i = \frac{P_0}{k_B T} \exp\left(-\frac{g_i}{R T}\right),$$
 
-which satisfies the equilibrium of every reaction. Here $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$ the temperature in K, $g_i$ the Gibbs energy of the species in J/mol and $R$ the gas constant. The rates come from the functions that VULCAN generates from the network file, at 800 K with $[M] = 10^{19}$ cm$^{-3}$ and at 2500 K with $[M] = 3 \times 10^{19}$ cm$^{-3}$. Each forward rate must be the product of its rate coefficient and the densities of the reactants, M included, and the reverse rate must be equal to it. The forward rate coefficient is a made-up number that differs between the reactions and between the 2 states, so that a mix-up shows. The densities $n_i$ stand for no real gas: they do not add up to $[M]$, and the test does not need that. The test runs for the 5 networks that PROTEUS can select.
+which satisfies the equilibrium of every reaction. Here $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$ the temperature in K, $g_i$ the Gibbs energy of the species in J/mol and $R$ the gas constant. The rates come from the functions that VULCAN generates from the network file, at 800 K with $[M] = 10^{19}$ cm$^{-3}$ and at 2500 K with $[M] = 3 \times 10^{19}$ cm$^{-3}$. Each forward rate must be the product of its rate coefficient and the densities of the reactants, M included, and the reverse rate must be equal to it. The forward rate coefficient is a made-up number that differs between the reactions and between the 2 states, so that a mix-up shows. The densities $n_i$ stand for no real gas: they do not add up to $[M]$, and the test does not need that. The test runs for the 6 network files that PROTEUS can select.
 
 **How we know the right answer.** This is the principle of detailed balance: in equilibrium each reaction runs equally fast in both directions. Thermodynamics fixes the equilibrium constant of each reaction. The balance of each single reaction also needs that the motion of the molecules is reversible in time (microscopic reversibility). It does not depend on the value of the rate coefficient.
 
@@ -21,9 +21,9 @@ which satisfies the equilibrium of every reaction. Here $P_0$ is the standard pr
 ![Reverse rate against forward rate of each three-body reaction at chemical equilibrium, with and without M as a product](../assets/validation/chemical_rates_detailed_balance.svg#only-light){ width="80%" }
 ![Reverse rate against forward rate of each three-body reaction at chemical equilibrium, with and without M as a product](../assets/validation/chemical_rates_detailed_balance_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each circle is one reaction with M in `SNCHO_photo_network.txt`, the default network of PROTEUS, at 2500 K. The horizontal axis is its forward rate and the vertical axis its reverse rate, both in cm$^{-3}$ s$^{-1}$. The size of a rate has no meaning here, because the test chooses the rate coefficients; only the comparison of the 2 directions counts. A pass means that all circles lie on the dashed line of equal rates. The dotted line shows the same reactions with the reverse rate divided by $[M]$, as if M were missing from the products: it lies more than 19 powers of 10 too low. The test also checks 800 K and the reactions without M, which the plot leaves out.
+**How to read the plot.** Each circle is one reaction with M in `SNCHO_photo_network.txt`, the older of the 2 sulfur networks of PROTEUS, at 2500 K. The horizontal axis is its forward rate and the vertical axis its reverse rate, both in cm$^{-3}$ s$^{-1}$. The size of a rate has no meaning here, because the test chooses the rate coefficients; only the comparison of the 2 directions counts. A pass means that all circles lie on the dashed line of equal rates. The dotted line shows the same reactions with the reverse rate divided by $[M]$, as if M were missing from the products: it lies more than 19 powers of 10 too low. The test also checks 800 K and the reactions without M, which the plot leaves out.
 
-**Known limit.** This case cannot find a wrong forward rate; the next 2 cases do that for 2 reactions. It also cannot find a wrong Gibbs energy, because the densities and the reverse rates use the same Gibbs energies.
+**Known limit.** This case cannot find a wrong forward rate; the next 3 cases do that for 3 reactions. It also cannot find a wrong Gibbs energy, because the densities and the reverse rates use the same Gibbs energies.
 
 ??? info "Test details"
     - Reference: detailed balance at the equilibrium composition of the NASA 9-coefficient Gibbs energies
@@ -31,7 +31,7 @@ which satisfies the equilibrium of every reaction. Here $P_0$ is the standard pr
     - Test id: `tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium`
     - Command: `pytest tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium` (add `--validation-plots` to write the plot pair)
     - Related test in the same file: `test_third_body_is_a_reactant_and_a_product` checks that each three-body reaction has one M on each side and a reverse rate, in each of the 20 network files in `thermo/`
-    - Related test in the same file: `test_each_reaction_changes_its_own_species` checks, one reaction at a time, which species the solver changes and by how much, for the same 5 networks
+    - Related test in the same file: `test_each_reaction_changes_its_own_species` checks, one reaction at a time, which species the solver changes and by how much, for the same 6 networks
     - Related test in the same file: `test_forward_rate_reaches_both_density_limits` checks the temperature and density dependence of CH3 + CH3 + M → C2H6 + M against the 6 coefficients of its line
 
 ## HNCO breaks up at the measured rate
@@ -57,6 +57,29 @@ which satisfies the equilibrium of every reaction. Here $P_0$ is the standard pr
     - Test id: `tests/test_make_chem_funs.py::test_hnco_dissociation_follows_the_shock_tube_rate`
     - Command: `pytest tests/test_make_chem_funs.py::test_hnco_dissociation_follows_the_shock_tube_rate` (add `--validation-plots` to write the plot pair)
 
+## CS2 is lost to hydrogen at the measured rate
+
+**Why this check exists.** Carbon disulfide (CS$_2$) and a hydrogen atom react to SH and CS. The 2 sulfur networks that PROTEUS can select give this reaction very different rates. A rate that is too slow leaves too much CS$_2$ in the atmosphere.
+
+**What it tests.** The file `SNCHO_photo_network_2025.txt` lists the opposite direction, SH + CS → CS$_2$ + H. VULCAN computes the rate of CS$_2$ + H → SH + CS from it and from the Gibbs energies of the 4 species. The test takes this reverse rate at 7 temperatures from 1170 to 1830 K and compares it with the measured one. The published coefficient is per mole; the test divides it by the Avogadro constant.
+
+**How we know the right answer.** Woiki & Roth (1996)[^cite-woiki1996] made H atoms behind shock waves in a gas with much more CS$_2$ than H and measured how fast the H atoms disappear. Their fit is $k = 1.4 \times 10^{15} \exp(-9250/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$. Kerr et al. (2019)[^cite-kerr2019] name SH + CS as the products of this measurement.
+
+**Why it matters.** This reaction limits how much CS$_2$ a hot atmosphere holds. In a PROTEUS atmosphere of CO, H$_2$, He and N$_2$ (1424 K and 281 bar at the surface), CS$_2$ is about 4 times lower with the 2025 network than with the older one.
+
+![Rate coefficient of CS2 + H against temperature: shock tube fit, 2025 network and older network](../assets/validation/chemical_rates_cs2_loss.svg#only-light){ width="80%" }
+![Rate coefficient of CS2 + H against temperature: shock tube fit, 2025 network and older network](../assets/validation/chemical_rates_cs2_loss_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The horizontal axis is the temperature in K, over the range of the experiment. The vertical axis is the rate coefficient in cm$^3$ s$^{-1}$. The circles are the published fit, not the single measurements, and the band is a factor of 2 around it. A pass means that the solid line of the 2025 network stays inside the band. It lies at 0.52 to 0.58 of the fit. The dashed line is the older network, `SNCHO_photo_network.txt`, which is 43 to 62 times too slow; the test asserts that it is more than 40 times too slow.
+
+**Known limit.** The case does not test the rate below 1170 K, where the model uses it too. Between 295 and 490 K, Kerr et al. (2019) find that H adds to CS$_2$ and forms HSCS. Neither network has this molecule.
+
+??? info "Test details"
+    - Reference: Woiki & Roth (1996)[^cite-woiki1996], abstract, rate coefficient $k_2$
+    - Tolerance: a factor of 2
+    - Test id: `tests/test_make_chem_funs.py::test_cs2_loss_follows_the_shock_tube_rate`
+    - Command: `pytest tests/test_make_chem_funs.py::test_cs2_loss_follows_the_shock_tube_rate` (add `--validation-plots` to write the plot pair)
+
 ## CH2CN and hydrogen form CH3CN at the rate of a second code
 
 **Why this check exists.** The rate of a recombination has 2 limits, and the network file gives 3 coefficients for each. In thin gas, each new molecule needs a collision to lose its energy, so the rate coefficient times $[M]$ grows with the density. In dense gas, collisions are frequent and this product no longer depends on $[M]$. Exchanged limits, or a wrong exponent in one of them, change the rate by many powers of 10 in part of the atmosphere.
@@ -81,4 +104,6 @@ which satisfies the equilibrium of every reaction. Here $P_0$ is the standard pr
     - Command: `pytest tests/test_make_chem_funs.py::test_ch2cn_hydrogen_addition_follows_kinetics` (add `--validation-plots` to write the plot pair)
 
 [^cite-wu1990]: C. H. Wu, H. T. Wang, M. C. Lin, R. A. Fifer, *[Kinetics of carbon monoxide and hydrogen-atom production from the decomposition of cyanic acid in shock waves](https://doi.org/10.1021/j100371a028)*, The Journal of Physical Chemistry, 94, 3344-3347, 1990.
+[^cite-woiki1996]: D. Woiki, P. Roth, *[A Shock Tube Study of the Reactions of H Atoms with COS, CS2, and H2S](https://doi.org/10.1002/ijch.199600039)*, Israel Journal of Chemistry, 36, 279-283, 1996.
+[^cite-kerr2019]: K. E. Kerr, Y. Gao, P. Marshall, *[Experimental and computational studies of the kinetics of the reaction of hydrogen atoms with carbon disulfide](https://doi.org/10.1016/j.proci.2018.06.091)*, Proceedings of the Combustion Institute, 37, 373-379, 2019.
 [^cite-tsai2023]: S.-M. Tsai, E. K. H. Lee, D. Powell, P. Gao, X. Zhang, J. Moses, E. Hébrard, O. Venot, V. Parmentier, S. Jordan, R. Hu, M. K. Alam, L. Alderson, N. M. Batalha, J. L. Bean, B. Benneke, C. J. Bierson, R. P. Brady, L. Carone, A. L. Carter, K. L. Chubb, J. Inglis, J. Leconte, M. Line, M. López-Morales, Y. Miguel, K. Molaverdikhani, Z. Rustamkulov, D. K. Sing, K. B. Stevenson, H. R. Wakeford, J. Yang, K. Aggarwal, R. Baeyens, S. Barat, M. de Val-Borro, T. Daylan, J. J. Fortney, K. France, J. M. Goyal, D. Grant, J. Kirk, L. Kreidberg, A. Louca, S. E. Moran, S. Mukherjee, E. Nasedkin, K. Ohno, B. V. Rackham, S. Redfield, J. Taylor, P. Tremblin, C. Visscher, N. L. Wallack, L. Welbanks, A. Youngblood, E.-M. Ahrer, N. E. Batalha, P. Behr, Z. K. Berta-Thompson, J. Blecic, S. L. Casewell, I. J. M. Crossfield, N. Crouzet, P. E. Cubillos, L. Decin, J.-M. Désert, A. D. Feinstein, N. P. Gibson, J. Harrington, K. Heng, T. Henning, E. M.-R. Kempton, J. Krick, P.-O. Lagage, M. Lendl, J. D. Lothringer, M. Mansfield, N. J. Mayne, T. Mikal-Evans, E. Palle, E. Schlawin, O. Shorttle, P. J. Wheatley, S. N. Yurchenko, *[Photochemically produced SO2 in the atmosphere of WASP-39b](https://doi.org/10.1038/s41586-023-05902-2)*, Nature, 617, 483-487, 2023. [SciX](https://scixplorer.org/abs/2023Natur.617..483T/abstract).

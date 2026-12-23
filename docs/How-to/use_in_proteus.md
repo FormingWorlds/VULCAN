@@ -44,7 +44,7 @@ The `when` key controls the scheduling:
 
 ```toml
 [atmos_chem.vulcan]
-    network = "SNCHO"   # CHO | NCHO | SNCHO
+    network = "SNCHO"   # CHO | NCHO | SNCHO | SNCHO_2024
 ```
 
 Pick the network that covers the elements relevant to your simulation:
@@ -53,7 +53,8 @@ Pick the network that covers the elements relevant to your simulation:
 |---|---|---|
 | `"CHO"` | H, O, C | Carbon–hydrogen–oxygen atmospheres; fastest. |
 | `"NCHO"` | H, O, C, N | Also tracking nitrogen (e.g. NH$_3$, N$_2$). |
-| `"SNCHO"` | H, O, C, N, S | Full sulfur chemistry (SO$_2$, H$_2$S, S$_2$); always uses the photo network. |
+| `"SNCHO"` | H, O, C, N, S | Full sulfur chemistry (SO$_2$, H$_2$S, S$_2$); always uses the photo network, file `SNCHO_photo_network_2025.txt`. |
+| `"SNCHO_2024"` | H, O, C, N, S | Repeats of older runs, with the file `SNCHO_photo_network.txt` ([comparison](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus)). |
 
 ---
 

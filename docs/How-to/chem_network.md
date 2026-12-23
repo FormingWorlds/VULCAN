@@ -23,7 +23,7 @@ covers and how it is used:
 - **`_lowT`**: extended with low-temperature rate fits (pair these with
   `use_lowT_limit_rates` in `config.py`).
 - **Target/variant suffixes**: `_Jupiter`, `_earth`, `_oxidising`, `_DMS`, `_C3`, `_2024`,
-  `_2025`, etc. denote application- or version-specific variants.
+  `_2025`, etc. denote application- or version-specific variants. [The two sulfur networks of PROTEUS](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus) compares `SNCHO_photo_network.txt` and `SNCHO_photo_network_2025.txt`.
 
 The main networks, grouped by element coverage:
 
