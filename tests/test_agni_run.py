@@ -45,9 +45,9 @@ def test_agni_climate_keeps_the_temperature_and_returns_a_positive_kzz(tmp_path)
     """With `solve_rce = False` AGNI returns VULCAN's temperature and a finite, positive Kzz.
 
     This sets up a grey-gas AGNI atmosphere on a 10-layer VULCAN grid, so it checks that the
-    calls to AGNI match its present interface. The temperature is linear in ln p, so AGNI's
-    layers must have it exactly at their own pressures; reading VULCAN's dyn cm-2 as Pa would
-    shift it by 40 K x ln 10 = 92 K.
+    calls to AGNI match its present interface. The temperature is linear in ln p, so the layers
+    and interfaces of AGNI must have it exactly at their own pressures; reading VULCAN's dyn cm-2
+    as Pa would shift it by 40 K x ln 10 = 92 K. Both grids must also have the same ends.
     """
     if not _julia_starts():
         pytest.skip('Julia does not start through juliacall in this environment')
@@ -74,9 +74,11 @@ def test_agni_climate_keeps_the_temperature_and_returns_a_positive_kzz(tmp_path)
     climate = agni.AgniClimate(cfg, atm, var)
     try:
         update = climate(atm.pco.copy(), atm.Tco.copy(), list(spec_list), var.ymix.copy())
-        p_agni, t_agni = (
-            np.array(getattr(climate.atmos, x), dtype=float) for x in ('p', 'tmp')
-        )
+        # pressures [Pa] and temperatures [K] of the layers and of the interfaces of AGNI
+        grids = [
+            [np.array(getattr(climate.atmos, x), dtype=float) for x in names]
+            for names in (('p', 'tmp'), ('pl', 'tmpl'))
+        ]
         # the energy solver accepts every keyword VULCAN passes (no MethodError) and leaves a
         # physical profile, whether or not it converges from this start
         solved = agni._solve_energy(climate.atmos, cfg)
@@ -87,11 +89,14 @@ def test_agni_climate_keeps_the_temperature_and_returns_a_positive_kzz(tmp_path)
     assert np.all(np.isfinite(t_solved))
     assert np.all(t_solved > 0)
 
-    p_agni *= 10.0  # [Pa] to [dyn cm-2]
-    inside = (p_agni < atm.pco[0]) & (p_agni > atm.pco[-1])
-    assert inside.sum() >= 10
-    expected = 1500.0 + 40.0 * np.log(p_agni / atm.pco[0])
-    np.testing.assert_allclose(t_agni[inside], expected[inside], rtol=1e-9)
+    for p_agni, t_agni in grids:
+        p_agni *= 10.0  # [Pa] to [dyn cm-2]
+        inside = (p_agni < atm.pco[0]) & (p_agni > atm.pco[-1])
+        assert inside.sum() >= 10
+        expected = 1500.0 + 40.0 * np.log(p_agni / atm.pco[0])
+        np.testing.assert_allclose(t_agni[inside], expected[inside], rtol=1e-9)
+    p_ends = [grids[1][0].max(), grids[1][0].min()]
+    np.testing.assert_allclose(p_ends, atm.pico[[0, -1]], rtol=1e-6)
     np.testing.assert_array_equal(regrid_temperature(update, atm.pco), atm.Tco)
     kzz = regrid_kzz(update, atm.pico[1:-1])
     assert np.all(np.isfinite(kzz))
