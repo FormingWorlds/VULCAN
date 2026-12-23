@@ -76,7 +76,7 @@ def test_upwind_scheme_is_refused_at_the_start():
         op.Integration(op.Ros2(cfg), None, cfg)
 
 
-def test_nothing_evaluates_the_pressure_dependent_rate_functions():
+def test_no_source_line_calls_the_pressure_dependent_rate_functions():
     """`k_fun_new` joins `k_fun` after the last call of `k_fun`, and no line calls either later.
 
     The function of OH + CH3 + M lacks the broadening factor of the stored rate, so a new call
