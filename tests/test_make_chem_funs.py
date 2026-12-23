@@ -100,9 +100,9 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
 
     Reference: mass action and detailed balance. The densities n_i = P_0 / (k_B T) exp(-g_i / RT),
     with the Gibbs energies g_i, solve the equilibrium of every reaction. The forward term is the
-    product of the reactant densities, [M] included. With k / K from `rev_rate` as the reverse
-    coefficient, the reverse term is equal to it. A product side without [M] leaves the whole
-    forward term.
+    product of the reactant densities, [M] included, times a coefficient that differs between the
+    reactions. With k / K from `rev_rate` as the reverse coefficient, the reverse term is equal to
+    it. A product side without [M] leaves the whole forward term.
     """
     table, reactions = _reactions(network, tmp_path)
     chem = _compile(table, tmp_path)
@@ -110,7 +110,7 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
     monkeypatch.setattr(op, 'nr', chem.nr)
     temperature, density = np.array([800.0, 2500.0]), np.array([1e19, 3e19])  # [K], [cm-3]
     reader, var, atm = _read_rates(network, temperature, density, tmp_path)
-    var.k = {j: np.ones(2) for j in range(1, chem.nr + 1)}
+    var.k = {j: np.full(2, float(j)) for j in range(1, chem.nr + 1)}
     k = reader.rev_rate(var, atm).k
     n = {
         sp: P_STANDARD / (kb * temperature) * np.exp(-chem.gibbs_sp(sp, temperature))
@@ -120,36 +120,34 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
 
     numbers = np.arange(1, var.stop_rev_indx, 2)
     assert len(numbers) > 150
-    forward, net, net_without_m, mass_action = [], [], [], []
+    forward, reverse, mass_action = [], [], []
     for j in numbers:
         rate = getattr(chem, f'v_{j}')
         args = [n[sp] for sp in rate.__code__.co_varnames[2 : rate.__code__.co_argcount]]
         forward.append(rate({j: k[j], j + 1: 0.0}, density, *args))
-        net.append(rate(k, density, *args))
-        net_without_m.append(rate({j: k[j], j + 1: k[j + 1] / density}, density, *args))
-        mass_action.append(np.prod([n[sp] for sp in reactions[j][0]], axis=0))
+        reverse.append(-rate({j: 0.0, j + 1: k[j + 1]}, density, *args))
+        mass_action.append(j * np.prod([n[sp] for sp in reactions[j][0]], axis=0))
+        k_forward, k_reverse = (var.k_fun[i](temperature, density) for i in (j, j + 1))
+        np.testing.assert_allclose(k_reverse, k_forward * k[j + 1] / k[j], rtol=1e-12)
     assert np.min(forward) > 0
     np.testing.assert_allclose(forward, mass_action, rtol=1e-12)
+    ratio = np.divide(reverse, forward)
+    assert [reactions[j] for j in numbers[np.abs(ratio - 1).max(axis=1) > 1e-11]] == []
+    # discrimination: a product side without [M] leaves almost the whole forward term
     three_body = np.array(['M' in reactions[j][0] for j in numbers])
-    residual = np.abs(np.divide(net, forward)).max(axis=1)
-    without_m = np.abs(np.divide(net_without_m, forward))[three_body]
-    assert [reactions[j] for j in numbers[residual > 1e-11]] == []
-    assert without_m.min() > 0.99
+    assert np.max(ratio[three_body] / density) < 0.01
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6.4, 4.2))
-        worst = residual[three_body]
-        order = np.arange(1, three_body.sum() + 1)
-        ax.semilogy(
-            order, np.maximum(worst, 1e-17), 'o', ms=4, mfc='none', label='network file'
-        )
-        ax.semilogy(order, without_m[:, 1], 'x', ms=4, label='product M removed')
-        ax.axhline(1e-11, ls='--', color='C3', label='tolerance')
-        ax.set_xlabel('Three-body reaction, in file order')
-        ax.set_ylabel('|forward - reverse| / forward')
-        ax.set_ylim(3e-18, 30)
+        x, y = (np.array(rates)[three_body, 1] for rates in (forward, reverse))  # at 2500 K
+        ax.loglog([x.min(), x.max()], [x.min(), x.max()], '--', color='C3', label='equal rates')
+        ax.loglog(x, y, 'o', ms=4, mfc='none', label='network file')
+        ax.loglog(np.sort(x), np.sort(y) / density[1], ':', label='product M removed')
+        ax.minorticks_off()
+        ax.set_xlabel(r'Forward rate [cm$^{-3}$ s$^{-1}$]')
+        ax.set_ylabel(r'Reverse rate [cm$^{-3}$ s$^{-1}$]')
         fig.legend(*ax.get_legend_handles_labels(), loc='outside upper center', ncols=3)
         return fig
 
@@ -161,6 +159,22 @@ def test_networks_keep_the_two_compared_reactions():
     """Each network file that has a reaction compared below still lists it."""
     assert len(_networks_with(HNCO_LOSS)) >= 13
     assert len(_networks_with(CH2CN_ADDITION)) >= 11
+
+
+@pytest.mark.physics_invariant
+def test_forward_rate_reaches_both_density_limits(tmp_path):
+    """CH3 + CH3 + M -> C2H6 + M has the low- and high-density Arrhenius rates of its line.
+
+    Every temperature exponent and activation temperature of this reaction is non-zero, so a
+    wrong sign or a swap of two columns changes at least one of the two limits.
+    """
+    tco = np.array([500.0, 1000.0, 2000.0])
+    low = 3.5e-7 * tco**-7.0 * np.exp(-1390.0 / tco)  # [cm6 s-1]
+    high = 1.58e-9 * tco**-0.54 * np.exp(-68.6 / tco)  # [cm3 s-1]
+    for density, expected in ((1e10, low), (1e30, high / 1e30)):
+        _, var, _ = _read_rates('SNCHO_photo_network.txt', tco, np.full(3, density), tmp_path)
+        rate = _forward_rate('CH3 + CH3 + M -> C2H6 + M', var)
+        np.testing.assert_allclose(rate, expected, rtol=1e-5)
 
 
 @pytest.mark.physics_invariant

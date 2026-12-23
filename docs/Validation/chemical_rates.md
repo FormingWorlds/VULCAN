@@ -12,23 +12,24 @@ A chemical network is a list of reactions with their rate coefficients. VULCAN r
 
 $$n_i = \frac{P_0}{k_B T} \exp\left(-\frac{g_i}{R T}\right),$$
 
-where $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$ the temperature in K, $g_i$ the Gibbs energy of the species in J/mol and $R$ the gas constant. It then computes the forward and the reverse rate of every reversible reaction with the functions that VULCAN generates from the network file, at 800 K with $[M] = 10^{19}$ cm$^{-3}$ and at 2500 K with $[M] = 3 \times 10^{19}$ cm$^{-3}$. Each forward rate must be the product of its rate coefficient and the densities of the reactants, M included, and the reverse rate must be equal to it. All forward rate coefficients are set to 1. The densities $n_i$ stand for no real gas: they do not add up to $[M]$, and the test does not need that. The test runs for the 5 networks that PROTEUS can select.
+where $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$ the temperature in K, $g_i$ the Gibbs energy of the species in J/mol and $R$ the gas constant. It then computes the forward and the reverse rate of every reversible reaction with the functions that VULCAN generates from the network file, at 800 K with $[M] = 10^{19}$ cm$^{-3}$ and at 2500 K with $[M] = 3 \times 10^{19}$ cm$^{-3}$. Each forward rate must be the product of its rate coefficient and the densities of the reactants, M included, and the reverse rate must be equal to it. The forward rate coefficient of each reaction is set to the number of the reaction, so that no 2 reactions have the same one. The densities $n_i$ stand for no real gas: they do not add up to $[M]$, and the test does not need that. The test runs for the 5 networks that PROTEUS can select.
 
 **How we know the right answer.** This is the principle of detailed balance: in equilibrium each reaction runs equally fast in both directions. It follows from thermodynamics alone. It does not depend on the value of the rate coefficient, so this case cannot find a wrong forward rate; the next 2 cases do that for 2 reactions.
 
 **Why it matters.** The abundances in the deep atmosphere set what vertical mixing carries upward. A network that misses equilibrium there also gives wrong abundances higher up.
 
-![Difference between the forward and the reverse rate of each three-body reaction at chemical equilibrium, with and without M as a product](../assets/validation/chemical_rates_detailed_balance.svg#only-light){ width="80%" }
-![Difference between the forward and the reverse rate of each three-body reaction at chemical equilibrium, with and without M as a product](../assets/validation/chemical_rates_detailed_balance_dark.svg#only-dark){ width="80%" }
+![Reverse rate against forward rate of each three-body reaction at chemical equilibrium, with and without M as a product](../assets/validation/chemical_rates_detailed_balance.svg#only-light){ width="80%" }
+![Reverse rate against forward rate of each three-body reaction at chemical equilibrium, with and without M as a product](../assets/validation/chemical_rates_detailed_balance_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis counts the reactions with M in `SNCHO_photo_network.txt`, the default network of PROTEUS. The vertical axis is the difference between the forward and the reverse rate, divided by the forward rate. Circles are the network file, with the larger value of the 2 temperatures; exact zeros are drawn at $10^{-17}$. Crosses show the same reactions with the reverse rate divided by $[M]$, as if M were missing from the products: the difference is then as large as the rate itself. A pass means that all circles lie below the dashed line. The test also checks the reactions without M, which the plot leaves out.
+**How to read the plot.** Each circle is one reaction with M in `SNCHO_photo_network.txt`, the default network of PROTEUS, at 2500 K. The horizontal axis is its forward rate and the vertical axis its reverse rate, both in cm$^{-3}$ s$^{-1}$. The size of a rate has no meaning here, because the test chooses the rate coefficients; only the comparison of the 2 directions counts. A pass means that all circles lie on the dashed line of equal rates. The dotted line shows the same reactions with the reverse rate divided by $[M]$, as if M were missing from the products: it lies more than 19 powers of 10 too low. The test also checks 800 K and the reactions without M, which the plot leaves out.
 
 ??? info "Test details"
     - Reference: detailed balance at the equilibrium composition of the NASA 9-coefficient Gibbs energies
-    - Tolerance: relative difference below 1e-11 for every reversible reaction; above 0.99 with M missing from the products; forward rate equal to mass action within `rtol=1e-12`
+    - Tolerance: relative difference between the 2 rates below 1e-11 for every reversible reaction; reverse rate below 1 % of the forward rate with M missing from the products; forward rate equal to mass action within `rtol=1e-12`
     - Test id: `tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium`
     - Command: `pytest tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium` (add `--validation-plots` to write the plot pair)
     - Related test in the same file: `test_third_body_is_a_reactant_and_a_product` checks that M stands on both sides of each reaction that has it, in every network file of `thermo/`
+    - Related test in the same file: `test_forward_rate_reaches_both_density_limits` checks the temperature and density dependence of CH3 + CH3 + M → C2H6 + M against the 6 coefficients of its line
 
 ## HNCO breaks up at the measured rate
 
