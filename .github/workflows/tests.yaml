@@ -61,6 +61,12 @@ jobs:
         if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' }}
         run: python tools/agents/check_agents_md.py
 
+      - name: Check the tiers and the quality of the tests
+        if: ${{ matrix.python-version == '3.13' }}
+        run: |
+          bash tools/validate_test_structure.sh
+          python tools/check_test_quality.py --check
+
       # The checkout of a pull request is a merge commit; its first parent is the base branch
       - name: Check that no coverage floor falls
         if: ${{ matrix.python-version == '3.13' }}
