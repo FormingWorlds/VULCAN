@@ -164,6 +164,9 @@ def test_each_layer_gains_what_its_interfaces_carry(tmp_path, form):
     size = (np.abs(flux[1:]) + np.abs(flux[:-1])) / height
     # N_A k_B of VULCAN differs from R by 3e-7, and the terms of a flux partly cancel
     assert np.all(np.abs(tendency + np.diff(flux, axis=0) / height) < 1e-5 * size)
+    # in the column only the fluxes at the two ends count
+    gain = _column(tendency, atm) - (flux[0] - flux[-1])
+    assert np.all(np.abs(gain) < 1e-12 * _column(size, atm))
 
 
 @pytest.mark.physics_invariant
