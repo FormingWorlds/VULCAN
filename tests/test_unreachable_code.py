@@ -42,12 +42,16 @@ def _references(tree, names):
 def test_excluded_functions_have_no_caller_in_code_that_runs():
     """Each use of an excluded function is itself in excluded code.
 
-    Besides these functions, only the choice of the upwind scheme and the script entry are left
-    out: any other excluded line needs its own reason and its own check here.
+    Besides these functions, only the choice of the upwind scheme, the script entry and the rate
+    functions `k_fun_new` are left out: any other excluded line needs its own reason and check.
     """
     names, blocks = _excluded_starts()
     assert len(names) == 8
-    assert blocks == {"if __name__ == '__main__':", 'else:  # vulcan_cfg.use_vm_mol :'}
+    assert blocks == {
+        "if __name__ == '__main__':",
+        'else:  # vulcan_cfg.use_vm_mol :',
+        'k_fun_new[i] = lambda temp, mm, i=i: (',
+    }
     cov = Coverage(data_file=None, config_file=str(ROOT / 'pyproject.toml'))
     defined, uses, calls_that_run = set(), 0, []
     for path in SOURCES:
@@ -70,3 +74,26 @@ def test_upwind_scheme_is_refused_at_the_start():
     cfg.use_vm_mol = True
     with pytest.raises(RuntimeError, match='use_vm_mol=False'):
         op.Integration(op.Ros2(cfg), None, cfg)
+
+
+def test_nothing_evaluates_the_pressure_dependent_rate_functions():
+    """`k_fun_new` joins `k_fun` after the last call of `k_fun`, and no line calls either later.
+
+    The function of OH + CH3 + M lacks the broadening factor of the stored rate, so a new call
+    would get a wrong rate. The list holds every line that names the functions from there on.
+    """
+    lines, functions = [], {'k_fun', 'k_fun_new'}
+    for path in sorted(SOURCES):
+        source = path.read_text()
+        used = sorted({line for line, _ in _references(ast.parse(source), functions)})
+        lines += [source.splitlines()[line - 1].strip() for line in used]
+    merged = lines.index('k_fun.update(k_fun_new)')
+    assert not [line for line in lines[:merged] if re.search(r'k_fun_new\[.*\]\(', line)]
+    assert lines[merged + 1 :] == [
+        'var.k_fun = k_fun',
+        'var.k_fun[i] = lambda temp, mm, i=i: (',  # reverse rate: a new function, no call
+        'var.k_fun[i - 1](temp, mm) / Gibbs(i - 1, temp)',
+        'var.k_fun[i] = lambda temp, mm, i=i: np.repeat(0.0, nz)',
+        'self.k_fun, self.k_inf = [{} for i in range(2)]',  # store.py
+        'self.k_fun_new = {}',
+    ]
