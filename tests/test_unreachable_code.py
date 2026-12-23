@@ -23,10 +23,15 @@ SOURCES = [p for p in Path(vulcan.__file__).parent.glob('*.py') if p.name != 'ch
 
 
 def _excluded_functions():
-    """Names of the functions that `exclude_lines` leaves out of the coverage count."""
+    """Names of the functions of `src/vulcan` that the coverage count leaves out."""
     config = tomllib.loads((ROOT / 'pyproject.toml').read_text())['tool']['coverage']
-    groups = [re.match(r'def \((.+)\)', p) for p in config['report']['exclude_lines']]
-    return {name for group in groups if group for name in group[1].split('|')}
+    pattern = re.compile('|'.join(config['report']['exclude_lines']))
+    lines = [line for path in SOURCES for line in path.read_text().splitlines()]
+    return {
+        line.split('def ')[1].split('(')[0]
+        for line in lines
+        if re.search(r'^\s*def ', line) and pattern.search(line)
+    }
 
 
 def _references(tree, names):

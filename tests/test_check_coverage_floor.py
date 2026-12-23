@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -42,3 +44,19 @@ def test_a_coverage_floor_can_only_rise_up_to_the_ceiling(base, head, refused):
     """Each floor that falls, disappears or exceeds 90 % is reported, and no other."""
     found = check.errors(_pyproject(*base), _pyproject(*head))
     assert [message.split(':')[0] for message in found] == refused
+
+
+def test_the_command_fails_and_names_the_floor_that_falls(tmp_path):
+    """The command compares the file it is given with `pyproject.toml` of the present folder."""
+    text = '[tool.coverage.report]\nfail_under = {}\n[tool.vulcan.coverage_fast]\nfail_under = 60\n'
+    (tmp_path / 'pyproject.toml').write_text(text.format(70))
+    for base, status, message in ((70, 0, ''), (71, 1, 'every tier: coverage floor 70')):
+        run = subprocess.run(
+            [sys.executable, str(SCRIPT), '-'],
+            input=text.format(base),
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        )
+        assert run.returncode == status
+        assert message in run.stderr
