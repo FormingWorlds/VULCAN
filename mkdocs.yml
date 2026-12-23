@@ -35,6 +35,7 @@ nav:
   - Validation:
       - Overview: Validation/index.md
       - Stellar irradiation: Validation/stellar_irradiation.md
+      - Chemical rates: Validation/chemical_rates.md
       - Atoms in a closed column: Validation/molecular_diffusion.md
 
   - Reference:
