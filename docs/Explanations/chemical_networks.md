@@ -67,13 +67,19 @@ The standard enthalpy and entropy from the NASA polynomials are
 
 $$\frac{H^0}{\mathcal{R}T} = -a_1 T^{-2} + a_2 \frac{\ln T}{T} + a_3 + \frac{a_4}{2}T + \frac{a_5}{3}T^2 + \frac{a_6}{4}T^3 + \frac{a_7}{5}T^4 + \frac{a_8}{T} \tag{14}$$
 
-### Implementation in VULCAN
+### Reverse rates in VULCAN
 
 [`make_chem_funs.make_Gibbs`](../Reference/api/make_chem_funs.md#vulcan.make_chem_funs.make_Gibbs) writes a `Gibbs(i, T)` function into `chem_funs.py` that
 evaluates $K_\mathrm{eq}$ from the per-species Gibbs free energy. NASA-9 polynomials are loaded
 from `thermo/NASA9/`. [`op.ReadRate.rev_rate`](../Reference/api/op.md#vulcan.op.ReadRate.rev_rate) then sets `k[i] = k[i-1] / Gibbs(i-1, Tco)` for
 every reversible reaction up to the `# reverse stops` marker. Reactions in
 `config.remove_list` are zeroed by `remove_rate`.
+
+A collision partner M cancels in $K_\mathrm{eq}$, because it is not used up. It must still stand on both sides
+of the reaction in the network file: VULCAN multiplies the forward and the reverse rate by the total density
+only on the side that lists M.
+
+**Where this is checked.** [Reactions balance at chemical equilibrium](../Validation/chemical_rates.md#reactions-balance-at-chemical-equilibrium).
 
 !!! warning "CH$_2$NH discrepancy"
     There is a significant discrepancy in the newer NASA-9 polynomial for CH$_2$NH
