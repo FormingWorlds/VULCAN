@@ -176,13 +176,16 @@ def test_wind_carries_every_species_along(tmp_path, wind):
     for name, speed in (('still', 0.0), ('windy', wind)):
         run = _start(tmp_path / name, const_vz=speed)
         _, var, atm, _ = run
-        upwind = var.y[:-1] if wind > 0 else var.y[1:]
-        expected = wind * (atm.dzi @ upwind) / _column(var.y, atm)
+        below, above = (
+            wind * (atm.dzi @ y) / _column(var.y, atm) for y in (var.y[:-1], var.y[1:])
+        )
+        expected, wrong_side = (below, above) if wind > 0 else (above, below)
         _step(run, 1.0)
         height.append(_mean_height(var, atm))
     shift = height[1] - height[0]
     for species in (H2O, CO, HE):
         assert shift[species] == pytest.approx(expected[species], rel=2e-3)
+        assert abs(wrong_side[species] / expected[species] - 1) > 0.1
 
 
 @pytest.mark.physics_invariant
