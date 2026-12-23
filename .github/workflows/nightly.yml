@@ -6,8 +6,7 @@ on:
     - cron: '30 3 * * *'
   workflow_dispatch:
 
-# Every tier: unit, smoke and integration in one job, and each long case of the slow tier in
-# its own job. Linux only, because GitHub has few macOS machines and a job waits long for one.
+# Every tier: unit, smoke and integration in one job, and the slow tier in a job with AGNI. Linux only, because GitHub has few macOS machines and a job waits long for one.
 permissions:
   contents: read
 
@@ -45,7 +44,9 @@ jobs:
           fail_ci_if_error: false
 
       - name: Read the total coverage
-        run: echo "total=$(python -c "import json; print(json.load(open('coverage.json'))['totals']['percent_covered_display'])")" >> $GITHUB_ENV
+        run: |
+          total=$(python -c "import json; print(json.load(open('coverage.json'))['totals']['percent_covered_display'])")
+          echo "total=$total" >> $GITHUB_ENV
 
       - name: Make coverage badge
         if: ${{ github.ref == 'refs/heads/main' }}
@@ -103,11 +104,13 @@ jobs:
           export RAD_BIN="$RAD_DIR/bin/" FC="$(command -v gfortran)"
           cd AGNI && julia --project -e 'using Pkg; Pkg.build()'
 
-      # The test skips when Julia or AGNI is missing; both must be present here
       - name: Check that Julia starts and AGNI is in place
         run: |
           test -f AGNI/agni.jl
           python -c "from juliacall import Main; Main.seval('1')"
 
-      - name: Test the AGNI coupling
-        run: pytest -m slow tests/test_agni_run.py
+      - name: Test the slow tier without a skip
+        run: |
+          set -o pipefail
+          pytest -m slow tests | tee slow.log
+          if grep -E '[0-9]+ skipped' slow.log; then echo "A slow test was skipped"; exit 1; fi

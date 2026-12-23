@@ -1,7 +1,7 @@
 """Fail when a coverage floor of `pyproject.toml` is lower than in an older copy of the file.
 
 Usage: `git show main:pyproject.toml | python tools/check_coverage_floor.py -`, from the
-repository root. A floor can rise up to `CEILING`; a floor that is new passes.
+repository root. A floor can rise up to `CEILING`; the floor of the unit and smoke tiers can be new.
 """
 
 from __future__ import annotations
@@ -24,6 +24,8 @@ def floor(pyproject: dict, table: tuple[str, str]) -> float | None:
 
 def errors(base: dict, head: dict) -> list[str]:
     """One message for each floor of `head` that is below its value in `base` or above `CEILING`."""
+    if floor(base, FLOORS['every tier']) is None:
+        return ['the older file has no coverage floor: is it a `pyproject.toml` of VULCAN?']
     found = []
     for name, table in FLOORS.items():
         old, new = floor(base, table), floor(head, table)

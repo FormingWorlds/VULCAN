@@ -8,13 +8,25 @@ import netCDF4
 import numpy as np
 import pytest
 
-from vulcan import Config, run_vulcan
+from vulcan import Config, op, run_vulcan
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
 
-def test_a_run_of_one_step_writes_the_same_state_to_both_output_files(tmp_path):
-    """`run_vulcan` stops at the step limit and writes the state as NetCDF and as pickle."""
+def test_a_run_of_one_step_writes_the_same_state_to_both_output_files(tmp_path, monkeypatch):
+    """`run_vulcan` stops at the step limit and writes the state as NetCDF and as pickle.
+
+    The written mixing ratios are the ones that the only call of the solver returns.
+    """
+    mixing_ratios, one_step = [], op.Ros2.one_step
+
+    def recorded_step(solver, var, atm, para):
+        before = var.ymix.copy()
+        result = one_step(solver, var, atm, para)
+        mixing_ratios.append((before, var.ymix.copy()))
+        return result
+
+    monkeypatch.setattr(op.Ros2, 'one_step', recorded_step)
     cfg = Config()
     cfg.nz = 10
     cfg.output_dir = str(tmp_path) + '/'
@@ -28,8 +40,13 @@ def test_a_run_of_one_step_writes_the_same_state_to_both_output_files(tmp_path):
         run = pickle.load(hdl)
     assert run['parameter']['count'] == 1
     assert run['parameter']['end_case'] == 3  # step limit
-    np.testing.assert_allclose(run['variable']['ymix'].sum(axis=1), 1.0, rtol=1e-12)
+    assert len(mixing_ratios) == 1
+    x_before, x = mixing_ratios[0]
+    assert np.all(np.any(x != x_before, axis=1))
+    np.testing.assert_allclose(x.sum(axis=1), 1.0, rtol=1e-12)
+    np.testing.assert_array_equal(run['variable']['ymix'], x)
     with netCDF4.Dataset(tmp_path / f'{cfg.out_name}.nc') as ds:
         assert ds.steps == 1
-        np.testing.assert_array_equal(ds['x_gas'][:], run['variable']['ymix'])
-        np.testing.assert_array_equal(ds['N_gas'][:], run['variable']['y'])
+        for name, values in (('x_gas', x), ('N_gas', run['variable']['y'])):
+            assert not np.ma.is_masked(ds[name][:]), name  # an unwritten cell is masked
+            np.testing.assert_array_equal(ds[name][:], values)

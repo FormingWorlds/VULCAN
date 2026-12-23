@@ -6,7 +6,7 @@
 [![unit tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/FormingWorlds/VULCAN/badges/tests-unit.json)](https://proteus-framework.org/testing)
 [![integration tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/FormingWorlds/VULCAN/badges/tests-integration.json)](https://proteus-framework.org/testing)
 
-The badge row above shows, left to right, the fraction of the code that the full test suite runs, the status of the `Tests` workflow on `main`, and the live counts of total, unit, and integration tests. The coverage badge comes from the nightly workflow on `main`, the status badge from the workflow that runs on each pull request; the three count badges refresh from the repository's `badges` branch whenever a push to `main` changes the tests, the `src/vulcan` package, `pyproject.toml`, or the badge tooling, and on manual dispatch, so these counts track the suite without manual updates.
+The badge row above shows, left to right, the fraction of the code that the unit, smoke and integration tests run, the status of the `Tests` workflow on `main`, and the live counts of total, unit, and integration tests. The coverage badge comes from the nightly workflow on `main`, the status badge from the workflow that runs on each pull request; the three count badges refresh from the repository's `badges` branch whenever a push to `main` changes the tests, the `src/vulcan` package, `pyproject.toml`, or the badge tooling, and on manual dispatch, so these counts track the suite without manual updates.
 
 Tests verify that the code keeps doing what was written. A passing suite confirms that a recent change has not perturbed locked behaviour; it is a regression net, not a proof of physical correctness, which is judged separately against data and published references.
 
@@ -37,23 +37,25 @@ pytest -m integration   # needs FastChem
 pytest                  # full suite
 ```
 
-`pytest --collect-only -m <marker>` reports the live count without running anything.
+The test of the default configuration (`integration`) deletes and writes `output/` again: save your results first.
+
+`pytest --collect-only -m <marker>` reports the live count and runs no test.
 
 ## When the tests run
 
-Each pull request runs the unit and smoke tiers on Python 3.11, 3.12 and 3.13 (`tests.yaml`), with a limit of 10 minutes. The nightly workflow (`nightly.yml`) runs every tier on Python 3.13: the unit, smoke and integration tiers in one job, and the test with a real AGNI atmosphere in a job that builds SOCRATES and AGNI first. Both workflows use Linux only.
+Each pull request to `main` that is no draft runs the unit and smoke tiers on Python 3.11, 3.12 and 3.13 (`tests.yaml`), with a limit of 10 minutes. The nightly workflow (`nightly.yml`) runs every tier on Python 3.13: the unit, smoke and integration tiers in one job, and the slow tier in a job that builds SOCRATES and AGNI first and fails when a test is skipped. Both workflows use Linux only.
 
 ## Coverage
 
 Coverage is the fraction of the statements and branches of `src/vulcan` that the tests run; the generated file `chem_funs.py` is not counted. It shows code that no test runs. It does not show that the code is right.
 
-`pyproject.toml` holds 2 lower limits: `[tool.coverage.report]` for the full suite and `[tool.vulcan.coverage_fast]` for the unit and smoke tiers. A run below its limit fails. A limit can rise up to 90 %, and `tools/check_coverage_floor.py` refuses a pull request that lowers one.
+`pyproject.toml` holds 2 lower limits: `[tool.coverage.report]` for the unit, smoke and integration tiers and `[tool.vulcan.coverage_fast]` for the unit and smoke tiers. A run below its limit fails. A limit can rise up to 90 %, and `tools/check_coverage_floor.py` refuses a pull request that lowers one.
 
-The count leaves out 301 of the 3,937 statements, because no supported configuration reaches them: the upwind scheme for the molecular diffusion, which VULCAN refuses at the start, a solver with every species fixed at the bottom, and 2 older functions that nothing calls. `pyproject.toml` lists them under `exclude_lines` with the reason for each, and `tests/test_unreachable_code.py` checks that nothing outside this code calls them. Without them the unit, smoke and integration tiers cover 72.7 % (version 26.12.02); with them, 68.6 %.
+The count leaves out 301 of the 3,937 statements, because no supported configuration reaches them: the upwind scheme for the molecular diffusion, which VULCAN refuses at the start, a solver with every species fixed at the bottom, and 2 older functions that nothing calls. `pyproject.toml` lists them under `exclude_lines` with the reason for each, and `tests/test_unreachable_code.py` checks that nothing outside this code calls them and that no other line is left out. Without them the unit, smoke and integration tiers cover 72.7 % (version 26.12.02); with them, 68.6 %.
 
 ## Public categories
 
-The public badges collapse `smoke + integration + slow` into a single "integration tests" category, because a four-way split is confusing to non-developer readers. The "tests" badge counts every non-skipped test and is the sum of the two sub-categories, because each test has one tier.
+The public badges collapse `smoke + integration + slow` into a single "integration tests" category, because a four-way split is confusing to non-developer readers. The "tests" badge counts every collected test and is the sum of the two sub-categories, because each test has one tier.
 
 ## Badge system
 
