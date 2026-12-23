@@ -22,8 +22,8 @@ def pytest_collection_modifyitems(items):
     """
     for item in items:
         tiers = [mark.name for mark in item.iter_markers() if mark.name in LIMITS]
-        limits = [mark.args for mark in item.iter_markers('timeout')]
-        if len(tiers) != 1 or limits != [(LIMITS[tiers[0]],)]:
+        limits = [(mark.args, mark.kwargs) for mark in item.iter_markers('timeout')]
+        if len(tiers) != 1 or limits != [((LIMITS[tiers[0]],), {})]:
             raise pytest.UsageError(f'{item.nodeid}: tiers {tiers}, time limits {limits}')
 
 

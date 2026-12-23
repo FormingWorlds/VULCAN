@@ -130,6 +130,10 @@ def test_both_checks_fail_without_test_files(tmp_path, command):
 @pytest.mark.parametrize(
     ('old', 'new'),
     [
+        ('pytest.mark.unit, ', ''),
+        (', pytest.mark.timeout(30)', ''),
+        ('timeout(30)', 'timeout(31)'),
+        ('timeout(30)', 'timeout(30, func_only=True)'),
         ('def test_a', '@pytest.mark.timeout(0)\ndef test_a'),
         ('pytest.mark.unit', 'pytest.mark.unit, pytest.mark.slow'),
         ('def test_a', 'pytestmark = []\ndef test_a'),
@@ -143,7 +147,11 @@ def test_both_checks_fail_without_test_files(tmp_path, command):
         ),
     ],
     ids=[
+        'no tier',
         'no limit',
+        'wrong limit',
+        'limit without the fixtures',
+        'second limit of the function',
         'second tier of the module',
         'markers replaced',
         'second tier of a class',
@@ -153,14 +161,15 @@ def test_both_checks_fail_without_test_files(tmp_path, command):
 def test_collection_refuses_a_wrong_tier_or_limit(tmp_path, old, new):
     """The hook of `conftest.py` stops pytest on markers that the layout of the file hides.
 
-    A good file of each tier comes before the changed one and passes.
+    A good file of each tier comes before the changed one and passes. The hook must see a test
+    that the choice of the tiers would leave out.
     """
     hook = Path(__file__).with_name('conftest.py').read_text().split('def pytest_configure')[0]
     (tmp_path / 'conftest.py').write_text(hook)
     (tmp_path / 'pytest.ini').write_text('[pytest]\n')
     for tier in LIMITS:
         (tmp_path / f'test_0_{tier}.py').write_text(_good(tier))
-    command = [sys.executable, '-m', 'pytest', '--collect-only', '-q']
+    command = [sys.executable, '-m', 'pytest', '--collect-only', '-q', '-m', 'unit or smoke']
     assert _run(command, tmp_path, GOOD)[0] == 0
     status, output = _run(command, tmp_path, GOOD.replace(old, new))
     assert status == 4  # usage error
@@ -176,8 +185,29 @@ def test_the_baseline_can_fall_but_not_rise(tmp_path):
     bad = GOOD.replace('    """Docstring."""\n', '')
     assert _run(write, folder, bad)[0] == 0
     assert _run(check, folder, bad)[0] == 0
+    one = stored.read_text()
+    head, test = bad.split('def ')
+    for wrong in (f'{head}def {test}def {test.replace("test_a", "test_b")}', head):  # 2 or none
+        assert _run(check, folder, wrong)[0] != 0
+        assert _run(write, folder, wrong)[0] != 0
+        assert stored.read_text() == one
     assert _run(write, folder, GOOD)[0] == 0
     assert stored.read_text() == '{}\n'
     assert _run(write, folder, bad)[0] == 1
     assert _run(check, folder, bad)[0] == 1
     assert stored.read_text() == '{}\n'
+
+
+def test_a_stored_count_cannot_rise_above_the_base_branch(tmp_path):
+    """A higher stored count fails, although the tests themselves did not get worse."""
+    folder, stored, base = tmp_path / 'tests', tmp_path / 'stored.json', tmp_path / 'base.json'
+    folder.mkdir()
+    bad = GOOD.replace('    """Docstring."""\n', '')
+    command = [*QUALITY, str(stored), '--base-file', str(base), '--check', '--tests']
+    base.write_text('{"missing_docstring": 1}')
+    stored.write_text('{"missing_docstring": 1}')
+    assert _run(command, folder, bad)[0] == 0
+    stored.write_text('{"missing_docstring": 2}')
+    status, output = _run(command, folder, bad)
+    assert status == 1
+    assert 'missing_docstring: stored count 2, base branch 1' in output

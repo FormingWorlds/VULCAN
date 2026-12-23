@@ -2,7 +2,8 @@
 """Count weak spots in the tests and compare the counts with a stored baseline.
 
 `--check` fails when the count of any rule is above `tools/test_quality_baseline.json`, and
-prints each offender of that rule. `--baseline` writes the present counts; it refuses to raise one.
+prints each offender of that rule. With `--base-file` it also fails when a stored count is above the
+one of the base branch. `--baseline` writes the present counts; it refuses to raise one.
 
 Rules, counted once per test function unless noted:
 
@@ -131,21 +132,25 @@ def main() -> int:
     mode.add_argument('--baseline', action='store_true', help='write the present counts')
     parser.add_argument('--tests', type=Path, default=TESTS, help='test folder')
     parser.add_argument('--baseline-file', type=Path, default=BASELINE, help='stored counts')
+    parser.add_argument('--base-file', type=Path, help='stored counts of the base branch')
     args = parser.parse_args()
 
     files, found = sorted(args.tests.rglob('test_*.py')), defaultdict(list)
-    if not files:
-        parser.error(f'no test file in {args.tests}')
+    if not any('def test_' in path.read_text() for path in files):
+        parser.error(f'no test file with a test in {args.tests}')
     for path in files:
         for rule, name in violations(path.read_text()):
             found[rule].append(f'{path.relative_to(args.tests.parent)}::{name}')
     stored = json.loads(args.baseline_file.read_text()) if args.baseline_file.exists() else None
+    base = json.loads(args.base_file.read_text()) if args.base_file else stored
     raised = []
     for rule in sorted({*found, *(stored or {})}):
         limit = 0 if stored is None else stored.get(rule, 0)
         print(f'{rule:28} {len(found[rule]):4} (baseline {limit})')
         if len(found[rule]) > limit:
             raised += [f'  {rule}: {where}' for where in found[rule]]
+        if stored and limit > base.get(rule, 0):
+            raised.append(f'  {rule}: stored count {limit}, base branch {base.get(rule, 0)}')
     if raised and not (args.baseline and stored is None):
         print('Above the baseline:', *raised, sep='\n')
         return 1

@@ -69,7 +69,7 @@ jobs:
           base=HEAD^1:tools/test_quality_baseline.json
           if git cat-file -e "$base"; then
             git show "$base" > base_counts.json
-            python tools/check_test_quality.py --check --baseline-file base_counts.json
+            python tools/check_test_quality.py --check --base-file base_counts.json
           fi
 
       # The checkout of a pull request is a merge commit; its first parent is the base branch
