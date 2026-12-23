@@ -75,6 +75,12 @@ from `thermo/NASA9/`. [`op.ReadRate.rev_rate`](../Reference/api/op.md#vulcan.op.
 every reversible reaction up to the `# reverse stops` marker. Reactions in
 `config.remove_list` are zeroed by `remove_rate`.
 
+A collision partner M cancels in $K_\mathrm{eq}$, because it is not used up. It must still stand on both sides
+of the reaction in the network file: VULCAN multiplies the forward and the reverse rate by the total density
+only on the side that lists M.
+
+**Where this is checked.** [Reactions balance at chemical equilibrium](../Validation/chemical_rates.md#reactions-balance-at-chemical-equilibrium).
+
 !!! warning "CH$_2$NH discrepancy"
     There is a significant discrepancy in the newer NASA-9 polynomial for CH$_2$NH
     relative to the NASA-7 fit, which can cause errors of several orders of magnitude; the

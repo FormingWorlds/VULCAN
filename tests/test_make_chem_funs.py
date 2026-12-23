@@ -92,61 +92,125 @@ def test_third_body_is_a_reactant_and_a_product(network, tmp_path):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 @pytest.mark.parametrize('network', PROTEUS_NETWORKS)
-def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path):
+def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request):
     """Each reversible reaction is balanced at the equilibrium composition.
 
-    The densities n_i = P_0 / (k_B T) exp(-g_i / RT), with the Gibbs energies g_i, solve the
-    equilibrium of every reaction. The reverse coefficient is k / K, so the forward and the
-    reverse term of each rate function must be equal. A term without its factor [M] is off by
-    a factor 1e19 here.
+    Reference: detailed balance. The densities n_i = P_0 / (k_B T) exp(-g_i / RT), with the
+    Gibbs energies g_i, solve the equilibrium of every reaction. The reverse coefficient is
+    k / K, so the forward and the reverse term of each rate function must be equal. A product
+    side without its factor [M] leaves the whole forward term.
     """
     table, reactions = _reactions(network, tmp_path)
     chem = _compile(table, tmp_path)
     density = 1e19  # [cm-3]
     first_irreversible = _read_rates(network, [1000.0], [density], tmp_path).stop_rev_indx
-    assert first_irreversible > 300
+    numbers = np.arange(1, first_irreversible, 2)
+    assert len(numbers) > 150
+    three_body = np.array(['M' in reactions[j][0] for j in numbers])
+    residual, without_m = {}, {}
     for temperature in (800.0, 2500.0):
         n = {
             sp: P_STANDARD / (kb * temperature) * np.exp(-chem.gibbs_sp(sp, temperature))
             for sp in chem.spec_list
         }
-        for j in range(1, first_irreversible, 2):
+        forward, net, net_without_m = [], [], []
+        for j in numbers:
             rate = getattr(chem, f'v_{j}')
             args = [n[sp] for sp in rate.__code__.co_varnames[2 : rate.__code__.co_argcount]]
-            forward = rate({j: 1.0, j + 1: 0.0}, density, *args)
-            net = rate({j: 1.0, j + 1: 1 / chem.Gibbs(j, temperature)}, density, *args)
-            assert forward > 0, reactions[j]
-            assert abs(net) < 1e-9 * forward, (reactions[j], temperature)
+            reverse = 1 / chem.Gibbs(j, temperature)
+            forward.append(rate({j: 1.0, j + 1: 0.0}, density, *args))
+            net.append(rate({j: 1.0, j + 1: reverse}, density, *args))
+            net_without_m.append(rate({j: 1.0, j + 1: reverse / density}, density, *args))
+        assert min(forward) > 0
+        residual[temperature] = np.abs(np.divide(net, forward))
+        without_m[temperature] = np.abs(np.divide(net_without_m, forward))[three_body]
+        unbalanced = [reactions[j] for j in numbers[residual[temperature] > 1e-11]]
+        assert unbalanced == [], temperature
+        assert without_m[temperature].min() > 0.99
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        worst = np.maximum(*residual.values())[three_body]
+        order = np.arange(1, three_body.sum() + 1)
+        ax.semilogy(
+            order, np.maximum(worst, 1e-17), 'o', ms=4, mfc='none', label='network file'
+        )
+        ax.semilogy(order, without_m[2500.0], 'x', ms=4, label='product M removed')
+        ax.axhline(1e-11, ls='--', color='C3', label='tolerance')
+        ax.set_xlabel('Three-body reaction, in file order')
+        ax.set_ylabel('|forward - reverse| / forward')
+        ax.set_ylim(3e-18, 30)
+        fig.legend(*ax.get_legend_handles_labels(), loc='outside upper center', ncols=3)
+        return fig
+
+    if network == 'SNCHO_photo_network.txt':
+        request.getfixturevalue('validation_plot')(figure, 'chemical_rates_detailed_balance')
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 @pytest.mark.parametrize('network', _networks_with(HNCO_LOSS))
-def test_hnco_dissociation_follows_the_shock_tube_rate(network, tmp_path):
+def test_hnco_dissociation_follows_the_shock_tube_rate(network, tmp_path, request):
     """HNCO + M -> H + NCO + M has the measured second-order rate.
 
     Reference: Wu et al. (1990), J. Phys. Chem. 94, 3344, https://doi.org/10.1021/j100371a028,
     k = 10^17.0 exp(-56400 / T) cm3 mol-1 s-1 for HNCO + Ar -> H + NCO + Ar at 2120 to 2570 K.
     """
-    tco = np.array([2120.0, 2570.0])
-    rate = _forward_rate(HNCO_LOSS, _read_rates(network, tco, [1e18, 1e18], tmp_path))
-    np.testing.assert_allclose(rate, 1e17 / N_A * np.exp(-56400 / tco), rtol=5e-3)
-    assert rate[1] > 50 * rate[0]  # the bond energy sets the rise with temperature
+    tco = np.linspace(2120.0, 2570.0, 7)
+    rate = _forward_rate(HNCO_LOSS, _read_rates(network, tco, np.full(7, 1e18), tmp_path))
+    measured = 1e17 / N_A * np.exp(-56400 / tco)
+    np.testing.assert_allclose(rate, measured, rtol=5e-3)
+    # discrimination: the rate per mole, not converted to molecules, is N_A times larger
+    assert rate[0] < 1e-18 and rate[-1] > 100 * rate[0]
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        ax.semilogy(tco, rate, '-', label='VULCAN network file')
+        ax.semilogy(tco, measured, 'o', mfc='none', label='Wu et al. (1990), fit')
+        ax.set_xlabel('Temperature [K]')
+        ax.set_ylabel(r'Rate coefficient [cm$^3$ s$^{-1}$]')
+        ax.legend(loc='upper left')
+        return fig
+
+    if network == 'SNCHO_photo_network.txt':
+        request.getfixturevalue('validation_plot')(figure, 'chemical_rates_hnco_dissociation')
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 @pytest.mark.parametrize('network', _networks_with(CH2CN_ADDITION))
-def test_ch2cn_hydrogen_addition_follows_the_kinetics_network(network, tmp_path):
+def test_ch2cn_hydrogen_addition_follows_kinetics(network, tmp_path, request):
     """CH2CN + H + M -> CH3CN + M is third order at low density and second order at high.
 
     Reference: the KINETICS network of Tsai et al. (2023), Nature 617, 483, archived at
     https://doi.org/10.5281/zenodo.7539038: k_0 = 1e-29 cm6 s-1, k_inf = 1e-10 cm3 s-1. The
     two limits meet at [M] = k_inf / k_0 = 1e19 cm-3, where the rate is half of each.
     """
-    density = np.array([1e13, 1e19, 1e25])
-    var = _read_rates(network, [1000.0] * 3, density, tmp_path)
-    rate = _forward_rate(CH2CN_ADDITION, var)
-    np.testing.assert_allclose(rate[:2], [1e-29, 0.5e-29], rtol=1e-5)
-    assert rate[2] * density[2] == pytest.approx(1e-10, rel=1e-5)
+    density = np.logspace(13, 25, 7)  # [M] in cm-3; index 3 is 1e19
+    var = _read_rates(network, np.full(7, 1000.0), density, tmp_path)
+    second_order = _forward_rate(CH2CN_ADDITION, var) * density
+    np.testing.assert_allclose(second_order[[0, 3, 6]], [1e-16, 5e-11, 1e-10], rtol=1e-5)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        ax.loglog(density, second_order, 'o', mfc='none', label='VULCAN network file')
+        ax.loglog(density[:4], 1e-29 * density[:4], '--', label=r'KINETICS, $k_0\,[M]$')
+        ax.loglog(density[2:], np.full(5, 1e-10), ':', label=r'KINETICS, $k_\infty$')
+        ax.set_xticks([1e13, 1e16, 1e19, 1e22, 1e25])
+        ax.set_yticks([1e-16, 1e-13, 1e-10])
+        ax.minorticks_off()
+        ax.set_xlabel(r'Total number density $[M]$ [cm$^{-3}$]')
+        ax.set_ylabel(r'Rate coefficient times $[M]$ [cm$^3$ s$^{-1}$]')
+        ax.legend(loc='lower right')
+        return fig
+
+    if network == 'SNCHO_photo_network.txt':
+        request.getfixturevalue('validation_plot')(figure, 'chemical_rates_ch2cn_addition')
