@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -93,6 +94,7 @@ def test_no_source_line_calls_the_pressure_dependent_rate_functions():
         source = path.read_text()
         used = sorted({n for n, _ in _references(ast.parse(source), {'k_fun', 'k_fun_new'})})
         lines += [source.splitlines()[n - 1].strip() for n in used]
+    assert not [line for line in lines if re.search(r'k_fun_new\[.+?\]\(', line)]
     assert lines == [
         'k_fun,',  # the names that `read_rate` takes from `var`
         'k_fun_new,',
