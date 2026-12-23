@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from scipy.constants import c, h
 
 from vulcan import Config, build_atm, op, store
 from vulcan.build_atm import compo, compo_row
@@ -21,6 +22,12 @@ N_ATOMS = {
     el: np.array([compo[compo_row.index(sp)][el] for sp in spec_list], dtype=float)
     for el in ('H', 'O', 'C', 'He')
 }
+# Each set of options selects its own form of the transport equation and its Jacobian
+each_transport_form = pytest.mark.parametrize(
+    'transport',
+    [{}, {'use_moldiff': False}, {'use_settling': True}],
+    ids=['molecular-diffusion', 'eddy-diffusion-only', 'settling'],
+)
 
 
 def _start(tmp_path, **settings):
@@ -112,9 +119,10 @@ def test_one_step_conserves_the_atoms_of_a_closed_column(tmp_path, settings, dt)
 
 
 @pytest.mark.physics_invariant
-def test_a_bottom_flux_adds_its_molecules_to_the_column(tmp_path):
+@each_transport_form
+def test_a_bottom_flux_adds_its_molecules_to_the_column(tmp_path, transport):
     """With an H2O flux of 1e15 cm-2 s-1 the column gains flux x time atoms of O and twice H."""
-    run = _start(tmp_path, use_botflux=True)
+    run = _start(tmp_path, use_botflux=True, **transport)
     _, _, atm, _ = run
     atm.bot_flux[H2O] = 1e15
     change = _step(run, 1.0)
@@ -124,8 +132,8 @@ def test_a_bottom_flux_adds_its_molecules_to_the_column(tmp_path):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('use_moldiff', [True, False])
-def test_deposition_and_escape_remove_their_molecules(tmp_path, use_moldiff):
+@each_transport_form
+def test_deposition_and_escape_remove_their_molecules(tmp_path, transport):
     """CO that sticks to the surface and He that escapes leave the lowest and the highest layer.
 
     Against a step without both, the lowest layer loses v y[0] dt of CO and the highest layer
@@ -133,9 +141,7 @@ def test_deposition_and_escape_remove_their_molecules(tmp_path, use_moldiff):
     """
     change = {}
     for name in ('closed', 'open'):
-        run = _start(
-            tmp_path / name, use_botflux=True, use_topflux=True, use_moldiff=use_moldiff
-        )
+        run = _start(tmp_path / name, use_botflux=True, use_topflux=True, **transport)
         _, var, atm, _ = run
         if name == 'open':
             atm.bot_vdep[CO] = 0.5  # [cm s-1]
@@ -170,11 +176,12 @@ def test_settling_moves_the_falling_species_down(tmp_path):
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('wind', [500.0, -500.0], ids=['up', 'down'])
-def test_wind_carries_every_species_along(tmp_path, wind):
+@each_transport_form
+def test_wind_carries_every_species_along(tmp_path, transport, wind):
     """A wind v [cm s-1] moves each centre of mass by v dt sum(y dz) / N, with y upwind."""
     height = []
     for name, speed in (('still', 0.0), ('windy', wind)):
-        run = _start(tmp_path / name, const_vz=speed)
+        run = _start(tmp_path / name, const_vz=speed, **transport)
         _, var, atm, _ = run
         below, above = (
             wind * (atm.dzi @ y) / _column(var.y, atm) for y in (var.y[:-1], var.y[1:])
@@ -189,11 +196,15 @@ def test_wind_carries_every_species_along(tmp_path, wind):
 
 
 @pytest.mark.physics_invariant
-def test_molecular_diffusion_removes_the_heavy_gas_from_the_top(tmp_path):
-    """Above the homopause CO sinks through the lighter gas; in the well-mixed layers nothing changes."""
+@pytest.mark.parametrize('use_settling', [False, True])
+def test_molecular_diffusion_removes_the_heavy_gas_from_the_top(tmp_path, use_settling):
+    """Above the homopause CO sinks through the lighter gas; in the well-mixed layers nothing changes.
+
+    `use_settling` with no falling species selects the settling form and must change nothing.
+    """
     mixing_ratio = {}
     for option in (False, True):
-        run = _start(tmp_path / str(option), use_moldiff=option)
+        run = _start(tmp_path / str(option), use_moldiff=option, use_settling=use_settling)
         _step(run, 1.0)
         mixing_ratio[option] = run[1].ymix[:, CO]
     assert mixing_ratio[True][-1] < 0.1 * mixing_ratio[False][-1]
@@ -227,6 +238,20 @@ def test_photolysis_splits_water_at_the_rate_j(tmp_path):
     difference = light[layer] - dark[layer]
     assert difference[H2O] == pytest.approx(-photolysed, rel=1e-2)
     assert difference[spec_list.index('OH')] == pytest.approx(photolysed, rel=1e-2)
+
+
+@pytest.mark.physics_invariant
+def test_the_top_layer_receives_the_photon_flux_of_the_star(tmp_path):
+    """Where nothing is above the gas and it scatters little, the actinic flux is F lambda / (h c).
+
+    That holds from 40 to 180 nm, where the gas absorbs far more than it scatters.
+    """
+    var = _start(tmp_path, use_photo=True)[1]
+    band = (var.bins > 40.0) & (var.bins < 180.0) & (var.sflux_top > 0)
+    assert band.sum() > 1000
+    assert np.all(var.tau[-2, band] < 1e-5)
+    photons = var.sflux_top * var.bins / (h * c * 1e16)  # h c from [J m] to [erg nm]
+    np.testing.assert_allclose(var.aflux[-1, band], photons[band], rtol=2e-3)
 
 
 def test_a_fixed_bottom_mixing_ratio_holds_after_the_step(tmp_path):
