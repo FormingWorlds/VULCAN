@@ -308,6 +308,23 @@ def test_photolysis_splits_water_at_the_rate_j(tmp_path):
 
 
 @pytest.mark.physics_invariant
+def test_the_photolysis_integral_of_a_flat_spectrum_is_the_width_of_the_grids(tmp_path):
+    """With a flux and a cross section of 1, J is the width [nm] of the two wavelength grids.
+
+    The first point counts: HNCO, HNO2, HNO3, N2O5 and NO3 dissociate at 2 nm, where every
+    molecule of the default network has a cross section of 0.
+    """
+    solver, var, atm, _ = _start(tmp_path, use_photo=True, f_diurnal=0.2)
+    var.aflux = np.ones_like(var.aflux)
+    var.cross_J['H2O', 1] = np.ones_like(var.bins)
+    solver.compute_J(var, atm)
+    grids = var.bins[: var.sflux_din12_indx], var.bins[var.sflux_din12_indx :]
+    width = sum(grid[-1] - grid[0] for grid in grids)
+    np.testing.assert_allclose(var.J_sp['H2O', 1], width, rtol=1e-9)
+    np.testing.assert_allclose(var.k[var.pho_rate_index['H2O', 1]], 0.2 * width, rtol=1e-9)
+
+
+@pytest.mark.physics_invariant
 def test_the_top_layer_receives_the_photon_flux_of_the_star(tmp_path):
     """Where nothing is above the gas and it scatters little, the actinic flux is F lambda / (h c).
 
