@@ -122,6 +122,7 @@ def test_both_checks_fail_without_test_files(tmp_path, command):
     ('old', 'new'),
     [
         ('def test_a', '@pytest.mark.timeout(0)\ndef test_a'),
+        ('pytest.mark.unit', 'pytest.mark.unit, pytest.mark.slow'),
         ('def test_a', 'pytestmark = []\ndef test_a'),
         (
             'def test_a():',
@@ -134,6 +135,7 @@ def test_both_checks_fail_without_test_files(tmp_path, command):
     ],
     ids=[
         'no limit',
+        'second tier of the module',
         'markers replaced',
         'second tier of a class',
         'second tier of a parameter',
