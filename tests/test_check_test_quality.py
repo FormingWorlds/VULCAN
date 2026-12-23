@@ -11,6 +11,9 @@ import pytest
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 TOOLS = Path(__file__).parents[1] / 'tools'
+QUALITY = [sys.executable, str(TOOLS / 'check_test_quality.py'), '--baseline-file']
+CHECK = [*QUALITY, 'none', '--check', '--tests']
+STRUCTURE = ['bash', str(TOOLS / 'validate_test_structure.sh')]
 GOOD = '''import pytest
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 def test_a():
@@ -55,11 +58,9 @@ def test_quality_check_reports_each_kind_of_weak_test(tmp_path, old, new, rule):
     """The good example passes; each change of it breaks one rule and names it."""
     folder = tmp_path / 'tests'
     folder.mkdir()
-    check = [sys.executable, str(TOOLS / 'check_test_quality.py'), '--baseline-file', 'none']
-    command = [*check, '--check', '--tests']
-    assert _run(command, folder, GOOD)[0] == 0
+    assert _run(CHECK, folder, GOOD)[0] == 0
     assert old in GOOD
-    status, output = _run(command, folder, GOOD.replace(old, new))
+    status, output = _run(CHECK, folder, GOOD.replace(old, new))
     assert status == 1
     assert rule in output
 
@@ -81,24 +82,20 @@ def test_quality_check_reports_each_kind_of_weak_test(tmp_path, old, new, rule):
 )
 def test_structure_check_reports_a_wrong_tier_or_time_limit(tmp_path, old, new, message):
     """The good example passes; each change of the markers fails with its message."""
-    command = ['bash', str(TOOLS / 'validate_test_structure.sh')]
-    assert _run(command, tmp_path, GOOD)[0] == 0
-    status, output = _run(command, tmp_path, GOOD.replace(old, new))
+    assert _run(STRUCTURE, tmp_path, GOOD)[0] == 0
+    status, output = _run(STRUCTURE, tmp_path, GOOD.replace(old, new))
     assert status == 1
     assert message in output
 
 
 def test_an_expected_error_with_its_message_counts_as_two_checks(tmp_path):
     """`pytest.raises` with `match` is enough for one test; without `match` it is a single check."""
-    command = [sys.executable, str(TOOLS / 'check_test_quality.py'), '--baseline-file', 'none']
     raises = (
         GOOD.split('    x =')[0]
         + "    with pytest.raises(ValueError, match='bad'):\n        int('bad')\n"
     )
-    assert _run([*command, '--check', '--tests'], tmp_path, raises)[0] == 0
-    status, output = _run(
-        [*command, '--check', '--tests'], tmp_path, raises.replace(", match='bad'", '')
-    )
+    assert _run(CHECK, tmp_path, raises)[0] == 0
+    status, output = _run(CHECK, tmp_path, raises.replace(", match='bad'", ''))
     assert status == 1
     assert 'single_assert: ' in output
 
@@ -109,34 +106,62 @@ def test_an_expected_error_with_its_message_counts_as_two_checks(tmp_path):
 def test_structure_check_accepts_the_time_limit_of_each_tier(tmp_path, tier, limit):
     """Each tier has the limit of the table in `tests/AGENTS.md`."""
     source = GOOD.replace('unit', tier).replace('timeout(30)', f'timeout({limit})')
-    command = ['bash', str(TOOLS / 'validate_test_structure.sh')]
-    assert _run(command, tmp_path, source)[0] == 0
-    assert _run(command, tmp_path, source.replace(f'({limit})', '(31)'))[0] == 1
+    assert _run(STRUCTURE, tmp_path, source)[0] == 0
+    assert _run(STRUCTURE, tmp_path, source.replace(f'({limit})', '(31)'))[0] == 1
 
 
-def test_structure_check_fails_without_test_files(tmp_path):
+@pytest.mark.parametrize('command', [STRUCTURE, CHECK], ids=['structure', 'quality'])
+def test_both_checks_fail_without_test_files(tmp_path, command):
     """An empty folder, such as a wrong path, does not pass."""
-    script = str(TOOLS / 'validate_test_structure.sh')
-    result = subprocess.run(['bash', script, str(tmp_path)], capture_output=True, text=True)
-    assert result.returncode == 1
-    assert 'no test file' in result.stdout
+    result = subprocess.run([*command, str(tmp_path)], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert 'no test file' in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ('old', 'new'),
+    [
+        ('def test_a', '@pytest.mark.timeout(0)\ndef test_a'),
+        ('def test_a', 'pytestmark = []\ndef test_a'),
+        (
+            'def test_a():',
+            'class TestB:\n  pytestmark = pytest.mark.slow\n  def test_b(self): pass\ndef test_a():',
+        ),
+        (
+            'def test_a()',
+            "SLOW = [pytest.param(1, marks=pytest.mark.slow)]\n@pytest.mark.parametrize('n', SLOW)\ndef test_a(n)",
+        ),
+    ],
+    ids=[
+        'no limit',
+        'markers replaced',
+        'second tier of a class',
+        'second tier of a parameter',
+    ],
+)
+def test_collection_refuses_a_wrong_tier_or_limit(tmp_path, old, new):
+    """The hook of `conftest.py` stops pytest on markers that the layout of the file hides."""
+    hook = Path(__file__).with_name('conftest.py').read_text().split('def pytest_configure')[0]
+    (tmp_path / 'conftest.py').write_text(hook)
+    (tmp_path / 'pytest.ini').write_text('[pytest]\n')
+    command = [sys.executable, '-m', 'pytest', '--collect-only', '-q']
+    assert _run(command, tmp_path, GOOD)[0] == 0
+    status, output = _run(command, tmp_path, GOOD.replace(old, new))
+    assert status == 4  # usage error
+    assert 'test_a.py::' in output
 
 
 def test_the_baseline_can_fall_but_not_rise(tmp_path):
     """`--baseline` stores lower counts and keeps the file when a count is higher."""
     folder, stored = tmp_path / 'tests', tmp_path / 'baseline.json'
     folder.mkdir()
-    check = [
-        sys.executable,
-        str(TOOLS / 'check_test_quality.py'),
-        '--baseline-file',
-        str(stored),
-    ]
-    write = [*check, '--baseline', '--tests']
+    check = [*QUALITY, str(stored), '--check', '--tests']
+    write = [*QUALITY, str(stored), '--baseline', '--tests']
     bad = GOOD.replace('    """Docstring."""\n', '')
     assert _run(write, folder, bad)[0] == 0
-    assert _run([*check, '--check', '--tests'], folder, bad)[0] == 0
+    assert _run(check, folder, bad)[0] == 0
     assert _run(write, folder, GOOD)[0] == 0
     assert stored.read_text() == '{}\n'
     assert _run(write, folder, bad)[0] == 1
+    assert _run(check, folder, bad)[0] == 1
     assert stored.read_text() == '{}\n'

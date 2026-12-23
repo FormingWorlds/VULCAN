@@ -25,8 +25,8 @@ Each test file starts with one tier marker and its time limit, so each test belo
 
 Two checks run on each pull request:
 
-- `bash tools/validate_test_structure.sh` fails when a test file does not have exactly one tier with its time limit.
-- `python tools/check_test_quality.py --check` counts weak spots in the tests: a missing docstring, no assertion or only one, an assertion that almost any result passes (such as `x is not None`), and `==` next to a decimal number. It fails when a count is above `tools/test_quality_baseline.json`. After you repair old findings, `--baseline` stores the lower counts.
+- `bash tools/validate_test_structure.sh` fails when a test file does not have exactly one tier with its time limit. When pytest collects the tests, `tests/conftest.py` checks the same for each test, with the markers of its class and its parameters.
+- `python tools/check_test_quality.py --check` counts weak spots in the tests: a missing docstring, no assertion or only one, an assertion that almost any result passes (such as `x is not None`), and `==` next to a decimal number. It fails when a count is above `tools/test_quality_baseline.json`; a pull request must also stay at or below the counts of `main`. After you repair old findings, `--baseline` stores the lower counts.
 
 ## Running tests by marker
 

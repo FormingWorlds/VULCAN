@@ -5,8 +5,26 @@ import os
 os.environ.setdefault('OMP_NUM_THREADS', '1')
 
 import matplotlib  # noqa: E402
+import pytest  # noqa: E402
 
 matplotlib.use('Agg')  # tests never open GUI windows
+
+
+LIMITS = {'unit': 30, 'smoke': 60, 'integration': 300, 'slow': 3600}  # [s], for each tier
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items):
+    """Refuse a test that has not one tier, or another time limit than that of its tier.
+
+    This reads the markers that pytest applies, from the module, the class, the function and
+    the parameters. `tools/validate_test_structure.sh` checks the layout of the files only.
+    """
+    for item in items:
+        tiers = [mark.name for mark in item.iter_markers() if mark.name in LIMITS]
+        limits = [mark.args for mark in item.iter_markers('timeout')]
+        if len(tiers) != 1 or limits != [(LIMITS[tiers[0]],)]:
+            raise pytest.UsageError(f'{item.nodeid}: tiers {tiers}, time limits {limits}')
 
 
 def pytest_configure(config):

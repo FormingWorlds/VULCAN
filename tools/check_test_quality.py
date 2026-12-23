@@ -103,7 +103,7 @@ def compares_float_literal(test: ast.AST) -> bool:
 def violations(source: str) -> list[tuple[str, str]]:
     """Each broken rule of one test file, with the name of the test or import that breaks it."""
     tree, found = ast.parse(source), []
-    if not TIERS & set(module_marks(tree)):
+    if TIERS.isdisjoint(module_marks(tree)):
         found.append(('missing_module_pytestmark', 'module'))
     found += [('missing_importorskip', name) for name in sorted(unguarded_imports(tree))]
     scopes = [tree, *(node for node in tree.body if isinstance(node, ast.ClassDef))]
@@ -111,12 +111,12 @@ def violations(source: str) -> list[tuple[str, str]]:
         if not isinstance(test, ast.FunctionDef) or not test.name.startswith('test_'):
             continue
         count = assertion_count(test)
-        asserts = [node.test for node in ast.walk(test) if isinstance(node, ast.Assert)]
+        asserts = (node.test for node in ast.walk(test) if isinstance(node, ast.Assert))
         broken = {
             'missing_docstring': ast.get_docstring(test) is None,
             'no_assertions': count == 0,
             'single_assert': count == 1,
-            'weak_assert': count == 1 and len(asserts) == 1 and is_weak(asserts[0]),
+            'weak_assert': count == 1 and any(map(is_weak, asserts)),
             'float_eq_literal': compares_float_literal(test),
         }
         found += [(rule, test.name) for rule, is_broken in broken.items() if is_broken]
@@ -133,8 +133,10 @@ def main() -> int:
     parser.add_argument('--baseline-file', type=Path, default=BASELINE, help='stored counts')
     args = parser.parse_args()
 
-    found = defaultdict(list)
-    for path in sorted(args.tests.rglob('test_*.py')):
+    files, found = sorted(args.tests.rglob('test_*.py')), defaultdict(list)
+    if not files:
+        parser.error(f'no test file in {args.tests}')
+    for path in files:
         for rule, name in violations(path.read_text()):
             found[rule].append(f'{path.relative_to(args.tests.parent)}::{name}')
     stored = json.loads(args.baseline_file.read_text()) if args.baseline_file.exists() else None
