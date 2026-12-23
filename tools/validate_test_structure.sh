@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Check that each test file belongs to one tier and has the time limit of that tier:
-#
-#     pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
-#
+# Check that each test file has one module-level tier marker with the time limit of that tier,
 # and that no function in it has a tier marker of its own.
 # Usage, from the repository root: bash tools/validate_test_structure.sh [test folder]
 set -euo pipefail
