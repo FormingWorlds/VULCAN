@@ -28,6 +28,7 @@ PROTEUS_NETWORKS = [
     'NCHO_photo_network.txt',
     'NCHO_thermo_network.txt',
     'SNCHO_photo_network.txt',
+    'SNCHO_photo_network_2025.txt',
 ]
 LISTED = re.compile(r'^[^#[\n]*\[([^]\n]*->[^]\n]*)\]', re.M)  # a reaction in a network file
 HNCO_LOSS = 'HNCO + M -> H + NCO + M'
