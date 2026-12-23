@@ -168,22 +168,22 @@ def test_molecular_diffusion_removes_the_heavy_gas_from_the_top(tmp_path):
 def test_photolysis_splits_water_at_the_rate_j(tmp_path):
     """In the light H2O loses J n dt more molecules than in the dark; most of them become OH.
 
-    J is the trapezoid integral of the actinic flux times the cross section, on each of the two
-    wavelength grids. The light shines during half of the time.
+    For every species, J is the trapezoid integral of the actinic flux times the cross section,
+    on each of the two wavelength grids. The light shines during half of the time.
     """
     change, dt = {}, 1e-6
     for light in (False, True):
         run = _start(tmp_path / str(light), use_photo=light, f_diurnal=0.5)
         change[light] = _step(run, dt)
     _, var, _, _ = run
-    layer, split = NZ // 2, var.sflux_din12_indx
-    j = 0.0
-    for grid in (slice(split), slice(split, None)):
-        for branch in range(1, var.n_branch['H2O'] + 1):
-            absorbed = var.aflux[layer, grid] * var.cross_J['H2O', branch][grid]
-            j += np.trapezoid(absorbed, var.bins[grid])
-    assert var.J_sp['H2O', 0][layer] == pytest.approx(j, rel=1e-9)  # branch 0: all branches
-    photolysed = 0.5 * j * var.y[layer, H2O] * dt
+    grids = slice(var.sflux_din12_indx), slice(var.sflux_din12_indx, None)
+    for branch, cross in var.cross_J.items():
+        absorbed = var.aflux * cross
+        j = sum(np.trapezoid(absorbed[:, grid], var.bins[grid]) for grid in grids)
+        np.testing.assert_allclose(var.J_sp[branch], j, rtol=1e-9, err_msg=str(branch))
+    layer = NZ // 2
+    j_water = var.J_sp['H2O', 0][layer]  # branch 0: all branches
+    photolysed = 0.5 * j_water * var.y[layer, H2O] * dt
     assert photolysed > 0
     difference = change[True][layer] - change[False][layer]
     assert difference[H2O] == pytest.approx(-photolysed, rel=1e-2)
