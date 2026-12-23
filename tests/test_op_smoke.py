@@ -23,6 +23,13 @@ N_ATOMS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _without_upwind_scheme(monkeypatch):
+    """Take away the upwind scheme, which the coverage count leaves out: no step may need it."""
+    for name in ('diffdf_settling_vm', 'lhs_jac_tot_vm', 'lhs_jac_settling_vm'):
+        monkeypatch.delattr(op.ODESolver, name)
+
+
 def _start(tmp_path, **settings):
     """Solver and initial state of `run_vulcan` for the default config with `settings`."""
     cfg = Config()

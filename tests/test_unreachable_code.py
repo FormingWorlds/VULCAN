@@ -22,16 +22,14 @@ ROOT = Path(__file__).parents[1]
 SOURCES = [p for p in Path(vulcan.__file__).parent.glob('*.py') if p.name != 'chem_funs.py']
 
 
-def _excluded_functions():
-    """Names of the functions of `src/vulcan` that the coverage count leaves out."""
+def _excluded_starts():
+    """Names of the functions and other lines of `src/vulcan` that start excluded code."""
     config = tomllib.loads((ROOT / 'pyproject.toml').read_text())['tool']['coverage']
     pattern = re.compile('|'.join(config['report']['exclude_lines']))
-    lines = [line for path in SOURCES for line in path.read_text().splitlines()]
-    return {
-        line.split('def ')[1].split('(')[0]
-        for line in lines
-        if re.search(r'^\s*def ', line) and pattern.search(line)
-    }
+    lines = [line.strip() for path in SOURCES for line in path.read_text().splitlines()]
+    starts = {line for line in lines if pattern.search(line)}
+    functions = {line for line in starts if line.startswith('def ')}
+    return {f[4:].split('(')[0] for f in functions}, starts - functions
 
 
 def _references(tree, names):
@@ -42,9 +40,14 @@ def _references(tree, names):
 
 
 def test_excluded_functions_have_no_caller_in_code_that_runs():
-    """Each use of an excluded function is itself in excluded code."""
-    names = _excluded_functions()
+    """Each use of an excluded function is itself in excluded code.
+
+    Besides these functions, only the choice of the upwind scheme and the script entry are left
+    out: any other excluded line needs its own reason and its own check here.
+    """
+    names, blocks = _excluded_starts()
     assert len(names) == 8
+    assert blocks == {"if __name__ == '__main__':", 'else:  # vulcan_cfg.use_vm_mol :'}
     cov = Coverage(data_file=None, config_file=str(ROOT / 'pyproject.toml'))
     defined, uses, calls_that_run = set(), 0, []
     for path in SOURCES:

@@ -64,7 +64,9 @@ jobs:
       # The checkout of a pull request is a merge commit; its first parent is the base branch
       - name: Check that no coverage floor falls
         if: ${{ matrix.python-version == '3.13' }}
-        run: git show HEAD^1:pyproject.toml | python tools/check_coverage_floor.py -
+        run: |
+          set -o pipefail
+          git show HEAD^1:pyproject.toml | python tools/check_coverage_floor.py -
 
       - name: Compile fastchem
         run: |
