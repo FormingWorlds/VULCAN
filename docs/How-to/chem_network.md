@@ -121,7 +121,7 @@ Reaction types are grouped under comment headers, which the parser uses to switc
 
 1. Open the network file:
     ```sh
-    nano thermo/NCHO_photo_network.txt
+    nano thermo/CHO_photo_network.txt
     ```
 2. **Add a reaction** — insert a line in the appropriate section (two-body vs. three-body vs.
    photo), with the right number of coefficient columns for that section:
@@ -138,6 +138,9 @@ Reaction types are grouped under comment headers, which the parser uses to switc
 
 !!! info "Forward reactions only"
     List only **forward** reactions up to the `# reverse stops` marker. VULCAN computes each reverse rate from the equilibrium constant (`k_reverse = k_forward / K_eq(T)`), so adding a reverse reaction by hand would double-count it. Photodissociation and condensation reactions are not reversed this way.
+
+!!! info "The collision partner M"
+    Write `M` on both sides of a reaction that needs a collision partner, such as `H + H + M -> H2 + M`. With `M` on one side only, the forward or the reverse rate lacks the total density as a factor and the network does not relax to [chemical equilibrium](../Validation/chemical_rates.md#reactions-balance-at-chemical-equilibrium).
 
 ---
 
