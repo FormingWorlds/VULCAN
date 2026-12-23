@@ -67,7 +67,7 @@ The standard enthalpy and entropy from the NASA polynomials are
 
 $$\frac{H^0}{\mathcal{R}T} = -a_1 T^{-2} + a_2 \frac{\ln T}{T} + a_3 + \frac{a_4}{2}T + \frac{a_5}{3}T^2 + \frac{a_6}{4}T^3 + \frac{a_7}{5}T^4 + \frac{a_8}{T} \tag{14}$$
 
-### Implementation in VULCAN
+### Reverse rates in VULCAN
 
 [`make_chem_funs.make_Gibbs`](../Reference/api/make_chem_funs.md#vulcan.make_chem_funs.make_Gibbs) writes a `Gibbs(i, T)` function into `chem_funs.py` that
 evaluates $K_\mathrm{eq}$ from the per-species Gibbs free energy. NASA-9 polynomials are loaded

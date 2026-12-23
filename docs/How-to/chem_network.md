@@ -121,7 +121,7 @@ Reaction types are grouped under comment headers, which the parser uses to switc
 
 1. Open the network file:
     ```sh
-    nano thermo/NCHO_photo_network.txt
+    nano thermo/CHO_photo_network.txt
     ```
 2. **Add a reaction** — insert a line in the appropriate section (two-body vs. three-body vs.
    photo), with the right number of coefficient columns for that section:
