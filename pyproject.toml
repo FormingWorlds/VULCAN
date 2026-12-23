@@ -141,7 +141,8 @@ markers = [
 ]
 
 [tool.coverage.report]
-fail_under = 10
+# [%], every tier, each night; it can rise up to 90 and never falls
+fail_under = 72
 show_missing = true
 precision = 2
 exclude_lines = [
@@ -154,7 +155,19 @@ exclude_lines = [
     "if typing.TYPE_CHECKING:",
     "@abstractmethod",
     "@abc.abstractmethod",
+    # Code that no supported configuration reaches; tests/test_unreachable_code.py checks each reason.
+    # Upwind scheme for the molecular diffusion: Integration refuses `use_vm_mol = True` at the start
+    "def (diffdf_settling_vm|lhs_jac_tot_vm|lhs_jac_settling_vm)\\(",
+    "else:  # vulcan_cfg.use_vm_mol",
+    # Solver with every species fixed at the bottom: `naming_solver` always selects `Ros2.solver`
+    "def (solver_fix_all_bot|lhs_jac_fix_all_bot|lhs_jac_no_mol_fix_all_bot)\\(",
+    # Older forms of the water condensation and of the hot start abundances: nothing calls them
+    "def (h2o_conden_relax|abun_highT)\\(",
 ]
+
+[tool.vulcan.coverage_fast]
+# [%], unit and smoke tiers on each pull request; it can rise up to 90 and never falls
+fail_under = 70
 
 [tool.coverage.html]
 directory = "htmlcov"

@@ -3,7 +3,7 @@
 VULCAN computes the chemical kinetics of planetary atmospheres: photochemistry, vertical mixing, condensation and the coupling to AGNI. PROTEUS selects it as `atmos_chem.module = vulcan`. Before a first edit:
 
 - Run every command from the repository root. Tests for `src/vulcan/<file>.py` go in `tests/test_<file>.py`; the test rules are in `tests/AGENTS.md`.
-- These commands decide whether a change is ready (CI runs the tests with coverage and pre-commit on the changed files):
+- These commands decide whether a change is ready (CI runs the unit and smoke tiers and pre-commit on each pull request, and every tier each night):
 
 ```bash
 python -m pip install -e '.[develop]'    # the package alone: pip install -e .
@@ -13,7 +13,7 @@ ruff check <changed .py files>
 pre-commit run --files <changed files>
 ```
 
-Run the model with `python run_vulcan.py` (the default demo); `python run_vulcan.py -n` skips the regeneration of the chemistry functions, which is safe only when the network is unchanged. One test: `pytest tests/test_imports.py::test_package_imports -q`; a group by name: `pytest -k import`. `ruff check .` lints the whole tree. Coverage as CI measures it: `pytest --cov-report term --cov-report json:coverage.json --cov=vulcan tests/`. Docs: `pip install -e '.[docs]'`, then `zensical build --clean`.
+Run the model with `python run_vulcan.py` (the default demo); `python run_vulcan.py -n` skips the regeneration of the chemistry functions, which is safe only when the network is unchanged. One test: `pytest tests/test_imports.py::test_package_imports -q`; a group by name: `pytest -k import`. `ruff check .` lints the whole tree. Coverage as the nightly measures it, on Python 3.13: `pytest -m "not slow" --cov=vulcan`. Docs: `pip install -e '.[docs]'`, then `zensical build --clean`.
 
 <!-- fwl-core:begin sha256=a068b422083dfd1c -->
 ## PROTEUS ecosystem rules
