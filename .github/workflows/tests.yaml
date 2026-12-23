@@ -59,11 +59,18 @@ jobs:
           make
           cd ..
 
-      - name: Test with pytest
+      # On 3.12 the coverage tracer makes the model runs about 10 times slower
+      - name: Test without coverage
+        if: ${{ matrix.python-version != '3.13' }}
+        run: pytest tests/
+
+      - name: Test with coverage
+        if: ${{ matrix.python-version == '3.13' }}
         run: |
           pytest --cov-report term --cov-report json:coverage.json --cov-report markdown-append:$GITHUB_STEP_SUMMARY --cov=vulcan tests/
 
       - name: Report coverage
+        if: ${{ matrix.python-version == '3.13' }}
         run: |
           export TOTAL=$(python -c "import json;print(json.load(open('coverage.json'))['totals']['percent_covered_display'])")
           echo "total=$TOTAL" >> $GITHUB_ENV

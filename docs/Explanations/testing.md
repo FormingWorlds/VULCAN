@@ -14,28 +14,29 @@ Tests verify that the code keeps doing what was written. A passing suite confirm
 
 VULCAN registers six pytest markers under `[tool.pytest.ini_options]` in `pyproject.toml`, with `--strict-markers` enforced:
 
-- `unit`: fast, isolated checks that finish in well under a second, such as logger file output and the FastChem install check.
-- `smoke`: quick validation with real binaries at one timestep and low resolution.
-- `integration`: a full model run, on a coarse grid (`test_integration_quick.py`) or with the default configuration (`test_integration.py`).
-- `slow`: long-running validation, launched manually.
+- `unit` (time limit 30 s per test): fast, isolated checks, such as the transport terms on a small grid and the output of the logger.
+- `smoke` (60 s): the real FastChem executable and one real step of the solver on 10 layers, for each transport option (`test_op_smoke.py`), and a whole run of one step (`test_vulcan_smoke.py`).
+- `integration` (300 s): model runs to the steady state, on a coarse grid (`test_integration_quick.py`) or with the default configuration (`test_integration.py`), and the comparison of processes with different hash seeds (`test_hash_seed.py`).
+- `slow` (3600 s): the set-up of a real AGNI atmosphere (`test_agni_run.py`), which compiles AGNI on its first call to Julia.
 - `physics_invariant`: a test that asserts a physical invariant (conservation, positivity, boundedness, monotonicity, symmetry).
 - `reference_pinned`: a test that pins behaviour against a published benchmark, an analytical limit or an independent implementation, with the source in its docstring; the [Validation](../Validation/index.md) tab lists these cases.
 
-Not every test carries a tier marker. The package-import checks and the log-level validation check run without one, so they count toward the total but toward neither sub-category; see [Public categories](#public-categories).
+Each test file starts with one tier marker and its time limit, so each test belongs to exactly one tier. The time limit stops a test that hangs; it is no target. A file whose tests need two tiers is split.
 
 ## Running tests by marker
 
 ```console
 pytest -m unit
-pytest -m integration
-pytest -m "not skip"   # full suite
+pytest -m smoke         # needs FastChem: make in fastchem_vulcan/
+pytest -m integration   # needs FastChem
+pytest                  # full suite
 ```
 
 `pytest --collect-only -m <marker>` reports the live count without running anything.
 
 ## Public categories
 
-The public badges collapse `smoke + integration + slow` into a single "integration tests" category, because a four-way split is confusing to non-developer readers. The "tests" badge counts every non-skipped test and is a strict superset of the two sub-categories: a test that carries no tier marker is counted in the total but in neither "unit tests" nor "integration tests", so the three numbers need not sum.
+The public badges collapse `smoke + integration + slow` into a single "integration tests" category, because a four-way split is confusing to non-developer readers. The "tests" badge counts every non-skipped test and is the sum of the two sub-categories, because each test has one tier.
 
 ## Badge system
 
