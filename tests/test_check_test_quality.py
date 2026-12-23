@@ -99,6 +99,16 @@ def test_structure_check_reports_a_wrong_tier_or_time_limit(tmp_path, old, new, 
     assert message in output
 
 
+def test_a_bound_is_neither_a_weak_check_nor_an_equality(tmp_path):
+    """`x >= 2.0` is no `==`, and `x > 1` as the only assertion is single but not weak."""
+    assert _run(CHECK, tmp_path, GOOD.replace('x > 0', 'x >= 2.0'))[0] == 0
+    single = GOOD.replace('x > 0', 'x > 1').replace('assert x == pytest.approx(2.0)', 'pass')
+    status, output = _run(CHECK, tmp_path, single)
+    assert status == 1
+    assert 'single_assert: ' in output
+    assert 'weak_assert: ' not in output
+
+
 def test_an_expected_error_with_its_message_counts_as_two_checks(tmp_path):
     """`pytest.raises` with `match` is enough for one test; without `match` it is a single check."""
     raises = (
@@ -211,3 +221,7 @@ def test_a_stored_count_cannot_rise_above_the_base_branch(tmp_path):
     status, output = _run(command, folder, bad)
     assert status == 1
     assert 'missing_docstring: stored count 2, base branch 1' in output
+    base.write_text('{}')
+    status, output = _run(command, folder, bad)
+    assert status == 1
+    assert 'missing_docstring: stored count 2, base branch 0' in output
