@@ -44,7 +44,7 @@ def _reactions(network, tmp_path):
     table, _, _ = read_network(cfg)  # renumbers the file in place
     lines = [line for line in table.splitlines() if line.strip()][1:]
     return table, {
-        int(label[2:]): tuple(side.split() for side in reaction.split('->'))
+        int(label[2:]): tuple(side.strip().split(' + ') for side in reaction.split('->'))
         for label, reaction in zip(lines[::2], lines[1::2])
     }
 
@@ -61,14 +61,15 @@ def _compile(table, tmp_path):
 
 
 def _read_rates(network, tco, density, tmp_path):
-    """The `Variables` that `ReadRate` fills from a copy of `network` on a T [K], M [cm-3] grid."""
+    """`ReadRate`, with what it reads from a copy of `network` on a T [K], M [cm-3] grid."""
     cfg = Config()
     cfg.network = str(shutil.copy(Path(THERMO_DIR, network), tmp_path))
     read_network(cfg)
     cfg.nz = len(tco)
     var, atm = store.Variables(cfg), store.AtmData(cfg)
     atm.Tco, atm.M = np.asarray(tco), np.asarray(density)
-    return op.ReadRate(cfg).read_rate(var, atm)
+    reader = op.ReadRate(cfg)
+    return reader, reader.read_rate(var, atm), atm
 
 
 def _forward_rate(reaction, var):
@@ -94,52 +95,57 @@ def test_third_body_is_a_reactant_and_a_product(network, tmp_path):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 @pytest.mark.parametrize('network', PROTEUS_NETWORKS)
-def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request):
+def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, monkeypatch):
     """Each reversible reaction is balanced at the equilibrium composition.
 
-    Reference: detailed balance. The densities n_i = P_0 / (k_B T) exp(-g_i / RT), with the
-    Gibbs energies g_i, solve the equilibrium of every reaction. The reverse coefficient is
-    k / K, so the forward and the reverse term of each rate function must be equal. A product
-    side without its factor [M] leaves the whole forward term.
+    Reference: mass action and detailed balance. The densities n_i = P_0 / (k_B T) exp(-g_i / RT),
+    with the Gibbs energies g_i, solve the equilibrium of every reaction. The forward term is the
+    product of the reactant densities, [M] included. With k / K from `rev_rate` as the reverse
+    coefficient, the reverse term is equal to it. A product side without [M] leaves the whole
+    forward term.
     """
     table, reactions = _reactions(network, tmp_path)
     chem = _compile(table, tmp_path)
-    density = 1e19  # [cm-3]
-    first_irreversible = _read_rates(network, [1000.0], [density], tmp_path).stop_rev_indx
-    numbers = np.arange(1, first_irreversible, 2)
+    monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
+    monkeypatch.setattr(op, 'nr', chem.nr)
+    temperature, density = np.array([800.0, 2500.0]), np.array([1e19, 3e19])  # [K], [cm-3]
+    reader, var, atm = _read_rates(network, temperature, density, tmp_path)
+    var.k = {j: np.ones(2) for j in range(1, chem.nr + 1)}
+    k = reader.rev_rate(var, atm).k
+    n = {
+        sp: P_STANDARD / (kb * temperature) * np.exp(-chem.gibbs_sp(sp, temperature))
+        for sp in chem.spec_list
+    }
+    n['M'] = density
+
+    numbers = np.arange(1, var.stop_rev_indx, 2)
     assert len(numbers) > 150
+    forward, net, net_without_m, mass_action = [], [], [], []
+    for j in numbers:
+        rate = getattr(chem, f'v_{j}')
+        args = [n[sp] for sp in rate.__code__.co_varnames[2 : rate.__code__.co_argcount]]
+        forward.append(rate({j: k[j], j + 1: 0.0}, density, *args))
+        net.append(rate(k, density, *args))
+        net_without_m.append(rate({j: k[j], j + 1: k[j + 1] / density}, density, *args))
+        mass_action.append(np.prod([n[sp] for sp in reactions[j][0]], axis=0))
+    assert np.min(forward) > 0
+    np.testing.assert_allclose(forward, mass_action, rtol=1e-12)
     three_body = np.array(['M' in reactions[j][0] for j in numbers])
-    residual, without_m = {}, {}
-    for temperature in (800.0, 2500.0):
-        n = {
-            sp: P_STANDARD / (kb * temperature) * np.exp(-chem.gibbs_sp(sp, temperature))
-            for sp in chem.spec_list
-        }
-        forward, net, net_without_m = [], [], []
-        for j in numbers:
-            rate = getattr(chem, f'v_{j}')
-            args = [n[sp] for sp in rate.__code__.co_varnames[2 : rate.__code__.co_argcount]]
-            reverse = 1 / chem.Gibbs(j, temperature)
-            forward.append(rate({j: 1.0, j + 1: 0.0}, density, *args))
-            net.append(rate({j: 1.0, j + 1: reverse}, density, *args))
-            net_without_m.append(rate({j: 1.0, j + 1: reverse / density}, density, *args))
-        assert min(forward) > 0
-        residual[temperature] = np.abs(np.divide(net, forward))
-        without_m[temperature] = np.abs(np.divide(net_without_m, forward))[three_body]
-        unbalanced = [reactions[j] for j in numbers[residual[temperature] > 1e-11]]
-        assert unbalanced == [], temperature
-        assert without_m[temperature].min() > 0.99
+    residual = np.abs(np.divide(net, forward)).max(axis=1)
+    without_m = np.abs(np.divide(net_without_m, forward))[three_body]
+    assert [reactions[j] for j in numbers[residual > 1e-11]] == []
+    assert without_m.min() > 0.99
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6.4, 4.2))
-        worst = np.maximum(*residual.values())[three_body]
+        worst = residual[three_body]
         order = np.arange(1, three_body.sum() + 1)
         ax.semilogy(
             order, np.maximum(worst, 1e-17), 'o', ms=4, mfc='none', label='network file'
         )
-        ax.semilogy(order, without_m[2500.0], 'x', ms=4, label='product M removed')
+        ax.semilogy(order, without_m[:, 1], 'x', ms=4, label='product M removed')
         ax.axhline(1e-11, ls='--', color='C3', label='tolerance')
         ax.set_xlabel('Three-body reaction, in file order')
         ax.set_ylabel('|forward - reverse| / forward')
@@ -149,6 +155,12 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request):
 
     if network == 'SNCHO_photo_network.txt':
         request.getfixturevalue('validation_plot')(figure, 'chemical_rates_detailed_balance')
+
+
+def test_networks_keep_the_two_compared_reactions():
+    """Each network file that has a reaction compared below still lists it."""
+    assert len(_networks_with(HNCO_LOSS)) >= 13
+    assert len(_networks_with(CH2CN_ADDITION)) >= 11
 
 
 @pytest.mark.physics_invariant
@@ -161,7 +173,8 @@ def test_hnco_dissociation_follows_the_shock_tube_rate(network, tmp_path, reques
     k = 10^17.0 exp(-56400 / T) cm3 mol-1 s-1 for HNCO + Ar -> H + NCO + Ar at 2120 to 2570 K.
     """
     tco = np.linspace(2120.0, 2570.0, 7)
-    rate = _forward_rate(HNCO_LOSS, _read_rates(network, tco, np.full(7, 1e18), tmp_path))
+    _, var, _ = _read_rates(network, tco, np.full(7, 1e18), tmp_path)
+    rate = _forward_rate(HNCO_LOSS, var)
     measured = 1e17 / N_A * np.exp(-56400 / tco)
     np.testing.assert_allclose(rate, measured, rtol=5e-3)
     # discrimination: the rate per mole, not converted to molecules, is N_A times larger
@@ -193,7 +206,7 @@ def test_ch2cn_hydrogen_addition_follows_kinetics(network, tmp_path, request):
     two limits meet at [M] = k_inf / k_0 = 1e19 cm-3, where the rate is half of each.
     """
     density = np.logspace(13, 25, 7)  # [M] in cm-3; index 3 is 1e19
-    var = _read_rates(network, np.full(7, 1000.0), density, tmp_path)
+    _, var, _ = _read_rates(network, np.full(7, 1000.0), density, tmp_path)
     second_order = _forward_rate(CH2CN_ADDITION, var) * density
     np.testing.assert_allclose(second_order[[0, 3, 6]], [1e-16, 5e-11, 1e-10], rtol=1e-5)
 

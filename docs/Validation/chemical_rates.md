@@ -8,11 +8,11 @@ A chemical network is a list of reactions with their rate coefficients. VULCAN r
 
 **Why this check exists.** Many reactions need a collision partner M, any other molecule of the gas, which carries energy away or brings it in. M is not used up, so it must stand on both sides of the reaction. If the network file lists M on one side only, one direction of the reaction misses the density of the gas as a factor. The model then no longer relaxes to chemical equilibrium in the hot, deep atmosphere.
 
-**What it tests.** The test sets the number density $n_i$ of each species $i$ to its value in chemical equilibrium,
+**What it tests.** The test sets the number density $n_i$ of each species $i$ to a value that satisfies the equilibrium of every reaction,
 
 $$n_i = \frac{P_0}{k_B T} \exp\left(-\frac{g_i}{R T}\right),$$
 
-where $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$ the temperature in K, $g_i$ the Gibbs energy of the species in J/mol and $R$ the gas constant. It then computes the forward and the reverse rate of every reversible reaction with the functions that VULCAN generates from the network file, at 800 K and 2500 K and a total density of $10^{19}$ cm$^{-3}$. The 2 rates must be equal. The test runs for the 5 networks that PROTEUS can select.
+where $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$ the temperature in K, $g_i$ the Gibbs energy of the species in J/mol and $R$ the gas constant. It then computes the forward and the reverse rate of every reversible reaction with the functions that VULCAN generates from the network file, at 800 K with $[M] = 10^{19}$ cm$^{-3}$ and at 2500 K with $[M] = 3 \times 10^{19}$ cm$^{-3}$. Each forward rate must be the product of its rate coefficient and the densities of the reactants, M included, and the reverse rate must be equal to it. All forward rate coefficients are set to 1. The densities $n_i$ stand for no real gas: they do not add up to $[M]$, and the test does not need that. The test runs for the 5 networks that PROTEUS can select.
 
 **How we know the right answer.** This is the principle of detailed balance: in equilibrium each reaction runs equally fast in both directions. It follows from thermodynamics alone. It does not depend on the value of the rate coefficient, so this case cannot find a wrong forward rate; the next 2 cases do that for 2 reactions.
 
@@ -21,11 +21,11 @@ where $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$
 ![Difference between the forward and the reverse rate of each three-body reaction at chemical equilibrium, with and without M as a product](../assets/validation/chemical_rates_detailed_balance.svg#only-light){ width="80%" }
 ![Difference between the forward and the reverse rate of each three-body reaction at chemical equilibrium, with and without M as a product](../assets/validation/chemical_rates_detailed_balance_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis counts the reactions with M in `SNCHO_photo_network.txt`, the default network of PROTEUS. The vertical axis is the difference between the forward and the reverse rate, divided by the forward rate. Circles are the network file, with the larger value of the 2 temperatures; exact zeros are drawn at $10^{-17}$. Crosses show the same reactions after the test removes M from the products: the difference is then as large as the rate itself. A pass means that all circles lie below the dashed line. The test also checks the reactions without M, which the plot leaves out.
+**How to read the plot.** The horizontal axis counts the reactions with M in `SNCHO_photo_network.txt`, the default network of PROTEUS. The vertical axis is the difference between the forward and the reverse rate, divided by the forward rate. Circles are the network file, with the larger value of the 2 temperatures; exact zeros are drawn at $10^{-17}$. Crosses show the same reactions with the reverse rate divided by $[M]$, as if M were missing from the products: the difference is then as large as the rate itself. A pass means that all circles lie below the dashed line. The test also checks the reactions without M, which the plot leaves out.
 
 ??? info "Test details"
     - Reference: detailed balance at the equilibrium composition of the NASA 9-coefficient Gibbs energies
-    - Tolerance: relative difference below 1e-11 for every reversible reaction; above 0.99 with M removed from the products
+    - Tolerance: relative difference below 1e-11 for every reversible reaction; above 0.99 with M missing from the products; forward rate equal to mass action within `rtol=1e-12`
     - Test id: `tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium`
     - Command: `pytest tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium` (add `--validation-plots` to write the plot pair)
     - Related test in the same file: `test_third_body_is_a_reactant_and_a_product` checks that M stands on both sides of each reaction that has it, in every network file of `thermo/`
@@ -34,9 +34,9 @@ where $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$
 
 **Why this check exists.** A rate coefficient reaches the network file by hand. A wrong exponent, a wrong unit or a missing product changes the chemistry without an error message.
 
-**What it tests.** The test reads the rate of HNCO + M → H + NCO + M from each network file that has isocyanic acid (HNCO), at 7 temperatures from 2120 to 2570 K, and compares it with the published fit. The published coefficient is per mole; the test divides it by the Avogadro constant.
+**What it tests.** The test reads the rate of HNCO + M → H + NCO + M from each of the 13 network files that list this reaction of isocyanic acid (HNCO), at 7 temperatures from 2120 to 2570 K, and compares it with the published fit. The published coefficient is per mole; the test divides it by the Avogadro constant.
 
-**How we know the right answer.** Wu et al. (1990)[^cite-wu1990] measured the break-up of HNCO in argon behind shock waves. They give $k = 10^{17.0} \exp(-56400/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$ for HNCO + Ar → H + NCO + Ar.
+**How we know the right answer.** Wu et al. (1990)[^cite-wu1990] measured the CO and the H atoms that HNCO makes in argon behind shock waves, and derived the rate from them with a kinetic model. They give $k = 10^{17.0} \exp(-56400/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$ for HNCO + Ar → H + NCO + Ar.
 
 **Why it matters.** The reverse of this reaction, H + NCO + M → HNCO + M, is one of the paths that make HNCO. VULCAN computes it from the forward rate.
 
@@ -45,7 +45,7 @@ where $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$
 
 **How to read the plot.** The horizontal axis is the temperature in K, over the range of the experiment. The vertical axis is the rate coefficient in cm$^3$ s$^{-1}$. The line is the network file and the circles are the published fit, not the single measurements. A pass means that the line runs through the circles.
 
-**Known limit.** The atmospheres of most planets are colder than the experiment, so the model uses the fit outside its measured range there.
+**Known limit.** The case shows that the file holds the published fit. It does not test the fit below 2120 K, or for a collision partner other than argon; the model uses it there too.
 
 ??? info "Test details"
     - Reference: Wu et al. (1990)[^cite-wu1990], abstract, rate constant of reaction 2
@@ -55,11 +55,11 @@ where $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$
 
 ## CH2CN and hydrogen form CH3CN at the rate of a second code
 
-**Why this check exists.** The rate of a recombination has 2 limits, which the network file gives as 2 columns. In thin gas, each new molecule needs a collision to lose its energy, so the rate grows with the density. In dense gas, collisions are frequent and the rate no longer depends on the density. Exchanged columns, or a wrong exponent in one of them, change the rate by many powers of 10 in part of the atmosphere.
+**Why this check exists.** The rate of a recombination has 2 limits, which the network file gives as 2 columns. In thin gas, each new molecule needs a collision to lose its energy, so the rate coefficient times $[M]$ grows with the density. In dense gas, collisions are frequent and this product no longer depends on $[M]$. Exchanged columns, or a wrong exponent in one of them, change the rate by many powers of 10 in part of the atmosphere.
 
 **What it tests.** The test reads the rate of CH$_2$CN + H + M → CH$_3$CN + M from each network file that has it, for total densities $[M]$ from $10^{13}$ to $10^{25}$ cm$^{-3}$ at 1000 K. It checks the product of the rate coefficient and $[M]$ in both limits and at the density where they meet.
 
-**How we know the right answer.** The KINETICS code has its own network, archived with Tsai et al. (2023)[^cite-tsai2023]. It gives the low-density limit $k_0 = 10^{-29}$ cm$^6$ s$^{-1}$ and the high-density limit $k_\infty = 10^{-10}$ cm$^3$ s$^{-1}$. The limits meet at $[M] = k_\infty / k_0 = 10^{19}$ cm$^{-3}$, where the rate is half of $k_\infty$.
+**How we know the right answer.** The KINETICS code has its own network, archived with Tsai et al. (2023)[^cite-tsai2023]. It gives the low-density limit $k_0 = 10^{-29}$ cm$^6$ s$^{-1}$ and the high-density limit $k_\infty = 10^{-10}$ cm$^3$ s$^{-1}$. The limits meet at $[M] = k_\infty / k_0 = 10^{19}$ cm$^{-3}$, where the product of the rate coefficient and $[M]$ is half of $k_\infty$.
 
 **Why it matters.** This reaction makes acetonitrile (CH$_3$CN). At 1000 K the 2 limits meet at a pressure of 1.4 bar. Starlight drives the chemistry at much lower pressures, so $k_0$ sets the rate there.
 
@@ -68,7 +68,7 @@ where $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$
 
 **How to read the plot.** The horizontal axis is the total number density $[M]$ in cm$^{-3}$. The vertical axis is the rate coefficient times $[M]$, in cm$^3$ s$^{-1}$. Circles are the network file. The dashed line is $k_0 [M]$ and the dotted line is $k_\infty$, both from KINETICS. A pass means that the circles follow the dashed line on the left and the dotted line on the right, with the circle at $10^{19}$ cm$^{-3}$ a factor of 2 below the point where they meet.
 
-**Known limit.** Neither network cites a measurement of this rate: both take it from earlier model work, so this case shows that the codes agree and not that the rate is right.
+**Known limit.** Neither file cites a measurement of this rate: VULCAN names an earlier model study, and KINETICS gives no source. This case shows that the codes agree and not that the rate is right.
 
 ??? info "Test details"
     - Reference: `kinetics_network_sulfchlor.txt` in the archive of Tsai et al. (2023)[^cite-tsai2023], [10.5281/zenodo.7539038](https://doi.org/10.5281/zenodo.7539038)
