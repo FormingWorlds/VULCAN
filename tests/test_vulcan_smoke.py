@@ -30,4 +30,6 @@ def test_a_run_of_one_step_writes_the_same_state_to_both_output_files(tmp_path):
     assert run['parameter']['end_case'] == 3  # step limit
     np.testing.assert_allclose(run['variable']['ymix'].sum(axis=1), 1.0, rtol=1e-12)
     with netCDF4.Dataset(tmp_path / f'{cfg.out_name}.nc') as ds:
+        assert ds.steps == 1
         np.testing.assert_array_equal(ds['x_gas'][:], run['variable']['ymix'])
+        np.testing.assert_array_equal(ds['N_gas'][:], run['variable']['y'])
