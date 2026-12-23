@@ -29,28 +29,32 @@ PROTEUS_NETWORKS = [
     'NCHO_thermo_network.txt',
     'SNCHO_photo_network.txt',
 ]
+LISTED = re.compile(r'^[^#[\n]*\[([^]\n]*->[^]\n]*)\]', re.M)  # a reaction in a network file
 HNCO_LOSS = 'HNCO + M -> H + NCO + M'
 CH2CN_ADDITION = 'CH2CN + H + M -> CH3CN + M'
 P_STANDARD = 1e6  # standard pressure of the Gibbs energies, 1 bar in dyn cm-2
 
 
 def _sides(reaction):
-    """Reactants and products of `A + B -> C + D`, as 2 tuples of species names."""
-    return tuple(tuple(s for s in side.split() if s != '+') for side in reaction.split('->'))
+    """Reactants and products of `A + B -> C + D`, as 2 sorted tuples of species names."""
+    return tuple(
+        tuple(sorted(s for s in side.split() if s != '+')) for side in reaction.split('->')
+    )
 
 
 def _networks_with(reaction):
-    """Names of the network files that list `reaction`, with or without M as a product."""
+    """Names of the network files with `reaction`, with or without M as a product, 1 per line."""
 
     def without_product_m(text):
         reactants, products = _sides(text)
         return reactants, [s for s in products if s != 'M']
 
+    target = without_product_m(reaction)
     return [
         name
         for name in NETWORKS
-        for listed in re.findall(r'^[^#[]*\[(.*->.*)\]', (THERMO / name).read_text(), re.M)
-        if without_product_m(listed) == without_product_m(reaction)
+        for listed in LISTED.findall((THERMO / name).read_text())
+        if without_product_m(listed) == target
     ]
 
 
@@ -87,24 +91,30 @@ def _read_rates(network, tco, density, tmp_path):
 
 
 def _forward_rate(reaction, var):
-    """Forward rate coefficient of `reaction`, which the network must list once and reverse."""
-    numbers = [i for i, name in var.Rf.items() if name == reaction]
+    """Forward rate coefficient of `reaction`, which the network must list once."""
+    numbers = [i for i, name in var.Rf.items() if _sides(name) == _sides(reaction)]
     assert len(numbers) == 1, reaction
-    assert numbers[0] < var.stop_rev_indx, 'listed after `# reverse stops`'
     return var.k[numbers[0]]
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('network', NETWORKS)
-def test_third_body_is_a_reactant_and_a_product(network, tmp_path):
-    """Each collision partner M that enters a reaction also leaves it.
+def test_third_body_is_a_reactant_and_a_product(network):
+    """A three-body reaction has one collision partner M on each side, any other reaction none.
 
-    With M on one side only, the forward rate or the reverse rate lacks the factor [M].
+    With M on one side only, the forward rate or the reverse rate lacks the factor [M]. All
+    three-body reactions stand before `# reverse stops`, or they would have no reverse rate.
     """
-    _, reactions = _reactions(network, tmp_path)
-    assert len(reactions) > 100
-    one_sided = [r for r in reactions.values() if r[0].count('M') != r[1].count('M')]
-    assert one_sided == []
+    text = (THERMO / network).read_text()
+    headers = r'^# (3-body|special|condensation|radiative|photo|ionisation)'
+    first, *others = re.split(headers, text, flags=re.M)
+    assert len(LISTED.findall(first)) > 100
+    for header, section in zip(['two-body', *others[::2]], [first, *others[1::2]]):
+        number = int(header in ('3-body', 'special'))
+        sides = [_sides(reaction) for reaction in LISTED.findall(section)]
+        assert [r for r in sides if [side.count('M') for side in r] != [number, number]] == []
+    irreversible = LISTED.findall(text.partition('# reverse stops')[2])
+    assert [reaction for reaction in irreversible if 'M' in _sides(reaction)[0]] == []
 
 
 @pytest.mark.physics_invariant
@@ -117,18 +127,17 @@ def test_each_reaction_changes_its_own_species(network, tmp_path):
     """
     table, reactions = _reactions(network, tmp_path)
     chem = _compile(table, tmp_path)
-    nr, density = chem.nr, 3.0
-    n = np.random.default_rng(1).uniform(1.0, 2.0, (nr, chem.ni))
-    k = {i: i * (np.arange(1, nr + 1) == i) for i in range(1, nr + 1)}
-    expected = np.zeros((nr, chem.ni))
+    nr, random = chem.nr, np.random.default_rng(1)
+    n, density = random.uniform(1.0, 2.0, (nr, chem.ni)), random.uniform(3.0, 4.0, nr)
+    k = dict(enumerate(np.diag(np.arange(1, nr + 1)), start=1))
+    expected = np.zeros_like(n)
     for j, (reactants, products) in reactions.items():
         for i, used, made in ((j, reactants, products), (j + 1, products, reactants)):
-            layer = dict(zip(chem.spec_list, n[i - 1]), M=density)
+            layer = dict(zip(chem.spec_list, n[i - 1]), M=density[i - 1])
             rate = i * np.prod([layer[sp] for sp in used])
-            for species, sign in ((used, -1), (made, 1)):
-                for sp in species:
-                    if sp != 'M':
-                        expected[i - 1, chem.spec_list.index(sp)] += sign * rate
+            for sp in {*used, *made} - {'M'}:
+                net = made.count(sp) - used.count(sp)
+                expected[i - 1, chem.spec_list.index(sp)] = net * rate
     unchanged = np.flatnonzero(~expected.any(axis=1)) + 1
     assert [reactions[j] for j in unchanged[::2]] == [(('He',), ('He',))]  # a placeholder
     np.testing.assert_allclose(chem.chemdf(n, density, k), expected, rtol=1e-11, atol=1e-9)
@@ -154,9 +163,11 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
     monkeypatch.setattr(op, 'nr', chem.nr)
     temperature, density = np.array([800.0, 2500.0]), np.array([1e19, 3e19])  # [K], [cm-3]
     reader, var, atm = _read_rates(network, temperature, density, tmp_path)
-    layer_factor = np.array([1.0, 2.0])
-    var.k = {j: j * layer_factor for j in range(1, chem.nr + 1)}
+    stored = var.k
+    made_up = {j: j * np.array([1.0, 2.0]) for j in range(1, chem.nr, 2)}
+    var.k = dict(made_up)
     k = reader.rev_rate(var, atm).k
+    assert sorted(k) == list(range(1, chem.nr + 1))
     n = {
         sp: P_STANDARD / (kb * temperature) * np.exp(-chem.gibbs_sp(sp, temperature))
         for sp in chem.spec_list
@@ -171,13 +182,14 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
         args = [n[sp] for sp in inspect.getfullargspec(rate).args[2:]]
         forward.append(rate({j: k[j], j + 1: 0.0}, density, *args))
         reverse.append(-rate({j: 0.0, j + 1: k[j + 1]}, density, *args))
-        mass_action.append(k[j] * np.prod([n[sp] for sp in reactions[j][0]], axis=0))
-        # the rate functions, on the layers in reverse order
-        k_forward, k_reverse = (
-            var.k_fun[i](temperature[::-1], density[::-1]) for i in (j, j + 1)
-        )
+        mass_action.append(made_up[j] * np.prod([n[sp] for sp in reactions[j][0]], axis=0))
+        reversed_grid = temperature[::-1], density[::-1]
+        k_forward, k_reverse = (var.k_fun[i](*reversed_grid) for i in (j, j + 1))
+        assert np.isfinite([k_forward, k_reverse, stored[j]]).all()
         k_expected = k_forward * (k[j + 1] / k[j])[::-1]
-        np.testing.assert_allclose(k_reverse, k_expected, rtol=1e-12, equal_nan=False)
+        np.testing.assert_allclose(k_reverse, k_expected, rtol=1e-12)
+        if var.Rf[j] != 'OH + CH3 + M -> CH3OH + M':  # `k_fun` lacks its broadening factor
+            np.testing.assert_allclose(k_forward, stored[j][::-1], rtol=1e-12)
     assert np.min(forward) > 0
     np.testing.assert_allclose(forward, mass_action, rtol=1e-12)
     ratio = np.divide(reverse, forward)
@@ -277,11 +289,11 @@ def test_ch2cn_hydrogen_addition_follows_kinetics(network, tmp_path, request):
     """
     k_0, k_inf = 1e-29, 1e-10  # [cm6 s-1], [cm3 s-1]
     density = np.logspace(13, 25, 7)  # [M] in cm-3; the limits meet at 1e19
-    tco = np.repeat([1000.0, 500.0, 2000.0], 7)
-    _, var, _ = _read_rates(network, tco, np.tile(density, 3), tmp_path)
-    second_order = _forward_rate(CH2CN_ADDITION, var).reshape(3, 7) * density
+    density_grid, tco = np.meshgrid(density, [1000.0, 500.0, 2000.0])
+    _, var, _ = _read_rates(network, tco.ravel(), density_grid.ravel(), tmp_path)
+    second_order = _forward_rate(CH2CN_ADDITION, var).reshape(tco.shape) * density
     lindemann = k_0 * density / (1 + k_0 * density / k_inf)
-    np.testing.assert_allclose(second_order, np.tile(lindemann, (3, 1)), rtol=1e-6)
+    np.testing.assert_allclose(second_order, np.broadcast_to(lindemann, tco.shape), rtol=1e-6)
     # discrimination: with the limits exchanged, the rate does not change with the density
     assert second_order[0, -1] > 1e5 * second_order[0, 0]
 
