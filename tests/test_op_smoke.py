@@ -114,6 +114,24 @@ def test_a_bottom_flux_adds_its_molecules_to_the_column(tmp_path):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('use_moldiff', [True, False])
+def test_deposition_and_escape_remove_their_molecules(tmp_path, use_moldiff):
+    """CO that sticks to the surface at 1 cm s-1 and He that escapes leave the column.
+
+    The column loses v y[0] dt of C at the bottom and the escape flux x dt of He at the top. In
+    1 s the escape of He is 2000 times the round-off of its column.
+    """
+    run = _start(tmp_path, use_botflux=True, use_topflux=True, use_moldiff=use_moldiff)
+    _, var, atm, _ = run
+    atm.bot_vdep[CO] = 1.0
+    atm.top_flux[spec_list.index('He')] = -1e15
+    deposited = var.y[0, CO]
+    change = _step(run, 1.0)
+    assert _column(change @ N_ATOMS['C'], atm) == pytest.approx(-deposited, rel=1e-3)
+    assert _column(change @ N_ATOMS['He'], atm) == pytest.approx(-1e15, rel=1e-3)
+
+
+@pytest.mark.physics_invariant
 def test_settling_moves_the_falling_species_down(tmp_path):
     """H2O that falls at v = 500 cm s-1 lowers its centre of mass, and only its own.
 
@@ -148,14 +166,24 @@ def test_molecular_diffusion_removes_the_heavy_gas_from_the_top(tmp_path):
 
 @pytest.mark.physics_invariant
 def test_photolysis_splits_water_at_the_rate_j(tmp_path):
-    """In the light H2O loses J n dt more molecules than in the dark; most of them become OH."""
+    """In the light H2O loses J n dt more molecules than in the dark; most of them become OH.
+
+    J is the trapezoid integral of the actinic flux times the cross section, on each of the two
+    wavelength grids. The light shines during half of the time.
+    """
     change, dt = {}, 1e-6
     for light in (False, True):
-        run = _start(tmp_path / str(light), use_photo=light)
+        run = _start(tmp_path / str(light), use_photo=light, f_diurnal=0.5)
         change[light] = _step(run, dt)
     _, var, _, _ = run
-    layer = NZ // 2
-    photolysed = var.J_sp['H2O', 0][layer] * var.y[layer, H2O] * dt  # branch 0: all branches
+    layer, split = NZ // 2, var.sflux_din12_indx
+    j = 0.0
+    for grid in (slice(split), slice(split, None)):
+        for branch in range(1, var.n_branch['H2O'] + 1):
+            absorbed = var.aflux[layer, grid] * var.cross_J['H2O', branch][grid]
+            j += np.trapezoid(absorbed, var.bins[grid])
+    assert var.J_sp['H2O', 0][layer] == pytest.approx(j, rel=1e-9)  # branch 0: all branches
+    photolysed = 0.5 * j * var.y[layer, H2O] * dt
     assert photolysed > 0
     difference = change[True][layer] - change[False][layer]
     assert difference[H2O] == pytest.approx(-photolysed, rel=1e-2)
