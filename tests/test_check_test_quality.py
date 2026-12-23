@@ -22,6 +22,12 @@ def test_a():
     assert x > 0
     assert x == pytest.approx(2.0)
 '''
+LIMITS = {'unit': 30, 'smoke': 60, 'integration': 300, 'slow': 3600}  # [s], for each tier
+
+
+def _good(tier):
+    """The good example as a file of `tier`."""
+    return GOOD.replace('unit', tier).replace('timeout(30)', f'timeout({LIMITS[tier]})')
 
 
 def _run(command, folder, source):
@@ -50,6 +56,11 @@ def _run(command, folder, source):
         ('assert x', 'print(x) # ', 'no_assertions: '),
         ('assert x > 0', 'pass', 'single_assert: '),
         ('assert x == pytest.approx(2.0)', 'pass', 'weak_assert: '),
+        (
+            'assert x > 0\n    assert x == pytest.approx(2.0)',
+            'if x:\n        assert x > 0',
+            'weak_assert: ',
+        ),
         ('pytest.approx(2.0)', '2.0', 'float_eq_literal: '),
         ('x == pytest.approx(2.0)', '-2.0 == -x', 'float_eq_literal: '),
     ],
@@ -100,14 +111,12 @@ def test_an_expected_error_with_its_message_counts_as_two_checks(tmp_path):
     assert 'single_assert: ' in output
 
 
-@pytest.mark.parametrize(
-    ('tier', 'limit'), [('unit', 30), ('smoke', 60), ('integration', 300), ('slow', 3600)]
-)
-def test_structure_check_accepts_the_time_limit_of_each_tier(tmp_path, tier, limit):
+@pytest.mark.parametrize('tier', LIMITS)
+def test_structure_check_accepts_the_time_limit_of_each_tier(tmp_path, tier):
     """Each tier has the limit of the table in `tests/AGENTS.md`."""
-    source = GOOD.replace('unit', tier).replace('timeout(30)', f'timeout({limit})')
-    assert _run(STRUCTURE, tmp_path, source)[0] == 0
-    assert _run(STRUCTURE, tmp_path, source.replace(f'({limit})', '(31)'))[0] == 1
+    assert _run(STRUCTURE, tmp_path, _good(tier))[0] == 0
+    wrong = _good(tier).replace(f'({LIMITS[tier]})', '(31)')
+    assert _run(STRUCTURE, tmp_path, wrong)[0] == 1
 
 
 @pytest.mark.parametrize('command', [STRUCTURE, CHECK], ids=['structure', 'quality'])
@@ -142,10 +151,15 @@ def test_both_checks_fail_without_test_files(tmp_path, command):
     ],
 )
 def test_collection_refuses_a_wrong_tier_or_limit(tmp_path, old, new):
-    """The hook of `conftest.py` stops pytest on markers that the layout of the file hides."""
+    """The hook of `conftest.py` stops pytest on markers that the layout of the file hides.
+
+    A good file of each tier comes before the changed one and passes.
+    """
     hook = Path(__file__).with_name('conftest.py').read_text().split('def pytest_configure')[0]
     (tmp_path / 'conftest.py').write_text(hook)
     (tmp_path / 'pytest.ini').write_text('[pytest]\n')
+    for tier in LIMITS:
+        (tmp_path / f'test_0_{tier}.py').write_text(_good(tier))
     command = [sys.executable, '-m', 'pytest', '--collect-only', '-q']
     assert _run(command, tmp_path, GOOD)[0] == 0
     status, output = _run(command, tmp_path, GOOD.replace(old, new))
