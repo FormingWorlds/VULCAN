@@ -1,7 +1,8 @@
 # Condensation and rainout
 
 VULCAN treats condensation and evaporation through a particle growth rate, and lets the
-resulting particles fall under gravity (Section 2.6 of Tsai et al. (2021)[^cite-tsai2021]).
+resulting particles fall under gravity (Section 2.6 of Tsai et al. (2021)[^cite-tsai2021]). For water that a climate model has
+already rained out, see [held water](held_water.md).
 
 ## Growth rate
 

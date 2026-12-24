@@ -151,6 +151,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `r_p` | `{'H2O_l_s': 5e-3}` | Particle radius (cm) per condensate. |
 | `rho_p` | `{'H2O_l_s': 1}` | Particle density (g cm$^{-3}$) per condensate. |
 | `humidity` | `1.0` | Relative-humidity multiplier on the H$_2$O saturation. |
+| `hold_water_clouds` | `[]` | Clouds whose water a climate model rained out: a list of the pressures (base, cold trap) of each cloud in dyn cm$^{-2}$, base first. The layers whose centre lies between them keep the water of the start, see [held water](../Explanations/held_water.md). Not possible with a climate update, with `use_vz` and a wind, with `use_vm_mol`, with H$_2$O in `condense_sp` or with `fix_species` (the last 2 only with `use_condense = True`). |
 | `start_conden_time`, `stop_conden_time` | `0.0`, `1e5` | Simulation times (s) bracketing the condensation/fixing phase. |
 | `fix_species` | `[]` | Condensable species to hold fixed once `stop_conden_time` is reached. |
 | `fix_species_from_coldtrap_lev` | `False` | If `True`, hold each gas in `fix_species` fixed only below its cold-trap level, and each condensate in all layers; otherwise fix the whole column. Each species must be in `condense_sp` or `non_gas_sp`. |
