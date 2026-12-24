@@ -2045,8 +2045,8 @@ class Integration(object):
         Relax H2O towards saturation by condensation and evaporation.
 
         Where H2O is supersaturated, an implicit Euler step with the timescale
-        1 / (D m / (rho_p r_p^2) (n - n_sat)) moves the excess to H2O_l_s; where it is
-        undersaturated, H2O_l_s evaporates at the same rate, limited to the amount present.
+        1 / (D m / (rho_p r_p^2) |n - n_sat|) moves the excess to H2O_l_s; where it is
+        undersaturated, the same step evaporates H2O_l_s, up to saturation or to the amount present.
         Used when 'H2O' is in `Config.use_relax`.
 
         Parameters
@@ -2082,9 +2082,9 @@ class Integration(object):
         )
 
         # evaporation to remove ice/water(liquid)
-        ice_loss = (
-            (var.y[:, species.index('H2O')] - sat_humidity) * var.dt / tau
-        )  # both tau < 0 and y_H2O - sat < 0
+        # implicit Euler as for the gas: no more than sat_humidity - y evaporates (tau < 0 here)
+        steps = var.dt / np.abs(tau)
+        ice_loss = (sat_humidity - var.y[:, species.index('H2O')]) * steps / (1.0 + steps)
         # cannot lose more than it has
         ice_loss = np.minimum(var.y[:, species.index('H2O_l_s')], ice_loss)
 
@@ -2153,9 +2153,9 @@ class Integration(object):
         )
 
         # evaporation to remove ice/water(liquid)
-        ice_loss = (
-            (var.y[:, species.index('NH3')] - sat_p) * var.dt / tau
-        )  # both tau < 0 and y_H2O - sat < 0
+        # implicit Euler as for the gas: no more than sat_p - y evaporates (tau < 0 here)
+        steps = var.dt / np.abs(tau)
+        ice_loss = (sat_p - var.y[:, species.index('NH3')]) * steps / (1.0 + steps)
         # cannot lose more than it has
         ice_loss = np.minimum(var.y[:, species.index('NH3_l_s')], ice_loss)
 
