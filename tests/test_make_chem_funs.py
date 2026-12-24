@@ -13,7 +13,7 @@ import pytest
 from scipy.constants import N_A
 
 from vulcan import Config, op, store
-from vulcan.build_atm import compo
+from vulcan.build_atm import compo, compo_row
 from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
 from vulcan.paths import THERMO_DIR
 from vulcan.phy_const import kb
@@ -232,13 +232,14 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
         request.getfixturevalue('validation_plot')(figure, 'chemical_rates_detailed_balance')
 
 
-# Standard atomic weights, abridged to 5 digits (IUPAC 2021, https://doi.org/10.1515/pac-2019-0603)
+# Standard atomic weights, abridged to 5 digits (IUPAC 2021, https://doi.org/10.1515/pac-2019-0603),
+# but oxygen 16.000 in place of 15.999, as in the rows of the composition table
 ATOMIC_WEIGHTS = {
     'H': 1.008,
     'He': 4.0026,
     'C': 12.011,
     'N': 14.007,
-    'O': 15.999,
+    'O': 16.000,
     'Na': 22.990,
     'Mg': 24.305,
     'Si': 28.085,
@@ -255,19 +256,19 @@ ATOMIC_WEIGHTS = {
 
 def test_no_species_stands_twice_in_the_composition_table():
     """VULCAN takes the first row of a name, so a second row with other values has no effect."""
-    names = list(compo['species'])
-    assert sorted({str(name) for name in names if names.count(name) > 1}) == []
+    assert 'H2' in compo_row
+    assert sorted({str(name) for name in compo_row if compo_row.count(name) > 1}) == []
 
 
+@pytest.mark.physics_invariant
 def test_each_molar_mass_is_the_sum_of_its_elements():
     """The mass [g mol-1] sets the mean molecular weight, the scale height and the diffusion."""
     assert set(compo.dtype.names) - {'species', 'e', 'mass'} == set(ATOMIC_WEIGHTS)
-    mass = sum(compo[element] * weight for element, weight in ATOMIC_WEIGHTS.items())
-    # the rows are rounded to 3 decimals, and N2O5 adds 7 rounded atoms
-    wrong = np.abs(compo['mass'] - mass) > 0.006
+    element_sum = sum(compo[element] * weight for element, weight in ATOMIC_WEIGHTS.items())
+    wrong = ~(np.abs(compo['mass'] - element_sum) <= 0.005)  # also true for NaN
     assert {
-        str(row['species']): f'{row["mass"]:.3f}, not {m:.3f}'
-        for row, m in zip(compo[wrong], mass[wrong])
+        str(row['species']): f'{row["mass"]:.3f}, not {total:.3f}'
+        for row, total in zip(compo[wrong], element_sum[wrong])
     } == {}
 
 
