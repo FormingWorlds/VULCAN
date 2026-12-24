@@ -13,6 +13,7 @@ import pytest
 from scipy.constants import N_A
 
 from vulcan import Config, op, store
+from vulcan.build_atm import compo
 from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
 from vulcan.paths import THERMO_DIR
 from vulcan.phy_const import kb
@@ -229,6 +230,45 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
 
     if network == 'SNCHO_photo_network.txt':
         request.getfixturevalue('validation_plot')(figure, 'chemical_rates_detailed_balance')
+
+
+# Standard atomic weights, abridged to 5 digits (IUPAC 2021, https://doi.org/10.1515/pac-2019-0603)
+ATOMIC_WEIGHTS = {
+    'H': 1.008,
+    'He': 4.0026,
+    'C': 12.011,
+    'N': 14.007,
+    'O': 15.999,
+    'Na': 22.990,
+    'Mg': 24.305,
+    'Si': 28.085,
+    'P': 30.974,
+    'S': 32.06,
+    'Ar': 39.95,
+    'K': 39.098,
+    'Ca': 40.078,
+    'Ti': 47.867,
+    'V': 50.942,
+    'Fe': 55.845,
+}
+
+
+def test_no_species_stands_twice_in_the_composition_table():
+    """VULCAN takes the first row of a name, so a second row with other values has no effect."""
+    names = list(compo['species'])
+    assert sorted({str(name) for name in names if names.count(name) > 1}) == []
+
+
+def test_each_molar_mass_is_the_sum_of_its_elements():
+    """The mass [g mol-1] sets the mean molecular weight, the scale height and the diffusion."""
+    assert set(compo.dtype.names) - {'species', 'e', 'mass'} == set(ATOMIC_WEIGHTS)
+    mass = sum(compo[element] * weight for element, weight in ATOMIC_WEIGHTS.items())
+    # the rows are rounded to 3 decimals, and N2O5 adds 7 rounded atoms
+    wrong = np.abs(compo['mass'] - mass) > 0.006
+    assert {
+        str(row['species']): f'{row["mass"]:.3f}, not {m:.3f}'
+        for row, m in zip(compo[wrong], mass[wrong])
+    } == {}
 
 
 def test_networks_keep_the_two_compared_reactions():
