@@ -259,8 +259,8 @@ def test_transport_jacobian_matches_rhs(mixed_state, rhs_name, lhs_name, flags):
 
     The transport terms are linear in y for fixed total density, f(y) = D y, and the solver
     matrix is lhs = I/(r dt) - J with J = D when chemistry is off. Hence
-    (I/(r dt) - lhs) @ y must reproduce f(y) for every solver variant. Advection and
-    settling velocities are non-zero so that those terms are exercised.
+    (I/(r dt) - lhs) @ y must reproduce f(y) for every solver variant. Advection, settling and
+    deposition velocities are non-zero so that those terms are exercised.
     """
     cfg, var, atm, para = mixed_state
     for key, val in flags.items():
@@ -268,6 +268,8 @@ def test_transport_jacobian_matches_rhs(mixed_state, rhs_name, lhs_name, flags):
     atm.vz = np.linspace(-5.0, 5.0, NZ - 1)
     atm.vs = np.zeros((NZ - 1, ni))
     atm.vs[:, spec_list.index('H2O')] = -np.linspace(1.0, 50.0, NZ - 1)
+    cfg.use_botflux = True
+    atm.bot_vdep = np.linspace(1.0, 50.0, ni)
     solver = op.Ros2(cfg)
 
     rhs = getattr(solver, rhs_name)(var.y, atm).flatten()
@@ -277,6 +279,81 @@ def test_transport_jacobian_matches_rhs(mixed_state, rhs_name, lhs_name, flags):
 
     # cancellation between terms of size max|rhs|: ~1e-12 relative is round-off
     np.testing.assert_allclose(jac @ var.y.flatten(), rhs, atol=1e-10 * np.abs(rhs).max())
+
+
+# ---------------------------------------------------------------------------
+# Fluxes at the ends and settling velocity, against values worked out by hand
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.physics_invariant
+def test_fluxes_of_the_boundary_files_enter_the_end_layers(state, tmp_path):
+    """The files give cm-2 s-1, positive into the atmosphere, and cm s-1 for the deposition.
+
+    A flux of 3e9 cm-2 s-1 into a layer that is 1e6 cm high adds 3e3 cm-3 s-1; a deposition of
+    0.5 cm s-1 at 2e3 cm-3 takes 1e-3 cm-3 s-1.
+    """
+    cfg, _, atm, _ = state
+    cfg.use_botflux = cfg.use_topflux = True
+    cfg.bot_BC_flux_file = str(tmp_path / 'bottom.txt')
+    cfg.top_BC_flux_file = str(tmp_path / 'top.txt')
+    (tmp_path / 'bottom.txt').write_text('# species flux v_dep\nH2O 3.0e9 0.\nCO 0. 0.5\n')
+    (tmp_path / 'top.txt').write_text('# species flux\nO 4.0e9\nH -5.0e9\n')
+    build_atm.Atm(cfg).BC_flux(atm)
+    atm.dzi[:] = 1e6
+    atm.Kzz[:] = atm.vz[:] = 0
+    y = np.full((NZ, ni), 2e3)
+    tendency = op.Ros2(cfg).diffdf_no_mol(y, atm)
+    expected = np.zeros((NZ, ni))
+    for layer, sp, value in (
+        (0, 'H2O', 3e3),
+        (0, 'CO', -1e-3),
+        (-1, 'O', 4e3),
+        (-1, 'H', -5e3),
+    ):
+        expected[layer, spec_list.index(sp)] = value
+    np.testing.assert_allclose(tendency, expected, rtol=1e-12)
+
+
+@pytest.mark.physics_invariant
+def test_a_particle_falls_at_the_stokes_velocity(state):
+    """A water drop of 10 um radius falls at 2 rho g r^2 / (9 mu) = 2.5 cm s-1 in hydrogen at 300 K.
+
+    With rho = 1 g cm-3, g = 1000 cm s-2 and the viscosity of H2 at 300 K, 9.0e-5 g cm-1 s-1 (CRC
+    Handbook). The fit in VULCAN gives 8.8e-5, which sets the tolerance of 4 %.
+    """
+    cfg, _, atm, _ = state
+    cfg.non_gas_sp = ['H2O']  # stands for the condensate, which the CHO network lacks
+    atm.rho_p, atm.r_p = {'H2O': 1.0}, {'H2O': 1e-3}
+    atm.Tco[:], atm.vs = 300.0, np.zeros((NZ - 1, ni))
+    atm.g = 1000.0 + 20.0 * (np.arange(NZ) % 2 - 0.5)  # each pair of layers has a mean of 1000
+    build_atm.Atm(cfg).settling_velocity(atm)
+    water = spec_list.index('H2O')
+    np.testing.assert_allclose(atm.vs[:, water], -2.0 / 9.0 * 1e-6 * 1000 / 9.0e-5, rtol=0.04)
+    assert not np.any(np.delete(atm.vs, water, axis=1))
+
+
+@pytest.mark.physics_invariant
+def test_diffusion_limited_escape_takes_the_values_of_the_top_layer(state):
+    """Atomic H escapes with D n (1/H - m g / (R T)), here 3.8e10 cm-2 s-1.
+
+    D = 1e10 cm2 s-1, n = 2e8 cm-3, H = 3e7 cm, g = 1000 cm s-2 and T = 850 K give
+    1/H = 3.333e-8 and m g / (R T) = 1.008 x 1000 / (8.314e7 x 850) = 1.426e-8 cm-1.
+    """
+    cfg, var, atm, _ = state
+    cfg.diff_esc = ['H']
+    hydrogen = spec_list.index('H')
+    top = ((atm.Dzz, 1e10), (var.y, 2e8), (atm.Hp, 3e7), (atm.g, 1000.0), (atm.Tco, 850.0))
+    for profile, value in top:
+        profile[:] = 7.0 * value  # the layers below differ from the top
+        profile[-1] = value
+    atm.top_flux[:] = 0
+    integration = op.Integration(op.Ros2(cfg), None, cfg)
+    escape = integration.update_phi_esc(var, atm).top_flux
+    assert escape[hydrogen] == pytest.approx(-3.814e10, rel=1e-3)
+    assert not np.any(np.delete(escape, hydrogen))
+    cfg.max_flux = 1e10
+    assert integration.update_phi_esc(var, atm).top_flux[hydrogen] == -1e10
 
 
 # ---------------------------------------------------------------------------
