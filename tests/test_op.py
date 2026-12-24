@@ -1196,8 +1196,7 @@ def _cross_sections_at(state, sp, temperature):
     atm.Tco[:] = 300.0
     atm.Tco[: len(temperature)] = temperature
     op.ReadRate(cfg).make_bins_read_cross(var, atm)
-    branches = [var.cross_J_T[key] for key in var.cross_J_T]
-    return var.bins, var.cross_T[sp][: len(temperature)], sum(branches)[: len(temperature)]
+    return var.bins, var.cross_T[sp][: len(temperature)], var.cross_J_T
 
 
 def _file_at(sp, temperature):
@@ -1220,9 +1219,52 @@ def test_a_measured_temperature_takes_its_whole_file(state, sp, measured):
         data = _file_at(sp, temperature)
         inside = (bins >= data[0, 0]) & (bins <= data[-1, 0])
         assert np.count_nonzero(inside) > 15
-        for column, values in ((1, cross), (2, photolysis)):
+        products = sum(branch[layer] for branch in photolysis.values())
+        for column, values in ((1, cross[layer]), (2, products)):
             expected = np.interp(bins[inside], data[:, 0], data[:, column])
-            np.testing.assert_allclose(values[layer, inside], expected, rtol=1e-6)
+            np.testing.assert_allclose(values[inside], expected, rtol=1e-6)
+
+
+@pytest.mark.parametrize('sp', ['CO2', 'H2O'])
+def test_a_layer_at_300_k_keeps_the_photolysis_of_the_room_temperature_file(state, sp):
+    """At 300 K each photolysis branch has the cross section it has without `T_cross_sp`."""
+    _, cross, photolysis = _cross_sections_at(state, sp, (300.0,))
+    var = state[1]
+    np.testing.assert_allclose(cross[0], var.cross[sp], rtol=1e-12)
+    assert np.any(sum(branch[0] for branch in photolysis.values()) < 0.9 * cross[0])
+    for branch, values in photolysis.items():
+        assert np.any(values[0] > 0)
+        np.testing.assert_allclose(values[0], var.cross_J[branch], rtol=1e-12)
+
+
+def _measured(wavelength, cross):
+    """Table of one temperature, as `make_bins_read_cross` reads it."""
+    return np.array(list(zip(wavelength, cross)), dtype=[('lambda', float), ('cross', float)])
+
+
+def test_the_last_wavelength_of_a_file_counts_on_a_grid_with_round_off():
+    """A grid of 0.1 nm steps reaches 230.0000000000002 nm; the file ends at 230 nm."""
+    raw = {
+        300: _measured([100, 200], [1e-20, 1e-20]),
+        800: _measured([116.9, 230], [2e-22, 2e-22]),
+    }
+    bins = np.arange(2.0, 231.0, 0.1)
+    n = np.argmin(np.abs(bins - 230.0))
+    assert bins[n] > 230.0
+    cross = op.cross_at_temperature(raw, 'cross', bins, np.array([300.0, 800.0]))
+    assert cross[1, n] == pytest.approx(2e-22, rel=1e-9, abs=0)
+    assert cross[0, n] == 0.0
+
+
+@pytest.mark.parametrize('wrong', [np.nan, -1e-22])
+def test_a_cross_section_that_is_missing_or_negative_is_refused(wrong):
+    """A gap in a file must not turn into a gas that lets all light through."""
+    raw = {
+        300: _measured([100, 200], [1e-20, 1e-20]),
+        500: _measured([100, 200], [1e-20, wrong]),
+    }
+    with pytest.raises(ValueError, match='500 K'):
+        op.cross_at_temperature(raw, 'cross', np.array([150.0]), np.array([400.0]))
 
 
 @pytest.mark.parametrize(
@@ -1459,15 +1501,31 @@ def test_a_climate_update_too_cold_for_the_viscosity_of_steam_changes_nothing(st
     assert para.climate_dT == []
 
 
-def test_gas_is_held_fixed_only_below_its_cold_trap(mixed_state):
-    """With `fix_species_from_coldtrap_lev`, H2O stays as it is in the 5 layers below the trap."""
+@pytest.mark.parametrize(
+    'condensate, sat_mix, held',
+    [
+        (False, 2.0 + np.abs(np.arange(NZ) - 5), 5),  # least in layer 5
+        (False, np.where(np.arange(NZ) < 3, 4.0, 2.0), 3),  # the same from layer 3 up
+        (False, np.full(NZ, 1e9), 0),  # nowhere saturated
+        (True, None, NZ),  # stands for a condensate, which the CHO network lacks
+    ],
+    ids=['minimum', 'plateau', 'unsaturated', 'condensate'],
+)
+def test_a_species_is_held_fixed_only_below_its_cold_trap(
+    mixed_state, condensate, sat_mix, held
+):
+    """`fix_species_from_coldtrap_lev` holds a gas below the trap and a condensate everywhere."""
     cfg, var, atm, para, _, make_atm = _climate_setup(mixed_state)
-    cfg.use_condense, cfg.condense_sp, cfg.fix_species = True, ['H2O'], ['H2O']
+    cfg.use_condense, cfg.fix_species = True, ['H2O']
+    cfg.condense_sp, cfg.non_gas_sp = ([], ['H2O']) if condensate else (['H2O'], [])
     cfg.fix_species_from_coldtrap_lev = True
     cfg.stop_conden_time, cfg.count_max = -1.0, 1  # hold H2O after the first of two steps
     cfg.atom_list = ['H', 'O']
-    atm.sat_mix['H2O'] = 1e-9 * (2.0 + np.abs(np.arange(NZ) - 5))  # least in layer 5
+    if not condensate:
+        atm.sat_mix['H2O'] = 1e-9 * sat_mix
     water, hydrogen = spec_list.index('H2O'), spec_list.index('H2')
+    if condensate:
+        atm.gas_indx.remove(water)
     var.ymix[:] = 0.0
     var.ymix[:, water] = 1e-3 * np.linspace(1.0, 2.0, NZ)
     var.ymix[:, hydrogen] = 1.0 - var.ymix[:, water]
@@ -1486,10 +1544,24 @@ def test_gas_is_held_fixed_only_below_its_cold_trap(mixed_state):
     solver.naming_solver(para)
     para.start_time = 0.0
     op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, make_atm)
-    assert atm.conden_min_lev == {'H2O': 5}
+    assert atm.conden_min_lev == {'H2O': held}
     before, after = steps[1]
-    np.testing.assert_allclose(after[:5], before[:5], rtol=1e-9)
-    assert np.all(np.abs(after[5:] / before[5:] - 1) > 1e-6)
+    np.testing.assert_allclose(after[:held], before[:held], rtol=1e-9)
+    assert np.all(np.abs(after[held:] / before[held:] - 1) > 1e-6)
+
+
+@pytest.mark.parametrize('relaxed, active', [([], True), (['NH3'], True), (['H2O'], False)])
+def test_relaxation_replaces_the_growth_rate_of_the_listed_species_only(state, relaxed, active):
+    """H2O grows on particles unless H2O itself is in `use_relax`."""
+    cfg, var, atm, _, integ, _ = _climate_setup(state)
+    cfg.condense_sp, cfg.use_relax = ['H2O'], relaxed
+    var.conden_re_list, var.Rf[1] = [1], 'H2O -> H2O_l_s'
+    atm.rho_p, atm.r_p = {'H2O_l_s': 1.0}, {'H2O_l_s': 1e-3}
+    atm.sat_p['H2O'] = np.full(NZ, 1e-9)
+    var.y[:, spec_list.index('H2O')] = 1e-3 * atm.n_0
+    integ.conden(var, atm)
+    assert np.all((var.k[1] > 0) == active)
+    np.testing.assert_array_equal(var.k[2], 0.0)
 
 
 @pytest.mark.physics_invariant
