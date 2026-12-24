@@ -45,7 +45,8 @@ def test_the_model_starts_with_the_2025_sulfur_network(tmp_path):
     """VULCAN compiles the network, finds every species in its data files and makes a step.
 
     The run uses its own copy of the package, because the compiled network is written into it.
-    The written column holds the species that the network adds and keeps its elements.
+    The written column holds the species that the network adds, with the molar mass of their
+    atoms, and keeps its elements.
     """
     tree = tmp_path / 'vulcan_copy'
     shutil.copytree(Path(vulcan.__file__).parent, tree / 'src' / 'vulcan')
@@ -62,5 +63,9 @@ def test_the_model_starts_with_the_2025_sulfur_network(tmp_path):
     with netCDF4.Dataset(tmp_path / 'out' / 'start.nc') as ds:
         assert ds.steps == 1
         species = [str(sp) for sp in ds['species'][:]]
+        mass = dict(zip(species, ds['molecular_mass'][:]))  # g/mol
         np.testing.assert_allclose(ds['atom_loss'][:], 0.0, atol=1e-10)
     assert {'H2CS', 'CH3CCH', 'CH2CCH2', 'CS2'} <= set(species)
+    h, c, sulfur = 1.008, 12.011, 32.06
+    assert mass['H2CS'] == pytest.approx(2 * h + c + sulfur, abs=0.01)
+    assert mass['CH3CCH'] == pytest.approx(4 * h + 3 * c, abs=0.01)
