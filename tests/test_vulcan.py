@@ -65,27 +65,33 @@ CONDENSING = dict(use_condense=True, condense_sp=['H2O'], stop_conden_time=-1.0)
         (FALLING, 'use_settling = True needs use_moldiff = True'),
         (dict(CONDENSING, use_relax=['S8']), "use_relax has 'S8'"),
         (dict(CONDENSING, use_relax=['H2O_l_s']), "use_relax has 'H2O_l_s'"),
+        (dict(CONDENSING, use_relax=['H2O', 'NH3']), "use_relax has 'NH3'"),
         (
             dict(CONDENSING, fix_species=['H2O', 'CO'], fix_species_from_coldtrap_lev=True),
             "fix_species has 'CO'",
         ),
     ],
-    ids=['settling-without-diffusion', 'relaxed-S8', 'relaxed-ice', 'fixed-without-saturation'],
+    ids=[
+        'settling-without-diffusion',
+        'relaxed-S8',
+        'relaxed-ice',
+        'relaxed-without-saturation',
+        'fixed-without-saturation',
+    ],
 )
 def test_a_run_with_unusable_condensation_settings_keeps_the_old_output(
-    tmp_path, settings, match
+    tmp_path, monkeypatch, settings, match
 ):
-    """The refusal names the setting and comes before the old results are removed."""
+    """The refusal names the setting and comes before the network and the old results change."""
+    monkeypatch.setattr('vulcan.vulcan.make_all', lambda cfg: pytest.fail('network was made'))
     cfg = Config()
     cfg.output_dir, cfg.plot_dir = f'{tmp_path}/', f'{tmp_path}/plot/'
-    cfg.nz, cfg.ini_mix, cfg.use_photo, cfg.count_max = 10, 'const_mix', False, 1
-    cfg.plot_TP = cfg.use_plot_end = cfg.use_plot_evo = cfg.use_live_plot = False
     for key, val in settings.items():
         setattr(cfg, key, val)
     old = tmp_path / 'old.vul'
     old.write_text('result')
     with pytest.raises(ValueError, match=match):
-        run_vulcan(cfg, make_network=False)
+        run_vulcan(cfg)
     assert old.read_text() == 'result'
 
 
@@ -97,7 +103,7 @@ def test_a_run_with_unusable_condensation_settings_keeps_the_old_output(
         dict(FALLING, use_settling=False),
         dict(FALLING, non_gas_sp=[]),
         dict(use_relax=['S8'], fix_species=['CO'], fix_species_from_coldtrap_lev=True),
-        dict(CONDENSING, use_relax=['H2O', 'NH3']),
+        dict(CONDENSING, condense_sp=['H2O', 'NH3'], use_relax=['H2O', 'NH3']),
         dict(CONDENSING, fix_species=['CO']),
         dict(
             CONDENSING,

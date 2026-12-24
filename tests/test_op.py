@@ -1571,9 +1571,9 @@ def test_relaxation_does_not_move_the_cold_trap(state, monkeypatch, gas, dt):
     """A gas that relaxes to saturation is held below the layer with its least saturation ratio.
 
     Eddy mixing brings gas into that layer from both sides, so it is far above saturation before
-    the relaxation. The relaxation puts every cloud layer at saturation, and a slow descent that
-    removes less than 0.01 % of the total density then leaves the layers just below it. What is
-    held is the relaxed state: gas at saturation, and the condensate with the excess.
+    the relaxation. The fast relaxation puts every cloud layer at saturation, and a slow descent
+    that removes less than 0.01 % of the total density then leaves the layers just below it. The
+    recorded state is the relaxed one: gas at saturation, and the condensate with the excess.
     """
     cfg, var, atm, para, _, make_atm = _climate_setup(state)
     trap, vapour, solid = 5, spec_list.index('H2O'), spec_list.index('He')
@@ -1595,6 +1595,7 @@ def test_relaxation_does_not_move_the_cold_trap(state, monkeypatch, gas, dt):
     var.k = {i: np.zeros(NZ) for i in range(1, nr + 1)}
     var.ymix[:] = 0.0
     var.ymix[:, vapour], var.ymix[:, spec_list.index('H2')] = saturation, 1.0 - saturation
+    var.ymix[trap, vapour] *= 0.99  # the state before the step is not the one that counts
     var.y, var.dt = atm.n_0[:, None] * var.ymix, dt
     build_atm.InitialAbun(cfg).ele_sum(var)
     solver, para.start_time = op.Ros2(cfg), 0.0
@@ -1602,8 +1603,8 @@ def test_relaxation_does_not_move_the_cold_trap(state, monkeypatch, gas, dt):
     op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, make_atm)
     assert var.t == dt
     assert atm.conden_min_lev == {gas: trap, f'{gas}_l_s': NZ}
-    held = var.fix_y[gas][1 : trap + 1] / atm.n_0[1 : trap + 1]
-    np.testing.assert_allclose(held, saturation[1 : trap + 1], rtol=1e-3)
+    recorded = var.fix_y[gas][1 : trap + 1] / atm.n_0[1 : trap + 1]
+    np.testing.assert_allclose(recorded, saturation[1 : trap + 1], rtol=1e-3)
     assert var.fix_y[f'{gas}_l_s'][trap] > saturation[trap] * atm.n_0[trap]
 
 
