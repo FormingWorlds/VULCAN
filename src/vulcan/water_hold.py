@@ -23,7 +23,6 @@ Units are cgs. Index 0 of the vertical axis is the bottom layer.
 from __future__ import annotations
 
 import logging
-import math
 from numbers import Real
 
 import numpy as np
@@ -32,6 +31,8 @@ from vulcan.config import Config
 
 log = logging.getLogger('fwl.' + __name__)
 
+# Upper limit of a pressure [dyn cm-2]: an integer above 1e308 has no value as a float
+MAX_PRESSURE = 1e30
 # Largest water mixing ratio of a held layer or of the layer below the cloud. The rain carries
 # 1 / (1 - x) times the water that eddies mix up: 10 times at this limit.
 MAX_WATER = 0.9
@@ -56,9 +57,9 @@ def check_hold_config(vulcan_cfg: Config, coupled: bool = False) -> None:
     Raises
     ------
     ValueError
-        If `hold_water_clouds` is not a list of pairs of positive, finite pressures with the
-        base first; or if it is combined with a climate update, a vertical wind, the upwind
-        scheme for molecular diffusion, water that condenses in VULCAN, or `fix_species`.
+        If `hold_water_clouds` is not a list of pairs of pressures between 0 and `MAX_PRESSURE`
+        with the base first; or if it is combined with a climate update, a vertical wind, the
+        upwind scheme for molecular diffusion, water that condenses in VULCAN, or `fix_species`.
     """
     clouds = vulcan_cfg.hold_water_clouds
     if not isinstance(clouds, (list, tuple)):
@@ -67,12 +68,15 @@ def check_hold_config(vulcan_cfg: Config, coupled: bool = False) -> None:
         if not (
             isinstance(cloud, (list, tuple))
             and len(cloud) == 2
-            and all(isinstance(p, Real) and not isinstance(p, bool) for p in cloud)
-            and math.inf > cloud[0] >= cloud[1] > 0
+            and all(
+                isinstance(p, Real) and not isinstance(p, bool) and 0 < p < MAX_PRESSURE
+                for p in cloud
+            )
+            and cloud[0] >= cloud[1]
         ):
             raise ValueError(
                 'each cloud of hold_water_clouds needs the pressures (base, trap) in dyn cm-2, '
-                f'positive and with base >= trap; got {cloud!r}'
+                f'positive, below {MAX_PRESSURE:.0e} and with base >= trap; got {cloud!r}'
             )
     if not clouds:
         return
