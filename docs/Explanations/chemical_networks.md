@@ -85,7 +85,7 @@ The second atmosphere has a surface at 895 K and 2.2 bar, and is near 200 K at 1
 
 In every gas above 10$^{-12}$ the ranges of (a) and (b) overlap or lie within 2.2 % of each other, in every layer, so these runs cannot tell the 2 rates apart. Rate (c) destroys CS in the layers just above, where N is more abundant: at 0.38 mbar it leaves 3.6 × 10$^{-15}$ of CS, against 1.1 to 1.5 × 10$^{-11}$ with (a) and (b).
 
-**Gases that are not reproducible.** In the second atmosphere, S, S$_2$, S$_3$, S$_4$, SO, SO$_2$, COS and CS between about 4 and 0.1 mbar depend on rounding errors: the 3 runs with (a) differ by a factor of 3.8 in COS, 3.4 in S and 69 in S$_4$ at 0.74 mbar.
+**Gases that are not reproducible.** In the second atmosphere, S, S$_2$, S$_3$, S$_4$, SH, SO, COS and CS between about 4 and 0.3 mbar never settle: they jump between 2 states, one rich and one poor in S$_4$, and rounding errors shift the times of the jumps. The 3 runs with (a) therefore end with values that differ by a factor of 3.8 in COS, 3.4 in S and 69 in S$_4$ at 0.74 mbar. The jumps remain with a step tolerance (`rtol`) of 0.03 in place of 0.1, and in runs of 3 × 10$^8$ s. We have not tested whether the chemistry or the solver causes them.
 
 ## Rate coefficients
 
