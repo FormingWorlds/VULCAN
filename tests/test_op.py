@@ -1631,7 +1631,12 @@ def test_a_condensate_evaporates_no_further_than_saturation(state, monkeypatch, 
     relax = getattr(integ, f'{gas.lower()}_conden_evap_relax')
     rate = atm.Dzz[0, vapour] * {'H2O': 18.0, 'NH3': 17.0}[gas] / Navo / 1e-4**2
     rate *= 0.05 * saturation * atm.n_0[0]  # [s-1] in the lowest layer
-    for dt, gained in [(1e7, 0.05 * saturation), (1e-6 / rate, 0.05e-6 * saturation)]:
+    missing = 0.05 * saturation
+    for dt, gained in [
+        (1e7, missing),
+        (1.0 / rate, missing / 2.0),
+        (1e-6 / rate, 1e-6 * missing),
+    ]:
         var.ymix, var.y, var.dt = before.copy(), before * atm.n_0[:, None], dt
         relax(var, atm)
         change = var.ymix - before
