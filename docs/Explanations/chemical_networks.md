@@ -52,23 +52,25 @@ In hot, deep gas the H$_2$CS reactions keep CS and CS$_2$ close to equilibrium w
 
 A nitrogen atom can take the carbon from CS: N + CS → S + CN. We know of no measurement of this reaction. The 2025 file has the rate coefficient of the UMIST database (Millar et al. (2024)[^cite-millar2024], reaction 7456, given for 38 to 300 K):
 
-$$k = 3.80 \times 10^{-11} \left(\frac{T}{300\,\mathrm{K}}\right)^{0.5} \exp\left(-\frac{1160\,\mathrm{K}}{T}\right)\ \mathrm{cm^3\,s^{-1}},$$
+$$k = 3.80 \times 10^{-11} \left(\frac{T}{300\,\mathrm{K}}\right)^{0.5} \exp\left(-\frac{1160\,\mathrm{K}}{T}\right)\ \mathrm{cm^3\,s^{-1}}$$
 
-which is $2.19 \times 10^{-12}\,T^{0.5} \exp(-1160\,\mathrm{K}/T)$ in the units of the file and $8.0 \times 10^{-13}$ cm$^3$ s$^{-1}$ at 300 K. UMIST took it from Mitchell (1984)[^cite-mitchell1984], who took it from the table of Westley (1980)[^cite-westley1980]. The first source is a report of Benson et al. (1975)[^cite-benson1975], which estimates rates with general rules.
+The file writes it as $2.19 \times 10^{-12}\,T^{0.5} \exp(-1160\,\mathrm{K}/T)$. The rate comes from a report that estimates rates with general rules (Benson et al. (1975)[^cite-benson1975]), by way of the tables of Westley (1980)[^cite-westley1980] and Mitchell (1984)[^cite-mitchell1984].
 
-**The barrier is uncertain.** The barrier of 1160 K equals the heat that the reaction absorbs with the heat of formation of CS in that report, 55.0 ± 5.0 kcal mol$^{-1}$ (230 ± 21 kJ mol$^{-1}$). With the present value, 282.2 ± 0.7 kJ mol$^{-1}$ (Active Thermochemical Tables[^cite-atct]), the reaction releases 35.5 kJ mol$^{-1}$, and the rule of the same report then gives no barrier: $1.05 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$. The second rate is our inference, and no run used it.
+**The barrier is uncertain.** The barrier of 1160 K equals the heat that the reaction absorbs with the heat of formation of CS in that report, 55.0 ± 5.0 kcal mol$^{-1}$ (230 ± 21 kJ mol$^{-1}$). With the present value, 282.2 ± 0.7 kJ mol$^{-1}$ (Ruscic and Bross (2024)[^cite-ruscic2024]), the reaction releases 35.5 kJ mol$^{-1}$, and the rule of the same report then gives no barrier: $1.05 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$. This second rate is our inference, and no run used it.
 
-**The direction in the file.** The original 2025 file lists the reverse, S + CN → N + CS, without a barrier, although it absorbs heat. VULCAN computes the other direction from the equilibrium constant and then gets 0.06 cm$^3$ s$^{-1}$ for N + CS at 200 K, the lowest temperature of the Gibbs energies. Collisions allow about 10$^{-10}$ cm$^3$ s$^{-1}$. The time step can then stay near 0.01 s for thousands of steps. This happened in 1 of 2 runs of a cold column rich in CO$_2$. The log shows it: `Elapsed time` hardly grows. The old line stands in the file as a comment. `SNCHO_photo_network.txt`, `SNCHO_photo_network_2024.txt` and 3 other files in `thermo/` still use it.
+**Why the direction matters.** The original file lists the reaction the other way, S + CN → N + CS, without a barrier, although this direction absorbs heat. VULCAN computes the opposite direction from the equilibrium constant and gets 0.06 cm$^3$ s$^{-1}$ for N + CS at 200 K, the lowest temperature of the Gibbs energies. Collisions allow about 10$^{-10}$ cm$^3$ s$^{-1}$. The time step can then stay near 0.01 s for thousands of steps, as it did in 1 of 2 runs of a cold column rich in CO$_2$. The log shows it: `Elapsed time` hardly grows. The old line stands in the 2025 file as a comment. `SNCHO_photo_network.txt` and 4 other files in `thermo/` still use it.
 
-**How much the rate changes.** We ran 2 atmospheres of PROTEUS rich in CO$_2$ for each of 3 rates:
+### What the rate of N + CS changes
+
+We compared 3 rates in 2 atmospheres of PROTEUS that are rich in CO$_2$:
 
 - (a) the rate of the file,
-- (b) the same without the barrier, $2.19 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$,
+- (b) the same rate without the barrier, $2.19 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$,
 - (c) the line of the original file.
 
-The first atmosphere has a surface at 1688 K and 105 bar. There the 3 rates give the same gas: every gas above 10$^{-12}$ agrees within 0.3 % in every layer.
+The first atmosphere has a surface at 1688 K and 105 bar. Every gas above a mixing ratio of 10$^{-12}$ agrees within 0.4 % between the 3 rates, in every layer.
 
-The second atmosphere has a surface at 895 K and 2.2 bar, and about 200 K near 1 mbar. For (a) and (b) we made 3 runs each. Their start amounts differ by 10$^{-12}$ of their value, which stands for the rounding errors of a computer. The table gives the lowest and the highest mixing ratio of the 3 runs after 10$^8$ s, at 0.92 mbar:
+The second atmosphere has a surface at 895 K and 2.2 bar, and is near 200 K at 1 mbar. For (a) and (b) we made 3 runs each. Their start amounts differ by 10$^{-12}$ of their value, about as much as rounding errors of a computer. The table gives the lowest and the highest mixing ratio of these runs after 10$^8$ s, at 0.92 mbar:
 
 | Gas | (a), 3 runs | (b), 3 runs | (c), 1 run |
 |---|---|---|---|
@@ -81,9 +83,9 @@ The second atmosphere has a surface at 895 K and 2.2 bar, and about 200 K near 1
 | N | 1.7 to 2.6 × 10$^{-17}$ | 1.7 to 2.9 × 10$^{-17}$ | 4.2 × 10$^{-21}$ |
 | CN | 3.9 to 4.1 × 10$^{-24}$ | 4.2 × 10$^{-24}$ | 1.4 × 10$^{-21}$ |
 
-The runs with (a) and (b) overlap, so this atmosphere cannot tell the 2 rates apart. The line of the original file does change the gas: it uses up N and, a little higher up, CS. At 0.38 mbar CS falls from 1.1 × 10$^{-11}$ or more to 3.6 × 10$^{-15}$, and CS$_2$ from 5.5 × 10$^{-9}$ or more to 1.5 × 10$^{-10}$.
+In every gas above 10$^{-12}$ the ranges of (a) and (b) overlap or lie within 2.2 % of each other, in every layer, so these runs cannot tell the 2 rates apart. Rate (c) destroys CS wherever N is present: at 0.38 mbar it leaves 3.6 × 10$^{-15}$ of CS, against 1.1 × 10$^{-11}$ or more with (a) and (b).
 
-**Sulfur gases that are not reproducible.** In the second atmosphere, S, S$_2$, S$_3$, S$_4$, SO, SO$_2$, COS and CS between about 4 and 0.1 mbar depend on rounding errors: 3 runs with (a) differ by a factor of 3.8 in COS, 3.4 in S and 69 in S$_4$ at 0.74 mbar.
+**Gases that are not reproducible.** In the second atmosphere, S, S$_2$, S$_3$, S$_4$, SO, SO$_2$, COS and CS between about 4 and 0.1 mbar depend on rounding errors: the 3 runs with (a) differ by a factor of 3.8 in COS, 3.4 in S and 69 in S$_4$ at 0.74 mbar.
 
 ## Rate coefficients
 
@@ -187,7 +189,7 @@ care is needed to keep important trace intermediates in the subset.
 [^cite-mitchell1984]: G. F. Mitchell, *[Effects of shocks on the sulfur chemistry of a dense interstellar cloud](https://doi.org/10.1086/162723)*, The Astrophysical Journal, 287, 665, 1984.
 [^cite-westley1980]: F. Westley, *[Table of Recommended Rate Constants for Chemical Reactions Occurring in Combustion](https://nvlpubs.nist.gov/nistpubs/Legacy/NSRDS/nbsnsrds67.pdf)*, NSRDS-NBS 67, National Bureau of Standards, 1980.
 [^cite-benson1975]: S. W. Benson, D. M. Golden, R. W. Lawrence, R. Shaw, R. W. Woolfolk, *[Estimating the Kinetics of Combustion Including Reactions Involving Oxides of Nitrogen and Sulfur](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=20006BK5.TXT)*, EPA-600/2-75-019, U.S. Environmental Protection Agency, 1975.
-[^cite-atct]: B. Ruscic, D. H. Bross, *[Active Thermochemical Tables](https://atct.anl.gov)*, version 1.202, Argonne National Laboratory.
+[^cite-ruscic2024]: B. Ruscic, D. H. Bross, *[Active Thermochemical Tables](https://atct.anl.gov)*, version 1.202, Argonne National Laboratory, 2024.
 [^cite-jasper2007]: A. W. Jasper, S. J. Klippenstein, L. B. Harding, B. Ruscic, *[Kinetics of the Reaction of Methyl Radical with Hydroxyl Radical and Methanol Decomposition](https://doi.org/10.1021/jp067585p)*, The Journal of Physical Chemistry A, 111, 3932-3950, 2007. [SciX](https://scixplorer.org/abs/2007JPCA..111.3932J/abstract).
 [^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
 [^cite-frenklach2002]: M. Frenklach, *[Reaction mechanism of soot formation in flames](https://doi.org/10.1039/b110045a)*, Physical Chemistry Chemical Physics, 4, 2028-2037, 2002. [SciX](https://scixplorer.org/abs/2002PCCP....4.2028F/abstract).
