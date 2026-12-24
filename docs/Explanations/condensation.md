@@ -47,7 +47,8 @@ The code takes $\mu$ in g/(cm s) for the background gas (`atm_base`) and the tem
 - **CO$_2$:** the values of N$_2$ are 24 % above the viscosity at low density in the NIST Chemistry WebBook[^cite-nist] at 250 K,
   7 % above it at 500 K and 5 % below it at 1100 K. A viscosity that is 24 % too high makes the fall velocity 1.24 times too low.
 - **H$_2$O:** the release holds from 273.16 to 1173.15 K and calls this limit reasonable from 250 to 2500 K. The code adds no
-  change with the density, and a layer colder than 250 K stops the run. The case
+  change with the density. With particles that fall (`use_settling = True` and a species in `non_gas_sp`), a layer colder than
+  250 K stops the run. The case
   [particles fall through steam](../Validation/settling_and_escape.md#particles-fall-through-steam-at-the-speed-of-the-standard-viscosity)
   checks the values.
 
@@ -78,9 +79,17 @@ reference data. The code uses the law of the ice up to 187.6 K and that of the l
 critical temperature of H$_2$S, 373 K, no liquid exists; the law still gives a pressure there, and above 596 K this pressure
 falls with temperature. Do not list H$_2$S in `condense_sp` for a column with layers hotter than 373 K.
 
+### H2S at the start of a run
+
 H$_2$S has no condensation reaction in the networks of VULCAN. Its saturation pressure acts on the gas only at the start of a
-run, when `use_ini_cold_trap` is set: each layer keeps at most the saturation mixing ratio $p_\mathrm{sat}(T)/p$, and the layers above
-the smallest of these ratios keep that smallest value. This smallest ratio is the cold trap.
+run, and only when you set `use_ini_cold_trap = True` yourself. VULCAN then does 3 steps:
+
+1. It lowers the abundance in each saturated layer to the saturation mixing ratio $p_\mathrm{sat}(T)/p$.
+2. It takes the saturated layer with the smallest such ratio, the cold trap, and gives this ratio to every layer above it.
+3. It divides the mixing ratios of each layer by their sum, so that they add up to 1 again.
+
+Step 3 raises the ratios of a layer that lost gas, so the layer can end above its saturation mixing ratio. The effect is small for a trace gas and large for a
+main gas: equal parts of H$_2$S and H$_2$ at 170 K and 1 bar become 0.095 of H$_2$S, and the limit is 0.053.
 
 ## Implementation in VULCAN
 
@@ -97,7 +106,8 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
 - Because condensation operates on a short timescale, the code can fix the condensing species
   and condensates after dynamic equilibrium is reached (`fix_species`,
   `fix_species_from_coldtrap_lev`), a quasi-steady-state approach that decouples fast and
-  slow processes. The cold-trap level is found and species are held fixed above it.
+  slow processes. By default the whole column of a species in `fix_species` is held fixed; with
+  `fix_species_from_coldtrap_lev = True` only the layers below its cold trap are.
 
 Non-gaseous (condensate) species are excluded when forming mixing ratios from number
 densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas phase only.

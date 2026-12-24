@@ -1050,11 +1050,14 @@ class Atm(object):
         Raises
         ------
         ValueError
-            If a non-gaseous species has no particle radius or density, or steam is colder
-            than 250 K.
+            If a non-gaseous species has no particle radius or density, or the particles fall
+            through steam colder than 250 K.
         NameError
             If `Config.atm_base` is not N2, H2, CO2, H2O or O2.
         """
+        if not self.cfg.non_gas_sp:
+            return
+
         # TESTing settling velocity
         # based on L. D. Cloutman: A Database of Selected Transport Coefficients for Combustion Studies (Table 1.)
         if self.cfg.atm_base == 'N2':
@@ -1316,6 +1319,12 @@ class Atm(object):
         atm : store.AtmData
             Sets `top_flux` and `bot_flux` [cm-2 s-1] (positive into the atmosphere) and
             `bot_vdep` [cm s-1].
+
+        Raises
+        ------
+        ValueError
+            If a species is not in the network, or a row of `bot_BC_flux_file` has fewer than
+            3 columns.
         """
         # read in the const top BC
         if self.cfg.use_topflux:
@@ -1332,9 +1341,9 @@ class Atm(object):
             with open(self.cfg.bot_BC_flux_file) as f:
                 for line in f.readlines():
                     if not line.startswith('#') and line.strip():
-                        li = line.split()
-                        atm.bot_flux[species.index(li[0])] = li[1]
-                        atm.bot_vdep[species.index(li[0])] = li[2]
+                        sp, flux, velocity = line.split()[:3]
+                        atm.bot_flux[species.index(sp)] = flux
+                        atm.bot_vdep[species.index(sp)] = velocity
 
     # TEST condensation
     def sp_sat(self, atm):

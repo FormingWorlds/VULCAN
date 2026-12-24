@@ -61,8 +61,8 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | Parameter | Default | Description |
 |---|---|---|
 | `sflux_file` | `atm/stellar_flux/sflux-HD189_Moses11.txt` | Stellar flux at the stellar surface (scaled to the planet internally). |
-| `top_BC_flux_file` | `atm/BC_top.txt` | Top boundary-condition file (read only if `use_topflux`). |
-| `bot_BC_flux_file` | `atm/BC_bot.txt` | Bottom boundary-condition file (read only if `use_botflux`): species, flux, deposition velocity; further columns are ignored. The name of every species must be in the network. |
+| `top_BC_flux_file` | `atm/BC_top.txt` | Top boundary-condition file (read only if `use_topflux`): species, flux. The default file does not exist; give your own or one of `atm/BC_top_*.txt`. |
+| `bot_BC_flux_file` | `atm/BC_bot.txt` | Bottom boundary-condition file (read only if `use_botflux`): species, flux, deposition velocity; further columns are ignored. The name of every species must be in the network. The default file does not exist; give your own or one of `atm/BC_bot_*.txt`. |
 
 ---
 
@@ -132,7 +132,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 |---|---|---|
 | `use_topflux` | `False` | Apply constant top-boundary fluxes from `top_BC_flux_file`. |
 | `use_botflux` | `False` | Apply bottom fluxes and deposition velocities from `bot_BC_flux_file`. |
-| `use_fix_sp_bot` | `{}` | Fixed mixing ratios at the bottom for selected species, e.g. `{'H2O': 0.00894}`. |
+| `use_fix_sp_bot` | `{}` | Mixing ratios of the listed species in the bottom layer, e.g. `{'H2O': 0.00894}`. |
 | `diff_esc` | `['H']` | Species given diffusion-limited escape at the top boundary. |
 | `max_flux` | `1e13` | Cap on the diffusion-limited escape flux (molecules cm$^{-2}$ s$^{-1}$). |
 

@@ -37,7 +37,7 @@ nav:
       - Stellar irradiation: Validation/stellar_irradiation.md
       - Chemical rates: Validation/chemical_rates.md
       - Atoms in a closed column: Validation/molecular_diffusion.md
-      - Gas that condenses: Validation/saturation.md
+      - H2S saturation pressure: Validation/saturation.md
       - Falling particles and escaping gas: Validation/settling_and_escape.md
 
   - Reference:

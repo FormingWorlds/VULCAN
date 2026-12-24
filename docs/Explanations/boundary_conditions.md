@@ -40,16 +40,16 @@ combined with flux or velocity conditions for the same species.
 
 ## Implementation in VULCAN
 
-Boundary conditions are read in [`build_atm.Atm.BC_flux`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.BC_flux) and applied inside the transport
-operator and Jacobian:
+[`build_atm.Atm.BC_flux`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.BC_flux) reads the fluxes and deposition velocities from files that you
+give, and the transport operator and Jacobian apply them. A fixed mixing ratio comes from the configuration, not from a file:
 
 | Condition | Config flag | Input file column(s) | Applied in |
 |---|---|---|---|
 | Constant top flux | `use_topflux` | `top_BC_flux_file`: species, flux | `diff[-1] += top_flux/dzi[-1]` |
 | Constant bottom flux | `use_botflux` | `bot_BC_flux_file`: species, flux, $v_\mathrm{dep}$ | `diff[0] += (bot_flux - y[0]·bot_vdep)/dzi[0]` |
 | Deposition velocity | `use_botflux` | `bot_BC_flux_file` (3rd column) | `lhs_jac_*` diagonal term `-bot_vdep/dzi[0]` |
-| Diffusion-limited escape | `diff_esc` (e.g. `['H']`) | — | `op.Integration.update_phi_esc` |
-| Fixed bottom mixing ratio | `use_fix_sp_bot` (e.g. `{'H2O': 0.00894}`) | none | `op.Ros2.solver` sets `sol[0]` to the mixing ratio times `atm.n_0[0]` |
+| Diffusion-limited escape | `diff_esc` (e.g. `['H']`) | none | `op.Integration.update_phi_esc` |
+| Fixed bottom mixing ratio | `use_fix_sp_bot` (e.g. `{'H2O': 0.00894}`) | none | `op.Ros2.solver` sets the listed species in the bottom layer, `sol[0]`, to the mixing ratio times `atm.n_0[0]` |
 
 The diffusion-limited flux in `update_phi_esc` is computed as
 `-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·T[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative; its magnitude is

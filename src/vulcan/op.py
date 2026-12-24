@@ -38,7 +38,7 @@ import scipy
 from scipy import interpolate
 
 from vulcan import plot
-from vulcan.build_atm import compo, compo_row, saturation_mixing_ratio
+from vulcan.build_atm import compo, compo_row, saturation_mixing_ratio, steam_viscosity
 from vulcan.climate import max_relative_change, regrid_kzz, regrid_temperature
 from vulcan.config import Config
 from vulcan.paths import CROSS_DIR
@@ -1421,12 +1421,20 @@ class Integration(object):
         float
             Largest relative temperature change over the layers, max |dT| / T
             [dimensionless].
+
+        Raises
+        ------
+        ValueError
+            If particles fall through steam and the new temperature is below 250 K in a layer;
+            the state is then unchanged.
         """
         update = climate(atm.pco.copy(), atm.Tco.copy(), list(species), var.ymix.copy())
         t_new = regrid_temperature(update, atm.pco)
         kzz_new = None
         if self.cfg.Kzz_prof == 'climate' and self.cfg.use_Kzz:
             kzz_new = regrid_kzz(update, atm.pico[1:-1])
+        if self.cfg.use_settling and self.cfg.non_gas_sp and self.cfg.atm_base == 'H2O':
+            steam_viscosity(t_new)  # refuses a layer below 250 K before the state changes
         d_tmp = max_relative_change(atm.Tco, t_new)
         atm.Tco = t_new
         if kzz_new is not None:
