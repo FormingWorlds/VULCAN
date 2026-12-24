@@ -38,10 +38,11 @@ The 2025 file adds 26 reactions, among them the chemistry of thioformaldehyde (H
 | NH$_3$ + CH → NH$_2$ + CH$_2$ | removed: 96 % of CH + NH$_3$ gives H$_2$CNH + H (Blitz et al. (2012)[^cite-blitz2012]) |
 | C$_3$H$_4$ + SH → C$_3$H$_3$ + H$_2$S | missing for both isomers |
 
-Limits of the 2025 file:
+### Limits of the 2025 file
 
 - **C$_3$H$_4$ and SH.** The last row of the table is a real reaction (Zeng et al. (2016)[^cite-zeng2016]). Without it, propyne and allene can be too abundant in gas rich in sulfur.
 - **Source of the CS$_2$ rate.** The file names "KIDA/Alzueta+19" for SH + CS → CS$_2$ + H. Alzueta et al. (2019)[^cite-alzueta2019] form CS$_2$ from HCS with S or S$_2$ and do not give this rate. A shock tube measurement of the opposite direction supports it within a factor of 2.
+- **Slow steps in cold gas with nitrogen and sulfur.** Both files give S + CN → N + CS without an energy barrier, although it absorbs 37 kJ mol$^{-1}$. VULCAN computes the reverse rate from the equilibrium constant and gets 0.09 cm$^3$ s$^{-1}$ at 196 K, where collisions allow about 10$^{-10}$ cm$^3$ s$^{-1}$. In a layer where N and CS arrive at equal rates, the time step can then stay near 0.01 s for thousands of steps. This happened with the 2025 file in 1 of 2 runs of a cold column rich in CO$_2$. The log shows it: `Elapsed time` hardly grows.
 - **Water.** The file lets H$_2$O condense. This acts only with `use_condense`, see [Condensation and rainout](condensation.md).
 
 **Where this is checked.** [CS2 is lost to hydrogen at the measured rate](../Validation/chemical_rates.md#cs2-is-lost-to-hydrogen-at-the-measured-rate).
