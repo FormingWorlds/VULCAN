@@ -44,7 +44,7 @@ $$F_i = -(K_{zz} + D_i)\,(n - n_w)\,\frac{\partial}{\partial z}\left(\frac{n_i}{
 
 Here $F_i$ is the upward flux in cm$^{-2}$ s$^{-1}$, $K_{zz}$ the eddy diffusion coefficient and $D_i$ the molecular diffusion
 coefficient in cm$^2$/s. $n_i$, $n_w$ and $n$ are the number densities of gas $i$, of water and of all gases in cm$^{-3}$, and $z$ is the
-height in cm. The fluxes of all dry gases add up to zero, so no layer changes its density.
+height in cm. The eddy fluxes of all dry gases add up to zero, so eddies change no density.
 
 The law follows from two conditions: the total dry gas does not move, and the total density stays constant. The rising vapour then
 carries the gas with it, at a speed that exactly balances the dry gas that eddies bring down. The upward flux of vapour, which the rain
