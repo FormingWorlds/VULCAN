@@ -317,11 +317,14 @@ def test_fluxes_of_the_boundary_files_enter_the_end_layers(state, tmp_path):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_a_particle_falls_at_the_stokes_velocity(state):
     """A water drop of 10 um radius falls at 2 rho g r^2 / (9 mu) = 2.5 cm s-1 in hydrogen at 300 K.
 
-    With rho = 1 g cm-3, g = 1000 cm s-2 and the viscosity of H2 at 300 K, 9.0e-5 g cm-1 s-1 (CRC
-    Handbook). The fit in VULCAN gives 8.8e-5, which sets the tolerance of 4 %.
+    Reference: the law of Stokes with rho = 1 g cm-3, g = 1000 cm s-2 and the viscosity of H2 at
+    300 K and 1 bar, 8.938e-5 g cm-1 s-1 (Lemmon et al., Thermophysical Properties of Fluid
+    Systems, NIST Chemistry WebBook, https://doi.org/10.18434/T4D303). The fit in VULCAN gives
+    8.779e-5, 1.8 % less, which sets the tolerance of 2 %.
     """
     cfg, _, atm, _ = state
     cfg.non_gas_sp = ['H2O']  # stands for the condensate, which the CHO network lacks
@@ -330,14 +333,17 @@ def test_a_particle_falls_at_the_stokes_velocity(state):
     atm.g = 1000.0 + 20.0 * (np.arange(NZ) % 2 - 0.5)  # each pair of layers has a mean of 1000
     build_atm.Atm(cfg).settling_velocity(atm)
     water = spec_list.index('H2O')
-    np.testing.assert_allclose(atm.vs[:, water], -2.0 / 9.0 * 1e-6 * 1000 / 9.0e-5, rtol=0.04)
+    np.testing.assert_allclose(atm.vs[:, water], -2.0 / 9.0 * 1e-6 * 1000 / 8.938e-5, rtol=0.02)
     assert not np.any(np.delete(atm.vs, water, axis=1))
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_diffusion_limited_escape_takes_the_values_of_the_top_layer(state):
     """Atomic H escapes with D n (1/H - m g / (R T)), here 3.8e10 cm-2 s-1.
 
+    Reference: the limiting flux of Hunten (1973), Eq. 12, without its thermal diffusion term,
+    https://doi.org/10.1175/1520-0469(1973)030<1481:TEOLGF>2.0.CO;2.
     D = 1e10 cm2 s-1, n = 2e8 cm-3, H = 3e7 cm, g = 1000 cm s-2 and T = 850 K give
     1/H = 3.333e-8 and m g / (R T) = 1.008 x 1000 / (8.314e7 x 850) = 1.426e-8 cm-1.
     """
