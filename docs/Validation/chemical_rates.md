@@ -65,14 +65,14 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
 
 **How we know the right answer.** Woiki & Roth (1996)[^cite-woiki1996] made H atoms behind shock waves in a gas with much more CS$_2$ than H and measured how fast the H atoms disappear. Their fit is $k = 1.4 \times 10^{15} \exp(-9250/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$. Kerr et al. (2019)[^cite-kerr2019] name SH + CS as the products of this measurement.
 
-**Why it matters.** The rate decides how fast CS$_2$ can follow a change of the hydrogen atoms or of the temperature. It does not explain why the 2 networks give different amounts of CS$_2$: in 2 PROTEUS atmospheres rich in CO (1424 K and 1987 K at the surface), exchanging the 2 rates changes CS$_2$ by about 5 % or less. There the reactions of H$_2$CS make the difference, see [the two sulfur networks of PROTEUS](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus).
+**Why it matters.** The rate is part of what decides how fast CS$_2$ can follow a change of the hydrogen atoms or of the temperature. It does not explain why the 2 networks give different amounts of CS$_2$: in 2 PROTEUS atmospheres rich in CO (1424 K and 1987 K at the surface), exchanging the 2 rates changes CS$_2$ by about 5 % or less. At 1 bar the reactions of H$_2$CS make the difference, see [the two sulfur networks of PROTEUS](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus).
 
 ![Rate coefficient of CS2 + H against temperature: shock tube fit, 2025 network and older network](../assets/validation/chemical_rates_cs2_loss.svg#only-light){ width="80%" }
 ![Rate coefficient of CS2 + H against temperature: shock tube fit, 2025 network and older network](../assets/validation/chemical_rates_cs2_loss_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the temperature in K, over the range of the experiment. The vertical axis is the rate coefficient in cm$^3$ s$^{-1}$. The circles are the published fit, not the single measurements, and the band is a factor of 2 around it. A pass means that the solid line of the 2025 network stays inside the band. It lies at 0.52 to 0.58 of the fit. The dashed line is the older network, `SNCHO_photo_network.txt`, which is 43 to 62 times too slow; the test asserts that it is more than 40 times too slow.
+**How to read the plot.** The horizontal axis is the temperature in K, over the range of the experiment. The vertical axis is the rate coefficient in cm$^3$ s$^{-1}$. The circles are the published fit, not the single measurements, and the band is a factor of 2 around it. A pass means that the solid line of the 2025 network stays inside the band. It lies at 0.52 to 0.58 of the fit. The dashed line is the older network, `SNCHO_photo_network.txt`, which is 44 to 62 times too slow; the test asserts that it is more than 40 times too slow.
 
-**Known limit.** The case does not test the rate below 1170 K, where the model uses it too. Between 295 and 490 K, Kerr et al. (2019) find that H adds to CS$_2$ and forms HSCS. Neither network has this molecule.
+**Known limit.** The case does not test the rate below 1170 K, where the model uses it too. Between 295 and 490 K, Kerr et al. (2019) find that H adds to CS$_2$; their calculations give HSCS as the main product. Neither network has this molecule.
 
 ??? info "Test details"
     - Reference: Woiki & Roth (1996)[^cite-woiki1996], abstract, rate coefficient $k_2$
