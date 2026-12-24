@@ -28,13 +28,13 @@ This case compares one number, so it has no plot.
     - Test id: `tests/test_op.py::test_a_particle_falls_at_the_stokes_velocity`
     - Command: `pytest tests/test_op.py::test_a_particle_falls_at_the_stokes_velocity`
 
-## A drop falls through steam at the measured viscosity
+## Particles fall through steam at the speed of the standard viscosity
 
 **Why this check exists.** The viscosity of steam rises almost in proportion to the temperature. The simple law $\mu = 1.6\times10^{-5}\,T^{1/2}$ g/(cm s), which is the entry for H$_2$O in the table of Cloutman (2000)[^cite-cloutman2000], is 2.3 times too high at 433 K. The fall velocity would then be 2.3 times too low.
 
-**What it tests.** A water drop with a radius of 10 µm and a density of 1 g/cm$^3$ falls through steam at 433.15, 873.15 and 1173.15 K, with a gravity of 1000 cm/s². The test takes the fall velocity that VULCAN computes and solves the law of Stokes for the viscosity $\mu$. It must be equal to the reference to 1 %.
+**What it tests.** A test particle with a radius of 10 µm and a density of 1 g/cm$^3$ falls through steam at 433.15, 873.15 and 1173.15 K, with a gravity of 1000 cm/s². The particle is only a means to read the viscosity: real drops of water cannot exist above 647 K. The test takes the fall velocity that VULCAN computes and solves the law of Stokes for the viscosity $\mu$. It must be equal to the reference to 1 %. A separate test checks that a layer colder than 250 K stops the set-up, because the formula gives a negative viscosity below 134 K.
 
-**How we know the right answer.** The International Association for the Properties of Water and Steam (IAPWS) publishes the standard for the viscosity of water. Table 4 of its release R12-08[^cite-iapws2008] gives values for checking a computer program, among them the 3 points of this test at a density of 1 kg/m$^3$. VULCAN uses Eq. 11 of the release, the limit of zero density. The density of the table changes the viscosity by up to 0.7 %.
+**How we know the right answer.** The International Association for the Properties of Water and Steam (IAPWS) publishes the standard for the viscosity of water. Table 4 of its release R12-08[^cite-iapws2008] gives values for checking a computer program, among them the 3 points of this test at a density of 1 kg/m$^3$. VULCAN uses Eq. 11 of the release, the limit of zero density. The density of the table changes the viscosity by up to 0.74 %.
 
 **Why it matters.** The fall velocity against the vertical mixing sets how high a cloud reaches. See [particle settling](../Explanations/condensation.md#particle-settling).
 
@@ -43,7 +43,7 @@ This case compares one number, so it has no plot.
 
 **How to read the plot.** The horizontal axis is the temperature in K, the vertical axis the viscosity in $10^{-4}$ g/(cm s). The solid line is the viscosity in VULCAN. The circles are the points of the IAPWS table that the test asserts; a pass means that they lie on the solid line. The dotted line is the square-root law, for comparison.
 
-**Known limit.** The case does not test steam below 433 K, above 1173 K or at high density. It tests the velocity and not the motion of the drops: the solver cannot let particles fall in a background of steam, because VULCAN has [no molecular diffusion coefficients for it](../Explanations/condensation.md#particle-settling).
+**Known limit.** The case does not test steam below 433 K, above 1173 K or at high density. It tests the velocity and not the motion of the particles: the solver cannot let them fall in a background of steam, because VULCAN has [no molecular diffusion coefficients for it](../Explanations/condensation.md#particle-settling).
 
 ??? info "Test details"
     - Reference: IAPWS release R12-08[^cite-iapws2008], Table 4 (14.538324, 32.619287 and 44.217245 µPa s)

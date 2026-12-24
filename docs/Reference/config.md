@@ -62,7 +62,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 |---|---|---|
 | `sflux_file` | `atm/stellar_flux/sflux-HD189_Moses11.txt` | Stellar flux at the stellar surface (scaled to the planet internally). |
 | `top_BC_flux_file` | `atm/BC_top.txt` | Top boundary-condition file (read only if `use_topflux`). |
-| `bot_BC_flux_file` | `atm/BC_bot.txt` | Bottom boundary-condition file (read only if `use_botflux`): species, flux, deposition velocity; further columns are ignored. |
+| `bot_BC_flux_file` | `atm/BC_bot.txt` | Bottom boundary-condition file (read only if `use_botflux`): species, flux, deposition velocity; further columns are ignored. The name of every species must be in the network. |
 
 ---
 

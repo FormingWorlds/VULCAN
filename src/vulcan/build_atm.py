@@ -53,7 +53,8 @@ def steam_viscosity(temperature: np.ndarray) -> np.ndarray:
     Dynamic viscosity of steam in the limit of low density.
 
     Eq. 11 of the IAPWS release R12-08 (2008), https://iapws.org/relguide/viscosity.html. The
-    release holds from 273.16 to 1173.15 K; this term stays reasonable from 250 to 2500 K.
+    release holds from 273.16 to 1173.15 K; this term stays reasonable from 250 to 2500 K and
+    is negative below 134 K.
 
     Parameters
     ----------
@@ -64,7 +65,14 @@ def steam_viscosity(temperature: np.ndarray) -> np.ndarray:
     -------
     np.ndarray
         Viscosity [g cm-1 s-1].
+
+    Raises
+    ------
+    ValueError
+        If a temperature is below 250 K or NaN.
     """
+    if not np.all(temperature >= 250.0):
+        raise ValueError('The viscosity of steam needs a temperature of 250 K or more')
     t = temperature / 647.096  # critical temperature [K]
     series = 1.67752 + 2.20462 / t + 0.6366564 / t**2 - 0.241605 / t**3
     return 100.0 * np.sqrt(t) / series * 1e-5  # micropascal second to g cm-1 s-1
@@ -1042,7 +1050,8 @@ class Atm(object):
         Raises
         ------
         ValueError
-            If a non-gaseous species has no particle radius or density.
+            If a non-gaseous species has no particle radius or density, or steam is colder
+            than 250 K.
         NameError
             If `Config.atm_base` is not N2, H2, CO2, H2O or O2.
         """

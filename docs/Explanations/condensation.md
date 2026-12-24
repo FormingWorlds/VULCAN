@@ -32,23 +32,24 @@ $$v_\text{s} = \frac{2\,r_\text{p}^{2}\,\rho_\text{p}\,g}{9\,\mu} \tag{21}$$
 with $\mu$ the atmospheric dynamic viscosity. The slip-correction factor is taken as unity
 (large-particle limit).
 
-The code takes $\mu$ for the background gas (`atm_base`) and the temperature $T$ of the layer:
+The code takes $\mu$ in g/(cm s) for the background gas (`atm_base`) and the temperature $T$ in K of the layer:
 
-| Background gas | Viscosity | Source and range |
-|---|---|---|
-| H$_2$, N$_2$, O$_2$ | $A\,T^{n}/(B+T)$ | Table 1 of Cloutman (2000)[^cite-cloutman2000] |
-| CO$_2$ | the values of N$_2$ | not in the table of Cloutman (2000) |
-| H$_2$O | dilute-gas term of the IAPWS release | IAPWS (2008)[^cite-iapws2008], Eq. 11; the release covers 273.16 to 1173.15 K |
+| Background gas | Viscosity | Source | Range |
+|---|---|---|---|
+| H$_2$ | $A\,T^{n}/(B+T)$ | Cloutman (2000)[^cite-cloutman2000], Table 1 | 89 to 1098 K |
+| N$_2$ | $A\,T^{n}/(B+T)$ | Cloutman (2000), Table 1 | 251 to 1098 K |
+| O$_2$ | $A\,T^{n}/(B+T)$ | Cloutman (2000), Table 1 | 273 to 1102 K |
+| CO$_2$ | the values of N$_2$ | not in the table of Cloutman (2000) | none |
+| H$_2$O | limit of low density | IAPWS release R12-08[^cite-iapws2008], Eq. 11 | 250 to 2500 K |
 
-For H$_2$ the code has $A = 1.936\times10^{-6}$ where the table has $1.963\times10^{-6}$, so its viscosity is 1.4 % below
-that of the table.
-
-The IAPWS release calls its dilute-gas term reasonable from 250 to 2500 K. The term holds for steam at low density, and
-the code does not add the change with the density. For CO$_2$, the values of N$_2$ are 24 % above the viscosity in the NIST
-Chemistry WebBook[^cite-nist] at 250 K, 7 % above it at 500 K and 5 % below it at 1100 K; the fall velocity is
-wrong by the same factor in the other direction. The case
-[a drop falls through steam](../Validation/settling_and_escape.md#a-drop-falls-through-steam-at-the-measured-viscosity) checks the
-values for H$_2$O.
+- **H$_2$:** the code has $A = 1.936\times10^{-6}$ where the table has $1.963\times10^{-6}$, so its viscosity is 1.4 % below
+  that of the table.
+- **CO$_2$:** the values of N$_2$ are 24 % above the viscosity at low density in the NIST Chemistry WebBook[^cite-nist] at 250 K,
+  7 % above it at 500 K and 5 % below it at 1100 K. A viscosity that is 24 % too high makes the fall velocity 1.24 times too low.
+- **H$_2$O:** the release holds from 273.16 to 1173.15 K and calls this limit reasonable from 250 to 2500 K. The code adds no
+  change with the density, and a layer colder than 250 K stops the run. The case
+  [particles fall through steam](../Validation/settling_and_escape.md#particles-fall-through-steam-at-the-speed-of-the-standard-viscosity)
+  checks the values.
 
 !!! warning "Settling needs molecular diffusion"
     The solver moves particles with $v_\text{s}$ only when `use_settling` and `use_moldiff` are both `True`. With
@@ -72,11 +73,14 @@ condensable species:
 | H$_2$S | Giauque & Blue (1936)[^cite-giauque1936], ice from 164.9 to 187.6 K and liquid from 187.6 to 213.2 K |
 
 The H$_2$S law gives the pressure in cm Hg, and the code converts it with 76 cm Hg for 1 atm. The case
-[H$_2$S condenses at its measured pressure](../Validation/saturation.md#h2s-condenses-at-its-measured-pressure) compares it with
-measurements. The code uses the law of the liquid at every temperature above 187.6 K and that of the ice at every temperature below; outside the 2 ranges it
-is an extrapolation. H$_2$S has no condensation reaction in the networks of VULCAN. Its saturation pressure acts only at a cold
-trap: on the initial mixing ratio when `use_ini_cold_trap` is set, and on the layers that stay fixed when `fix_species` holds
-H$_2$S and `fix_species_from_coldtrap_lev` is `True`.
+[saturation pressure of H$_2$S](../Validation/saturation.md#h2s-has-the-saturation-pressure-of-the-reference-data) compares it with
+reference data. The code uses the law of the ice up to 187.6 K and that of the liquid at every higher temperature. Above the
+critical temperature of H$_2$S, 373 K, no liquid exists; the law still gives a pressure there, and above 596 K this pressure
+falls with temperature. Do not list H$_2$S in `condense_sp` for a column with layers hotter than 373 K.
+
+H$_2$S has no condensation reaction in the networks of VULCAN. Its saturation pressure acts on the gas only at the start of a
+run, when `use_ini_cold_trap` is set: each layer keeps at most the saturation mixing ratio $p_\mathrm{sat}(T)/p$, and the layers above
+the smallest of these ratios keep that smallest value. This smallest ratio is the cold trap.
 
 ## Implementation in VULCAN
 
