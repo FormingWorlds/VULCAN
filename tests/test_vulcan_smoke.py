@@ -9,8 +9,11 @@ import numpy as np
 import pytest
 
 from vulcan import Config, op, run_vulcan
+from vulcan.chem_funs import spec_list
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
+
+H2O = spec_list.index('H2O')
 
 
 def test_a_run_of_one_step_writes_the_same_state_to_both_output_files(tmp_path, monkeypatch):
@@ -61,3 +64,26 @@ def test_a_run_of_one_step_writes_the_same_state_to_both_output_files(tmp_path, 
         assert state.keys() <= masked.keys()
         for name, values in state.items():
             np.testing.assert_array_equal(ds[name][:], values, err_msg=name)
+
+
+def test_a_run_holds_the_water_of_a_cloud(tmp_path, caplog):
+    """`run_vulcan` keeps the start ratios of the cloud layers and reports the water below them."""
+    cfg = Config()
+    cfg.nz = 10
+    cfg.output_dir, cfg.plot_dir = f'{tmp_path}/', f'{tmp_path}/plot/'
+    cfg.plot_TP = cfg.use_live_plot = cfg.use_plot_end = cfg.use_plot_evo = False
+    cfg.save_type = ['pickle']
+    cfg.count_max, cfg.dttry = 2, 1e5
+    layers = cfg.P_b * (cfg.P_t / cfg.P_b) ** (np.arange(cfg.nz) / (cfg.nz - 1))
+    cfg.hold_water_clouds = [(1.01 * layers[7], 0.99 * layers[8])]
+    caplog.set_level('INFO', logger='fwl')
+    run_vulcan(cfg, make_network=False)
+
+    with open(tmp_path / f'{cfg.out_name}.pkl', 'rb') as hdl:
+        run = pickle.load(hdl)
+    assert run['parameter']['count'] == 3
+    water, start = run['variable']['ymix'][:, H2O], run['variable']['y_ini']
+    start = start[:, H2O] / start.sum(axis=1)
+    np.testing.assert_allclose(water[7:9], start[7:9], rtol=1e-8)  # free: 2e-7 and 5e-7 less
+    assert water[9] > 10 * start[9]
+    assert 'Water held in 2 layers' in caplog.text
