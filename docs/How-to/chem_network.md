@@ -49,8 +49,8 @@ Additional variants live in `thermo/Test_networks/`. The other files in `thermo/
 
     Two gases that do not react are special. List helium only to start from equilibrium with
     your own `He_H` (`use_solar = False`); without the entry, FastChem takes the solar value.
-    With `use_solar = False` each other element of `atom_list` needs its ratio too: `Config` has
-    no `Ti_H` and no `V_H`, so set these 2 yourself for the titanium network.
+    With `use_solar = False` each element of `atom_list` except hydrogen needs its ratio to
+    hydrogen: `Config` has no `Ti_H` and no `V_H`, so set these 2 yourself for the titanium network.
     Leave out the argon of `NCHO_earth_photo_network.txt`: FastChem has none, and the check of
     the element totals fails for an element that starts at zero. This network has no helium
     either, so set `scat_sp = ['H2']`: the default also names `He`, and the run then stops with an error.
