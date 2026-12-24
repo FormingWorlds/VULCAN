@@ -135,12 +135,20 @@ def cross_at_temperature(raw, column, bins, temperature):
     -------
     np.ndarray
         Cross section [cm2], shape (nz, nbin).
+
+    Raises
+    ------
+    ValueError
+        If a file has a cross section that is negative or not a number.
     """
+    bins = np.round(bins, 6)  # a grid of 0.1 nm steps gives 230.0000000000002 nm
     measured = np.array(sorted(raw), dtype=float)
     log_cross = np.empty((measured.size, bins.size))
     covered = np.empty((measured.size, bins.size), dtype=bool)
     for row, T in enumerate(sorted(raw)):
         ld = raw[T]['lambda']
+        if not np.all(raw[T][column] >= 0):
+            raise ValueError(f'the {column} cross section at {T} K is negative or missing')
         on_bins = interpolate.interp1d(ld, raw[T][column], bounds_error=False, fill_value=0)(
             bins
         )
@@ -1146,9 +1154,8 @@ class Integration(object):
                             # record the cold trap levels
                             if self.cfg.fix_species_from_coldtrap_lev:
                                 if sp in self.cfg.non_gas_sp:
-                                    atm.conden_min_lev[sp] = (
-                                        nz - 1
-                                    )  # fix condensates through the whole amtosphere
+                                    # fix condensates through the whole atmosphere
+                                    atm.conden_min_lev[sp] = nz
                                 # updated 2023
                                 else:
                                     sat_rho = atm.n_0 * atm.sat_mix[sp]
@@ -1162,9 +1169,9 @@ class Integration(object):
                                             atm.sat_mix[sp][conden_status]
                                         )  # the mininum value of the saturation p within the saturation region
                                         atm.min_sat = min_sat
-                                        conden_min_lev = np.where(atm.sat_mix[sp] == min_sat)[
-                                            0
-                                        ].item()
+                                        conden_min_lev = int(
+                                            np.where(atm.sat_mix[sp] == min_sat)[0][0]
+                                        )
                                         atm.conden_min_lev[sp] = conden_min_lev
                                         log.debug(
                                             sp
@@ -1722,8 +1729,8 @@ class Integration(object):
         coefficient of X, m its molecular mass, and rho_p and r_p the particle density and
         radius. The positive part is the condensation coefficient and the magnitude of the
         negative part the evaporation coefficient of the reverse reaction [s-1]. Handles
-        H2O (with `Config.humidity`), NH3, H2SO4, S2, S4, S8 and C. The H2O and NH3 rates are
-        set to zero whenever `Config.use_relax` is non-empty, whichever species it lists.
+        H2O (with `Config.humidity`), NH3, H2SO4, S2, S4, S8 and C. The rate of H2O or NH3 is
+        zero if `Config.use_relax` lists the species.
 
         Parameters
         ----------
@@ -1744,7 +1751,7 @@ class Integration(object):
         for re in var.conden_re_list:
             if var.Rf[re] == 'H2O -> H2O_l_s' and 'H2O' in self.cfg.condense_sp:
                 # using realxation for water condensation
-                if self.cfg.use_relax:
+                if 'H2O' in self.cfg.use_relax:
                     var.k[re] = np.repeat(0.0, nz)
                     var.k[re + 1] = np.repeat(0.0, nz)
                 else:
@@ -1788,8 +1795,7 @@ class Integration(object):
                     var.k[re + 1] = np.abs(var.k[re + 1])
 
             elif var.Rf[re] == 'NH3 -> NH3_l' and 'NH3' in self.cfg.condense_sp:
-                # using realxation for water condensation
-                if self.cfg.use_relax:
+                if 'NH3' in self.cfg.use_relax:
                     var.k[re] = np.repeat(0.0, nz)
                     var.k[re + 1] = np.repeat(0.0, nz)
                 else:

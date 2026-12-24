@@ -339,7 +339,9 @@ class AtmData(object):
         scaled by `Config.humidity` for H2O, shape (nz,) [dimensionless].
     conden_min_lev : dict
         Cold trap per condensing species, the index of the saturated layer with the smallest
-        saturation mixing ratio.
+        saturation mixing ratio. Once `fix_species` acts with `fix_species_from_coldtrap_lev`,
+        the species is held in the layers below this index: nz for a non-gaseous species and 0
+        for a gas that is nowhere saturated.
     gas_indx : list of int
         Species indices that are not in `Config.non_gas_sp`.
     fix_sp_indx : dict

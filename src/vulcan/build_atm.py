@@ -1050,8 +1050,8 @@ class Atm(object):
         Raises
         ------
         ValueError
-            If `Config.use_moldiff` is False, a non-gaseous species has no particle radius or
-            density, or the particles fall through steam colder than 250 K.
+            If there are non-gaseous species and `Config.use_moldiff` is False, one of them has
+            no particle radius or density, or they fall through steam colder than 250 K.
         NameError
             If `Config.atm_base` is not N2, H2, CO2, H2O or O2.
         """
@@ -1386,7 +1386,7 @@ class Atm(object):
 
             if sp == 'H2O':
                 # T is in C
-                T -= 273.0
+                T = T - 273.0
                 # from Seinfeld & Pandis 2006, P in mbar in the book
                 # a_water = (
                 #     6.107799961,

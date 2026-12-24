@@ -133,7 +133,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `use_topflux` | `False` | Apply constant top-boundary fluxes from `top_BC_flux_file`. |
 | `use_botflux` | `False` | Apply bottom fluxes and deposition velocities from `bot_BC_flux_file`. |
 | `use_fix_sp_bot` | `{}` | Mixing ratios of the listed species in the bottom layer, e.g. `{'H2O': 0.00894}`. |
-| `diff_esc` | `['H']` | Species given diffusion-limited escape at the top boundary. |
+| `diff_esc` | `['H']` | Species given diffusion-limited escape at the top boundary. Needs `use_topflux = True`. |
 | `max_flux` | `1e13` | Cap on the diffusion-limited escape flux (molecules cm$^{-2}$ s$^{-1}$). |
 
 ---
@@ -144,7 +144,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 |---|---|---|
 | `use_condense` | `False` | Enable condensation/evaporation. |
 | `use_settling` | `False` | Enable gravitational particle settling. With a species in `non_gas_sp`, the run stops unless `use_moldiff = True`. |
-| `use_ini_cold_trap` | `False` | Lower the start composition of each species in `condense_sp` to its saturation mixing ratio, and give the layers above the cold trap the value of the trap. Not used with `ini_mix = 'table'` or `'vulcan_ini'`. |
+| `use_ini_cold_trap` | `False` | Lower the start composition of each species in `condense_sp` to its saturation mixing ratio, and give the layers above the cold trap the value of the trap. Needs `use_condense = True`. Not used with `ini_mix = 'table'` or `'vulcan_ini'`. |
 | `use_relax` | `[]` | Species that condense by relaxation in place of the growth rate: `'H2O'`, `'NH3'`. |
 | `condense_sp` | `[]` | Species allowed to condense (e.g. `'H2O'`, `'NH3'`, `'S2'`, `'S8'`). |
 | `non_gas_sp` | `[]` | Condensate (non-gaseous) species, excluded from gas-phase mixing ratios. |
@@ -153,7 +153,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `humidity` | `1.0` | Relative-humidity multiplier on the H$_2$O saturation. |
 | `start_conden_time`, `stop_conden_time` | `0.0`, `1e5` | Simulation times (s) bracketing the condensation/fixing phase. |
 | `fix_species` | `[]` | Condensable species to hold fixed once `stop_conden_time` is reached. |
-| `fix_species_from_coldtrap_lev` | `False` | If `True`, hold `fix_species` fixed only below their cold-trap level; otherwise fix the whole column. |
+| `fix_species_from_coldtrap_lev` | `False` | If `True`, hold each gas in `fix_species` fixed only below its cold-trap level, and each condensate in all layers; otherwise fix the whole column. |
 
 ---
 

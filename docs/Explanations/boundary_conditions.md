@@ -47,7 +47,7 @@ give, and the transport operator and Jacobian apply them. A fixed mixing ratio c
 |---|---|---|---|
 | Constant top flux | `use_topflux` | `top_BC_flux_file`: species, flux | `diff[-1] += top_flux/dzi[-1]` |
 | Constant bottom flux | `use_botflux` | `bot_BC_flux_file`: species, flux, $v_\mathrm{dep}$ | `diff[0] += (bot_flux - y[0]·bot_vdep)/dzi[0]` |
-| Deposition velocity | `use_botflux` | `bot_BC_flux_file` (3rd column) | `lhs_jac_*` diagonal term `-bot_vdep/dzi[0]` |
+| Deposition velocity | `use_botflux` | `bot_BC_flux_file` (3rd column) | `lhs_jac_*` diagonal term `+bot_vdep/dzi[0]` |
 | Diffusion-limited escape | `diff_esc` (e.g. `['H']`) | none | `op.Integration.update_phi_esc` |
 | Fixed bottom mixing ratio | `use_fix_sp_bot` (e.g. `{'H2O': 0.00894}`) | none | `op.Ros2.solver` sets the listed species in the bottom layer, `sol[0]`, to the mixing ratio times `atm.n_0[0]` |
 
@@ -55,12 +55,14 @@ The diffusion-limited flux in `update_phi_esc` is computed as
 `-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·T[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative; its magnitude is
 capped at `max_flux` to keep the escape rate bounded.
 
-The solver sets the fixed values after each step and then divides the bottom layer by its sum. With a fixed set that leaves room for
-other gases, the first step misses the value, and the following steps reach it: 0.00894 of H$_2$O in a layer without H$_2$O gives
-0.00886 after 1 step and 0.00894 after 3. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
+The solver sets the fixed values after each step and then divides each mixing ratio in the bottom layer by their sum. If the layer
+has no H$_2$O at the start, this sum is above 1 after the first step, so a target of 0.00894 gives 0.00886. After 3 steps the ratio is
+0.00894. A larger target takes more steps, about 10 for a target of 0.5. While the chemistry changes the number of molecules in the layer,
+small differences remain: 0.03 % in a test at 1500 K. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
 low by the share of the other gases that the chemistry forms, 0.2 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
 
-The file `atm/BC_bot_Earth.txt` lists H$_2$SO$_4$ twice, as the original VULCAN does, and the second row counts: no flux.
+The file `atm/BC_bot_Earth.txt` lists H$_2$SO$_4$ twice, as the original VULCAN does. The second row
+replaces the first: H$_2$SO$_4$ gets no prescribed flux, and it leaves the bottom layer with a deposition velocity of 1 cm s$^{-1}$.
 
 A constant-flux term contributes nothing to the Jacobian, but the deposition term **does**
 and is therefore included on the diagonal of the left-hand-side matrix in every `lhs_jac_*`
