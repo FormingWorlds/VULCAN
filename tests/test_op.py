@@ -1501,6 +1501,9 @@ def test_a_climate_update_too_cold_for_the_viscosity_of_steam_changes_nothing(st
         integ.update_climate(cold, var, atm, para, make_atm)
     np.testing.assert_equal((vars(atm), var.y, var.k, var.atom_ini, var.atom_sum), before)
     assert para.climate_dT == []
+    cfg.non_gas_sp, cfg.use_moldiff = [], False  # no particle falls, so the cold is accepted
+    integ.update_climate(cold, var, atm, para, make_atm)
+    np.testing.assert_allclose(atm.Tco, 249.0, rtol=1e-12)
 
 
 def _held_after_one_step(mixed_state, sat_mix=None, **settings):

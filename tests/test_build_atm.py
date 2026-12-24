@@ -228,6 +228,16 @@ def test_a_start_from_a_file_keeps_its_composition(tmp_path, ini_mix):
     np.testing.assert_allclose(x, 0.001, rtol=1e-12)
 
 
+def test_a_fourth_column_of_the_boundary_file_is_ignored(tmp_path):
+    """PROTEUS writes the fixed mixing ratio as a fourth column; the configuration holds it."""
+    path = tmp_path / 'BC_bot.txt'
+    path.write_text('H2O 2e9 0.3 5e-4\n')
+    make_atm, atm = _layers([288.0], use_botflux=True, bot_BC_flux_file=str(path))
+    make_atm.BC_flux(atm)
+    assert atm.bot_flux[spec_list.index('H2O')] == pytest.approx(2e9, rel=1e-12)
+    assert atm.bot_vdep[spec_list.index('H2O')] == pytest.approx(0.3, rel=1e-12)
+
+
 def test_a_boundary_row_without_deposition_velocity_is_refused(tmp_path):
     """A row with 2 of the 3 columns stops the set-up and leaves the flux of its species at zero."""
     path = tmp_path / 'BC_bot.txt'
