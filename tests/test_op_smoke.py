@@ -373,21 +373,23 @@ def test_a_fixed_bottom_mixing_ratio_holds_after_the_step(tmp_path):
     assert np.all(change[1:, H2O] != 0)
 
 
+MAIN_GASES = {'H2O': 0.6, 'CO2': 0.2, 'CO': 0.1, 'H2': 0.1}
+
+
 @pytest.mark.parametrize(
-    'temperature, steps, start, fixed, low, high',
+    'temperature, steps, start, fixed, error',
     [
-        (1500.0, 450, {'H2': 0.99, 'CO': 0.01}, {'H2O': 0.00894}, 1.5e-4, 3.5e-4),
-        (2500.0, 120, *2 * ({'H2O': 0.6, 'CO2': 0.2, 'CO': 0.1, 'H2': 0.1},), 1.95e-3, 2.05e-3),
+        (1500.0, np.logspace(-6, 10, 17), {'H2': 0.99, 'CO': 0.01}, {'H2O': 0.00894}, 1.08e-3),
+        (2500.0, [1e-3] * 6, MAIN_GASES, MAIN_GASES, -2.04e-3),
     ],
     ids=['one-gas', 'all-main-gases'],
 )
-def test_chemistry_keeps_fixed_bottom_ratios_slightly_off(
-    tmp_path, temperature, steps, start, fixed, low, high
+def test_long_steps_leave_fixed_bottom_ratios_slightly_off(
+    tmp_path, temperature, steps, start, fixed, error
 ):
-    """After the first steps, the largest error of a fixed ratio at 100 bar is 0.03 % or 0.2 %.
+    """At 100 bar a fixed ratio ends 0.1 % too high, or 0.2 % too low if all main gases are fixed.
 
-    When the fixed ratios add up to 1, each is low by the share of the gases that the chemistry
-    forms.
+    In the second case each ratio is low by the share of the gases that the chemistry forms.
     """
     solver, var, atm, para = _start(
         tmp_path,
@@ -398,15 +400,10 @@ def test_chemistry_keeps_fixed_bottom_ratios_slightly_off(
         Kzz_prof='const',
         use_fix_sp_bot=fixed,
         diff_esc=[],
-        count_max=steps,
-        count_min=steps + 10,
     )
-    cfg, para.start_time = solver.cfg, 0.0
-    op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, build_atm.Atm(cfg))
-    bottom = np.array(var.y_time)[5:, 0]
-    ratio = bottom[:, [spec_list.index(sp) for sp in fixed]] / bottom.sum(axis=1, keepdims=True)
-    error = ratio / list(fixed.values()) - 1.0
-    assert low < np.abs(error).max() < high
-    if sum(fixed.values()) == pytest.approx(1.0):
-        others = 1.0 - ratio.sum(axis=1, keepdims=True)
-        np.testing.assert_allclose(error, np.broadcast_to(-others, error.shape), atol=1e-9)
+    for var.dt in steps:  # [s]
+        var.y = atm.n_0[:, None] * var.ymix
+        solver.solver(var, atm, para)
+    ratio = var.ymix[0, [spec_list.index(sp) for sp in fixed]]
+    np.testing.assert_allclose(ratio / list(fixed.values()) - 1.0, error, rtol=0.03)
+    assert var.ymix[0].sum() == pytest.approx(1.0, rel=1e-12)

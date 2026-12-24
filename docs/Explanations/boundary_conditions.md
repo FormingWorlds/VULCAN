@@ -57,10 +57,10 @@ capped at `max_flux` to keep the escape rate bounded.
 
 The solver sets the fixed values after each step and then divides each mixing ratio in the bottom layer by their sum. Take a layer
 of pure H$_2$ in which only H$_2$O is fixed, at 0.00894. After the first step the sum is 1.00894, so the ratio is 0.00886. After 3 steps
-it is 0.00894. A larger target takes more steps, about 10 for a target of 0.5. While the chemistry changes the number of molecules in the layer,
-small differences remain: at most 0.03 % in a column of H$_2$ with 1 % of CO at 1500 K, with the bottom at 100 bar. If the fixed values add up to 1,
-no room is left for other gases. All fixed ratios then stay low by the share of the other gases that the chemistry forms, 0.2 % for a gas of
-H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar. The test `test_chemistry_keeps_fixed_bottom_ratios_slightly_off` repeats both columns.
+it is 0.00894. A larger target takes more steps, about 10 for a target of 0.5. The chemistry and the transport also change the number of molecules
+in the layer during a step, so a small error remains. It grows with the time step. In a column of H$_2$ with 1 % of CO at 1500 K, with the
+bottom at 100 bar, the ratio 0.00894 ends 0.1 % too high. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
+low by the share of the other gases that the chemistry forms, 0.2 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
 
 The file `atm/BC_bot_Earth.txt` lists H$_2$SO$_4$ twice, as the original VULCAN does. The second row
 replaces the first: H$_2$SO$_4$ gets no prescribed flux, and it leaves the bottom layer with a deposition velocity of 1 cm s$^{-1}$.

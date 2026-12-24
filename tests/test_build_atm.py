@@ -159,6 +159,23 @@ def test_cold_steam_without_particles_is_accepted():
         make_atm.settling_velocity(atm)
 
 
+def test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al():
+    """ln(p / atm) = dS / R - dH / (R T), with dH and dS of vaporization from the paper.
+
+    Ayers et al. (1980, doi:10.1029/GL007i006p00433) give 84.4 kJ/mol and 135.2 J/K/mol from 338
+    to 445 K. Their last digits move the pressure by up to 2.5 %.
+    """
+    temperature = np.array([338.0, 445.0])
+    make_atm, atm = _layers(temperature, condense_sp=['H2SO4'])
+    make_atm.sp_sat(atm)
+    ln_p = np.log(atm.sat_p['H2SO4'] / 1.01325e6)  # p from [dyn cm-2] to [atm]
+    gas_constant = scipy.constants.R
+    expected = 135.2 / gas_constant - 84.4e3 / (gas_constant * temperature)
+    np.testing.assert_allclose(ln_p, expected, atol=0.025)
+    heat = gas_constant * np.diff(ln_p) / np.diff(-1.0 / temperature)
+    np.testing.assert_allclose(heat, 84.4e3, rtol=1e-3)
+
+
 @pytest.mark.physics_invariant
 def test_water_has_a_saturation_pressure_at_every_temperature_around_melting():
     """The laws of ice and liquid meet at 273.0 K, where the pressure is 6.11 mbar."""
