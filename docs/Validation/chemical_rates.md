@@ -12,7 +12,7 @@ A chemical network is a list of reactions with their rate coefficients. VULCAN r
 
 $$n_i = \frac{P_0}{k_B T} \exp\left(-\frac{g_i}{R T}\right),$$
 
-which satisfies the equilibrium of every reaction. Here $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$ the temperature in K, $g_i$ the Gibbs energy of the species in J/mol and $R$ the gas constant. The rates come from the functions that VULCAN generates from the network file, at 800 K with $[M] = 10^{19}$ cm$^{-3}$ and at 2500 K with $[M] = 3 \times 10^{19}$ cm$^{-3}$. Each forward rate must be the product of its rate coefficient and the densities of the reactants, M included, and the reverse rate must be equal to it. The forward rate coefficient is a made-up number that differs between the reactions and between the 2 states, so that a mix-up shows. The densities $n_i$ stand for no real gas: they do not add up to $[M]$, and the test does not need that. The test runs for the 6 network files that PROTEUS can select.
+which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$ the temperature in K, $g_i$ the Gibbs energy of the species in J/mol and $R$ the gas constant. The rates come from the functions that VULCAN generates from the network file, at 800 K with $[M] = 10^{19}$ cm$^{-3}$ and at 2500 K with $[M] = 3 \times 10^{19}$ cm$^{-3}$. Each forward rate must be the product of its rate coefficient and the densities of the reactants, M included, and the reverse rate must be equal to it. The forward rate coefficient is a made-up number that differs between the reactions and between the 2 states, so that a mix-up shows. The densities $n_i$ stand for no real gas: they do not add up to $[M]$, and the test does not need that. The test runs for the 6 network files that PROTEUS can select.
 
 **How we know the right answer.** This is the principle of detailed balance: in equilibrium each reaction runs equally fast in both directions. Thermodynamics fixes the equilibrium constant of each reaction. The balance of each single reaction also needs that the motion of the molecules is reversible in time (microscopic reversibility). It does not depend on the value of the rate coefficient.
 
@@ -59,13 +59,13 @@ which satisfies the equilibrium of every reaction. Here $P_0$ is the standard pr
 
 ## CS2 is lost to hydrogen at the measured rate
 
-**Why this check exists.** Carbon disulfide (CS$_2$) and a hydrogen atom react to SH and CS. The 2 sulfur networks that PROTEUS can select give this reaction very different rates. A rate that is too slow leaves too much CS$_2$ in the atmosphere.
+**Why this check exists.** Carbon disulfide (CS$_2$) and a hydrogen atom react to SH and CS. The 2 sulfur networks that PROTEUS can select give this reaction rates that differ 23 to 36 times in the range of the measurement. At most one of them can be right.
 
 **What it tests.** The file `SNCHO_photo_network_2025.txt` lists the opposite direction, SH + CS → CS$_2$ + H. VULCAN computes the rate of CS$_2$ + H → SH + CS from it and from the Gibbs energies of the 4 species. The test takes this reverse rate at 7 temperatures from 1170 to 1830 K and compares it with the measured one. The published coefficient is per mole; the test divides it by the Avogadro constant.
 
 **How we know the right answer.** Woiki & Roth (1996)[^cite-woiki1996] made H atoms behind shock waves in a gas with much more CS$_2$ than H and measured how fast the H atoms disappear. Their fit is $k = 1.4 \times 10^{15} \exp(-9250/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$. Kerr et al. (2019)[^cite-kerr2019] name SH + CS as the products of this measurement.
 
-**Why it matters.** This reaction limits how much CS$_2$ a hot atmosphere holds. In a PROTEUS atmosphere of CO, H$_2$, He and N$_2$ (1424 K and 281 bar at the surface), CS$_2$ is about 4 times lower with the 2025 network than with the older one.
+**Why it matters.** The rate decides how fast CS$_2$ can follow a change of the hydrogen atoms or of the temperature. It does not explain why the 2 networks give different amounts of CS$_2$: in 2 PROTEUS atmospheres rich in CO (1424 K and 1987 K at the surface), exchanging the 2 rates changes CS$_2$ by about 5 % or less. There the reactions of H$_2$CS make the difference, see [the two sulfur networks of PROTEUS](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus).
 
 ![Rate coefficient of CS2 + H against temperature: shock tube fit, 2025 network and older network](../assets/validation/chemical_rates_cs2_loss.svg#only-light){ width="80%" }
 ![Rate coefficient of CS2 + H against temperature: shock tube fit, 2025 network and older network](../assets/validation/chemical_rates_cs2_loss_dark.svg#only-dark){ width="80%" }

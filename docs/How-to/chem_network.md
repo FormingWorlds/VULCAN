@@ -15,7 +15,7 @@ The shipped networks live in **`thermo/`**. The default is
 covers and how it is used:
 
 - **Element prefix**: the elements the network spans, e.g. `CHO` (C, H, O), `NCHO` (adds N),
-  `SNCHO` (adds S), `PHO` (P, H, O), `TiSNCHO` (N-C-H-O plus TiO/VO kinetics). The file's first comment line states this explicitly (e.g. `# VULCAN S-N-C-H-O network…`).
+  `SNCHO` (adds S), `PHO` (P, H, O), `TiSNCHO` (N-C-H-O plus TiO/VO kinetics).
 - **`_photo_` vs `_thermo_`**: `photo` networks include a photochemistry section;
   `thermo` networks are thermochemistry-only (no photodissociation).
 - **`_full`**: a more complete set than the standard variant (e.g.
@@ -42,9 +42,9 @@ Additional variants live in `thermo/Test_networks/`. The other files in `thermo/
 (thermodynamic polynomials), and `photo_cross/` (UV cross sections).
 
 !!! tip "Confirm a network's elements before using it"
-    Always read the chosen network's first comment line (and `thermo/README.md`) to confirm
-    which elements it actually spans, then set `atom_list` to match (see below). The element
-    prefix is a reliable guide, but the header is authoritative.
+    Set `atom_list` to the elements of the reactions in the file (see below). The element
+    prefix gives them. The first comment line does not always: `SNCHO_photo_network.txt` and
+    3 other `SNCHO` networks call themselves N-C-H-O there.
 
 ---
 

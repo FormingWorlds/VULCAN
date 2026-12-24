@@ -27,22 +27,25 @@ Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the def
 
 The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. No paper describes it. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
 
-The 2025 file adds 26 reactions, among them the chemistry of thioformaldehyde (H$_2$CS), and it treats C$_3$H$_4$ as its 2 isomers, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). 6 reactions stand only in the older file:
+The 2025 file adds 26 reactions, among them the chemistry of thioformaldehyde (H$_2$CS), and it treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). 6 reactions stand only in the older file (M is a collision partner, any other molecule of the gas):
 
 | Reaction in the older file | In the 2025 file |
 |---|---|
-| CS$_2$ + H → SH + CS | replaced by SH + CS → CS$_2$ + H, with a faster rate |
+| CS$_2$ + H → SH + CS | replaced by SH + CS → CS$_2$ + H; the reverse, which VULCAN computes, destroys CS$_2$ faster |
 | CH$_3$ + C$_2$H$_2$ → C$_3$H$_4$ + H | replaced, for each isomer |
 | C$_3$H$_3$ + H + M → C$_3$H$_4$ + M | replaced, for each isomer |
 | CH$_2$ + C$_2$H$_2$ + M → C$_3$H$_4$ + M | replaced, gives propyne |
-| NH$_3$ + CH → NH$_2$ + CH$_2$ | removed: 96 % of CH + NH$_3$ gives H$_2$CNH + H (Blitz et al. (2012)[^cite-blitz2012]) |
+| NH$_3$ + CH → NH$_2$ + CH$_2$ | removed: at 20 to 320 K, 96 % of CH + NH$_3$ gives H$_2$CNH + H in the calculations of Blitz et al. (2012)[^cite-blitz2012]. The file does not list that reaction either |
 | C$_3$H$_4$ + SH → C$_3$H$_3$ + H$_2$S | missing for both isomers |
+
+The H$_2$CS reactions tie CS and CS$_2$ to CH$_4$. Where CH$_4$ stays below its equilibrium with CO, because CO turns into CH$_4$ too slowly, the 2025 file therefore gives less CS and CS$_2$ than the older one. In a PROTEUS atmosphere rich in CO and H$_2$, with a surface at 1987 K and 105 bar, CS$_2$ at 1 bar is 6 times lower. Without the H$_2$CS reactions both files give the same value there.
 
 ### Limits of the 2025 file
 
 - **C$_3$H$_4$ and SH.** The last row of the table is a real reaction (Zeng et al. (2016)[^cite-zeng2016]). Without it, propyne and allene can be too abundant in gas rich in sulfur.
 - **Source of the CS$_2$ rate.** The file names "KIDA/Alzueta+19" for SH + CS → CS$_2$ + H. Alzueta et al. (2019)[^cite-alzueta2019] form CS$_2$ from HCS with S or S$_2$ and do not give this rate. A shock tube measurement of the opposite direction supports it within a factor of 2.
-- **Slow steps in cold gas with nitrogen and sulfur.** Both files give S + CN → N + CS without an energy barrier, although it absorbs 37 kJ mol$^{-1}$. VULCAN computes the reverse rate from the equilibrium constant and gets 0.09 cm$^3$ s$^{-1}$ at 196 K, where collisions allow about 10$^{-10}$ cm$^3$ s$^{-1}$. In a layer where N and CS arrive at equal rates, the time step can then stay near 0.01 s for thousands of steps. This happened with the 2025 file in 1 of 2 runs of a cold column rich in CO$_2$. The log shows it: `Elapsed time` hardly grows.
+- **Slow steps in cold gas with nitrogen and sulfur.** Both files give S + CN → N + CS without an energy barrier, although it absorbs 36 kJ mol$^{-1}$. VULCAN computes the reverse rate from the equilibrium constant and gets 0.06 cm$^3$ s$^{-1}$ at 200 K, the lowest temperature of the Gibbs energies. Collisions allow about 10$^{-10}$ cm$^3$ s$^{-1}$. In a layer where N and CS arrive at equal rates, the time step can then stay near 0.01 s for thousands of steps. This happened with the 2025 file in 1 of 2 runs of a cold column rich in CO$_2$. The log shows it: `Elapsed time` hardly grows.
+- **Start from equilibrium.** FastChem has no data for H$_2$CS, so a run with `ini_mix = 'eq'` starts without it. The log names each species that FastChem lacks.
 - **Water.** The file lets H$_2$O condense. This acts only with `use_condense`, see [Condensation and rainout](condensation.md).
 
 **Where this is checked.** [CS2 is lost to hydrogen at the measured rate](../Validation/chemical_rates.md#cs2-is-lost-to-hydrogen-at-the-measured-rate).
