@@ -19,6 +19,7 @@ import scipy.linalg
 from vulcan import Config, build_atm, op, store
 from vulcan.chem_funs import ni, nr, spec_list
 from vulcan.climate import ClimateUpdate
+from vulcan.paths import CROSS_DIR
 from vulcan.phy_const import Navo, kb
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
@@ -1152,6 +1153,21 @@ def test_remove_rate_zeroes_listed_reactions(state):
         np.testing.assert_array_equal(var.k[i], 0.0)
         np.testing.assert_array_equal(var.k_fun[i](atm.Tco, atm.M), 0.0)
     assert np.any(var.k[3] > 0)
+
+
+def test_warm_cross_sections_are_found_from_any_folder(state, tmp_path, monkeypatch):
+    """At 195 K, CO2 absorbs as its file for 195 K says, also when the run starts elsewhere."""
+    cfg, var, atm, _ = state
+    cfg.T_cross_sp, cfg.dbin1, cfg.dbin2 = ['CO2'], 1.0, 2.0  # [nm]
+    atm.Tco[:] = 195.0
+    monkeypatch.chdir(tmp_path)
+    op.ReadRate(cfg).make_bins_read_cross(var, atm)
+    data = np.genfromtxt(f'{CROSS_DIR}CO2/CO2_cross_195K.csv', delimiter=',')
+    inside = (var.bins > 115) & (var.bins < 195)  # covered by this file and the next one
+    expected = np.interp(var.bins[inside], data[:, 0], data[:, 1])
+    assert expected.min() > 0
+    np.testing.assert_allclose(var.cross_T['CO2'][0, inside], expected, rtol=1e-9)
+    assert np.abs(var.cross['CO2'][inside] / expected - 1).max() > 0.5  # the file for 300 K
 
 
 # ---------------------------------------------------------------------------
