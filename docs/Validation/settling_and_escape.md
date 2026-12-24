@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-Two processes carry matter in one direction only. Particles that condense in the atmosphere fall, and light gas escapes from its top. VULCAN computes the fall velocity and the escape flux from 2 short formulas. This page compares both with values worked out by hand from an analytical law. A wrong value moves clouds to the wrong height or removes hydrogen at the wrong rate. The [overview](index.md) lists all cases.
+Two processes carry matter in one direction only. Particles that condense in the atmosphere fall, and light gas escapes from its top. VULCAN computes the fall velocity and the escape flux from 2 short formulas. This page compares both with values worked out by hand from an analytical law, and the viscosity of steam with the values of an international standard. A wrong value moves clouds to the wrong height or removes hydrogen at the wrong rate. The [overview](index.md) lists all cases.
 
 ## A drop falls at the velocity of Stokes
 
@@ -20,13 +20,36 @@ The viscosity $\mu$ of H$_2$ at 300 K and 1 bar is $8.938\times10^{-5}$ g/(cm s)
 
 This case compares one number, so it has no plot.
 
-**Known limit.** The case does not test particles that are small against the mean free path of the gas (a large Knudsen number), which fall faster than this law, nor the viscosity at other temperatures or in other gases.
+**Known limit.** The case does not test particles that are small against the mean free path of the gas (a large Knudsen number), which fall faster than this law, nor the viscosity at other temperatures. The next case tests it in steam; no case tests it in N$_2$, O$_2$ or CO$_2$.
 
 ??? info "Test details"
     - Reference: the law of Stokes with the viscosity of H$_2$ from the NIST Chemistry WebBook[^cite-nist]
     - Tolerance: `rtol=0.02`, set by the 1.8 % between the 2 viscosities
     - Test id: `tests/test_op.py::test_a_particle_falls_at_the_stokes_velocity`
     - Command: `pytest tests/test_op.py::test_a_particle_falls_at_the_stokes_velocity`
+
+## A drop falls through steam at the measured viscosity
+
+**Why this check exists.** The viscosity of steam rises almost in proportion to the temperature. The simple law $\mu = 1.6\times10^{-5}\,T^{1/2}$ g/(cm s), which is the entry for H$_2$O in the table of Cloutman (2000)[^cite-cloutman2000], is 2.3 times too high at 433 K. The fall velocity would then be 2.3 times too low.
+
+**What it tests.** A water drop with a radius of 10 µm and a density of 1 g/cm$^3$ falls through steam at 433.15, 873.15 and 1173.15 K, with a gravity of 1000 cm/s². The test takes the fall velocity that VULCAN computes and solves the law of Stokes for the viscosity $\mu$. It must be equal to the reference to 1 %.
+
+**How we know the right answer.** The International Association for the Properties of Water and Steam (IAPWS) publishes the standard for the viscosity of water. Table 4 of its release R12-08[^cite-iapws2008] gives values for checking a computer program, among them the 3 points of this test at a density of 1 kg/m$^3$. VULCAN uses Eq. 11 of the release, the limit of zero density. The density of the table changes the viscosity by up to 0.7 %.
+
+**Why it matters.** The fall velocity against the vertical mixing sets how high a cloud reaches. See [particle settling](../Explanations/condensation.md#particle-settling).
+
+![Viscosity of steam against the temperature: the law in VULCAN, the points of the IAPWS table and the square-root law](../assets/validation/viscosity_steam.svg#only-light){ width="80%" }
+![Viscosity of steam against the temperature: the law in VULCAN, the points of the IAPWS table and the square-root law](../assets/validation/viscosity_steam_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The horizontal axis is the temperature in K, the vertical axis the viscosity in $10^{-4}$ g/(cm s). The solid line is the viscosity in VULCAN. The circles are the points of the IAPWS table that the test asserts; a pass means that they lie on the solid line. The dotted line is the square-root law, for comparison.
+
+**Known limit.** The case does not test steam below 433 K, above 1173 K or at high density. It tests the velocity and not the motion of the drops: the solver cannot let particles fall in a background of steam, because VULCAN has [no molecular diffusion coefficients for it](../Explanations/condensation.md#particle-settling).
+
+??? info "Test details"
+    - Reference: IAPWS release R12-08[^cite-iapws2008], Table 4 (14.538324, 32.619287 and 44.217245 µPa s)
+    - Tolerance: `rtol=0.01`, set by the density of the table
+    - Test id: `tests/test_build_atm.py::test_steam_has_the_viscosity_of_the_iapws_release`
+    - Command: `pytest tests/test_build_atm.py::test_steam_has_the_viscosity_of_the_iapws_release` (add `--validation-plots` to write the plot pair)
 
 ## Hydrogen escapes as fast as it can diffuse
 
@@ -52,6 +75,8 @@ This case compares one number, so it has no plot.
     - Test id: `tests/test_op.py::test_diffusion_limited_escape_takes_the_values_of_the_top_layer`
     - Command: `pytest tests/test_op.py::test_diffusion_limited_escape_takes_the_values_of_the_top_layer`
 
+[^cite-cloutman2000]: L. D. Cloutman, *[A Selected Library of Transport Coefficients for Combustion and Plasma Physics Applications](https://doi.org/10.2172/793685)*, Lawrence Livermore National Laboratory report UCRL-ID-139893, 2000.
+[^cite-iapws2008]: International Association for the Properties of Water and Steam, *[Release on the IAPWS Formulation 2008 for the Viscosity of Ordinary Water Substance](https://iapws.org/relguide/viscosity.html)*, IAPWS R12-08, 2008.
 [^cite-hunten1973]: D. M. Hunten, *[The Escape of Light Gases from Planetary Atmospheres](https://doi.org/10.1175/1520-0469%281973%29030%3C1481%3ATEOLGF%3E2.0.CO%3B2)*, Journal of the Atmospheric Sciences, 30, 1481-1494, 1973. [SciX](https://scixplorer.org/abs/1973JAtS...30.1481H/abstract).
 [^cite-nist]: E. W. Lemmon, I. H. Bell, M. L. Huber, M. O. McLinden, *[Thermophysical Properties of Fluid Systems](https://doi.org/10.18434/T4D303)*, in NIST Chemistry WebBook, NIST Standard Reference Database Number 69, P. J. Linstrom, W. G. Mallard (eds.), National Institute of Standards and Technology, read on 24 December 2026.
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).

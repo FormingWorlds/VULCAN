@@ -49,7 +49,7 @@ operator and Jacobian:
 | Constant bottom flux | `use_botflux` | `bot_BC_flux_file`: species, flux, $v_\mathrm{dep}$ | `diff[0] += (bot_flux - y[0]·bot_vdep)/dzi[0]` |
 | Deposition velocity | `use_botflux` | `bot_BC_flux_file` (3rd column) | `lhs_jac_*` diagonal term `-bot_vdep/dzi[0]` |
 | Diffusion-limited escape | `diff_esc` (e.g. `['H']`) | — | `op.Integration.update_phi_esc` |
-| Fixed bottom mixing ratio | `use_fix_sp_bot` | `bot_BC_flux_file` (4th column) | `op.Ros2.solver` clamps `sol[0]`; `solver_fix_all_bot` |
+| Fixed bottom mixing ratio | `use_fix_sp_bot` (e.g. `{'H2O': 0.00894}`) | none; the mixing ratios stand in `use_fix_sp_bot` | `op.Ros2.solver` clamps `sol[0]`; `solver_fix_all_bot` |
 
 The diffusion-limited flux in `update_phi_esc` is computed as
 `-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·T[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative; its magnitude is

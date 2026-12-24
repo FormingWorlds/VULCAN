@@ -32,6 +32,27 @@ $$v_\text{s} = \frac{2\,r_\text{p}^{2}\,\rho_\text{p}\,g}{9\,\mu} \tag{21}$$
 with $\mu$ the atmospheric dynamic viscosity. The slip-correction factor is taken as unity
 (large-particle limit).
 
+The code takes $\mu$ for the background gas (`atm_base`) and the temperature $T$ of the layer:
+
+| Background gas | Viscosity | Source and range |
+|---|---|---|
+| H$_2$, N$_2$, O$_2$ | $A\,T^{n}/(B+T)$ | Table 1 of Cloutman (2000)[^cite-cloutman2000] |
+| CO$_2$ | the values of N$_2$ | not in the table of Cloutman (2000) |
+| H$_2$O | dilute-gas term of the IAPWS release | IAPWS (2008)[^cite-iapws2008], Eq. 11; the release covers 273.16 to 1173.15 K |
+
+The IAPWS release calls its dilute-gas term reasonable from 250 to 2500 K. The term holds for steam at low density, and
+the code does not add the change with the density. For CO$_2$, the values of N$_2$ are 24 % above the viscosity in the NIST
+Chemistry WebBook[^cite-nist] at 250 K, 7 % above it at 500 K and 5 % below it at 1100 K; the fall velocity is
+wrong by the same factor in the other direction. The case
+[a drop falls through steam](../Validation/settling_and_escape.md#a-drop-falls-through-steam-at-the-measured-viscosity) checks the
+values for H$_2$O.
+
+!!! warning "Settling needs molecular diffusion"
+    The solver moves particles with $v_\text{s}$ only when `use_settling` and `use_moldiff` are both `True`. With
+    `use_moldiff = False` the code computes the velocity, and the particles do not fall. The code has no molecular diffusion
+    coefficients for a background of H$_2$O, and a run with `atm_base = 'H2O'` and `use_moldiff = True` stops. Particles
+    therefore cannot fall through a background of steam in a run.
+
 ## Saturation vapor pressures
 
 [`build_atm.Atm.sp_sat`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.sp_sat) precomputes the saturation vapor pressure (dyne cm$^{-2}$) for each
@@ -45,10 +66,14 @@ condensable species:
 | S$_2$, S$_8$ | Zahnle et al. (2016)[^cite-zahnle2016], refit from Lyons (2008)[^cite-lyons2008]; piecewise at 413 K |
 | S$_4$ | Lyons (2008) |
 | C | NIST fit |
-| H$_2$S | Giauque & Blue (1936)[^cite-giauque1936], separate ice/liquid branches |
+| H$_2$S | Giauque & Blue (1936)[^cite-giauque1936], ice from 164.9 to 187.6 K and liquid from 187.6 to 213.2 K |
 
-The dynamic viscosity used in Eq. (21) is taken per background gas (`atm_base`) from the
-Cloutman (2000)[^cite-cloutman2000] combustion-coefficient table in [`build_atm.Atm.settling_velocity`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.settling_velocity); for a CO$_2$ background the code uses the N$_2$ values.
+The H$_2$S law gives the pressure in cm Hg, and the code converts it with 76 cm Hg for 1 atm. The case
+[H$_2$S condenses at its measured pressure](../Validation/saturation.md#h2s-condenses-at-its-measured-pressure) compares it with
+measurements. The code uses the law of the liquid at every temperature above 187.6 K and that of the ice at every temperature below; outside the 2 ranges it
+is an extrapolation. H$_2$S has no condensation reaction in the networks of VULCAN. Its saturation pressure acts only at a cold
+trap: on the initial mixing ratio when `use_ini_cold_trap` is set, and on the layers that stay fixed when `fix_species` holds
+H$_2$S and `fix_species_from_coldtrap_lev` is `True`.
 
 ## Implementation in VULCAN
 
@@ -64,7 +89,7 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
   used when `use_relax` is set, removing super-saturated vapor with an implicit-Euler step.
 - Because condensation operates on a short timescale, the code can fix the condensing species
   and condensates after dynamic equilibrium is reached (`fix_species`,
-  `fix_species_from_coldtrap_lev`) — a quasi-steady-state approach that decouples fast and
+  `fix_species_from_coldtrap_lev`), a quasi-steady-state approach that decouples fast and
   slow processes. The cold-trap level is found and species are held fixed above it.
 
 Non-gaseous (condensate) species are excluded when forming mixing ratios from number
@@ -91,4 +116,6 @@ densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas ph
 [^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
 [^cite-lyons2008]: J. R. Lyons, *[An estimate of the equilibrium speciation of sulfur vapor over solid sulfur and implications for planetary atmospheres](https://doi.org/10.1080/17415990802195615)*, Journal of Sulfur Chemistry, 29, 269-279, 2008.
 [^cite-giauque1936]: W. F. Giauque, R. W. Blue, *[Hydrogen Sulfide. The Heat Capacity and Vapor Pressure of Solid and Liquid. The Heat of Vaporization. A Comparison of Thermodynamic and Spectroscopic Values of the Entropy](https://doi.org/10.1021/ja01296a045)*, Journal of the American Chemical Society, 58, 831-837, 1936. [SciX](https://scixplorer.org/abs/1936JAChS..58..831G/abstract).
+[^cite-iapws2008]: International Association for the Properties of Water and Steam, *[Release on the IAPWS Formulation 2008 for the Viscosity of Ordinary Water Substance](https://iapws.org/relguide/viscosity.html)*, IAPWS R12-08, 2008.
+[^cite-nist]: E. W. Lemmon, I. H. Bell, M. L. Huber, M. O. McLinden, *[Thermophysical Properties of Fluid Systems](https://doi.org/10.18434/T4D303)*, in NIST Chemistry WebBook, NIST Standard Reference Database Number 69, P. J. Linstrom, W. G. Mallard (eds.), National Institute of Standards and Technology, read on 24 December 2026.
 [^cite-cloutman2000]: L. D. Cloutman, *[A Selected Library of Transport Coefficients for Combustion and Plasma Physics Applications](https://doi.org/10.2172/793685)*, Lawrence Livermore National Laboratory report UCRL-ID-139893, 2000.

@@ -38,7 +38,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `nz` | `50` | Number of vertical layers. Higher = finer resolution but slower. |
 | `P_b` | `1e8` | Pressure at the bottom boundary (dyne cm$^{-2}$); default $\approx$ 100 bar. |
 | `P_t` | `1e-2` | Pressure at the top boundary (dyne cm$^{-2}$); default $\approx 10^{-8}$ bar. |
-| `atm_base` | `'H2'` | Background gas (`'H2'`, `'N2'`, `'O2'`, `'CO2'`); sets the molecular-diffusion reference coefficients and viscosity. |
+| `atm_base` | `'H2'` | Background gas (`'H2'`, `'N2'`, `'O2'`, `'CO2'`); sets the molecular-diffusion reference coefficients and viscosity. `'H2O'` has a viscosity but no diffusion coefficients, so it needs `use_moldiff = False`. |
 | `rocky` | `False` | If `False`, gravity is referenced at 1 bar (gas giants); if `True`, `gs` is the surface gravity. |
 | `gs` | `2140.0` | Gravitational acceleration (cm s$^{-2}$) at the surface or at 1 bar. |
 | `Rp` | `1.138  R_J` | Planetary radius (cm). |
@@ -62,7 +62,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 |---|---|---|
 | `sflux_file` | `atm/stellar_flux/sflux-HD189_Moses11.txt` | Stellar flux at the stellar surface (scaled to the planet internally). |
 | `top_BC_flux_file` | `atm/BC_top.txt` | Top boundary-condition file (read only if `use_topflux`). |
-| `bot_BC_flux_file` | `atm/BC_bot.txt` | Bottom boundary-condition file (read if `use_botflux` or `use_fix_sp_bot`). |
+| `bot_BC_flux_file` | `atm/BC_bot.txt` | Bottom boundary-condition file (read only if `use_botflux`): species, flux, deposition velocity; further columns are ignored. |
 
 ---
 
@@ -132,7 +132,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 |---|---|---|
 | `use_topflux` | `False` | Apply constant top-boundary fluxes from `top_BC_flux_file`. |
 | `use_botflux` | `False` | Apply bottom fluxes and deposition velocities from `bot_BC_flux_file`. |
-| `use_fix_sp_bot` | `{}` | Fixed mixing ratios at the bottom for selected species. |
+| `use_fix_sp_bot` | `{}` | Fixed mixing ratios at the bottom for selected species, e.g. `{'H2O': 0.00894}`. |
 | `diff_esc` | `['H']` | Species given diffusion-limited escape at the top boundary. |
 | `max_flux` | `1e13` | Cap on the diffusion-limited escape flux (molecules cm$^{-2}$ s$^{-1}$). |
 
@@ -143,7 +143,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | Parameter | Default | Description |
 |---|---|---|
 | `use_condense` | `False` | Enable condensation/evaporation. |
-| `use_settling` | `False` | Enable gravitational particle settling. |
+| `use_settling` | `False` | Enable gravitational particle settling; works only with `use_moldiff = True`. |
 | `condense_sp` | `[]` | Species allowed to condense (e.g. `'H2O'`, `'NH3'`, `'S2'`, `'S8'`). |
 | `non_gas_sp` | `[]` | Condensate (non-gaseous) species, excluded from gas-phase mixing ratios. |
 | `r_p` | `{'H2O_l_s': 5e-3}` | Particle radius (cm) per condensate. |
