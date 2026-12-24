@@ -1550,17 +1550,27 @@ def test_a_species_is_held_fixed_only_below_its_cold_trap(
     assert np.all(np.abs(after[held:] / before[held:] - 1) > 1e-6)
 
 
-@pytest.mark.parametrize('relaxed, active', [([], True), (['NH3'], True), (['H2O'], False)])
-def test_relaxation_replaces_the_growth_rate_of_the_listed_species_only(state, relaxed, active):
-    """H2O grows on particles unless H2O itself is in `use_relax`."""
+@pytest.mark.parametrize('relaxed', [[], ['H2O'], ['NH3'], ['H2O', 'NH3']])
+@pytest.mark.parametrize(
+    'sp, reaction, mass', [('H2O', 'H2O -> H2O_l_s', 18.0), ('NH3', 'NH3 -> NH3_l', 17.0)]
+)
+def test_relaxation_replaces_the_growth_rate_of_the_listed_species_only(
+    state, monkeypatch, sp, reaction, mass, relaxed
+):
+    """Particles grow at D m / (rho r^2) (n - n_sat) unless their own gas is in `use_relax`."""
     cfg, var, atm, _, integ, _ = _climate_setup(state)
-    cfg.condense_sp, cfg.use_relax = ['H2O'], relaxed
-    var.conden_re_list, var.Rf[1] = [1], 'H2O -> H2O_l_s'
-    atm.rho_p, atm.r_p = {'H2O_l_s': 1.0}, {'H2O_l_s': 1e-3}
-    atm.sat_p['H2O'] = np.full(NZ, 1e-9)
-    var.y[:, spec_list.index('H2O')] = 1e-3 * atm.n_0
+    gas = spec_list.index('H2O')  # stands for NH3 too, which the CHO network lacks
+    monkeypatch.setattr(op, 'species', [sp if n == gas else x for n, x in enumerate(spec_list)])
+    cfg.condense_sp, cfg.use_relax = [sp], relaxed
+    var.conden_re_list, var.Rf[1] = [1], reaction
+    atm.rho_p, atm.r_p = {f'{sp}_l_s': 1.0}, {f'{sp}_l_s': 1e-3}
+    atm.sat_p[sp] = np.full(NZ, 1e-9)
+    var.y[:, gas] = 1e-3 * atm.n_0
     integ.conden(var, atm)
-    assert np.all((var.k[1] > 0) == active)
+    diffusion = np.append(atm.Dzz[0, gas], atm.Dzz[:, gas])
+    excess = var.y[:, gas] - 1e-9 / kb / atm.Tco
+    growth = 0.0 if sp in relaxed else diffusion * mass / Navo / 1e-3**2 * excess
+    np.testing.assert_allclose(var.k[1], growth, rtol=1e-12)
     np.testing.assert_array_equal(var.k[2], 0.0)
 
 
