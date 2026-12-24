@@ -867,6 +867,25 @@ def test_ros2_is_second_order_against_matrix_exponential(mixed_state):
     assert errors[0] < 1e-8
 
 
+def test_a_fixed_bottom_ratio_is_reached_after_a_few_steps(state):
+    """The bottom layer is divided by its sum after the fixed value is set, so step 1 misses it.
+
+    From a layer of pure H2, 0.00894 of H2O becomes 0.00894 / 1.00894; the next steps close the gap.
+    """
+    cfg, var, atm, para = state
+    cfg.use_fix_sp_bot = {'H2O': 0.00894}
+    var.k = {i: np.zeros(NZ) for i in range(1, nr + 1)}  # transport only
+    var.ymix[:] = 0.0
+    var.ymix[:, spec_list.index('H2')] = 1.0
+    solver, ratios = op.Ros2(cfg), []
+    for _ in range(3):
+        var.y, var.dt = atm.n_0[:, None] * var.ymix, 1e-8
+        solver.solver(var, atm, para)
+        ratios.append(var.ymix[0, spec_list.index('H2O')])
+    assert ratios[0] == pytest.approx(0.00894 / 1.00894, rel=1e-6)
+    assert ratios[2] == pytest.approx(0.00894, rel=1e-5)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('settling', [False, True])
 def test_ros2_molecular_step_conserves_column(mixed_state, settling):
@@ -1426,7 +1445,7 @@ def test_climate_update_recomputes_densities_and_rates_at_the_new_temperature(st
 def test_a_climate_update_too_cold_for_the_viscosity_of_steam_changes_nothing(state):
     """The law for steam starts at 250 K: a colder climate is refused before any state changes."""
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
-    cfg.atm_base, cfg.use_moldiff, cfg.use_settling = 'H2O', False, True
+    cfg.atm_base, cfg.use_settling = 'H2O', True
     cfg.non_gas_sp = ['H2O']  # stands for the condensate, which the CHO network lacks
     atm.rho_p, atm.r_p = {'H2O': 1.0}, {'H2O': 1e-3}
     before = copy.deepcopy((vars(atm), var.y, var.k, var.atom_ini, var.atom_sum))
