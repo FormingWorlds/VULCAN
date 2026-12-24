@@ -324,8 +324,8 @@ def test_a_particle_falls_at_the_stokes_velocity(state):
 
     Reference: the law of Stokes with rho = 1 g cm-3, g = 1000 cm s-2 and the viscosity of H2 at
     300 K and 1 bar, 8.938e-5 g cm-1 s-1 (Lemmon et al., Thermophysical Properties of Fluid
-    Systems, NIST Chemistry WebBook, https://doi.org/10.18434/T4D303). The fit in VULCAN gives
-    8.779e-5, 1.8 % less, which sets the tolerance of 2 %.
+    Systems, NIST Chemistry WebBook, https://doi.org/10.18434/T4D303). The fit of Cloutman (2000),
+    https://doi.org/10.2172/793685, Table 1, gives 8.901e-5, 0.4 % less; the tolerance is 1 %.
     """
     cfg, _, atm, _ = state
     cfg.non_gas_sp = ['H2O']  # stands for the condensate, which the CHO network lacks
@@ -334,7 +334,7 @@ def test_a_particle_falls_at_the_stokes_velocity(state):
     atm.g = 1000.0 + 20.0 * (np.arange(NZ) % 2 - 0.5)  # each pair of layers has a mean of 1000
     build_atm.Atm(cfg).settling_velocity(atm)
     water = spec_list.index('H2O')
-    np.testing.assert_allclose(atm.vs[:, water], -2.0 / 9.0 * 1e-6 * 1000 / 8.938e-5, rtol=0.02)
+    np.testing.assert_allclose(atm.vs[:, water], -2.0 / 9.0 * 1e-6 * 1000 / 8.938e-5, rtol=0.01)
     assert not np.any(np.delete(atm.vs, water, axis=1))
 
 
@@ -1163,11 +1163,88 @@ def test_warm_cross_sections_are_found_from_any_folder(state, tmp_path, monkeypa
     monkeypatch.chdir(tmp_path)
     op.ReadRate(cfg).make_bins_read_cross(var, atm)
     data = np.genfromtxt(f'{CROSS_DIR}CO2/CO2_cross_195K.csv', delimiter=',')
-    inside = (var.bins > 115) & (var.bins < 195)  # covered by this file and the next one
+    inside = (var.bins > 115) & (var.bins < 195)
     expected = np.interp(var.bins[inside], data[:, 0], data[:, 1])
     assert expected.min() > 0
     np.testing.assert_allclose(var.cross_T['CO2'][0, inside], expected, rtol=1e-9)
     assert np.abs(var.cross['CO2'][inside] / expected - 1).max() > 0.5  # the file for 300 K
+
+
+def _cross_sections_at(state, sp, temperature):
+    """Grid [nm], and absorption and photolysis cross sections [cm2] at each temperature [K]."""
+    cfg, var, atm, _ = state
+    cfg.T_cross_sp, cfg.dbin1, cfg.dbin2 = [sp], 1.0, 2.0  # [nm]
+    atm.Tco[:] = 300.0
+    atm.Tco[: len(temperature)] = temperature
+    op.ReadRate(cfg).make_bins_read_cross(var, atm)
+    branches = [var.cross_J_T[key] for key in var.cross_J_T]
+    return var.bins, var.cross_T[sp][: len(temperature)], sum(branches)[: len(temperature)]
+
+
+def _file_at(sp, temperature):
+    """Rows (wavelength [nm], absorption, photolysis [cm2]) of the file of one temperature [K]."""
+    name = f'{sp}_cross.csv' if temperature == 300 else f'{sp}_cross_{temperature}K.csv'
+    return np.genfromtxt(f'{CROSS_DIR}{sp}/{name}', delimiter=',', skip_header=1)
+
+
+@pytest.mark.parametrize(
+    'sp, measured', [('CO2', (150, 170, 420, 800, 1160)), ('H2O', (573, 1540, 1630))]
+)
+def test_a_measured_temperature_takes_its_whole_file(state, sp, measured):
+    """At the temperature of a file, every wavelength of the file has the value of the file.
+
+    The files of one gas start and end at different wavelengths, so the file of the next warmer
+    temperature must not limit the range.
+    """
+    bins, cross, photolysis = _cross_sections_at(state, sp, measured)
+    for layer, temperature in enumerate(measured):
+        data = _file_at(sp, temperature)
+        inside = (bins >= data[0, 0]) & (bins <= data[-1, 0])
+        assert np.count_nonzero(inside) > 15
+        for column, values in ((1, cross), (2, photolysis)):
+            expected = np.interp(bins[inside], data[:, 0], data[:, column])
+            np.testing.assert_allclose(values[layer, inside], expected, rtol=1e-6)
+
+
+@pytest.mark.parametrize(
+    'sp, wavelength, temperature, cold, warm',
+    [
+        ('CO2', 114.0, 180.0, 170, 300),  # the files for 195 and 230 K start above 114 nm
+        ('CO2', 114.0, 195.0, 170, 300),
+        ('CO2', 180.0, 182.5, 170, 195),  # both neighbours have data
+        ('H2O', 150.0, 1540.0, 573, 1630),  # the file for 1540 K starts at 190 nm
+    ],
+)
+def test_a_gap_in_one_file_is_bridged_by_the_nearest_files(
+    state, sp, wavelength, temperature, cold, warm
+):
+    """Between the nearest temperatures with data, log(cross section) is linear in temperature."""
+    bins, cross, _ = _cross_sections_at(state, sp, (temperature,))
+    n = np.argmin(np.abs(bins - wavelength))
+    low, high = (
+        np.interp(bins[n], *_file_at(sp, measured)[:, :2].T) for measured in (cold, warm)
+    )
+    weight = (temperature - cold) / (warm - cold)
+    assert cross[0, n] == pytest.approx(low ** (1 - weight) * high**weight, rel=1e-9, abs=0)
+    assert abs(high / low - 1) > 0.05
+
+
+def test_absorption_of_hot_gas_is_not_given_to_cold_gas(state):
+    """At 228 nm CO2 has a value at 800 K and none at 300 K, where it does not absorb."""
+    bins, cross, _ = _cross_sections_at(state, 'CO2', (200.0, 300.0, 750.0, 800.0))
+    n = np.argmin(np.abs(bins - 228.0))
+    assert np.all(cross[:3, n] < 1e-28)
+    expected = np.interp(bins[n], *_file_at('CO2', 800)[:, :2].T)
+    assert cross[3, n] == pytest.approx(expected, rel=1e-9, abs=0)
+    assert cross[3, n] > 1e-23
+
+
+def test_a_gas_without_warm_cross_sections_is_refused_by_name(state):
+    """`T_cross_sp` needs files for other temperatures; CH4 has none."""
+    cfg, var, atm, _ = state
+    cfg.T_cross_sp = ['CH4']
+    with pytest.raises(ValueError, match='CH4'):
+        op.ReadRate(cfg).make_bins_read_cross(var, atm)
 
 
 # ---------------------------------------------------------------------------
@@ -1361,6 +1438,39 @@ def test_a_climate_update_too_cold_for_the_viscosity_of_steam_changes_nothing(st
         integ.update_climate(cold, var, atm, para, make_atm)
     np.testing.assert_equal((vars(atm), var.y, var.k, var.atom_ini, var.atom_sum), before)
     assert para.climate_dT == []
+
+
+def test_gas_is_held_fixed_only_below_its_cold_trap(mixed_state):
+    """With `fix_species_from_coldtrap_lev`, H2O stays as it is in the 5 layers below the trap."""
+    cfg, var, atm, para, _, make_atm = _climate_setup(mixed_state)
+    cfg.use_condense, cfg.condense_sp, cfg.fix_species = True, ['H2O'], ['H2O']
+    cfg.fix_species_from_coldtrap_lev = True
+    cfg.stop_conden_time, cfg.count_max = -1.0, 1  # hold H2O after the first of two steps
+    cfg.atom_list = ['H', 'O']
+    atm.sat_mix['H2O'] = 1e-9 * (2.0 + np.abs(np.arange(NZ) - 5))  # least in layer 5
+    water, hydrogen = spec_list.index('H2O'), spec_list.index('H2')
+    var.ymix[:] = 0.0
+    var.ymix[:, water] = 1e-3 * np.linspace(1.0, 2.0, NZ)
+    var.ymix[:, hydrogen] = 1.0 - var.ymix[:, water]
+    var.y = atm.n_0[:, None] * var.ymix
+    build_atm.InitialAbun(cfg).ele_sum(var)
+    steps = []
+
+    class Recorded(op.Ros2):
+        def one_step(self, var, atm, para):
+            before = var.y[:, water].copy()
+            result = super().one_step(var, atm, para)
+            steps.append((before, var.y[:, water].copy()))
+            return result
+
+    solver = Recorded(cfg)
+    solver.naming_solver(para)
+    para.start_time = 0.0
+    op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, make_atm)
+    assert atm.conden_min_lev == {'H2O': 5}
+    before, after = steps[1]
+    np.testing.assert_allclose(after[:5], before[:5], rtol=1e-9)
+    assert np.all(np.abs(after[5:] / before[5:] - 1) > 1e-6)
 
 
 @pytest.mark.physics_invariant

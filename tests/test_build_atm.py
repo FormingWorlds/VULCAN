@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pickle
+
 import numpy as np
 import pytest
 import scipy.constants
@@ -9,6 +11,7 @@ import scipy.constants
 from vulcan import Config, build_atm, store
 from vulcan.chem_funs import spec_list
 from vulcan.paths import VULCAN_DIR
+from vulcan.phy_const import kb
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -149,6 +152,67 @@ def test_cold_steam_without_particles_is_accepted():
     make_atm, atm = _layers([240.0, 240.0], atm_base='H2O', non_gas_sp=[])
     make_atm.settling_velocity(atm)
     assert not np.any(atm.vs)
+
+
+def test_particles_without_molecular_diffusion_are_refused():
+    """The solver moves particles only with molecular diffusion, so a run without it must stop."""
+    make_atm, atm = _layers(
+        [300.0, 300.0], use_moldiff=False, use_settling=True, non_gas_sp=['H2O']
+    )
+    atm.rho_p, atm.r_p, atm.g[:] = {'H2O': 1.0}, {'H2O': 1e-3}, 1000.0
+    with pytest.raises(ValueError, match='use_settling = True needs use_moldiff = True'):
+        make_atm.settling_velocity(atm)
+    make_atm.cfg.non_gas_sp = []  # no particles, nothing to refuse
+    make_atm.settling_velocity(atm)
+
+
+@pytest.mark.physics_invariant
+def test_water_has_a_saturation_pressure_at_every_temperature_around_melting():
+    """The laws of ice and liquid meet at 273.0 K, where the pressure is 6.11 mbar."""
+    make_atm, atm = _layers([272.9, 273.0, 273.1], condense_sp=['H2O'])
+    make_atm.sp_sat(atm)
+    pressure = atm.sat_p['H2O']
+    assert pressure[1] == pytest.approx(6112.1, rel=1e-3)  # [dyn cm-2]
+    assert np.all(np.diff(pressure) > 0)
+
+
+def _started(**settings):
+    """Mixing ratios of H2O at the start of a run with 3 layers, and their saturation values."""
+    make_atm, atm = _layers(
+        [1000.0, 190.0, 1000.0],
+        use_condense=True,
+        condense_sp=['H2O'],
+        atom_list=['H', 'O', 'C', 'He'],
+        **settings,
+    )
+    cfg = make_atm.cfg
+    atm.M = atm.n_0 = atm.pco / (kb * atm.Tco)
+    make_atm.sp_sat(atm)
+    var = build_atm.InitialAbun(cfg).ini_y(store.Variables(cfg), atm)
+    return var.ymix[:, spec_list.index('H2O')], atm
+
+
+def test_condensation_starts_from_the_default_configuration():
+    """The cold trap at the start is off by default, and on it dries the layers above it."""
+    mix = {'const_mix': {'H2': 0.999, 'H2O': 0.001}, 'ini_mix': 'const_mix'}
+    x, _ = _started(**mix)
+    np.testing.assert_allclose(x, 0.001, rtol=1e-12)
+    x, atm = _started(use_ini_cold_trap=True, **mix)
+    assert atm.sat_mix['H2O'][1] < 1e-3 / 2
+    np.testing.assert_allclose(x[1:], atm.sat_mix['H2O'][1], rtol=1e-3)
+    assert x[0] == pytest.approx(0.001, rel=1e-12)
+    assert atm.conden_min_lev == {'H2O': 1}
+
+
+def test_a_restart_keeps_the_composition_of_the_file(tmp_path):
+    """The cold trap at the start leaves the composition of an earlier run as it is."""
+    y = np.zeros((3, len(spec_list)))
+    n = Config().P_b / (kb * 190.0)  # [cm-3], so that H2O is far above saturation
+    y[:, spec_list.index('H2')], y[:, spec_list.index('H2O')] = 0.999 * n, 0.001 * n
+    path = tmp_path / 'run.pkl'
+    path.write_bytes(pickle.dumps({'variable': {'species': spec_list, 'y': y}}))
+    x, _ = _started(use_ini_cold_trap=True, ini_mix='vulcan_ini', vul_ini=str(path))
+    np.testing.assert_allclose(x, 0.001, rtol=1e-12)
 
 
 def test_a_boundary_row_without_deposition_velocity_is_refused(tmp_path):
