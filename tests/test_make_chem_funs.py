@@ -267,8 +267,12 @@ LISTED_TWICE = {
 
 
 def _listed_twice(text):
-    """Reversible reactions that stand twice in a network, in the same or the other direction."""
-    listed = LISTED.findall(text.partition('# reverse stops')[0])
+    """Reversible reactions that stand twice in a network, in the same or the other direction.
+
+    As in `op.ReadRate`, the last line that starts with `# reverse stops` ends them.
+    """
+    *_, end = re.finditer('^# reverse stops', text, re.M)
+    listed = LISTED.findall(text[: end.start()])
     first, twice = set(), []
     for reaction in listed:
         sides = frozenset(_sides(reaction))
@@ -291,9 +295,9 @@ def test_no_network_lists_a_reversible_reaction_twice(network):
 def test_a_second_entry_of_a_reaction_is_found(line):
     """Each way to write the CS2 reaction of the 2025 network a second time is found."""
     text = (THERMO / 'SNCHO_photo_network_2025.txt').read_text()
-    assert _listed_twice(text.replace('# 3-body', f'[ {line} ]  1E-11 0. 0.\n# 3-body', 1)) == [
-        line
-    ]
+    added = text.replace('# 3-body', f'[ {line} ]  1E-11 0. 0.\n# 3-body', 1)
+    assert _listed_twice(added) == [line]
+    assert _listed_twice(f'{text}\n[ {line} ]  1E-11 0. 0.\n') == []  # it has no reverse there
 
 
 @pytest.mark.physics_invariant

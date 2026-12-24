@@ -42,11 +42,15 @@ Additional variants live in `thermo/Test_networks/`. The other files in `thermo/
 (thermodynamic polynomials), and `photo_cross/` (UV cross sections).
 
 !!! tip "Confirm a network's elements before using it"
-    Set `atom_list` to the elements of the species in the file (see below); helium needs no
-    entry. The element prefix does not name all of them: `TiSNCHO_photo_network.txt` also holds
-    vanadium, and `NCHO_earth_photo_network.txt` holds argon. Look up the species in
-    `thermo/all_compose.txt`, which has 1 column per element. The first comment line is no guide
-    either: `SNCHO_photo_network.txt` and 3 other `SNCHO` networks call themselves N-C-H-O there.
+    Set `atom_list` to the elements of the reacting species in the file (see below). The prefix
+    does not name all of them: `TiSNCHO_photo_network.txt` also holds vanadium. Look up the
+    species in `thermo/all_compose.txt`, which has 1 column per element. The first comment line
+    is no guide: `SNCHO_photo_network.txt` and 3 other `SNCHO` networks call themselves N-C-H-O.
+
+    Two gases that do not react are special. List helium only to start from equilibrium with
+    your own `He_H` (`use_solar = False`); without the entry, FastChem takes the solar value.
+    Leave out the argon of `NCHO_earth_photo_network.txt`: FastChem has none, and the check of
+    the element totals fails for an element that starts at zero.
 
 ---
 
@@ -101,12 +105,12 @@ and `C` (the activation term) expressed in kelvin. Example:
 !!! note "Reactions are auto-numbered"
     VULCAN **rewrites the network file in place** on each run, prefixing every reaction with a managed integer index (`read_network` in `make_chem_funs.py`). Any leading number you type is overwritten, so just write the `[ ... ] A B C` line and let the code handle indexing. Forward reactions receive odd numbers (1, 3, 5, …).
 
-    With `-n` the file is only read, and the position of a reaction in the file counts, not its printed number. The reactions must stand in the same order as in the file that was compiled.
+    With `-n` the file is only read, and the position of a reaction in the file counts, not its printed number. The reactions must stand in the same order as in the file that was compiled, each with a number in front. VULCAN does not check the order.
 
 !!! warning "Stored results of runs with `-n`"
-    In VULCAN 26.12.02 and earlier, a run with `-n` can hold wrong photolysis rates, because the printed number of a photolysis reaction was taken for its position. This needs a network file with other printed numbers than the compiled one, for example a shipped file that `git checkout` put back. With `SNCHO_photo_network_2025.txt` all 61 photolysis rates then go to other reactions. A run without `-n` is not affected.
+    In VULCAN 26.12.02 and earlier, a run with `-n` can hold wrong photolysis rates, because the printed number of a photolysis reaction was taken for its position. This needs a network file with other printed numbers than the compiled one, for example a shipped file that `git checkout` put back. With `SNCHO_photo_network_2025.txt` all 61 photolysis reactions then have a wrong rate: H2O → H + OH has none, and each of the others has the rate of the reaction above it. A run without `-n` is not affected.
 
-    To check a stored NetCDF file, look at `reaction_type`: in an affected file, `H2O -> H + OH` or another photolysis reaction of the network has the type `thermal`.
+    To check a stored NetCDF file, look at `reaction_type`. If `H2O -> H + OH` or another photolysis reaction of the network has the type `thermal`, the file is affected. The opposite is no proof: when only numbers inside the photolysis section are exchanged, every label is right and the rates are wrong. In doubt, run again without `-n`.
 
 ### Reaction sections
 

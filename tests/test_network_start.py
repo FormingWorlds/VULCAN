@@ -32,6 +32,7 @@ cfg = vulcan.Config()
 cfg.network = network
 cfg.atom_list = ['H', 'O', 'C', 'N', 'S']
 cfg.nz = 10
+cfg.P_b, cfg.P_t = 1e7, 0.1  # dyn cm-2; the solver accepts the first step of this column
 cfg.output_dir, cfg.plot_dir = out_dir, out_dir + 'plot/'
 cfg.plot_TP = cfg.use_live_plot = cfg.use_plot_end = cfg.use_plot_evo = False
 cfg.save_type = ['netcdf']
@@ -62,27 +63,21 @@ def package(tmp_path_factory):
     shutil.copytree(Path(VULCAN_DIR) / 'fastchem_vulcan', tree / 'fastchem_vulcan')
     for name in ('thermo', 'atm'):
         (tree / name).symlink_to(Path(VULCAN_DIR) / name)
-    (folder / 'out').mkdir()
+    out = folder / 'out'
+    out.mkdir()
 
     def run(name):
         network_file = shutil.copy(Path(THERMO_DIR) / NETWORK, folder)
         done = subprocess.run(
-            [
-                sys.executable,
-                '-c',
-                _START_SCRIPT,
-                str(tree),
-                network_file,
-                f'{folder}/out/',
-                name,
-            ],
+            [sys.executable, '-c', _START_SCRIPT, str(tree), network_file, f'{out}/', name],
             env=os.environ
             | {'PYTHONPATH': str(tree / 'src'), 'OMP_NUM_THREADS': '1', 'MPLBACKEND': 'Agg'},
             capture_output=True,
             text=True,
         )
         assert done.returncode == 0, done.stderr[-2000:]
-        return folder / 'out' / f'{name}.nc'
+        assert 'Clipping negative solutions' not in done.stdout + done.stderr
+        return out / f'{name}.nc'
 
     return tree, run
 
@@ -110,6 +105,7 @@ def test_the_model_starts_with_the_2025_sulfur_network(package, first_run):
         mass = dict(zip(ds['species'][:], ds['molecular_mass'][:]))  # g/mol
         start = dict(zip(ds['species'][:], ds['N_gas_ini'][:].T))  # cm-3 in each layer
         gas = ds['number_density_total'][:]  # cm-3
+        pressure = ds['p'][:]  # dyn cm-2
         h2cs = ds['N_gas'][:, list(ds['species'][:]).index('H2CS')]
         photolysis = list(ds['reaction_equation'][:]).index('H2CS -> H2 + CS')
         assert np.all(ds['rate_coefficient'][:, photolysis] > 1e-6)  # s-1
@@ -119,6 +115,7 @@ def test_the_model_starts_with_the_2025_sulfur_network(package, first_run):
                 for density in ('N_gas_ini', 'N_gas')
             )
             assert after == pytest.approx(before, rel=1e-10)
+    np.testing.assert_allclose(equilibrium['P'], pressure / 1e6, rtol=1e-3)  # bar
     for sp, column in (('CH3CCH', 'CH3C2H'), ('CH2CCH2', 'C3H4')):
         np.testing.assert_allclose(start[sp], equilibrium[column] * gas, rtol=1e-6)
     assert np.all((start['CH3CCH'] > start['CH2CCH2']) & (start['CH2CCH2'] > 0))
@@ -147,7 +144,10 @@ def test_compiled_chemistry_gives_each_photolysis_reaction_its_own_rate(package,
             forward = range(0, len(names), 2)  # each reaction is followed by its reverse
             rates.append({names[i]: k[:, i] for i in forward if names[i] in listed})
             labelled = {names[i] for i in forward if types[i] == 'photolysis'}
-    assert rates[0].keys() == listed
-    different = [r for r in sorted(listed) if not np.allclose(*(k[r] for k in rates), 1e-12, 0)]
+            assert labelled == listed
+    compiled, reused = rates
+    assert compiled.keys() == listed
+    different = [
+        r for r in listed if not np.allclose(compiled[r], reused[r], rtol=1e-12, atol=0)
+    ]
     assert different == []
-    assert labelled == listed  # in the run with the compiled chemistry

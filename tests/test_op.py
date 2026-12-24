@@ -1662,7 +1662,6 @@ def test_photo_reactions_are_numbered_by_row(state, tmp_path):
     are only written there, and here every row prints 7.
     """
     cfg, _, atm, _ = state
-    cfg = copy.deepcopy(cfg)
     with open(cfg.network) as f:
         text = f.read().rstrip('\n') + '\n' + _ION_SECTION.format(*[7] * len(_ION_SPECIES))
     rows = [line for line in text.splitlines() if line.strip() and line[0] != '#']
@@ -1672,13 +1671,16 @@ def test_photo_reactions_are_numbered_by_row(state, tmp_path):
     var = store.Variables(cfg)  # built before use_ion: the electron is not in this network
     cfg.use_ion = True
     var = op.ReadRate(cfg).read_rate(var, atm)
-    branches = var.pho_rate_index | {('ion', *b): i for b, i in var.ion_rate_index.items()}
-    assert len(branches) == len(rows) - rows.index(
-        next(r for r in rows if '[ H2O -> H + OH' in r)
-    )
-    for (*_, sp, branch), number in branches.items():
-        columns = rows[number // 2].partition(']')[2].split()
-        assert columns[:2] == [sp, str(branch)]
+    first_photo = next(i for i, row in enumerate(rows) if '[ H2O -> H + OH ' in row)
+    first_ion = len(rows) - len(_ION_SPECIES)
+    for index, start, stop in (
+        (var.pho_rate_index, first_photo, first_ion),
+        (var.ion_rate_index, first_ion, len(rows)),
+    ):
+        branches = [row.partition(']')[2].split()[:2] for row in rows[start:stop]]
+        forward = range(2 * start + 1, 2 * stop, 2)  # forward reactions are 1, 3, 5, ...
+        assert index == {(sp, int(n)): i for (sp, n), i in zip(branches, forward, strict=True)}
+    assert set(var.Rindx.values()) == {7}  # the printed number is kept as it is
 
 
 _CHEM_FUNS_SCRIPT = """
