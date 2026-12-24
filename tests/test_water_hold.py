@@ -13,7 +13,7 @@ from vulcan import Config, build_atm, op, run_vulcan, store
 from vulcan.build_atm import compo, compo_row
 from vulcan.chem_funs import chemdf, ni, nr, spec_list
 from vulcan.phy_const import Navo, kb
-from vulcan.water_hold import check_hold_config, layer_heights
+from vulcan.water_hold import check_hold_config, cloud_layers, layer_heights
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -571,6 +571,19 @@ def test_a_large_change_of_the_deep_water_gives_a_warning(tmp_path, caplog, fact
     assert f'changed by {factor - 1.0:+.1%}' in last.message
 
 
+def test_the_report_counts_the_molecules_below_the_cloud(tmp_path):
+    """Water that leaves the lowest, densest layer counts more than the mean over the layers."""
+    _, solver, var, atm, _, _ = _start(tmp_path)
+    low = slice(0, solver.water_hold.below[0] + 1)
+    column = layer_heights(atm)[low] * var.y[low, H2O]  # [cm-2]
+    moved = 0.5 * var.y[0, H2O]
+    var.y[0, H2O] -= moved
+    var.y[0, CO] += moved
+    lost = -0.5 * column[0] / column.sum()
+    assert abs(lost) > 1.5 * 0.5 / column.size
+    assert solver.water_hold.report(var, atm) == pytest.approx(lost, rel=1e-9)
+
+
 # ---------------------------------------------------------------------------
 # Refused settings
 # ---------------------------------------------------------------------------
@@ -614,6 +627,13 @@ def test_clouds_in_any_order_and_a_cloud_of_one_layer_are_held(tmp_path):
     solver = _start(tmp_path, hold_water_clouds=clouds)[1]
     assert [list(held) for held in solver.water_hold.clouds] == [[9], [11]]
     assert _start(tmp_path, hold_water_clouds=[])[1].water_hold is None
+
+
+def test_a_cloud_includes_the_layers_at_its_limits():
+    """A layer whose centre has exactly the pressure of the base or of the trap is held."""
+    pco, dry = np.array([1e6, 1e5, 1e4, 1e3, 1e2]), np.zeros(5)
+    assert [list(held) for held in cloud_layers([(1e5, 1e3)], pco, dry)] == [[1, 2, 3]]
+    assert [list(held) for held in cloud_layers([(1e4, 1e4)], pco, dry)] == [[2]]
 
 
 @pytest.mark.parametrize('base', [2 * P_BOTTOM, 1.01 * P_LAYERS[0]])
