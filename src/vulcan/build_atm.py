@@ -105,6 +105,25 @@ def saturation_mixing_ratio(cfg: Config, atm, sp: str) -> np.ndarray:
     return sat_mix
 
 
+def cold_trap_level(sat_mix: np.ndarray, saturated: np.ndarray) -> int:
+    """
+    Cold trap of a gas: the lowest layer with its smallest saturation mixing ratio.
+
+    Parameters
+    ----------
+    sat_mix : np.ndarray
+        Saturation mixing ratio, shape (nz,) [dimensionless].
+    saturated : np.ndarray
+        True in the layers where the gas is saturated, at least 1; the others do not count.
+
+    Returns
+    -------
+    int
+        Index of the layer.
+    """
+    return int(np.argmin(np.where(saturated, sat_mix, np.inf)))
+
+
 class InitialAbun(object):
     """
     Initial composition of the atmosphere, chosen by `Config.ini_mix`.
@@ -493,14 +512,10 @@ class InitialAbun(object):
                             data_var.y[:, species.index(sp)],
                         )
 
-                        if list(
-                            data_var.y[conden_status, species.index(sp)]
-                        ):  # if it condenses
-                            min_sat = np.amin(
-                                data_atm.sat_mix[sp][conden_status]
-                            )  # the mininum value of the saturation p within the saturation region
-                            conden_min_lev = np.where(data_atm.sat_mix[sp] == min_sat)[0][0]
-
+                        if conden_status.any():  # if it condenses
+                            conden_min_lev = cold_trap_level(
+                                data_atm.sat_mix[sp], conden_status
+                            )
                             data_atm.conden_min_lev[sp] = conden_min_lev
 
                             log.debug(

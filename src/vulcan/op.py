@@ -38,7 +38,13 @@ import scipy
 from scipy import interpolate
 
 from vulcan import plot
-from vulcan.build_atm import compo, compo_row, saturation_mixing_ratio, steam_viscosity
+from vulcan.build_atm import (
+    cold_trap_level,
+    compo,
+    compo_row,
+    saturation_mixing_ratio,
+    steam_viscosity,
+)
 from vulcan.climate import max_relative_change, regrid_kzz, regrid_temperature
 from vulcan.config import Config
 from vulcan.paths import CROSS_DIR
@@ -139,16 +145,15 @@ def cross_at_temperature(raw, column, bins, temperature):
     Raises
     ------
     ValueError
-        If a file has a cross section that is negative or not a number.
+        If a file has a cross section that is negative or not a finite number.
     """
-    bins = np.round(bins, 6)  # a grid of 0.1 nm steps gives 230.0000000000002 nm
     measured = np.array(sorted(raw), dtype=float)
     log_cross = np.empty((measured.size, bins.size))
     covered = np.empty((measured.size, bins.size), dtype=bool)
     for row, T in enumerate(sorted(raw)):
         ld = raw[T]['lambda']
-        if not np.all(raw[T][column] >= 0):
-            raise ValueError(f'the {column} cross section at {T} K is negative or missing')
+        if not np.all((raw[T][column] >= 0) & np.isfinite(raw[T][column])):
+            raise ValueError(f'the {column} cross section at {T} K is negative or not a number')
         on_bins = interpolate.interp1d(ld, raw[T][column], bounds_error=False, fill_value=0)(
             bins
         )
@@ -1133,6 +1138,10 @@ class Integration(object):
             ):
                 # updating the condensation rates
                 var = self.conden(var, atm)
+                if 'H2O' in self.cfg.use_relax:
+                    var = self.h2o_conden_evap_relax(var, atm)
+                if 'NH3' in self.cfg.use_relax:
+                    var = self.nh3_conden_evap_relax(var, atm)
 
                 if self.cfg.fix_species and var.t > self.cfg.stop_conden_time:
                     if not para.fix_species_start:  # switch to run for the first time
@@ -1162,17 +1171,10 @@ class Integration(object):
                                     conden_status = var.y[:, species.index(sp)] >= sat_rho
                                     atm.conden_status = conden_status
 
-                                    if list(
-                                        var.y[conden_status, species.index(sp)]
-                                    ):  # if it condenses
-                                        min_sat = np.amin(
-                                            atm.sat_mix[sp][conden_status]
-                                        )  # the mininum value of the saturation p within the saturation region
-                                        atm.min_sat = min_sat
-                                        conden_min_lev = int(
-                                            np.where(atm.sat_mix[sp] == min_sat)[0][0]
+                                    if conden_status.any():  # if it condenses
+                                        atm.conden_min_lev[sp] = cold_trap_level(
+                                            atm.sat_mix[sp], conden_status
                                         )
-                                        atm.conden_min_lev[sp] = conden_min_lev
                                         log.debug(
                                             sp
                                             + ' is now fixed from '
@@ -1187,13 +1189,6 @@ class Integration(object):
 
                     else:
                         pass  # do nothing after fix_species has started
-
-                # this is inside the fix_species_start == False loop
-                if self.cfg.use_relax:
-                    if 'H2O' in self.cfg.use_relax:
-                        var = self.h2o_conden_evap_relax(var, atm)
-                    if 'NH3' in self.cfg.use_relax:
-                        var = self.nh3_conden_evap_relax(var, atm)
 
             if (
                 para.count % self.cfg.update_frq == 0

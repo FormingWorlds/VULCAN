@@ -55,9 +55,9 @@ The diffusion-limited flux in `update_phi_esc` is computed as
 `-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·T[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative; its magnitude is
 capped at `max_flux` to keep the escape rate bounded.
 
-The solver sets the fixed values after each step and then divides each mixing ratio in the bottom layer by their sum. If the layer
-has no H$_2$O at the start, this sum is above 1 after the first step, so a target of 0.00894 gives 0.00886. After 3 steps the ratio is
-0.00894. A larger target takes more steps, about 10 for a target of 0.5. While the chemistry changes the number of molecules in the layer,
+The solver sets the fixed values after each step and then divides each mixing ratio in the bottom layer by their sum. Take a layer
+of pure H$_2$ in which only H$_2$O is fixed, at 0.00894. After the first step the sum is 1.00894, so the ratio is 0.00886. After 3 steps
+it is 0.00894. A larger target takes more steps, about 10 for a target of 0.5. While the chemistry changes the number of molecules in the layer,
 small differences remain: 0.03 % in a test at 1500 K. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
 low by the share of the other gases that the chemistry forms, 0.2 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
 
@@ -66,7 +66,7 @@ replaces the first: H$_2$SO$_4$ gets no prescribed flux, and it leaves the botto
 
 A constant-flux term contributes nothing to the Jacobian, but the deposition term **does**
 and is therefore included on the diagonal of the left-hand-side matrix in every `lhs_jac_*`
-variant. When all bottom-layer species are held fixed (`solver_fix_all_bot`,
+variant that lets the bottom layer change. When all bottom-layer species are held fixed (`solver_fix_all_bot`,
 `lhs_jac_*_fix_all_bot`), the entire bottom column of the Jacobian is zeroed and the layer
 is reset to its initial (equilibrium) composition each step.
 
