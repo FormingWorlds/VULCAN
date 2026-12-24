@@ -123,5 +123,5 @@ def test_condensation_settings_that_can_work_are_accepted(settings):
     for key, val in settings.items():
         setattr(cfg, key, val)
     before = copy.deepcopy(vars(cfg))
-    check_condensation_config(cfg)
+    assert check_condensation_config(cfg) is None
     assert vars(cfg) == before
