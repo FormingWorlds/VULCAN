@@ -38,7 +38,7 @@ clouds = st.lists(st.one_of(anything, st.lists(anything, max_size=3)), max_size=
 
 def _is_pressure(value):
     number = type(value) in (int, float, np.float64)
-    return number and value == value and 0 < value < float('inf')
+    return number and 0 < value < 1e30
 
 
 @settings(deadline=None, max_examples=300)
@@ -51,6 +51,8 @@ def _is_pressure(value):
 @example(value=[[np.inf, 1e4]])
 @example(value=[[np.nan, 1e4]])
 @example(value=[[1e4, np.nan]])
+@example(value=[[10**400, 1e4]])
+@example(value=[[np.float64(1e4), 10**400]])
 def test_the_clouds_are_pairs_of_pressures_or_refused(value):
     """Every value either is a list of (base, trap) with base >= trap > 0, or gives a ValueError."""
     valid = isinstance(value, list) and all(
