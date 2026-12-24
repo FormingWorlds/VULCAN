@@ -48,6 +48,28 @@ compo = np.genfromtxt(COM_FILE, names=True, dtype=type_list)
 compo_row = list(compo['species'])
 
 
+def steam_viscosity(temperature: np.ndarray) -> np.ndarray:
+    """
+    Dynamic viscosity of steam in the limit of low density.
+
+    Eq. 11 of the IAPWS release R12-08 (2008), https://iapws.org/relguide/viscosity.html. The
+    release holds from 273.16 to 1173.15 K; this term stays reasonable from 250 to 2500 K.
+
+    Parameters
+    ----------
+    temperature : np.ndarray
+        Temperature [K].
+
+    Returns
+    -------
+    np.ndarray
+        Viscosity [g cm-1 s-1].
+    """
+    t = temperature / 647.096  # critical temperature [K]
+    series = 1.67752 + 2.20462 / t + 0.6366564 / t**2 - 0.241605 / t**3
+    return 100.0 * np.sqrt(t) / series * 1e-5  # micropascal second to g cm-1 s-1
+
+
 def saturation_mixing_ratio(cfg: Config, atm, sp: str) -> np.ndarray:
     """
     Saturation mixing ratio of a condensing species on each layer.
@@ -1005,9 +1027,10 @@ class Atm(object):
         Set the terminal (Stokes) settling velocity of the non-gaseous species.
 
         vs = -2/9 rho_p r_p^2 g / eta on each interface, with g averaged over the two layers
-        and eta = a T^n / (b + T) [g cm-1 s-1] the dynamic viscosity of the `Config.atm_base`
-        gas in the layer above, from Cloutman (Table 1); CO2 uses the N2 values. Called by
-        `f_mu_dz` and again after each climate update.
+        and eta [g cm-1 s-1] the dynamic viscosity of the `Config.atm_base` gas in the layer
+        above: a T^n / (b + T) with the values of Cloutman (2000), Table 1, for N2, H2 and O2,
+        and `steam_viscosity` for H2O. CO2 uses the N2 values. Called by `f_mu_dz` and again
+        after each climate update.
 
         Parameters
         ----------
@@ -1038,16 +1061,15 @@ class Atm(object):
             na = 1.52
             a = 1.186e-5
             b = 86.54
-        elif self.cfg.atm_base == 'H2O':
-            na = 1.5
-            a = 1.6e-5
-            b = 0
         elif self.cfg.atm_base == 'O2':
             na = 1.46
             a = 2.294e-5
             b = 164.4
 
-        dmu = a * data_atm.Tco**na / (b + data_atm.Tco)  # g cm-1 s-1 dynamic viscosity
+        if self.cfg.atm_base == 'H2O':
+            dmu = steam_viscosity(data_atm.Tco)
+        else:
+            dmu = a * data_atm.Tco**na / (b + data_atm.Tco)  # g cm-1 s-1 dynamic viscosity
 
         for sp in self.cfg.non_gas_sp:
             try:
@@ -1277,14 +1299,14 @@ class Atm(object):
 
         With `use_topflux`, `top_BC_flux_file` gives a species and its flux per line. With
         `use_botflux`, `bot_BC_flux_file` gives a species, its flux and its deposition
-        velocity; with `use_fix_sp_bot`, the fourth column of that file is the fixed
-        mixing ratio.
+        velocity; further columns are ignored. The solver takes fixed mixing ratios from
+        `Config.use_fix_sp_bot`.
 
         Parameters
         ----------
         atm : store.AtmData
-            Sets `top_flux` and `bot_flux` [cm-2 s-1] (positive into the atmosphere),
-            `bot_vdep` [cm s-1] and `bot_fix_sp` [dimensionless].
+            Sets `top_flux` and `bot_flux` [cm-2 s-1] (positive into the atmosphere) and
+            `bot_vdep` [cm s-1].
         """
         # read in the const top BC
         if self.cfg.use_topflux:
@@ -1304,15 +1326,6 @@ class Atm(object):
                         li = line.split()
                         atm.bot_flux[species.index(li[0])] = li[1]
                         atm.bot_vdep[species.index(li[0])] = li[2]
-
-        # using fixed-mixing-ratio BC
-        if self.cfg.use_fix_sp_bot:
-            log.info('Using the prescribed fixed bottom mixing ratios.')
-            with open(self.cfg.bot_BC_flux_file) as f:
-                for line in f.readlines():
-                    if not line.startswith('#') and line.strip():
-                        li = line.split()
-                        atm.bot_fix_sp[species.index(li[0])] = li[3]
 
     # TEST condensation
     def sp_sat(self, atm):
@@ -1436,9 +1449,9 @@ class Atm(object):
                 atm.sat_p[sp] = np.exp(a + b / (atm.Tco + c))
 
             elif sp == 'H2S':
-                # from Giauque and Blue(1936) in cmHg (adoped in Atreya's book)
+                # from Giauque and Blue (1936) in cm Hg (adopted in Atreya's book)
                 h2s_ice_log10 = -1329.0 / T + 9.28588 - 0.0051263 * T  # 164.9 <= T <= 187.6
                 h2s_l_log10 = -1145.0 / T + 7.94746 - 0.00322 * T  # 187.6 < T <= 213.2
 
                 saturate_p = 10 ** ((T <= 187.6) * h2s_ice_log10 + (T > 187.6) * h2s_l_log10)
-                atm.sat_p[sp] = saturate_p * 0.001333 * 1.0e6
+                atm.sat_p[sp] = saturate_p * 1.01325e6 / 76.0  # 76 cm Hg are 1 atm

@@ -675,7 +675,7 @@ class ReadRate(object):
             # reading in temperature dependent cross sections
             if sp in self.cfg.T_cross_sp:
                 T_list = []
-                for temp_file in os.listdir('thermo/photo_cross/' + sp + '/'):
+                for temp_file in os.listdir(CROSS_DIR + sp):
                     if temp_file.startswith(sp) and temp_file.endswith('K.csv'):
                         temp = temp_file
                         temp = temp.replace(sp, '')

@@ -73,8 +73,8 @@ def test_h2s_saturates_at_its_triple_and_boiling_points(validation_plot):
             label='triple and boiling point',
         )
         ax.set_xlabel('Temperature [K]')
-        ax.set_ylabel(r'Saturation pressure of H$_2$S [bar]')
-        ax.legend(loc='lower right')
+        ax.set_ylabel('Saturation pressure [bar]')
+        ax.legend(loc='lower left', bbox_to_anchor=(0.0, 1.0), ncol=2)
         return fig
 
     validation_plot(figure, 'saturation_h2s')
@@ -101,8 +101,8 @@ def test_steam_has_the_viscosity_of_the_iapws_release(validation_plot):
         ax.plot(fine, 1e4 * 1.6e-5 * fine**0.5, ':', label=r'$1.6\times10^{-5}\,T^{1/2}$')
         ax.plot(temperature, 1e4 * known, 'o', mfc='none', label='IAPWS R12-08, Table 4')
         ax.set_xlabel('Temperature [K]')
-        ax.set_ylabel(r'Viscosity of steam [$10^{-4}$ g cm$^{-1}$ s$^{-1}$]')
-        ax.legend(loc='lower right')
+        ax.set_ylabel(r'Viscosity [$10^{-4}$ g cm$^{-1}$ s$^{-1}$]')
+        ax.legend(loc='lower left', bbox_to_anchor=(0.0, 1.0), ncol=2)
         return fig
 
     validation_plot(figure, 'viscosity_steam')
