@@ -61,17 +61,6 @@ jobs:
         if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' }}
         run: python tools/agents/check_agents_md.py
 
-      - name: Check the tiers and the quality of the tests
-        if: ${{ matrix.python-version == '3.13' }}
-        run: |
-          bash tools/validate_test_structure.sh
-          python tools/check_test_quality.py --check
-          base=HEAD^1:tools/test_quality_baseline.json
-          if git cat-file -e "$base"; then
-            git show "$base" > base_counts.json
-            python tools/check_test_quality.py --check --base-file base_counts.json
-          fi
-
       # The checkout of a pull request is a merge commit; its first parent is the base branch
       - name: Find the commit to compare with
         if: ${{ matrix.python-version == '3.13' }}
@@ -89,6 +78,17 @@ jobs:
         run: |
           set -o pipefail
           git show "$BASE:pyproject.toml" | python tools/check_coverage_floor.py -
+
+      - name: Check the tiers and the quality of the tests
+        if: ${{ matrix.python-version == '3.13' }}
+        run: |
+          bash tools/validate_test_structure.sh
+          python tools/check_test_quality.py --check
+          stored=$(git ls-tree "$BASE" tools/test_quality_baseline.json)
+          if [ -n "$stored" ]; then
+            git show "$BASE:tools/test_quality_baseline.json" > base_counts.json
+            python tools/check_test_quality.py --check --base-file base_counts.json
+          fi
 
       - name: Compile fastchem
         run: |
