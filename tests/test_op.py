@@ -1561,18 +1561,20 @@ def test_a_species_is_held_fixed_only_below_its_cold_trap(mixed_state, sat_mix, 
     assert np.all(np.abs(after[held:] / before[held:] - 1) > 1e-6)
 
 
-def test_the_held_amount_includes_the_last_relaxation(mixed_state, monkeypatch):
+@pytest.mark.parametrize('sp', ['H2O', 'NH3'])
+def test_the_held_amount_includes_the_last_relaxation(mixed_state, monkeypatch, sp):
     """The step that starts to hold a condensate keeps what relaxation adds to it in that step."""
-    water = spec_list.index('H2O')
+    condensate = spec_list.index('H2O')
 
     def grow(self, var, atm):
-        var.y[:, water] *= 2.0
-        var.ymix[:, water] *= 2.0
+        var.y[:, condensate] *= 2.0
+        var.ymix[:, condensate] *= 2.0
         return var
 
-    monkeypatch.setattr(op.Integration, 'h2o_conden_evap_relax', grow)
-    _, before, after = _held_after_one_step(mixed_state, use_relax=['H2O'])
+    monkeypatch.setattr(op.Integration, f'{sp.lower()}_conden_evap_relax', grow)
+    _, before, after = _held_after_one_step(mixed_state, use_relax=[sp])
     np.testing.assert_allclose(after, before, rtol=1e-9)
+    assert before[0] == pytest.approx(2e-3 * mixed_state[2].n_0[0], rel=1e-2)
 
 
 @pytest.mark.parametrize('relaxed', [[], ['H2O'], ['NH3'], ['H2O', 'NH3']])
