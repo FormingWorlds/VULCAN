@@ -400,13 +400,13 @@ def test_ch2cn_hydrogen_addition_follows_kinetics(network, tmp_path, request):
 def test_cs2_loss_follows_the_shock_tube_rate(tmp_path, validation_plot, monkeypatch):
     """The 2025 network destroys CS2 with H within a factor of 2 of the measured rate.
 
-    Reference: Woiki and Roth (1996), Israel J. Chem. 36, 279,
+    Reference: Woiki and Roth (1996), Israel J. Chem. 36, 279, Eq. 4 on p. 283,
     https://doi.org/10.1002/ijch.199600039, k = 1.4 10^15 exp(-9250 / T) cm3 mol-1 s-1 for
-    CS2 + H -> SH + CS at 1170 to 1830 K. The 2025 file lists SH + CS -> CS2 + H, so its rate
-    of the measured direction is the reverse rate, from the Gibbs energies. The older file
-    lists the measured direction, more than 40 times too slow.
+    CS2 + H -> SH + CS at 1170 to 1810 K, with an uncertainty of about 20 %. The 2025 file lists
+    SH + CS -> CS2 + H, so its rate of the measured direction is the reverse rate, from the Gibbs
+    energies. The older file lists the measured direction, more than 40 times too slow.
     """
-    tco = np.linspace(1170.0, 1830.0, 7)
+    tco = np.linspace(1170.0, 1810.0, 7)
     fit = 1.4e15 / N_A * np.exp(-9250 / tco)  # [cm3 s-1]
     density = np.full(7, 1e18)  # [M] in cm-3
 
@@ -429,7 +429,15 @@ def test_cs2_loss_follows_the_shock_tube_rate(tmp_path, validation_plot, monkeyp
 
         fig, ax = plt.subplots(figsize=(6.4, 4.2), layout='constrained')
         ax.fill_between(tco, fit / 2, fit * 2, alpha=0.2, color='C1', label='factor of 2')
-        ax.semilogy(tco, fit, 'o', mfc='none', color='C1', label='Woiki & Roth (1996), fit')
+        ax.errorbar(
+            tco,
+            fit,
+            0.2 * fit,
+            fmt='o',
+            mfc='none',
+            color='C1',
+            label='Woiki & Roth (1996), fit',
+        )
         ax.semilogy(tco, rate, '-', color='C0', label='2025 network')
         ax.semilogy(tco, older, '--', color='C3', label='older network')
         ax.set_xlabel('Temperature [K]')
