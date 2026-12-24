@@ -21,6 +21,33 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 `thermo/CHO_photo_network.txt`) and `config.atom_list`. The reaction files live under
 `thermo/` in the repository.
 
+## The two sulfur networks of PROTEUS
+
+Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the default of PROTEUS. `SNCHO_photo_network.txt` is the older file, for repeats of earlier runs.
+
+The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. It has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
+
+The 2025 file adds 26 reactions, among them the chemistry of thioformaldehyde (H$_2$CS), and it treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). 6 reactions stand only in the older file (M is a collision partner, any other molecule of the gas):
+
+| Reaction in the older file | In the 2025 file |
+|---|---|
+| CS$_2$ + H → SH + CS | replaced by SH + CS → CS$_2$ + H; the reverse, which VULCAN computes, destroys CS$_2$ faster |
+| CH$_3$ + C$_2$H$_2$ → C$_3$H$_4$ + H | replaced: the same reaction gives allene, and the reverse of CH$_3$CCH + H → C$_2$H$_2$ + CH$_3$ gives propyne |
+| C$_3$H$_3$ + H + M → C$_3$H$_4$ + M | replaced, for each isomer |
+| CH$_2$ + C$_2$H$_2$ + M → C$_3$H$_4$ + M | replaced, gives propyne |
+| NH$_3$ + CH → NH$_2$ + CH$_2$ | removed: at 20 to 320 K, 96 % of CH + NH$_3$ gives H$_2$CNH + H in the calculations of Blitz et al. (2012)[^cite-blitz2012]. The file does not list that reaction either |
+| C$_3$H$_4$ + SH → C$_3$H$_3$ + H$_2$S | missing for both isomers |
+
+In hot, deep gas the H$_2$CS reactions keep CS and CS$_2$ close to equilibrium with CH$_4$ and H$_2$S. Where CO turns into CH$_4$ too slowly, CH$_4$ falls below its equilibrium with CO, and the 2025 file then gives less CS and CS$_2$ than the older one. In a PROTEUS atmosphere rich in CO and H$_2$, with a surface at 1987 K and 105 bar, CS$_2$ at 1 bar is 6 times lower. Without the H$_2$CS reactions the value there differs from that of the older file by 0.1 %. At 1 microbar, CS$_2$ is 4 times higher with the 2025 file.
+
+### Limits of the 2025 file
+
+- **C$_3$H$_4$ and SH.** The last row of the table is a real reaction (Zeng et al. (2016)[^cite-zeng2016]). Without it, SH does not destroy propyne and allene. How much this changes their amounts is not tested.
+- **Source of the CS$_2$ rate.** The file names "KIDA/Alzueta+19" for SH + CS → CS$_2$ + H. Alzueta et al. (2019)[^cite-alzueta2019] form CS$_2$ from HCS with S or S$_2$ and do not give this rate.
+- **Slow steps in cold gas with nitrogen and sulfur.** Both files give S + CN → N + CS without an energy barrier, although it absorbs 36 kJ mol$^{-1}$. VULCAN computes the reverse rate from the equilibrium constant and gets 0.06 cm$^3$ s$^{-1}$ at 200 K, the lowest temperature of the Gibbs energies. Collisions allow about 10$^{-10}$ cm$^3$ s$^{-1}$. The time step can then stay near 0.01 s for thousands of steps. This happened with the 2025 file in 1 of 2 runs of a cold column rich in CO$_2$; with the reaction turned around, the median step of a short run was 83 s. The log shows it: `Elapsed time` hardly grows.
+- **Start from equilibrium.** FastChem has no data for H$_2$CS, so a run with `ini_mix = 'eq'` starts without it. The log names each species that FastChem lacks.
+- **Water.** The file lets H$_2$O condense. This acts only with `use_condense`, see [Condensation and rainout](condensation.md).
+
 ## Rate coefficients
 
 Forward rate coefficients follow the generalised Arrhenius equation:
@@ -115,6 +142,10 @@ involving the selected species are retained. Unlike Gibbs-minimization equilibri
 care is needed to keep important trace intermediates in the subset.
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
+[^cite-blitz2012]: M. A. Blitz, D. Talbi, P. W. Seakins, I. W. M. Smith, *[Rate Constants and Branching Ratios for the Reaction of CH Radicals with NH3: A Combined Experimental and Theoretical Study](https://doi.org/10.1021/jp209383t)*, The Journal of Physical Chemistry A, 116, 5877-5885, 2012.
+[^cite-yang2026]: J. Yang, V. Nagpal, M. Zhang, et al., *[Photochemical Production of CS2 in Temperate-to-Warm Gas Giant Exoplanet Atmospheres](https://arxiv.org/abs/2606.23820)*, arXiv:2606.23820, 2026.
+[^cite-zeng2016]: Z. Zeng, M. Altarawneh, I. Oluwoye, P. Glarborg, B. Z. Dlugogorski, *[Inhibition and Promotion of Pyrolysis by Hydrogen Sulfide (H2S) and Sulfanyl Radical (SH)](https://doi.org/10.1021/acs.jpca.6b09357)*, The Journal of Physical Chemistry A, 120, 8941-8948, 2016.
+[^cite-alzueta2019]: M. U. Alzueta, R. Pernía, M. Abián, Á. Millera, R. Bilbao, *[CH3SH conversion in a tubular flow reactor. Experiments and kinetic modelling](https://doi.org/10.1016/j.combustflame.2019.01.017)*, Combustion and Flame, 203, 23-30, 2019.
 [^cite-jasper2007]: A. W. Jasper, S. J. Klippenstein, L. B. Harding, B. Ruscic, *[Kinetics of the Reaction of Methyl Radical with Hydroxyl Radical and Methanol Decomposition](https://doi.org/10.1021/jp067585p)*, The Journal of Physical Chemistry A, 111, 3932-3950, 2007. [SciX](https://scixplorer.org/abs/2007JPCA..111.3932J/abstract).
 [^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
 [^cite-frenklach2002]: M. Frenklach, *[Reaction mechanism of soot formation in flames](https://doi.org/10.1039/b110045a)*, Physical Chemistry Chemical Physics, 4, 2028-2037, 2002. [SciX](https://scixplorer.org/abs/2002PCCP....4.2028F/abstract).
