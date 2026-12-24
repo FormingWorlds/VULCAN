@@ -40,6 +40,9 @@ The code takes $\mu$ for the background gas (`atm_base`) and the temperature $T$
 | CO$_2$ | the values of N$_2$ | not in the table of Cloutman (2000) |
 | H$_2$O | dilute-gas term of the IAPWS release | IAPWS (2008)[^cite-iapws2008], Eq. 11; the release covers 273.16 to 1173.15 K |
 
+For H$_2$ the code has $A = 1.936\times10^{-6}$ where the table has $1.963\times10^{-6}$, so its viscosity is 1.4 % below
+that of the table.
+
 The IAPWS release calls its dilute-gas term reasonable from 250 to 2500 K. The term holds for steam at low density, and
 the code does not add the change with the density. For CO$_2$, the values of N$_2$ are 24 % above the viscosity in the NIST
 Chemistry WebBook[^cite-nist] at 250 K, 7 % above it at 500 K and 5 % below it at 1100 K; the fall velocity is
