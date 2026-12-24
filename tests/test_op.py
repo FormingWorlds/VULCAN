@@ -313,6 +313,7 @@ def test_fluxes_of_the_boundary_files_enter_the_end_layers(state, tmp_path):
     ):
         expected[layer, spec_list.index(sp)] = value
     np.testing.assert_allclose(tendency, expected, rtol=1e-12)
+    assert np.count_nonzero(atm.bot_vdep) == 1  # only CO sticks to the surface
 
 
 @pytest.mark.physics_invariant
@@ -353,7 +354,8 @@ def test_diffusion_limited_escape_takes_the_values_of_the_top_layer(state):
     assert escape[hydrogen] == pytest.approx(-3.814e10, rel=1e-3)
     assert not np.any(np.delete(escape, hydrogen))
     cfg.max_flux = 1e10
-    assert integration.update_phi_esc(var, atm).top_flux[hydrogen] == -1e10
+    limited = integration.update_phi_esc(var, atm).top_flux[hydrogen]
+    assert limited == pytest.approx(-1e10, rel=1e-12)
 
 
 # ---------------------------------------------------------------------------

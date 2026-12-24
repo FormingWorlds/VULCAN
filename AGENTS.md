@@ -3,7 +3,7 @@
 VULCAN computes the chemical kinetics of planetary atmospheres: photochemistry, vertical mixing, condensation and the coupling to AGNI. PROTEUS selects it as `atmos_chem.module = vulcan`. Before a first edit:
 
 - Run every command from the repository root. Tests for `src/vulcan/<file>.py` go in `tests/test_<file>.py`; the test rules are in `tests/AGENTS.md`.
-- These commands decide whether a change is ready (CI runs the unit and smoke tiers and pre-commit on each pull request, and every tier each night):
+- These commands decide whether a change is ready (CI runs the unit and smoke tiers, the quick integration tests and pre-commit on each pull request, and every tier each night):
 
 ```bash
 python -m pip install -e '.[develop]'    # the package alone: pip install -e .
