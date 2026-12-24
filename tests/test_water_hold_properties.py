@@ -12,7 +12,12 @@ from hypothesis import example, given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
 from vulcan import Config  # noqa: E402
-from vulcan.water_hold import WaterHold, check_hold_config, layer_heights  # noqa: E402
+from vulcan.water_hold import (  # noqa: E402
+    WaterHold,
+    check_hold_config,
+    cloud_layers,
+    layer_heights,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -98,13 +103,16 @@ def _gas(water, seed):
 def test_every_accepted_cloud_keeps_its_water_and_the_columns(pairs, water, seed, moldiff):
     """A start is refused, or each cloud has a free layer below it and the budget closes."""
     pairs = [(max(pair), min(pair)) for pair in pairs]
-    cfg = SimpleNamespace(hold_water_clouds=pairs, use_moldiff=moldiff)
     var, atm = _gas(np.array(water), seed)
     try:
-        hold = WaterHold(cfg, var, atm, SPECIES, ATOMS)
+        layers = cloud_layers(pairs, atm.pco, var.ymix[:, 0])
     except ValueError as error:
         assert 'of hold_water_clouds' in str(error)
         return
+    if not layers:
+        assert min(base for base, _ in pairs) >= PRESSURES[0]
+        return
+    hold = WaterHold(layers, var, atm, 0, ATOMS, moldiff)
     held = np.concatenate(hold.clouds)
     assert np.all(np.diff(held) > 0)
     assert not set(hold.below) & set(held)

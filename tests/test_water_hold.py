@@ -13,7 +13,7 @@ from vulcan import Config, build_atm, op, run_vulcan, store
 from vulcan.build_atm import compo, compo_row
 from vulcan.chem_funs import chemdf, ni, nr, spec_list
 from vulcan.phy_const import Navo, kb
-from vulcan.water_hold import WaterHold, check_hold_config, layer_heights
+from vulcan.water_hold import check_hold_config, layer_heights
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -552,7 +552,6 @@ def test_a_large_change_of_the_deep_water_gives_a_warning(tmp_path, caplog, fact
     [
         ([(1e8, 1e7)], X_DEEP, 'covers no layer'),
         ([(1.1 * P_LAYERS[5], 1.05 * P_LAYERS[5])], X_DEEP, 'covers no layer'),
-        ([(2 * P_BOTTOM, CLOUD[1])], X_DEEP, 'no free layer below it'),
         (
             [(P_LAYERS[5], P_LAYERS[9]), (0.99 * P_LAYERS[9], 1e3)],
             X_DEEP,
@@ -564,7 +563,6 @@ def test_a_large_change_of_the_deep_water_gives_a_warning(tmp_path, caplog, fact
     ids=[
         'below-the-column',
         'between-two-layers',
-        'in-the-lowest-layer',
         'two-clouds-that-touch',
         'two-clouds-that-overlap',
         'steam',
@@ -589,13 +587,24 @@ def test_clouds_in_any_order_and_a_cloud_of_one_layer_are_held(tmp_path):
     assert _start(tmp_path, hold_water_clouds=[])[1].water_hold is None
 
 
-def test_a_network_without_water_is_refused(tmp_path):
+@pytest.mark.parametrize('base', [2 * P_BOTTOM, 1.01 * P_LAYERS[0]])
+def test_a_cloud_in_the_lowest_layer_is_not_held(tmp_path, caplog, base):
+    """No layer lies below it to take the rain: a warning, and the other clouds are held."""
+    ground, high = (base, 0.99 * P_LAYERS[3]), (1.01 * P_LAYERS[9], 0.99 * P_LAYERS[11])
+    assert _start(tmp_path, hold_water_clouds=[ground])[1].water_hold is None
+    assert 'reaches the lowest layer: its water is not held' in caplog.text
+    solver = _start(tmp_path, hold_water_clouds=[ground, high])[1]
+    assert [list(held) for held in solver.water_hold.clouds] == [[9, 10, 11]]
+
+
+def test_a_network_without_water_is_refused(tmp_path, monkeypatch):
     """The rule needs H2O among the species."""
     _, solver, var, atm, _, _ = _start(tmp_path)
-    names = ['steam' if sp == 'H2O' else sp for sp in spec_list]
+    held = solver.water_hold
+    monkeypatch.setattr(op, 'species', ['steam' if sp == 'H2O' else sp for sp in spec_list])
     with pytest.raises(ValueError, match='needs H2O in the network'):
-        WaterHold(solver.cfg, var, atm, names, ATOMS[:, :2])
-    assert WaterHold(solver.cfg, var, atm, spec_list, ATOMS[:, :2]).water == H2O
+        solver.hold_water(var, atm)
+    assert solver.water_hold is held
 
 
 CONDENSING = {'use_condense': True, 'condense_sp': ['H2O']}
