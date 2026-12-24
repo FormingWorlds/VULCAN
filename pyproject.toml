@@ -116,12 +116,6 @@ omit = [
 [tool.pytest.ini_options]
 minversion = "8.1"
 addopts = [
-    # Global coverage options removed from addopts.
-    # CI uses "coverage run -m pytest" with [tool.coverage.*] settings.
-    # For local development, use either:
-    #   1. "coverage run -m pytest" (matches CI behavior, compatible with coverage ratcheting)
-    #   2. "pytest --cov" (uses pytest-cov, convenient but slightly different from CI)
-    # Both approaches work; choose based on preference.
     "--strict-markers",
     "--strict-config",
     "-ra",
@@ -163,9 +157,6 @@ exclude_lines = [
     "def (solver_fix_all_bot|lhs_jac_fix_all_bot|lhs_jac_no_mol_fix_all_bot)\\(",
     # Older forms of the water condensation and of the hot start abundances: nothing calls them
     "def (h2o_conden_relax|abun_highT)\\(",
-    # Pressure-dependent rates as functions: no code of VULCAN calls them, `read_rate` computes `k`
-    # itself. That of OH + CH3 + M lacks the broadening factor, so it is not the rate in use.
-    "k_fun_new\\[i\\] = lambda",
 ]
 
 [tool.vulcan.coverage_fast]

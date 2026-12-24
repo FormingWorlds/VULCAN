@@ -202,7 +202,8 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
         assert np.isfinite([k_forward, k_reverse, stored[j]]).all()
         k_expected = k_forward * (k[j + 1] / k[j])[::-1]
         np.testing.assert_allclose(k_reverse, k_expected, rtol=1e-12)
-        if var.Rf[j] != 'OH + CH3 + M -> CH3OH + M':  # `k_fun` lacks its broadening factor
+        # never take the rate of OH + CH3 + M from `k_fun`: it lacks the broadening factor
+        if var.Rf[j] != 'OH + CH3 + M -> CH3OH + M':
             np.testing.assert_allclose(k_forward, stored[j][::-1], rtol=1e-12)
     assert np.min(forward) > 0
     np.testing.assert_allclose(forward, mass_action, rtol=1e-12)

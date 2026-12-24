@@ -14,7 +14,7 @@ on:
       - ready_for_review
   workflow_dispatch:
 
-# Unit and smoke tiers; nightly.yml runs every tier.
+# Unit and smoke tiers, and the quick model runs on 1 version of Python; nightly.yml runs every tier.
 permissions:
   contents: read
 
@@ -73,11 +73,22 @@ jobs:
           fi
 
       # The checkout of a pull request is a merge commit; its first parent is the base branch
+      - name: Find the commit to compare with
+        if: ${{ matrix.python-version == '3.13' }}
+        run: |
+          base=HEAD^1
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            git fetch --depth=1 origin main
+            base=FETCH_HEAD
+          fi
+          sha=$(git rev-parse --verify "$base^{commit}")
+          echo "BASE=$sha" >> $GITHUB_ENV
+
       - name: Check that no coverage floor falls
         if: ${{ matrix.python-version == '3.13' }}
         run: |
           set -o pipefail
-          git show HEAD^1:pyproject.toml | python tools/check_coverage_floor.py -
+          git show "$BASE:pyproject.toml" | python tools/check_coverage_floor.py -
 
       - name: Compile fastchem
         run: |
@@ -89,6 +100,11 @@ jobs:
       - name: Test without coverage
         if: ${{ matrix.python-version != '3.13' }}
         run: pytest -m "unit or smoke"
+
+      # The run of the default configuration takes minutes: nightly only
+      - name: Test the quick model runs
+        if: ${{ matrix.python-version == '3.11' }}
+        run: pytest -m integration --ignore=tests/test_integration.py
 
       - name: Test with coverage
         if: ${{ matrix.python-version == '3.13' }}
