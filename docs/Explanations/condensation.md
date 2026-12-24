@@ -107,7 +107,8 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
   `diffdf_settling` / `lhs_jac_settling` variants when `use_settling` and `use_moldiff` are both `True`; the settling
   velocity is stored in `atm.vs` (computed in `f_mu_dz`).
 - An alternative **relaxation** scheme (`h2o_conden_evap_relax`, `nh3_conden_evap_relax`) is
-  used for the species in `use_relax`, removing super-saturated vapor with an implicit-Euler step.
+  used for the species in `use_relax`. An implicit Euler step moves super-saturated vapor to the condensate. In a layer below saturation, the same step
+  evaporates the condensate, up to saturation or until none is left.
 - Because condensation operates on a short timescale, the code can fix the condensing species
   and condensates after dynamic equilibrium is reached (`fix_species`,
   `fix_species_from_coldtrap_lev`), a quasi-steady-state approach that decouples fast and
