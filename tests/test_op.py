@@ -1346,6 +1346,23 @@ def test_climate_update_recomputes_densities_and_rates_at_the_new_temperature(st
     assert atm.Hp[i] == pytest.approx(hp_ref, rel=1e-12)
 
 
+def test_a_climate_update_too_cold_for_the_viscosity_of_steam_changes_nothing(state):
+    """The law for steam starts at 250 K: a colder climate is refused before any state changes."""
+    cfg, var, atm, para, integ, make_atm = _climate_setup(state)
+    cfg.atm_base, cfg.use_moldiff, cfg.use_settling = 'H2O', False, True
+    cfg.non_gas_sp = ['H2O']  # stands for the condensate, which the CHO network lacks
+    atm.rho_p, atm.r_p = {'H2O': 1.0}, {'H2O': 1e-3}
+    before = copy.deepcopy((vars(atm), var.y, var.k, var.atom_ini, var.atom_sum))
+
+    def cold(pco, tco, species, ymix):
+        return ClimateUpdate(p=pco, tmp=np.full(pco.size, 249.0))
+
+    with pytest.raises(ValueError, match='250 K'):
+        integ.update_climate(cold, var, atm, para, make_atm)
+    np.testing.assert_equal((vars(atm), var.y, var.k, var.atom_ini, var.atom_sum), before)
+    assert para.climate_dT == []
+
+
 @pytest.mark.physics_invariant
 def test_climate_update_keeps_the_accumulated_element_loss(state):
     """The element totals follow the new densities, so the relative loss so far is unchanged.
