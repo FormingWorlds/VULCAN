@@ -1065,18 +1065,13 @@ class Atm(object):
         Raises
         ------
         ValueError
-            If there are non-gaseous species and `Config.use_moldiff` is False, one of them has
-            no particle radius or density, or they fall through steam colder than 250 K.
+            If a non-gaseous species has no particle radius or density, or falls through steam
+            colder than 250 K.
         NameError
             If `Config.atm_base` is not N2, H2, CO2, H2O or O2.
         """
         if not self.cfg.non_gas_sp:
             return
-        if not self.cfg.use_moldiff:
-            raise ValueError(
-                'use_settling = True needs use_moldiff = True: without molecular diffusion the '
-                'solver does not move the particles'
-            )
 
         # TESTing settling velocity
         # based on L. D. Cloutman: A Database of Selected Transport Coefficients for Combustion Studies (Table 1.)
@@ -1371,7 +1366,7 @@ class Atm(object):
         Set the saturation vapour pressure of each species in `Config.condense_sp`.
 
         Fits by species: H2O over ice and water (Ackerman & Marley 2001), NH3 (Weast 1971),
-        H2SO4 (Ayers), S2 and S8 (Zahnle 2017, refitted from Lyons 2008), C (NIST) and
+        H2SO4 (Ayers et al. 1980), S2 and S8 (Zahnle 2017, refitted from Lyons 2008), C (NIST) and
         H2S over ice and liquid (Giauque & Blue 1936).
 
         Parameters
@@ -1453,9 +1448,8 @@ class Atm(object):
                 atm.sat_p[sp] = saturate_p * 1.0e6
 
             elif sp == 'H2SO4':
-                # change to Kulmala later
-                p_ayers = np.e ** (-10156.0 / T + 16.259)  # in atm
-                atm.sat_p[sp] = p_ayers * 1.01325 * 1e6  # arm to cgs
+                p_ayers = np.e ** (-10156.0 / T + 16.259)  # atm, Eq. 5
+                atm.sat_p[sp] = p_ayers * 1.01325 * 1e6  # atm to cgs
 
             elif sp == 'S2':
                 atm.sat_p[sp] = np.zeros(nz)

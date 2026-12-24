@@ -159,18 +159,6 @@ def test_cold_steam_without_particles_is_accepted():
         make_atm.settling_velocity(atm)
 
 
-@pytest.mark.parametrize('atm_base', ['H2', 'N2'])
-def test_particles_without_molecular_diffusion_are_refused(atm_base):
-    """The solver moves particles only with molecular diffusion, so a run without it must stop."""
-    settings = {'use_moldiff': False, 'use_settling': True, 'non_gas_sp': ['H2O']}
-    make_atm, atm = _layers([300.0, 300.0], atm_base=atm_base, **settings)
-    atm.rho_p, atm.r_p, atm.g[:] = {'H2O': 1.0}, {'H2O': 1e-3}, 1000.0
-    with pytest.raises(ValueError, match='use_settling = True needs use_moldiff = True'):
-        make_atm.settling_velocity(atm)
-    make_atm.cfg.non_gas_sp = []  # no particles, nothing to refuse
-    make_atm.settling_velocity(atm)
-
-
 @pytest.mark.physics_invariant
 def test_water_has_a_saturation_pressure_at_every_temperature_around_melting():
     """The laws of ice and liquid meet at 273.0 K, where the pressure is 6.11 mbar."""

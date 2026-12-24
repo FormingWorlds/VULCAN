@@ -77,6 +77,45 @@ def check_climate_config(vulcan_cfg: Config, climate=None) -> None:
         raise ValueError(f'agni_max_calls must be at least 1, got {vulcan_cfg.agni_max_calls}')
 
 
+def check_condensation_config(vulcan_cfg: Config) -> None:
+    """
+    Refuse condensation and settling settings that cannot work, before any work is done.
+
+    Parameters
+    ----------
+    vulcan_cfg : Config
+        Run configuration; reads `use_settling`, `use_moldiff`, `non_gas_sp`, `use_condense`,
+        `condense_sp`, `use_relax`, `fix_species` and `fix_species_from_coldtrap_lev`.
+
+    Raises
+    ------
+    ValueError
+        If particles would settle without molecular diffusion; or, with `use_condense`, if
+        `use_relax` has a species other than H2O and NH3, or `fix_species_from_coldtrap_lev`
+        is set and `fix_species` has a species that is neither in `condense_sp` nor in
+        `non_gas_sp`.
+    """
+    if vulcan_cfg.use_settling and vulcan_cfg.non_gas_sp and not vulcan_cfg.use_moldiff:
+        raise ValueError(
+            'use_settling = True needs use_moldiff = True: without molecular diffusion the '
+            'solver does not move the particles'
+        )
+    if not vulcan_cfg.use_condense:
+        return
+    for sp in vulcan_cfg.use_relax:
+        if sp not in ('H2O', 'NH3'):
+            raise ValueError(
+                f'use_relax has {sp!r}; only H2O and NH3 can condense by relaxation'
+            )
+    if vulcan_cfg.fix_species_from_coldtrap_lev:
+        for sp in vulcan_cfg.fix_species:
+            if sp not in [*vulcan_cfg.condense_sp, *vulcan_cfg.non_gas_sp]:
+                raise ValueError(
+                    f'fix_species has {sp!r}, which is neither a gas in condense_sp nor a '
+                    'condensate in non_gas_sp'
+                )
+
+
 def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     """Run VULCAN with the given configuration.
 
@@ -94,6 +133,7 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     """
 
     check_climate_config(vulcan_cfg, climate)
+    check_condensation_config(vulcan_cfg)
 
     # make network?
     if make_network:

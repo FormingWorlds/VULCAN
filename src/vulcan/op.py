@@ -1009,6 +1009,14 @@ class Integration(object):
     condensation rates, the height grid and the escape fluxes, restores hydrostatic
     balance, adapts the step size, calls the climate hook every `Config.agni_call_frq`
     steps (`update_climate`), and checks convergence (`stop`).
+
+    Notes
+    -----
+    `Config.fix_species` holds the densities `var.fix_y` [cm-3] from the first condensation step
+    after `stop_conden_time`. They are taken after the relaxation of that step: the gas at
+    saturation and the excess in the condensate. The unrelaxed gas would stay above saturation for
+    the rest of the run and feed the layers above. The cold trap comes from the densities before
+    the relaxation, where layers with excess gas are clearly above saturation.
     """
 
     def __init__(self, odesolver, output, vulcan_cfg: Config):
@@ -1138,6 +1146,7 @@ class Integration(object):
             ):
                 # updating the condensation rates
                 var = self.conden(var, atm)
+                y_unrelaxed = np.copy(var.y)
                 if 'H2O' in self.cfg.use_relax:
                     var = self.h2o_conden_evap_relax(var, atm)
                 if 'NH3' in self.cfg.use_relax:
@@ -1168,7 +1177,8 @@ class Integration(object):
                                 # updated 2023
                                 else:
                                     sat_rho = atm.n_0 * atm.sat_mix[sp]
-                                    conden_status = var.y[:, species.index(sp)] >= sat_rho
+                                    # relaxed layers are at saturation up to small shifts
+                                    conden_status = y_unrelaxed[:, species.index(sp)] >= sat_rho
                                     atm.conden_status = conden_status
 
                                     if conden_status.any():  # if it condenses
