@@ -158,6 +158,7 @@ def test_each_reaction_changes_its_own_species(network, tmp_path):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
+@pytest.mark.filterwarnings('error::RuntimeWarning')
 @pytest.mark.parametrize('network', PROTEUS_NETWORKS)
 def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, monkeypatch):
     """Each reversible reaction is balanced at the equilibrium composition.
@@ -183,14 +184,14 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
     np.testing.assert_array_equal(
         [k[i] for i in range(var.stop_rev_indx + 1, chem.nr + 1, 2)], 0
     )
+    numbers = np.arange(1, var.stop_rev_indx, 2)
+    assert len(numbers) > 150
     n = {
         sp: P_STANDARD / (kb * temperature) * np.exp(-chem.gibbs_sp(sp, temperature))
-        for sp in chem.spec_list
+        for sp in {sp for j in numbers for side in reactions[j] for sp in side} - {'M'}
     }
     n['M'] = density
 
-    numbers = np.arange(1, var.stop_rev_indx, 2)
-    assert len(numbers) > 150
     forward, reverse, mass_action = [], [], []
     for j in numbers:
         rate = getattr(chem, f'v_{j}')
@@ -327,7 +328,7 @@ def test_ch2cn_hydrogen_addition_follows_kinetics(network, tmp_path, request):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_cs2_loss_follows_the_shock_tube_rate(tmp_path, request, monkeypatch):
+def test_cs2_loss_follows_the_shock_tube_rate(tmp_path, validation_plot, monkeypatch):
     """The 2025 network destroys CS2 with H within a factor of 2 of the measured rate.
 
     Reference: Woiki and Roth (1996), Israel J. Chem. 36, 279,
@@ -338,19 +339,19 @@ def test_cs2_loss_follows_the_shock_tube_rate(tmp_path, request, monkeypatch):
     """
     tco = np.linspace(1170.0, 1830.0, 7)
     fit = 1.4e15 / N_A * np.exp(-9250 / tco)  # [cm3 s-1]
-    rates = {}
-    for network, reaction, step in (
-        ('SNCHO_photo_network_2025.txt', 'SH + CS -> CS2 + H', 1),
-        ('SNCHO_photo_network.txt', 'CS2 + H -> SH + CS', 0),
-    ):
+    density = np.full(7, 1e18)  # [M] in cm-3
+
+    def loss_rate(network, reaction, offset):
         table, reactions = _reactions(network, tmp_path)
         chem = _compile(table, tmp_path)
         monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
         monkeypatch.setattr(op, 'nr', chem.nr)
-        reader, var, atm = _read_rates(network, tco, np.full(7, 1e18), tmp_path)
+        reader, var, atm = _read_rates(network, tco, density, tmp_path)
         (number,) = [j for j, sides in reactions.items() if sides == _sides(reaction)]
-        rates[network] = reader.rev_rate(var, atm).k[number + step]
-    rate, older = rates.values()
+        return reader.rev_rate(var, atm).k[number + offset]
+
+    rate = loss_rate('SNCHO_photo_network_2025.txt', 'SH + CS -> CS2 + H', offset=1)
+    older = loss_rate('SNCHO_photo_network.txt', 'CS2 + H -> SH + CS', offset=0)
     assert np.all((rate > fit / 2) & (rate < fit * 2))
     assert np.all(older < fit / 40)
 
@@ -364,11 +365,9 @@ def test_cs2_loss_follows_the_shock_tube_rate(tmp_path, request, monkeypatch):
         ax.semilogy(tco, older, '--', color='C3', label='older network')
         ax.set_xlabel('Temperature [K]')
         ax.set_ylabel(r'Rate coefficient [cm$^3$ s$^{-1}$]')
-        legend = fig.legend(
-            *ax.get_legend_handles_labels(), loc='outside upper center', ncols=2
-        )
+        legend = fig.legend(loc='outside upper center', ncols=2)
         fig.canvas.draw()
         assert not legend.get_window_extent().overlaps(ax.get_window_extent())
         return fig
 
-    request.getfixturevalue('validation_plot')(figure, 'chemical_rates_cs2_loss')
+    validation_plot(figure, 'chemical_rates_cs2_loss')
