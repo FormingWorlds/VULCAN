@@ -1012,11 +1012,9 @@ class Integration(object):
 
     Notes
     -----
-    `Config.fix_species` holds the densities `var.fix_y` [cm-3] from the first condensation step
-    after `stop_conden_time`. They are taken after the relaxation of that step: the gas at
-    saturation and the excess in the condensate. The unrelaxed gas would stay above saturation for
-    the rest of the run and feed the layers above. The cold trap comes from the densities before
-    the relaxation, where layers with excess gas are clearly above saturation.
+    `Config.fix_species` holds the densities `var.fix_y` [cm-3] of the first condensation step after
+    `stop_conden_time`, recorded after the relaxation (`Config.use_relax`), so that the excess gas
+    of that step is in the condensate. The cold trap comes from the densities before it.
     """
 
     def __init__(self, odesolver, output, vulcan_cfg: Config):
@@ -1177,7 +1175,7 @@ class Integration(object):
                                 # updated 2023
                                 else:
                                     sat_rho = atm.n_0 * atm.sat_mix[sp]
-                                    # relaxed layers are at saturation up to small shifts
+                                    # after the relaxation, tiny shifts would decide
                                     conden_status = y_unrelaxed[:, species.index(sp)] >= sat_rho
                                     atm.conden_status = conden_status
 

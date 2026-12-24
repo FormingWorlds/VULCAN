@@ -117,17 +117,19 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
 
 ### The cold trap of a held gas
 
-Gas that rises passes every layer of the cloud, and each layer lets through at most its saturation mixing ratio. The layer with the smallest ratio, the cold
-trap, therefore limits the gas above. When VULCAN starts to hold a gas, it takes the saturated layer with the smallest ratio as the trap.
+Gas that rises passes every layer of the cloud. Where condensation is fast, a layer lets through at most its saturation mixing ratio, so the layer with the
+smallest ratio, the cold trap, limits the gas above. When VULCAN starts to hold a gas, it takes the saturated layer with the smallest ratio as the trap
+and holds the layers below it. The trap layer itself is free. With `use_relax` nothing condenses after this moment. Without other sources and
+sinks, the gas above then takes the ratio of the highest held layer, one layer below the trap, and this ratio is larger than that of the trap.
 
-- **Saturated** means the state before the relaxation of that step. Mixing brings gas into the trap from both sides, so it is above saturation then. The relaxation
-  puts all layers of the cloud at saturation, where shifts far below 1 % would select the layer.
-- **The held amounts** are those after the relaxation: gas at saturation, and the excess in the condensate. Without it, the held gas would stay
-  above saturation for the rest of the run and feed the layers above.
-- **A layer below saturation between 2 saturated layers** does not count. A warm one has a large ratio and is never the trap. The coldest one can
-  fall slightly below saturation when the time step comes near the mixing time of a layer. The trap is then the saturated layer with the
-  next smallest ratio. If this is the layer above, the coldest layer is held below its saturation and still limits the gas. If it is the layer below, the gas
-  above gets the ratio of that layer, which is larger by the step between 2 neighbours of the grid.
+- **Saturated** means the state before the relaxation of that step. A relaxation that is fast compared with the time step puts all layers of the cloud at
+  saturation, where shifts far below 1 % would select the layer. Before it, the trap is usually above saturation, because mixing brings gas in from richer layers.
+- **The held amounts** are those after the relaxation, so the excess gas of that step is in the condensate. The held gas is at saturation only
+  if the time step is much longer than the relaxation time.
+- **A layer below saturation between 2 saturated layers** does not count. A warm one has a large ratio and is not the trap. The coldest one can be
+  slightly below saturation, for example when the time step comes near the mixing time of a layer. The trap is then the saturated layer with the
+  next smallest ratio. If this layer is higher up, the coldest layer is held, and it still limits the gas above. If it is lower down, the coldest
+  layer is free, and the gas above takes the larger ratio of a layer further down.
 
 Non-gaseous (condensate) species are excluded when forming mixing ratios from number
 densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas phase only.
