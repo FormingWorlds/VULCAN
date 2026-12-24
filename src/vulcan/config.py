@@ -135,6 +135,8 @@ class Config:
             False  # fix only below the cold trap, else whole column
         )
         self.humidity = 1.0
+        # clouds whose water a climate model rained out: (base, cold trap) of each [dyn cm-2]
+        self.hold_water_clouds = []
 
         # ====== coupling to a climate model (AGNI) ======
         # Steps between climate updates; 0 updates only at steady state, given a climate hook.

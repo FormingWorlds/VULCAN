@@ -28,6 +28,7 @@ from vulcan import paths
 from vulcan.config import Config
 from vulcan.logs import setup_logger
 from vulcan.make_chem_funs import make_all
+from vulcan.water_hold import check_hold_config
 
 # Get number of threads from OMP_NUM_THREADS variable, if set
 NUM_THREADS = 2
@@ -135,6 +136,7 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
 
     check_climate_config(vulcan_cfg, climate)
     check_condensation_config(vulcan_cfg)
+    check_hold_config(vulcan_cfg, coupled=climate is not None or vulcan_cfg.agni_call_frq > 0)
 
     # make network?
     if make_network:
@@ -223,6 +225,8 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
 
     # setting the numerical solver to the desinated one in vulcan_cfg
     solver = op.Ros2(vulcan_cfg)
+    if vulcan_cfg.hold_water_clouds:
+        solver.hold_water(data_var, data_atm)
 
     # Setting up for photo chemistry
     if vulcan_cfg.use_photo:
@@ -258,6 +262,8 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     finally:
         if own_climate and climate is not None:
             climate.close()
+    if solver.water_hold is not None:
+        solver.water_hold.report(data_var, data_atm)
 
     # Save result to disk
     output.save_out(data_var, data_atm, data_para)

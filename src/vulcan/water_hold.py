@@ -1,0 +1,384 @@
+"""
+---
+
+Water held where a climate model rained it out.
+
+A climate model such as AGNI lowers the water of a cold cloud to saturation, and the rain
+evaporates below the cloud. `WaterHold` keeps this state in the solver of `vulcan.op`: the
+water of the cloud layers stays at its start mixing ratio, from the cloud base to the cold trap
+(the top layer of the cloud). The gas above the trap is free.
+
+Two rules keep the budget of every element closed:
+
+1. The layer below the cloud pays for the water that the held layers lose or gain by chemistry
+   and transport, in the same step. Mixing through the cloud base cancels in this sum: the
+   vapour that rises falls back as rain.
+2. Inside the cloud every other species mixes by its ratio to the dry gas,
+   flux = -(K_zz + D) (n - n_w) d[n_i / (n - n_w)] / dz, so that the dry gas does not flow into
+   the layers from which the water rained out.
+
+Units are cgs. Index 0 of the vertical axis is the bottom layer.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from numbers import Real
+
+import numpy as np
+
+from vulcan.config import Config
+
+log = logging.getLogger('fwl.' + __name__)
+
+# Largest water mixing ratio of a held layer or of the layer below the cloud. The rain carries
+# 1 / (1 - x) times the water that eddies mix up: 10 times at this limit.
+MAX_WATER = 0.9
+# Largest relative error of the H and O columns [molecules cm-2] over a run
+MAX_DRIFT = 1e-6
+# Relative change of the water below the clouds from which `WaterHold.report` warns
+WARN_CHANGE = 0.1
+
+
+def check_hold_config(vulcan_cfg: Config, coupled: bool = False) -> None:
+    """
+    Refuse settings with which water cannot be held, before any work is done.
+
+    Parameters
+    ----------
+    vulcan_cfg : Config
+        Run configuration; reads `hold_water_clouds`, `use_vm_mol`, `use_vz`, `vz_prof`,
+        `const_vz`, `use_condense`, `condense_sp` and `fix_species`.
+    coupled : bool
+        Whether a climate model updates the temperature during the run.
+
+    Raises
+    ------
+    ValueError
+        If `hold_water_clouds` is not a list of pairs of positive, finite pressures with the
+        base first; or if it is combined with a climate update, a vertical wind, the upwind
+        scheme for molecular diffusion, water that condenses in VULCAN, or `fix_species`.
+    """
+    clouds = vulcan_cfg.hold_water_clouds
+    if not isinstance(clouds, (list, tuple)):
+        raise ValueError(f'hold_water_clouds must be a list of pairs, got {clouds!r}')
+    for cloud in clouds:
+        if not (
+            isinstance(cloud, (list, tuple))
+            and len(cloud) == 2
+            and all(isinstance(p, Real) and not isinstance(p, bool) for p in cloud)
+            and math.inf > cloud[0] >= cloud[1] > 0
+        ):
+            raise ValueError(
+                'each cloud of hold_water_clouds needs the pressures (base, trap) in dyn cm-2, '
+                f'positive and with base >= trap; got {cloud!r}'
+            )
+    if not clouds:
+        return
+    wind = vulcan_cfg.use_vz and (vulcan_cfg.vz_prof != 'const' or vulcan_cfg.const_vz != 0)
+    condensing = vulcan_cfg.use_condense and 'H2O' in vulcan_cfg.condense_sp
+    for refused, reason in (
+        (coupled, 'a climate update, which moves the cloud'),
+        (wind, 'a vertical wind (use_vz), which carries water through the cloud'),
+        (vulcan_cfg.use_vm_mol, 'use_vm_mol'),
+        (condensing, 'H2O in condense_sp'),
+        (vulcan_cfg.use_condense and vulcan_cfg.fix_species, 'fix_species'),
+    ):
+        if refused:
+            raise ValueError(f'hold_water_clouds cannot be combined with {reason}')
+
+
+def layer_heights(atm) -> np.ndarray:
+    """
+    Height of each layer in the transport scheme of `op.ODESolver`.
+
+    Parameters
+    ----------
+    atm : store.AtmData
+        Reads `dzi`, the distances of the layer centres [cm].
+
+    Returns
+    -------
+    np.ndarray
+        Shape (nz,) [cm]. The column sum of these heights times a density changes only by the
+        fluxes at the 2 ends.
+    """
+    dzi = atm.dzi
+    return np.concatenate([dzi[:1], 0.5 * (dzi[:-1] + dzi[1:]), dzi[-1:]])
+
+
+class WaterHold:
+    """
+    Held water of one run: the cloud layers, their mixing ratios and the budget.
+
+    The solver calls `tendency`, `matrix` and `bordered` within a step, `restore` at its end
+    and `accept` when it accepts the step.
+
+    Attributes
+    ----------
+    clouds : list of np.ndarray
+        Held layers of each cloud, from the base to the trap.
+    ratio : list of np.ndarray
+        Held mixing ratio of H2O in these layers.
+    drift : np.ndarray
+        Change of the H and O columns [cm-2] that no boundary flux explains, over all
+        accepted steps.
+    """
+
+    def __init__(self, vulcan_cfg: Config, var, atm, species, atoms):
+        """
+        Parameters
+        ----------
+        vulcan_cfg : Config
+            Reads `hold_water_clouds` (see `check_hold_config`) and `use_moldiff`.
+        var : store.Variables
+            Start state; reads `ymix` and `y`.
+        atm : store.AtmData
+            Reads `pco` [dyn cm-2] and `dzi` [cm].
+        species : list of str
+            Species of the network, in the order of `var.y`.
+        atoms : np.ndarray
+            Number of H and of O atoms in each species, shape (ni, 2).
+
+        Raises
+        ------
+        ValueError
+            If the network has no H2O; if a cloud covers no layer, reaches the lowest layer or
+            leaves no free layer above the cloud below it; or if a layer of a cloud or the
+            layer below it has more water than `MAX_WATER`.
+        """
+        if 'H2O' not in species:
+            raise ValueError('hold_water_clouds needs H2O in the network')
+        self.water = species.index('H2O')
+        self.atoms = atoms
+        self.use_moldiff = vulcan_cfg.use_moldiff
+        self.clouds = []
+        x_water = var.ymix[:, self.water]
+        lowest = 1
+        for base, trap in sorted(vulcan_cfg.hold_water_clouds, reverse=True):
+            held = np.flatnonzero((atm.pco <= base) & (atm.pco >= trap))
+            name = f'cloud from {base:.3g} to {trap:.3g} dyn cm-2 of hold_water_clouds'
+            if held.size == 0:
+                raise ValueError(f'the {name} covers no layer')
+            if held[0] < lowest:
+                raise ValueError(f'the {name} has no free layer below it to take the rain')
+            if x_water[held[0] - 1 : held[-1] + 1].max() > MAX_WATER:
+                raise ValueError(
+                    f'the {name} has more than {MAX_WATER:.0%} of water: the flow of steam and '
+                    'rain, not mixing, sets the gas there'
+                )
+            self.clouds.append(held)
+            lowest = held[-1] + 2
+        self.ratio = [x_water[held].copy() for held in self.clouds]
+        self.below = np.array([held[0] - 1 for held in self.clouds])
+        self.interfaces = np.concatenate([held - 1 for held in self.clouds])
+        self.start_water = self._water_below(var, atm)
+        self.start_column = layer_heights(atm) @ var.y @ atoms
+        self.drift = np.zeros(2)
+        self._step_drift = np.zeros(2)
+
+    def _water_below(self, var, atm) -> float:
+        """Mean mixing ratio of H2O below the lowest cloud, weighted with the gas."""
+        low = slice(0, self.below[0] + 1)
+        gas = layer_heights(atm)[low] @ var.y[low][:, atm.gas_indx].sum(axis=1)
+        return layer_heights(atm)[low] @ var.y[low, self.water] / gas
+
+    def _dry_mixing(self, y, atm):
+        """
+        What rule 2 adds to the mixing coefficients of `op.ODESolver.diffdf`.
+
+        Returns
+        -------
+        tuple
+            `(lower, upper)`, each of shape (number of interfaces, ni) [cm s-1]: the added
+            upward flux through interface k is lower * y[k] - upper * y[k + 1] [cm-2 s-1].
+        """
+        k = self.interfaces
+        gas = y[:, atm.gas_indx].sum(axis=1)
+        dry = gas - y[:, self.water]
+        speed = np.repeat((atm.Kzz[k] / atm.dzi[k])[:, None], y.shape[1], axis=1)
+        if self.use_moldiff:
+            speed = speed + atm.Dzz[k] / atm.dzi[k, None]
+        speed[:, self.water] = 0.0
+        lower, upper = (
+            0.5 * ((dry[k] + dry[k + 1]) / dry[j] - (gas[k] + gas[k + 1]) / gas[j])[:, None]
+            for j in (k, k + 1)
+        )
+        return speed * lower, speed * upper
+
+    def _give_back(self, water, heights):
+        """
+        Rule 1: move the change of the held layers to the layer below the cloud, in place.
+
+        `water` holds one row per layer: the change of the water density, or its derivatives.
+        """
+        for held in self.clouds:
+            low = held[0] - 1
+            water[low] += heights[held] @ water[held] / heights[low]
+            water[held] = 0.0
+
+    def tendency(self, y, atm, df):
+        """
+        Apply both rules to the change of the densities by chemistry and transport.
+
+        Parameters
+        ----------
+        y : np.ndarray
+            Number densities, shape (nz, ni) [cm-3].
+        atm : store.AtmData
+            Atmospheric structure.
+        df : np.ndarray
+            Chemistry plus transport without held water, shape (nz ni,) [cm-3 s-1].
+
+        Returns
+        -------
+        np.ndarray
+            The change with held water, shape (nz ni,) [cm-3 s-1].
+        """
+        dn, heights = df.reshape(y.shape).copy(), layer_heights(atm)
+        k = self.interfaces
+        lower, upper = self._dry_mixing(y, atm)
+        flux = lower * y[k] - upper * y[k + 1]
+        dn[k] -= flux / heights[k, None]
+        dn[k + 1] += flux / heights[k + 1, None]
+        self._give_back(dn[:, self.water], heights)
+        return dn.ravel()
+
+    def matrix(self, y, atm, lhs, c0):
+        """
+        Apply both rules to the matrix c0 I - J of the solver, in place.
+
+        The layer below a cloud depends on every held layer. The part of its row that lies
+        outside the band of the matrix goes to `far`, which `bordered` uses. As in the matrix
+        of the solver, the total and the dry density of the mixing law count as constant.
+
+        Parameters
+        ----------
+        y : np.ndarray
+            Number densities, shape (nz, ni) [cm-3].
+        atm : store.AtmData
+            Atmospheric structure.
+        lhs : np.ndarray
+            Matrix without held water, shape (nz ni, nz ni) [s-1].
+        c0 : float
+            Diagonal 1 / (r h) of the Rosenbrock step [s-1].
+        """
+        nz, ni = y.shape
+        heights, k = layer_heights(atm), self.interfaces[:, None]
+        lower, upper = self._dry_mixing(y, atm)
+        low, high = k * ni + np.arange(ni), (k + 1) * ni + np.arange(ni)
+        lhs[low, low] += lower / heights[k]
+        lhs[low, high] -= upper / heights[k]
+        lhs[high, low] -= lower / heights[k + 1]
+        lhs[high, high] += upper / heights[k + 1]
+
+        rows = np.arange(nz) * ni + self.water
+        held = np.concatenate(self.clouds)
+        water = -lhs[rows]
+        water[np.arange(nz), rows] += c0
+        self._give_back(water, heights)
+        water[:, rows[held]] = 0.0  # held water does not change
+        water *= -1.0
+        water[np.arange(nz), rows] += c0
+        pay = rows[self.below]
+        self.far = water[self.below]
+        self.far[np.abs(np.arange(nz * ni) - pay[:, None]) <= ni] = 0.0
+        water[self.below] -= self.far
+        changed = np.concatenate([self.below, held])
+        lhs[rows[changed]] = water[changed]
+        self.pay = pay
+
+    def bordered(self, solve):
+        """
+        Solver of the full matrix from the solver of its band (Woodbury formula).
+
+        Parameters
+        ----------
+        solve : callable
+            Solves the band part of the matrix for one or more right-hand sides.
+
+        Returns
+        -------
+        callable
+            Solves the matrix for one right-hand side, shape (nz ni,).
+        """
+        unit = np.zeros((self.far.shape[1], self.pay.size))
+        unit[self.pay, np.arange(self.pay.size)] = 1.0
+        columns = solve(unit)
+        small = np.eye(self.pay.size) + self.far @ columns
+
+        def solve_all(b):
+            x = solve(b)
+            return x - columns @ np.linalg.solve(small, self.far @ x)
+
+        return solve_all
+
+    def restore(self, sol, y, atm, gain):
+        """
+        End a step: book the budget and set the held layers to their mixing ratios.
+
+        The difference, which comes from the density step of the previous step, goes to the
+        layer below the cloud.
+
+        Parameters
+        ----------
+        sol : np.ndarray
+            Number densities at the end of the step, shape (nz, ni) [cm-3]; changed in place.
+        y : np.ndarray
+            Number densities at the start of the step, shape (nz, ni) [cm-3].
+        atm : store.AtmData
+            Reads `dzi` [cm] and `n_0` [cm-3].
+        gain : np.ndarray
+            Molecules of each species that the boundary fluxes brought, shape (ni,) [cm-2].
+        """
+        heights = layer_heights(atm)
+        self._step_drift = (heights @ (sol - y) - gain) @ self.atoms
+        for held, ratio in zip(self.clouds, self.ratio):
+            low, target = held[0] - 1, ratio * atm.n_0[held]
+            excess = heights[held] @ (sol[held, self.water] - target)
+            sol[low, self.water] += excess / heights[low]
+            sol[held, self.water] = target
+
+    def accept(self):
+        """
+        Add the budget of an accepted step.
+
+        Raises
+        ------
+        RuntimeError
+            If the column of H or O drifted by more than `MAX_DRIFT` of its start value.
+        """
+        self.drift += self._step_drift
+        change = np.abs(self.drift) / self.start_column
+        if not np.all(change <= MAX_DRIFT):
+            raise RuntimeError(
+                'The steps with held water changed the columns of H and O by '
+                f'{change[0]:.1e} and {change[1]:.1e} of their start values '
+                f'(limit {MAX_DRIFT:.0e})'
+            )
+
+    def report(self, var, atm):
+        """
+        Log how far the water below the lowest cloud is from its start, and warn above 10 %.
+
+        Parameters
+        ----------
+        var : store.Variables
+            Final state; reads `y` [cm-3].
+        atm : store.AtmData
+            Reads `dzi` [cm] and `gas_indx`.
+
+        Returns
+        -------
+        float
+            Relative change of the mean mixing ratio of H2O below the lowest cloud.
+        """
+        change = self._water_below(var, atm) / self.start_water - 1.0
+        level = logging.WARNING if abs(change) > WARN_CHANGE else logging.INFO
+        log.log(
+            level,
+            f'Water held in {sum(map(len, self.clouds))} layers; the water below the lowest '
+            f'cloud changed by {change:+.1%}',
+        )
+        return change
