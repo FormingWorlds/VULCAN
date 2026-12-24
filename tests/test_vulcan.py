@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import copy
+
 import pytest
 
 from vulcan import Config
 from vulcan.climate import ClimateUpdate
-from vulcan.vulcan import check_climate_config, run_vulcan
+from vulcan.vulcan import check_climate_config, check_condensation_config, run_vulcan
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -85,3 +87,41 @@ def test_a_run_with_unusable_condensation_settings_keeps_the_old_output(
     with pytest.raises(ValueError, match=match):
         run_vulcan(cfg, make_network=False)
     assert old.read_text() == 'result'
+
+
+@pytest.mark.parametrize(
+    'settings',
+    [
+        {},
+        dict(FALLING, use_moldiff=True),
+        dict(FALLING, use_settling=False),
+        dict(FALLING, non_gas_sp=[]),
+        dict(use_relax=['S8'], fix_species=['CO'], fix_species_from_coldtrap_lev=True),
+        dict(CONDENSING, use_relax=['H2O', 'NH3']),
+        dict(CONDENSING, fix_species=['CO']),
+        dict(
+            CONDENSING,
+            non_gas_sp=['H2O_l_s'],
+            fix_species=['H2O', 'H2O_l_s'],
+            fix_species_from_coldtrap_lev=True,
+        ),
+    ],
+    ids=[
+        'defaults',
+        'settling-with-diffusion',
+        'no-settling',
+        'no-particles',
+        'no-condensation',
+        'relaxed-gases',
+        'whole-column',
+        'gas-and-its-condensate',
+    ],
+)
+def test_condensation_settings_that_can_work_are_accepted(settings):
+    """Only a combination that cannot work is refused, and the check changes no setting."""
+    cfg = Config()
+    for key, val in settings.items():
+        setattr(cfg, key, val)
+    before = copy.deepcopy(vars(cfg))
+    check_condensation_config(cfg)
+    assert vars(cfg) == before
