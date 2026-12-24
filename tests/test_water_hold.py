@@ -30,6 +30,7 @@ TWO_CLOUDS = [
     tuple(P_BOTTOM * (P_TOP / P_BOTTOM) ** f for f in pair) for pair in ((0.2, 0.4), (0.6, 0.8))
 ]
 X_DEEP, X_TRAP = 0.1, 2e-3  # water below the cloud and at the trap
+X_TRAPS = 0.02, 2e-3  # water at the lower and at the upper trap of `TWO_CLOUDS`
 ATOMS = np.array([[compo[compo_row.index(sp)][el] for el in 'HOC'] for sp in spec_list], float)
 DRY = {'CO': 0.6, 'C2H4': 0.4}  # 2 gases of the same mass
 
@@ -38,6 +39,12 @@ def _water_profile(p, cloud=CLOUD, deep=X_DEEP, trap=X_TRAP):
     """Deep value below the cloud, a power law of the pressure in it, its last value above."""
     x = np.exp(np.interp(np.log(p), np.log(cloud[::-1]), np.log([trap, deep])))
     return np.where(p < cloud[1], x[p >= cloud[1]].min(), x)
+
+
+def _two_cloud_water(p):
+    """The same for `TWO_CLOUDS`, with constant water between them."""
+    nodes = np.log([level for cloud in TWO_CLOUDS[::-1] for level in cloud[::-1]])
+    return np.exp(np.interp(np.log(p), nodes, np.log([X_TRAPS[1], *[X_TRAPS[0]] * 2, X_DEEP])))
 
 
 def _start(tmp_path, water=_water_profile, dry=DRY, chemistry=False, **settings):
@@ -121,6 +128,7 @@ def _held_state(tmp_path, form, **settings):
     """Uneven column with chemistry, 2 clouds and the transport `form`; CO2 falls if it settles."""
     column = _start(
         tmp_path,
+        _two_cloud_water,
         chemistry=True,
         **TRANSPORT[form][1],
         **{'nz': 15, 'Tiso': 900.0, 'hold_water_clouds': TWO_CLOUDS} | settings,
@@ -232,6 +240,33 @@ def test_dry_gas_mixes_in_the_cloud_without_a_change_of_its_density(tmp_path):
     var.y[:, dry] = (atm.n_0 - var.y[:, H2O])[:, None] * ratio / ratio.sum()
     mixed = _tendency(column, var.y, 'diffdf_no_mol')[:, dry]
     np.testing.assert_allclose(mixed[inside], 0.0, atol=1e-10 * np.abs(free).max())
+
+
+@pytest.mark.physics_invariant
+def test_each_dry_gas_follows_the_mixing_law_of_the_cloud(tmp_path):
+    """The flux in a cloud is -(K + D_i) (n - n_w) d[n_i / (n - n_w)] / dz, with eddies and molecules.
+
+    The scheme of the free layers has n in place of n - n_w. The hold adds the difference to each
+    interface from the cloud base to the trap, and nothing to the others.
+    """
+    column = _held_state(tmp_path, 'diffdf')
+    _, solver, var, atm, _, _ = column
+    var.k = {i: np.zeros(15) for i in var.k}
+    atm.Kzz *= 1e-4  # now molecules mix as fast as eddies
+    dry = np.delete(np.arange(ni), H2O)
+    free, held = (_tendency(column, var.y, 'diffdf', on)[:, dry] for on in (False, True))
+    added = -np.cumsum(layer_heights(atm)[:, None] * (held - free), axis=0)[:-1]
+
+    def flux(gas):
+        slope = np.diff(var.y / gas[:, None], axis=0) / atm.dzi[:, None]
+        return -((atm.Kzz[:, None] + atm.Dzz) * 0.5 * (gas[:-1] + gas[1:])[:, None] * slope)[
+            :, dry
+        ]
+
+    law = flux(atm.n_0 - var.y[:, H2O]) - flux(atm.n_0)
+    law[[k for k in range(14) if k + 1 not in np.concatenate(solver.water_hold.clouds)]] = 0.0
+    assert atm.Dzz.min() < atm.Kzz.min() < atm.Dzz.max()
+    np.testing.assert_allclose(added, law, atol=1e-9 * np.abs(law).max())
 
 
 # ---------------------------------------------------------------------------
@@ -358,17 +393,9 @@ def test_water_climbs_past_two_clouds_and_the_deep_gas_pays(tmp_path):
     The step to a fixed total density fills the gap with deep gas, so the column of water loses
     F t (1 - x_deep).
     """
-    flux, traps = 3e13, (0.02, 2e-3)
-
-    def water(p):
-        nodes = np.log([level for cloud in TWO_CLOUDS[::-1] for level in cloud[::-1]])
-        return np.exp(
-            np.interp(np.log(p), nodes, np.log([traps[1], traps[0], traps[0], X_DEEP]))
-        )
-
-    column = _start(
-        tmp_path, water, dttry=1e5, dt_max=1e6, use_topflux=True, hold_water_clouds=TWO_CLOUDS
-    )
+    flux = 3e13
+    steps = dict(dttry=1e5, dt_max=1e6, use_topflux=True)
+    column = _start(tmp_path, _two_cloud_water, hold_water_clouds=TWO_CLOUDS, **steps)
     _, solver, var, atm, _, _ = column
     atm.top_flux[H2O] = -flux
     before = _columns(var.y, atm)[H2O]
@@ -384,7 +411,7 @@ def test_water_climbs_past_two_clouds_and_the_deep_gas_pays(tmp_path):
         -flux * var.t * (1.0 - X_DEEP), rel=0.02
     )
     held = [*lower, *upper]
-    np.testing.assert_allclose(x[held], water(p)[held], rtol=1e-4)
+    np.testing.assert_allclose(x[held], _two_cloud_water(p)[held], rtol=1e-4)
 
 
 @pytest.mark.physics_invariant
@@ -523,7 +550,7 @@ def test_only_an_accepted_step_enters_the_budget(tmp_path, monkeypatch):
         RuntimeError, match=r'changed the columns of H and O by 3\.0e-07 and 1\.1e'
     ):
         hold.accept()
-    hold._step_drift = np.array([np.nan, 0.0])
+    hold.drift, hold._step_drift = np.zeros(2), np.array([np.nan, 0.0])
     with pytest.raises(RuntimeError, match='limit 1e-06'):
         hold.accept()
 
