@@ -108,6 +108,54 @@ def layer_heights(atm) -> np.ndarray:
     return np.concatenate([dzi[:1], 0.5 * (dzi[:-1] + dzi[1:]), dzi[-1:]])
 
 
+def cloud_layers(clouds, pco, x_water) -> list[np.ndarray]:
+    """
+    Layers of each cloud, from the lowest cloud up.
+
+    A cloud holds the layers whose centre lies between its base and its trap. A cloud that
+    reaches the lowest layer has no layer below it that can take the rain: it gives a warning
+    and is left out.
+
+    Parameters
+    ----------
+    clouds : list of tuple
+        Pressures (base, trap) of each cloud [dyn cm-2].
+    pco : np.ndarray
+        Pressure of the layer centres, from the bottom up [dyn cm-2].
+    x_water : np.ndarray
+        Mixing ratio of H2O in each layer.
+
+    Returns
+    -------
+    list of np.ndarray
+        Indices of the held layers of each cloud, from the base to the trap.
+
+    Raises
+    ------
+    ValueError
+        If a cloud covers no layer or leaves no free layer above the cloud below it; or if one
+        of its layers or the layer below it has more water than `MAX_WATER`.
+    """
+    layers = []
+    for base, trap in sorted(clouds, reverse=True):
+        held = np.flatnonzero((pco <= base) & (pco >= trap))
+        name = f'cloud from {base:.3g} to {trap:.3g} dyn cm-2 of hold_water_clouds'
+        if held.size == 0:
+            raise ValueError(f'the {name} covers no layer')
+        if held[0] == 0:
+            log.warning(f'The {name} reaches the lowest layer: its water is not held')
+            continue
+        if layers and held[0] < layers[-1][-1] + 2:
+            raise ValueError(f'the {name} has no free layer below it to take the rain')
+        if x_water[held[0] - 1 : held[-1] + 1].max() > MAX_WATER:
+            raise ValueError(
+                f'the {name} has more than {MAX_WATER:.0%} of water: the flow of steam and '
+                'rain, not mixing, sets the gas there'
+            )
+        layers.append(held)
+    return layers
+
+
 class WaterHold:
     """
     Held water of one run: the cloud layers, their mixing ratios and the budget.
@@ -126,53 +174,28 @@ class WaterHold:
         accepted steps.
     """
 
-    def __init__(self, vulcan_cfg: Config, var, atm, species, atoms):
+    def __init__(self, clouds, var, atm, water, atoms, use_moldiff):
         """
         Parameters
         ----------
-        vulcan_cfg : Config
-            Reads `hold_water_clouds` (see `check_hold_config`) and `use_moldiff`.
+        clouds : list of np.ndarray
+            Held layers of each cloud, from `cloud_layers`; at least 1 cloud.
         var : store.Variables
             Start state; reads `ymix` and `y`.
         atm : store.AtmData
-            Reads `pco` [dyn cm-2] and `dzi` [cm].
-        species : list of str
-            Species of the network, in the order of `var.y`.
+            Atmospheric structure.
+        water : int
+            Index of H2O among the species.
         atoms : np.ndarray
             Number of H and of O atoms in each species, shape (ni, 2).
-
-        Raises
-        ------
-        ValueError
-            If the network has no H2O; if a cloud covers no layer, reaches the lowest layer or
-            leaves no free layer above the cloud below it; or if a layer of a cloud or the
-            layer below it has more water than `MAX_WATER`.
+        use_moldiff : bool
+            Whether the transport has molecular diffusion.
         """
-        if 'H2O' not in species:
-            raise ValueError('hold_water_clouds needs H2O in the network')
-        self.water = species.index('H2O')
-        self.atoms = atoms
-        self.use_moldiff = vulcan_cfg.use_moldiff
-        self.clouds = []
-        x_water = var.ymix[:, self.water]
-        lowest = 1
-        for base, trap in sorted(vulcan_cfg.hold_water_clouds, reverse=True):
-            held = np.flatnonzero((atm.pco <= base) & (atm.pco >= trap))
-            name = f'cloud from {base:.3g} to {trap:.3g} dyn cm-2 of hold_water_clouds'
-            if held.size == 0:
-                raise ValueError(f'the {name} covers no layer')
-            if held[0] < lowest:
-                raise ValueError(f'the {name} has no free layer below it to take the rain')
-            if x_water[held[0] - 1 : held[-1] + 1].max() > MAX_WATER:
-                raise ValueError(
-                    f'the {name} has more than {MAX_WATER:.0%} of water: the flow of steam and '
-                    'rain, not mixing, sets the gas there'
-                )
-            self.clouds.append(held)
-            lowest = held[-1] + 2
-        self.ratio = [x_water[held].copy() for held in self.clouds]
-        self.below = np.array([held[0] - 1 for held in self.clouds])
-        self.interfaces = np.concatenate([held - 1 for held in self.clouds])
+        self.clouds, self.water, self.atoms = clouds, water, atoms
+        self.use_moldiff = use_moldiff
+        self.ratio = [var.ymix[held, water] for held in clouds]
+        self.below = np.array([held[0] - 1 for held in clouds])
+        self.interfaces = np.concatenate([held - 1 for held in clouds])
         self.start_water = self._water_below(var, atm)
         self.start_column = layer_heights(atm) @ var.y @ atoms
         self.drift = np.zeros(2)

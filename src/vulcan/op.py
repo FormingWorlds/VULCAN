@@ -56,7 +56,7 @@ from vulcan.phy_const import (  # hc is used to convert to the actinic flux
     kb,
     spacer,
 )
-from vulcan.water_hold import WaterHold
+from vulcan.water_hold import WaterHold, cloud_layers
 
 from .chem_funs import (  # number of species and reactions in the network
     Gibbs,
@@ -2233,12 +2233,20 @@ class ODESolver(object):
             Start state; reads `y` [cm-3] and `ymix`.
         atm : store.AtmData
             Atmospheric structure.
+
+        Raises
+        ------
+        ValueError
+            If the network has no H2O, or if `water_hold.cloud_layers` refuses a cloud.
         """
-        atoms = np.array(
-            [[compo[compo_row.index(sp)][el] for el in ('H', 'O')] for sp in species],
-            dtype=float,
-        )
-        self.water_hold = WaterHold(self.cfg, var, atm, species, atoms)
+        if 'H2O' not in species:
+            raise ValueError('hold_water_clouds needs H2O in the network')
+        water = species.index('H2O')
+        clouds = cloud_layers(self.cfg.hold_water_clouds, atm.pco, var.ymix[:, water])
+        if clouds:
+            atoms = [[compo[compo_row.index(sp)][el] for el in ('H', 'O')] for sp in species]
+            atoms = np.array(atoms, dtype=float)
+            self.water_hold = WaterHold(clouds, var, atm, water, atoms, self.cfg.use_moldiff)
 
     @staticmethod
     def sub_interior(dfdy, offset, val):
