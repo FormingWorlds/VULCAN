@@ -94,8 +94,8 @@ def test_h2s_melts_where_the_law_changes_from_ice_to_liquid():
 
     R T^2 dln(p)/dT is the heat of sublimation below the triple point and the heat of
     vaporisation above it, so their difference is the heat of fusion, 2381.4 J mol-1 in Wu et al.
-    (2026), https://doi.org/10.1063/5.0352650. It is zero if both sides use the same law, which
-    happens when the change of the law moves by more than 0.1 K.
+    (2026), https://doi.org/10.1063/5.0352650. It is below 4 J mol-1 if both sides use the same
+    law, which happens when the change of the law moves by more than 0.1 K.
     """
     below, above = np.array([187.5, 187.6]), np.array([187.601, 187.701])
     heat = [
