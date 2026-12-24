@@ -38,7 +38,7 @@ The test of the default configuration (`integration`) deletes and writes `output
 
 ## When the tests run
 
-Each pull request to `main` that is no draft runs the unit and smoke tiers on Python 3.11, 3.12 and 3.13 (`tests.yaml`), with a limit of 10 minutes. The nightly workflow (`nightly.yml`) runs every tier on Python 3.13: the unit, smoke and integration tiers in one job, and the slow tier in a job that builds SOCRATES and AGNI first and fails when a test is skipped. Both workflows use Linux only.
+Each pull request to `main` that is no draft runs the unit and smoke tiers on Python 3.11, 3.12 and 3.13 (`tests.yaml`), with a limit of 10 minutes, and on Python 3.11 also the integration tests without the run of the default configuration. The nightly workflow (`nightly.yml`) runs the unit, smoke and integration tiers on Python 3.11 and 3.13, and the slow tier on Python 3.13 in a job that first builds SOCRATES and AGNI at the commits that PROTEUS uses. That job fails when the test of the real AGNI does not pass, also when it is skipped. Both workflows use Linux only.
 
 ## Coverage
 
@@ -46,7 +46,7 @@ Coverage is the fraction of the statements and branches of `src/vulcan` that the
 
 `pyproject.toml` holds 2 lower limits: `[tool.coverage.report]` for the unit, smoke and integration tiers and `[tool.vulcan.coverage_fast]` for the unit and smoke tiers. A run below its limit fails. A limit can rise up to 90 %, and `tools/check_coverage_floor.py` refuses a pull request that lowers one.
 
-The count leaves out 301 of the 3,937 statements, because no supported configuration reaches them: the upwind scheme for the molecular diffusion, which VULCAN refuses at the start, a solver with every species fixed at the bottom, and 2 older functions that nothing calls. `pyproject.toml` lists them under `exclude_lines` with the reason for each, and `tests/test_unreachable_code.py` checks that nothing outside this code calls them and that no other line is left out. It also leaves out 2 statements that build the pressure-dependent rates as functions: they run, but no code of VULCAN calls these functions. Without them the unit, smoke and integration tiers cover 73.2 % (version 26.12.02); with them, 69.1 %.
+The count leaves out 301 of the 3,937 statements, because no supported configuration reaches them: the upwind scheme for the molecular diffusion, which VULCAN refuses at the start, a solver with every species fixed at the bottom, and 2 older functions that nothing calls. `pyproject.toml` lists them under `exclude_lines` with the reason for each, and `tests/test_unreachable_code.py` checks that nothing outside this code calls them and that neither another line of these files nor a whole file is left out. Without them the unit, smoke and integration tiers cover 73.9 % (version 26.12.02); with them, 69.6 %.
 
 ## Public categories
 
