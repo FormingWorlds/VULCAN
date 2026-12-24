@@ -63,7 +63,7 @@ CONDENSING = dict(use_condense=True, condense_sp=['H2O'], stop_conden_time=-1.0)
     'settings, match',
     [
         (FALLING, 'use_settling = True needs use_moldiff = True'),
-        (dict(CONDENSING, use_relax=['S8']), "use_relax has 'S8'"),
+        (dict(CONDENSING, condense_sp=['S8'], use_relax=['S8']), "use_relax has 'S8'"),
         (dict(CONDENSING, use_relax=['H2O_l_s']), "use_relax has 'H2O_l_s'"),
         (dict(CONDENSING, use_relax=['H2O', 'NH3']), "use_relax has 'NH3'"),
         (
