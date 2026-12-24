@@ -344,7 +344,7 @@ class InitialAbun(object):
         """
         Set the initial number densities and mixing ratios for `Config.ini_mix`.
 
-        With `Config.use_condense` and `use_ini_cold_trap` (not for `ini_mix = 'table'`),
+        With `Config.use_condense` and `use_ini_cold_trap` (not for `ini_mix = 'table'` or 'vulcan_ini'),
         each condensing species is capped at saturation and held at its cold-trap value
         above the cold trap.
 
@@ -477,7 +477,7 @@ class InitialAbun(object):
                 data_atm.sat_mix[sp] = saturation_mixing_ratio(self.cfg, data_atm, sp)
 
                 if self.cfg.use_ini_cold_trap:
-                    if self.cfg.ini_mix != 'table' and self.cfg.ini_mix != 'vul_ini':
+                    if self.cfg.ini_mix != 'table' and self.cfg.ini_mix != 'vulcan_ini':
                         # the level where condensation starts
                         conden_bot = np.argmax(
                             data_atm.n_0 * data_atm.sat_mix[sp]
@@ -501,7 +501,7 @@ class InitialAbun(object):
                             )  # the mininum value of the saturation p within the saturation region
                             conden_min_lev = np.where(data_atm.sat_mix[sp] == min_sat)[0][0]
 
-                            data_atm.conden_min_lev = conden_min_lev
+                            data_atm.conden_min_lev[sp] = conden_min_lev
 
                             log.debug(
                                 sp
@@ -1050,13 +1050,18 @@ class Atm(object):
         Raises
         ------
         ValueError
-            If a non-gaseous species has no particle radius or density, or the particles fall
-            through steam colder than 250 K.
+            If `Config.use_moldiff` is False, a non-gaseous species has no particle radius or
+            density, or the particles fall through steam colder than 250 K.
         NameError
             If `Config.atm_base` is not N2, H2, CO2, H2O or O2.
         """
         if not self.cfg.non_gas_sp:
             return
+        if not self.cfg.use_moldiff:
+            raise ValueError(
+                'use_settling = True needs use_moldiff = True: without molecular diffusion the '
+                'solver does not move the particles'
+            )
 
         # TESTing settling velocity
         # based on L. D. Cloutman: A Database of Selected Transport Coefficients for Combustion Studies (Table 1.)
@@ -1066,7 +1071,7 @@ class Atm(object):
             b = 86.54
         elif self.cfg.atm_base == 'H2':
             na = 1.67
-            a = 1.936e-6
+            a = 1.963e-6
             b = 2.187
         elif self.cfg.atm_base == 'CO2':
             log.warning('NO CO2 viscosity yet! (using N2 instead)')
@@ -1417,7 +1422,7 @@ class Atm(object):
                 w3 = 257.87
 
                 saturate_p = (T < 0) * (c0 * np.exp((c1 * T + T**2 / c2) / (T + c3))) + (
-                    T > 0
+                    T >= 0
                 ) * (w0 * np.exp((w1 * T + T**2 / w2) / (T + w3)))
 
                 atm.sat_p[sp] = saturate_p

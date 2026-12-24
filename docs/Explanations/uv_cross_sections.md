@@ -46,13 +46,13 @@ default). In [`op.ReadRate.make_bins_read_cross`](../Reference/api/op.md#vulcan.
 
 - For each such species, per-temperature files `<sp>_cross_<T>K.csv` are read from
   `thermo/photo_cross/<sp>/`, and the room-temperature file is registered as the 300 K entry.
-- For every layer, the routine finds the two bracketing tabulated temperatures
-  $T_\mathrm{low}$ and $T_\mathrm{high}$ around the local $T_z$, interpolates
-  $\log_{10}\sigma$ linearly between them, and stores the result in
+- The files of one gas cover different wavelengths. For every layer and wavelength, the routine takes the nearest
+  temperatures $T_\mathrm{low}$ and $T_\mathrm{high}$ around the local $T_z$ whose files cover this wavelength,
+  interpolates $\log_{10}\sigma$ linearly between them, and stores the result in
   `cross_T[sp]` (shape $n_z \times n_\mathrm{bin}$) and the per-branch `cross_J_T[(sp, i)]`.
-- Outside the wavelength range covered by the T-dependent data, the standard room-temperature
-  cross section `cross[sp]` is used. Temperatures below the lowest / above the highest
-  tabulated value fall back to the nearest available cross section.
+- The room-temperature file counts at every wavelength, with zero outside its range. Absorption that was
+  measured only in hot gas is therefore not given to cold gas. Below the lowest and above the highest temperature with
+  data at a wavelength, the nearest one holds.
 
 These layer-resolved arrays then feed `compute_tau` (optical depth) and `compute_J`
 (photolysis rates), where the T-dependent branch is taken for any species in `T_cross_sp`.

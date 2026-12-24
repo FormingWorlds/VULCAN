@@ -109,6 +109,50 @@ def safe_rm(fpath: str) -> bool:
     return False
 
 
+def cross_at_temperature(raw, column, bins, temperature):
+    """
+    Cross section of one gas at the temperature of each layer.
+
+    Each file covers its own range of wavelengths. At each wavelength, log10 of the cross section
+    is linear in temperature between the nearest two temperatures whose files cover it, and
+    constant beyond the coldest and the hottest of them. The file for 300 K counts at every
+    wavelength, with zero (here 1e-100 cm2) outside its range, so that absorption measured only
+    in hot gas is not given to cold gas.
+
+    Parameters
+    ----------
+    raw : dict
+        Per measured temperature [K], 300 K among them, a structured array with the fields
+        `lambda` [nm], in rising order, and `column` [cm2].
+    column : str
+        `cross` for absorption or `disso` for photodissociation.
+    bins : np.ndarray
+        Wavelengths [nm], shape (nbin,).
+    temperature : np.ndarray
+        Temperature of each layer [K], shape (nz,).
+
+    Returns
+    -------
+    np.ndarray
+        Cross section [cm2], shape (nz, nbin).
+    """
+    measured = np.array(sorted(raw), dtype=float)
+    log_cross = np.empty((measured.size, bins.size))
+    covered = np.empty((measured.size, bins.size), dtype=bool)
+    for row, T in enumerate(sorted(raw)):
+        ld = raw[T]['lambda']
+        on_bins = interpolate.interp1d(ld, raw[T][column], bounds_error=False, fill_value=0)(
+            bins
+        )
+        log_cross[row] = np.log10(np.maximum(on_bins, 1e-100))
+        covered[row] = (T == 300) | ((bins >= ld[0]) & (bins <= ld[-1]))
+
+    cross = np.empty((len(temperature), bins.size))
+    for n, has_data in enumerate(covered.T):
+        cross[:, n] = 10 ** np.interp(temperature, measured[has_data], log_cross[has_data, n])
+    return np.where(cross > 1e-99, cross, 0.0)
+
+
 class ReadRate(object):
     """
     Read the chemical network and compute the rate coefficients on the T-P profile.
@@ -598,6 +642,8 @@ class ReadRate(object):
             `thresholds.txt`.
         IOError
             If a cross-section file starts or ends with a zero.
+        ValueError
+            If a species in `Config.T_cross_sp` has no file for another temperature.
         """
         photo_sp, ion_sp = var.photo_sp, var.ion_sp
         absp_sp = photo_sp + ion_sp
@@ -674,15 +720,15 @@ class ReadRate(object):
 
             # reading in temperature dependent cross sections
             if sp in self.cfg.T_cross_sp:
-                T_list = []
-                for temp_file in os.listdir(CROSS_DIR + sp):
-                    if temp_file.startswith(sp) and temp_file.endswith('K.csv'):
-                        temp = temp_file
-                        temp = temp.replace(sp, '')
-                        temp = temp.replace('_cross_', '')
-                        temp = temp.replace('K.csv', '')
-                        T_list.append(int(temp))
-                        var.cross_T_sp_list[sp] = T_list
+                T_list = [
+                    int(name[len(sp + '_cross_') : -len('K.csv')])
+                    for name in os.listdir(CROSS_DIR + sp)
+                    if name.startswith(sp + '_cross_') and name.endswith('K.csv')
+                ]
+                if not T_list:
+                    raise ValueError(
+                        f'T_cross_sp has {sp}, but {CROSS_DIR}{sp} has no {sp}_cross_<T>K.csv'
+                    )
                 for tt in T_list:
                     if self.cfg.use_ion:  # usually the T-dependent cross sections are only measured in the photodissociation-relavent wavelengths so cross_tot = cross_diss
                         cross_T_raw[(sp, tt)] = np.genfromtxt(
@@ -702,7 +748,7 @@ class ReadRate(object):
                         )
                 # room-T cross section
                 cross_T_raw[(sp, 300)] = cross_raw[sp]
-                var.cross_T_sp_list[sp].append(300)
+                var.cross_T_sp_list[sp] = sorted([*T_list, 300])
 
             if cross_raw[sp]['cross'][0] == 0 or cross_raw[sp]['cross'][-1] == 0:
                 raise IOError('Please remove the zeros in the cross file of ' + sp)
@@ -850,191 +896,13 @@ class ReadRate(object):
                 for i in range(1, var.n_branch[sp] + 1):
                     var.cross_J[(sp, i)][n] = inter_cross_J(ld) * inter_ratio[i](ld)
 
-            # make var.cross_T[(sp,i)] and var.cross_J_T[(sp,i)] here in 2D array: nz * bins (same shape as tau)
-            # T-dependent cross sections are usually only measured in the photodissociation-relavent wavelengths so cross_tot = cross_diss
             if sp in self.cfg.T_cross_sp:
-                # T list of species sp that have T-depedent cross sections (inclduing 300 K for inter_cross)
-                T_list = np.array(var.cross_T_sp_list[sp])
-                max_T_sp = np.amax(T_list)
-                min_T_sp = np.amin(T_list)
-
-                for lev, Tz in enumerate(atm.Tco):  # looping z
-                    Tz_between = False  # flag for Tz in between any two elements in T_list
-                    # define the interpolating T range
-                    if list(T_list[T_list <= Tz]) and list(T_list[T_list > Tz]):
-                        Tlow = T_list[T_list <= Tz].max()  # closest T in T_list smaller than Tz
-                        Thigh = T_list[T_list > Tz].min()  # closest T in T_list larger than Tz
-                        Tz_between = True
-
-                        # find the wavelength range that are included in both cross_T_raw[(sp,Tlow)] and cross_T_raw[(sp,Thigh)]
-                        ld_min = max(
-                            cross_T_raw[(sp, Tlow)]['lambda'][0],
-                            cross_T_raw[(sp, Thigh)]['lambda'][0],
-                        )
-                        ld_max = min(
-                            cross_T_raw[(sp, Tlow)]['lambda'][-1],
-                            cross_T_raw[(sp, Thigh)]['lambda'][-1],
-                        )
-                        inter_cross_lowT = interpolate.interp1d(
-                            cross_T_raw[(sp, Tlow)]['lambda'],
-                            cross_T_raw[(sp, Tlow)]['cross'],
-                            bounds_error=False,
-                            fill_value=0,
-                        )
-                        inter_cross_highT = interpolate.interp1d(
-                            cross_T_raw[(sp, Thigh)]['lambda'],
-                            cross_T_raw[(sp, Thigh)]['cross'],
-                            bounds_error=False,
-                            fill_value=0,
-                        )
-                        inter_cross_J_lowT = interpolate.interp1d(
-                            cross_T_raw[(sp, Tlow)]['lambda'],
-                            cross_T_raw[(sp, Tlow)]['disso'],
-                            bounds_error=False,
-                            fill_value=0,
-                        )
-                        inter_cross_J_highT = interpolate.interp1d(
-                            cross_T_raw[(sp, Thigh)]['lambda'],
-                            cross_T_raw[(sp, Thigh)]['disso'],
-                            bounds_error=False,
-                            fill_value=0,
-                        )
-
-                        for n, ld in enumerate(bins):  # looping bins
-                            # not within the T-cross wavelength range
-                            if ld < ld_min or ld > ld_max:
-                                var.cross_T[sp][lev, n] = var.cross[sp][n]
-                                # don't forget the cross_J_T branches
-                                for i in range(1, var.n_branch[sp] + 1):
-                                    var.cross_J_T[(sp, i)][lev, n] = var.cross_J[(sp, i)][n]
-
-                            else:
-                                # update: inerpolation in log10 for cross sections and linearly between Tlow and Thigh
-                                log_lowT = np.log10(inter_cross_lowT(ld))
-                                log_highT = np.log10(inter_cross_highT(ld))
-                                if np.isinf(log_lowT):
-                                    log_lowT = -100.0  # replacing -inf with -100
-                                if np.isinf(log_highT):
-                                    log_highT = -100.0
-
-                                inter_T = interpolate.interp1d(
-                                    [Tlow, Thigh], [log_lowT, log_highT], axis=0
-                                )  # at wavelength ld, interpolating between Tlow and Thigh in log10
-                                if inter_T(Tz) == -100:
-                                    var.cross_T[sp][lev, n] = 0.0
-                                else:
-                                    var.cross_T[sp][lev, n] = 10 ** (inter_T(Tz))
-
-                                # update: inerpolation in log10 for cross sections and linearly between Tlow and Thigh
-                                # using the branching ratio (from the files) to construct the individual cross section of each branch
-                                for i in range(1, var.n_branch[sp] + 1):
-                                    J_log_lowT = np.log10(inter_cross_J_lowT(ld))
-                                    J_log_highT = np.log10(inter_cross_J_highT(ld))
-                                    if np.isinf(J_log_lowT):
-                                        J_log_lowT = -100.0  # replacing -inf with -100
-                                    if np.isinf(J_log_highT):
-                                        J_log_highT = -100.0
-
-                                    inter_cross_J_T = interpolate.interp1d(
-                                        [Tlow, Thigh], [J_log_lowT, J_log_highT], axis=0
-                                    )
-
-                                    if inter_cross_J_T(Tz) == -100:
-                                        var.cross_J_T[(sp, i)][lev, n] = 0.0
-                                    else:
-                                        var.cross_J_T[(sp, i)][lev, n] = 10 ** (
-                                            inter_cross_J_T(Tz)
-                                        ) * inter_ratio[i](
-                                            ld
-                                        )  # same inter_ratio[i](ld) as the standard one above
-
-                    elif not list(
-                        T_list[T_list < Tz]
-                    ):  # Tz equal or smaller than all T in T_list including 300K (empty list)
-                        if min_T_sp == 300:
-                            var.cross_T[sp][lev] = var.cross[
-                                sp
-                            ]  # using the cross section at room T
-                            for i in range(1, var.n_branch[sp] + 1):
-                                var.cross_J_T[(sp, i)][lev] = var.cross_J[(sp, i)]
-                        else:  # min_T_sp != 300; T-cross lower than room temperature
-                            # the wavelength range of cross_T_raw at T = min_T_sp
-                            ld_min, ld_max = (
-                                cross_T_raw[(sp, min_T_sp)]['lambda'][0],
-                                cross_T_raw[(sp, min_T_sp)]['lambda'][-1],
-                            )
-                            inter_cross_lowT = interpolate.interp1d(
-                                cross_T_raw[(sp, min_T_sp)]['lambda'],
-                                cross_T_raw[(sp, min_T_sp)]['cross'],
-                                bounds_error=False,
-                                fill_value=0,
-                            )
-                            inter_cross_J_lowT = interpolate.interp1d(
-                                cross_T_raw[(sp, min_T_sp)]['lambda'],
-                                cross_T_raw[(sp, min_T_sp)]['disso'],
-                                bounds_error=False,
-                                fill_value=0,
-                            )
-                            for n, ld in enumerate(bins):  # looping bins
-                                # not within the T-cross wavelength range
-                                if ld < ld_min or ld > ld_max:
-                                    var.cross_T[sp][lev, n] = var.cross[sp][n]
-                                    # don't forget the cross_J_T branches
-                                    for i in range(1, var.n_branch[sp] + 1):
-                                        var.cross_J_T[(sp, i)][lev, n] = var.cross_J[(sp, i)][n]
-                                else:
-                                    var.cross_T[sp][lev, n] = inter_cross_lowT(ld)
-                                    # using the branching ratio (from the files) to construct the individual cross section of each branch
-                                    for i in range(1, var.n_branch[sp] + 1):
-                                        var.cross_J_T[(sp, i)][lev, n] = inter_cross_J_lowT(
-                                            ld
-                                        ) * inter_ratio[i](
-                                            ld
-                                        )  # same inter_ratio[i](ld) as the standard one above
-
-                    else:  # Tz equal or larger than all T in T_list (empty list)
-                        # the wavelength range of cross_T_raw[(sp,Thigh)]
-
-                        if max_T_sp == 300:
-                            var.cross_T[sp][lev] = var.cross[
-                                sp
-                            ]  # using the cross section at room T
-                            for i in range(1, var.n_branch[sp] + 1):
-                                var.cross_J_T[(sp, i)][lev] = var.cross_J[(sp, i)]
-                        else:  # the wavelength range of cross_T_raw at T = max_T_sp
-                            ld_min, ld_max = (
-                                cross_T_raw[(sp, max_T_sp)]['lambda'][0],
-                                cross_T_raw[(sp, max_T_sp)]['lambda'][-1],
-                            )
-                            inter_cross_highT = interpolate.interp1d(
-                                cross_T_raw[(sp, max_T_sp)]['lambda'],
-                                cross_T_raw[(sp, max_T_sp)]['cross'],
-                                bounds_error=False,
-                                fill_value=0,
-                            )
-                            inter_cross_J_highT = interpolate.interp1d(
-                                cross_T_raw[(sp, max_T_sp)]['lambda'],
-                                cross_T_raw[(sp, max_T_sp)]['disso'],
-                                bounds_error=False,
-                                fill_value=0,
-                            )
-                            for n, ld in enumerate(bins):  # looping bins
-                                # not within the T-cross wavelength range
-                                if ld < ld_min or ld > ld_max:
-                                    var.cross_T[sp][lev, n] = var.cross[sp][n]
-                                    # don't forget the cross_J_T branches
-                                    for i in range(1, var.n_branch[sp] + 1):
-                                        var.cross_J_T[(sp, i)][lev, n] = var.cross_J[(sp, i)][n]
-                                else:
-                                    var.cross_T[sp][lev, n] = inter_cross_highT(ld)
-
-                                    # using the branching ratio (from the files) to construct the individual cross section of each branch
-                                    for i in range(1, var.n_branch[sp] + 1):
-                                        var.cross_J_T[(sp, i)][lev, n] = inter_cross_J_highT(
-                                            ld
-                                        ) * inter_ratio[i](
-                                            ld
-                                        )  # same inter_ratio[i](ld) as the standard one above
+                # T-dependent cross sections are measured where the gas photodissociates
+                raw = {T: cross_T_raw[(sp, T)] for T in var.cross_T_sp_list[sp]}
+                var.cross_T[sp] = cross_at_temperature(raw, 'cross', bins, atm.Tco)
+                disso = cross_at_temperature(raw, 'disso', bins, atm.Tco)
+                for i in range(1, var.n_branch[sp] + 1):
+                    var.cross_J_T[(sp, i)] = disso * inter_ratio[i](bins)
 
         if self.cfg.use_ion:
             for sp in ion_sp:
@@ -1277,12 +1145,7 @@ class Integration(object):
 
                             # record the cold trap levels
                             if self.cfg.fix_species_from_coldtrap_lev:
-                                if (
-                                    sp == 'H2O_l_s'
-                                    or sp == 'H2SO4_l'
-                                    or sp == 'NH3_l_s'
-                                    or sp == 'S8_l_s'
-                                ):
+                                if sp in self.cfg.non_gas_sp:
                                     atm.conden_min_lev[sp] = (
                                         nz - 1
                                     )  # fix condensates through the whole amtosphere

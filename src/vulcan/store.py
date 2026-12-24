@@ -337,6 +337,9 @@ class AtmData(object):
     sat_mix : dict
         Saturation mixing ratio `sat_p / pco` per condensing species, capped at 1 and
         scaled by `Config.humidity` for H2O, shape (nz,) [dimensionless].
+    conden_min_lev : dict
+        Cold trap per condensing species, the index of the saturated layer with the smallest
+        saturation mixing ratio.
     gas_indx : list of int
         Species indices that are not in `Config.non_gas_sp`.
     fix_sp_indx : dict
@@ -395,6 +398,7 @@ class AtmData(object):
 
         self.sat_p = {}
         self.sat_mix = {}
+        self.conden_min_lev = {}
         # excluding non-gaseous species while computing ymix from y
         self.gas_indx = [_ for _ in range(ni) if spec_list[_] not in vulcan_cfg.non_gas_sp]
 

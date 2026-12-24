@@ -55,6 +55,13 @@ The diffusion-limited flux in `update_phi_esc` is computed as
 `-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·T[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative; its magnitude is
 capped at `max_flux` to keep the escape rate bounded.
 
+The solver sets the fixed values after each step and then divides the bottom layer by its sum. With a fixed set that leaves room for
+other gases, the first step misses the value, and the following steps reach it: 0.00894 of H$_2$O in a layer without H$_2$O gives
+0.00886 after 1 step and 0.00894 after 3. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
+low by the share of the other gases that the chemistry forms, 0.2 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
+
+The file `atm/BC_bot_Earth.txt` lists H$_2$SO$_4$ twice, as the original VULCAN does, and the second row counts: no flux.
+
 A constant-flux term contributes nothing to the Jacobian, but the deposition term **does**
 and is therefore included on the diagonal of the left-hand-side matrix in every `lhs_jac_*`
 variant. When all bottom-layer species are held fixed (`solver_fix_all_bot`,

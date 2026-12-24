@@ -42,8 +42,6 @@ The code takes $\mu$ in g/(cm s) for the background gas (`atm_base`) and the tem
 | CO$_2$ | the values of N$_2$ | not in the table of Cloutman (2000) | none |
 | H$_2$O | limit of low density | IAPWS release R12-08[^cite-iapws2008], Eq. 11 | 250 to 2500 K |
 
-- **H$_2$:** the code has $A = 1.936\times10^{-6}$ where the table has $1.963\times10^{-6}$, so its viscosity is 1.4 % below
-  that of the table.
 - **CO$_2$:** the values of N$_2$ are 24 % above the viscosity at low density in the NIST Chemistry WebBook[^cite-nist] at 250 K,
   7 % above it at 500 K and 5 % below it at 1100 K. A viscosity that is 24 % too high makes the fall velocity 1.24 times too low.
 - **H$_2$O:** the release holds from 273.16 to 1173.15 K and calls this limit reasonable from 250 to 2500 K. The code adds no
@@ -53,8 +51,8 @@ The code takes $\mu$ in g/(cm s) for the background gas (`atm_base`) and the tem
   checks the values.
 
 !!! warning "Settling needs molecular diffusion"
-    The solver moves particles with $v_\text{s}$ only when `use_settling` and `use_moldiff` are both `True`. With
-    `use_moldiff = False` the code computes the velocity, and the particles do not fall. The code has no molecular diffusion
+    The solver moves particles only together with molecular diffusion. A run with `use_settling = True`, `use_moldiff = False` and
+    a species in `non_gas_sp` stops with an error. The code has no molecular diffusion
     coefficients for a background of H$_2$O, and a run with `atm_base = 'H2O'` and `use_moldiff = True` stops. Particles
     therefore cannot fall through a background of steam in a run.
 
@@ -82,7 +80,8 @@ falls with temperature. Do not list H$_2$S in `condense_sp` for a column with la
 ### H2S at the start of a run
 
 H$_2$S has no condensation reaction in the networks of VULCAN. Its saturation pressure acts on the gas only at the start of a
-run, and only when you set `use_ini_cold_trap = True` yourself. VULCAN then does 3 steps:
+run, and only with `use_ini_cold_trap = True`. VULCAN then does 3 steps, unless the composition comes from a table or
+an earlier run:
 
 1. It lowers the abundance in each saturated layer to the saturation mixing ratio $p_\mathrm{sat}(T)/p$.
 2. It takes the saturated layer with the smallest such ratio, the cold trap, and gives this ratio to every layer above it.
@@ -99,10 +98,10 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
   using the continuum form of Eq. (20), one branch per species
   (`H2O → H2O_l_s`, `NH3 → NH3_l`, `H2SO4 → H2SO4_l`, `S2/S4/S8 → *_l_s`, `C → C_s`).
 - Settling enters the transport operator and Jacobian through the
-  `diffdf_settling` / `lhs_jac_settling` variants when `use_settling = True`; the settling
+  `diffdf_settling` / `lhs_jac_settling` variants when `use_settling` and `use_moldiff` are both `True`; the settling
   velocity is stored in `atm.vs` (computed in `f_mu_dz`).
 - An alternative **relaxation** scheme (`h2o_conden_evap_relax`, `nh3_conden_evap_relax`) is
-  used when `use_relax` is set, removing super-saturated vapor with an implicit-Euler step.
+  used for the species in `use_relax`, removing super-saturated vapor with an implicit-Euler step.
 - Because condensation operates on a short timescale, the code can fix the condensing species
   and condensates after dynamic equilibrium is reached (`fix_species`,
   `fix_species_from_coldtrap_lev`), a quasi-steady-state approach that decouples fast and

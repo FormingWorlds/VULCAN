@@ -121,7 +121,9 @@ class Config:
 
         # == Condensation ======
         self.use_condense = False
-        self.use_settling = False
+        self.use_settling = False  # needs use_moldiff
+        self.use_ini_cold_trap = False  # lower the start composition to saturation
+        self.use_relax = []  # species that condense by relaxation: 'H2O', 'NH3'
         self.start_conden_time = 0.0
         self.stop_conden_time = 1e5
         self.condense_sp = []
