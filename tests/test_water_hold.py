@@ -213,7 +213,7 @@ def test_the_matrix_is_the_derivative_of_the_tendency(tmp_path, form):
 def test_dry_gas_mixes_in_the_cloud_without_a_change_of_its_density(tmp_path):
     """Eddies in a cloud flatten the ratios of the dry gases and move no dry gas as a whole.
 
-    With the mixing law of the free layers, dry gas flows into the layers with less water.
+    With the mixing law of the free layers, dry gas flows down, to the layers with more water.
     """
     column = _held_state(tmp_path, 'diffdf_no_mol')
     _, solver, var, atm, _, _ = column
@@ -223,6 +223,7 @@ def test_dry_gas_mixes_in_the_cloud_without_a_change_of_its_density(tmp_path):
     inside = solver.water_hold.clouds[0][:-1]  # below the trap, where the water varies
     assert np.all(np.abs(held[inside].sum(axis=1)) < 1e-12 * np.abs(held[inside]).sum(axis=1))
     assert np.all(np.abs(free[inside].sum(axis=1)) > 0.01 * np.abs(free[inside]).sum(axis=1))
+    assert free[inside[0]].sum() > 0.0 > free[inside[1]].sum()  # down, to the wetter layer
     added = held - free
     limit = 1e-12 * (heights @ np.abs(added)).max()
     np.testing.assert_allclose(heights @ added, 0.0, atol=limit)
@@ -304,7 +305,8 @@ def test_a_held_cloud_keeps_the_columns_and_the_ratios_of_the_dry_gases(
     """Without chemistry and without a flux at the ends, a cloud column stays as it starts.
 
     2 dry gases of the same mass with the same ratio in every layer have nothing to mix. With
-    the mixing law of the free layers, dry gas flows into the cloud and pushes water out.
+    the mixing law of the free layers, dry gas flows down out of the cloud, and the step back to
+    a fixed total density then takes deep water away.
     """
     dry = [CO, C2H4]
 
@@ -318,13 +320,13 @@ def test_a_held_cloud_keeps_the_columns_and_the_ratios_of_the_dry_gases(
         x = _run(column, 1e8)
         spread = np.ptp(x[:, CO] / x[:, dry].sum(axis=1)) / DRY['CO']
         columns = _columns(var.y, atm)[[H2O, *dry]] / before[[H2O, *dry]] - 1.0
-        return columns, spread, x[:, H2O] / x0[:, H2O] - 1.0, atm.pco
+        return columns, spread, x[:, H2O] / x0[:, H2O], atm.pco
 
     runs = {dt: change(dt) for dt in (1e6, 1e7)}
     for columns, spread, water, _ in runs.values():
         assert np.all(np.abs(columns) < 1e-3)
         assert spread < 1e-3
-        assert np.all(np.abs(water) < 1e-3)
+        np.testing.assert_allclose(water, 1.0, atol=1e-3)
     columns, _, lost, p = change(1e6, rule_2=False)
     assert columns[0] < -0.05
     assert np.all(columns[1:] > 5e-3)
@@ -335,12 +337,12 @@ def test_a_held_cloud_keeps_the_columns_and_the_ratios_of_the_dry_gases(
         fig, ax = plt.subplots(figsize=(8.4, 4.6))
         for (dt, run), marker in zip(runs.items(), ('o-', 's--')):
             label = f'held, steps to {dt:.0e} s'
-            ax.semilogy(100 * run[2], p / 1e6, marker, ms=3.5, markevery=2, label=label)
-        ax.semilogy(100 * lost, p / 1e6, '-.', label='without the dry mixing law')
+            ax.semilogy(run[2], p / 1e6, marker, ms=3.5, markevery=2, label=label)
+        ax.semilogy(lost, p / 1e6, '-.', label='without the dry mixing law')
         ax.axhline(CLOUD[0] / 1e6, color='0.55', lw=0.8, label='cloud base and trap')
         ax.axhline(CLOUD[1] / 1e6, color='0.55', lw=0.8)
         ax.invert_yaxis()
-        ax.set(xlabel='Change of the mixing ratio of water [%]', ylabel='Pressure [bar]')
+        ax.set(xlabel='Water after 1e8 s / water at the start', ylabel='Pressure [bar]')
         ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), fontsize='small')
         fig.tight_layout()
         return fig

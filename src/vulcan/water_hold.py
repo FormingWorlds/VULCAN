@@ -14,8 +14,8 @@ Two rules keep the budget of every element closed:
    and transport, in the same step. Mixing through the cloud base cancels in this sum: the
    vapour that rises falls back as rain.
 2. Inside the cloud every other species mixes by its ratio to the dry gas,
-   flux = -(K_zz + D) (n - n_w) d[n_i / (n - n_w)] / dz, so that the dry gas does not flow into
-   the layers from which the water rained out.
+   flux = -(K_zz + D) (n - n_w) d[n_i / (n - n_w)] / dz, so that no dry gas flows
+   down out of the layers from which the water rained out.
 
 Units are cgs. Index 0 of the vertical axis is the bottom layer.
 """

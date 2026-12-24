@@ -124,3 +124,11 @@ def test_every_accepted_cloud_keeps_its_water_and_the_columns(pairs, water, seed
     np.testing.assert_array_equal(dn[held, 0], 0.0)
     moved = heights @ (np.abs(dn) + np.abs(df))
     assert np.all(np.abs(heights @ (dn - df)) <= 1e-13 * moved)
+    # the end of a step
+    sol = var.y + 0.1 * df
+    new = sol.copy()
+    hold.restore(new, var.y, atm, np.zeros(len(SPECIES)))
+    np.testing.assert_allclose(new[held, 0], var.y[held, 0], rtol=1e-12)
+    np.testing.assert_array_equal(new[:, 1:], sol[:, 1:])
+    column = heights @ np.abs(sol[:, 0]) + heights @ var.y[:, 0]
+    assert abs(heights @ (new - sol)[:, 0]) <= 1e-13 * column
