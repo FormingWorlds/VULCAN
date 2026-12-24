@@ -237,6 +237,65 @@ def test_networks_keep_the_two_compared_reactions():
     assert len(_networks_with(CH2CN_ADDITION)) == 11
 
 
+# reactions that a file lists twice; VULCAN then adds the 2 rates
+LISTED_TWICE = {
+    # an old collection with several fits, or a fit of each direction, for one reaction
+    'CRAHCNO_network_old.txt': [
+        'CH + H2 -> CH2 + H',
+        'CH2 + H2 -> CH3 + H',
+        'CH3 + H2 -> CH4 + H',
+        'CN + CH -> HCN + C',
+        'CN + CN + M -> NCCN + M',
+        'HCN + H -> HCN + H',
+        'NH + CH -> HCN + H',
+        'NH3 + O -> NH2 + OH',
+        'O + CH4 -> OH + CH3',
+        'O + H2 -> OH + H',
+        'O + HCN -> NCO + H',
+        'OH + CH2 -> H2O + CH',
+        'OH + CN -> HCN + O',
+    ],
+    # 2 sources for the same rate, 2016HIC/LOI70-75 and KIDA
+    'SNCHO_photo_network_C3.txt': ['C2H2 + C -> C3 + H2'],
+    # each line is written twice, with the same rate
+    'TiSNCHO_photo_network.txt': [
+        'TiO + M -> Ti + O + M',
+        'TiO2 + M -> Ti + O2 + M',
+        'VO + M -> V + O + M',
+    ],
+}
+
+
+def _listed_twice(text):
+    """Reversible reactions that stand twice in a network, in the same or the other direction."""
+    listed = LISTED.findall(text.partition('# reverse stops')[0])
+    first, twice = set(), []
+    for reaction in listed:
+        sides = frozenset(_sides(reaction))
+        if sides in first:
+            twice.append(' '.join(reaction.split()))
+        first.add(sides)
+    return twice
+
+
+@pytest.mark.parametrize('network', NETWORKS)
+def test_no_network_lists_a_reversible_reaction_twice(network):
+    """VULCAN computes the reverse of each reaction, so a second entry counts its rate twice."""
+    text = (THERMO / network).read_text()
+    assert sorted(_listed_twice(text)) == LISTED_TWICE.get(network, [])
+
+
+@pytest.mark.parametrize(
+    'line', ['CS2 + H -> SH + CS', 'H + CS2 -> CS + SH', 'CS + SH -> H + CS2']
+)
+def test_a_second_entry_of_a_reaction_is_found(line):
+    """Each way to write the CS2 reaction of the 2025 network a second time is found."""
+    text = (THERMO / 'SNCHO_photo_network_2025.txt').read_text()
+    assert _listed_twice(text.replace('# 3-body', f'[ {line} ]  1E-11 0. 0.\n# 3-body', 1)) == [
+        line
+    ]
+
+
 @pytest.mark.physics_invariant
 def test_forward_rate_reaches_both_density_limits(tmp_path):
     """CH3 + CH3 + M -> C2H6 + M has the low- and high-density Arrhenius rates of its line.

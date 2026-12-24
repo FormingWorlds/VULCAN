@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,7 +26,7 @@ import sys
 
 import vulcan
 
-tree, network, out_dir = sys.argv[1:]
+tree, network, out_dir, name = sys.argv[1:]
 assert vulcan.__file__.startswith(tree), vulcan.__file__
 cfg = vulcan.Config()
 cfg.network = network
@@ -34,9 +35,10 @@ cfg.nz = 10
 cfg.output_dir, cfg.plot_dir = out_dir, out_dir + 'plot/'
 cfg.plot_TP = cfg.use_live_plot = cfg.use_plot_end = cfg.use_plot_evo = False
 cfg.save_type = ['netcdf']
-cfg.out_name = 'start'
+cfg.clean_output = False
+cfg.out_name = name
 cfg.count_max = 0  # the loop ends when the step count is above this
-vulcan.run_vulcan(cfg)
+vulcan.run_vulcan(cfg, make_network=name == 'compiled')
 """
 
 
@@ -46,34 +48,68 @@ def _column(ds, density, element):
     return np.diff(ds['zl'][:]) @ ds[density][:] @ np.array(atoms, dtype=float)
 
 
-@pytest.mark.physics_invariant
-def test_the_model_starts_with_the_2025_sulfur_network(tmp_path):
-    """VULCAN compiles the network, starts it from chemical equilibrium and makes one step.
+@pytest.fixture(scope='module')
+def package(tmp_path_factory):
+    """Folder with a copy of the package and `run(name)`, which starts VULCAN with it.
 
-    The run uses its own copy of the package, because the compiled network and the FastChem
-    files are written into it. FastChem names the C3H4 isomers CH3C2H and C3H4, and has no
-    H2CS: propyne starts above allene, which is the less stable one, and H2CS starts at zero
-    and is made by the step. The written column keeps the ratios of its elements.
+    The compiled network and the FastChem files are written into the package, so the run needs
+    its own copy. The run called 'compiled' compiles the network; the others use that result.
+    Each run gets the shipped network file, which compiling renumbers.
     """
-    tree = tmp_path / 'vulcan_copy'
+    folder = tmp_path_factory.mktemp('package')
+    tree = folder / 'vulcan_copy'
     shutil.copytree(Path(vulcan.__file__).parent, tree / 'src' / 'vulcan')
     shutil.copytree(Path(VULCAN_DIR) / 'fastchem_vulcan', tree / 'fastchem_vulcan')
-    for folder in ('thermo', 'atm'):
-        (tree / folder).symlink_to(Path(VULCAN_DIR) / folder)
-    network_file = shutil.copy(Path(THERMO_DIR) / NETWORK, tmp_path)  # renumbered in place
-    run = subprocess.run(
-        [sys.executable, '-c', _START_SCRIPT, str(tree), network_file, f'{tmp_path}/out/'],
-        env=os.environ
-        | {'PYTHONPATH': str(tree / 'src'), 'OMP_NUM_THREADS': '1', 'MPLBACKEND': 'Agg'},
-        capture_output=True,
-        text=True,
-    )
-    assert run.returncode == 0, run.stderr[-2000:]
-    with netCDF4.Dataset(tmp_path / 'out' / 'start.nc') as ds:
+    for name in ('thermo', 'atm'):
+        (tree / name).symlink_to(Path(VULCAN_DIR) / name)
+    (folder / 'out').mkdir()
+
+    def run(name):
+        network_file = shutil.copy(Path(THERMO_DIR) / NETWORK, folder)
+        done = subprocess.run(
+            [
+                sys.executable,
+                '-c',
+                _START_SCRIPT,
+                str(tree),
+                network_file,
+                f'{folder}/out/',
+                name,
+            ],
+            env=os.environ
+            | {'PYTHONPATH': str(tree / 'src'), 'OMP_NUM_THREADS': '1', 'MPLBACKEND': 'Agg'},
+            capture_output=True,
+            text=True,
+        )
+        assert done.returncode == 0, done.stderr[-2000:]
+        return folder / 'out' / f'{name}.nc'
+
+    return tree, run
+
+
+@pytest.fixture(scope='module')
+def first_run(package):
+    """Output file of the run that compiles the network."""
+    return package[1]('compiled')
+
+
+@pytest.mark.physics_invariant
+def test_the_model_starts_with_the_2025_sulfur_network(package, first_run):
+    """VULCAN compiles the network, starts it from chemical equilibrium and makes one step.
+
+    FastChem names propyne CH3C2H and allene C3H4, and has no H2CS: the 2 isomers start at the
+    amounts of a second run of FastChem, and H2CS starts at zero and is made by the step. The
+    written column keeps the ratios of its elements.
+    """
+    fastchem = package[0] / 'fastchem_vulcan'
+    subprocess.run(['./fastchem', 'input/config.input'], cwd=fastchem, check=True)
+    equilibrium = np.genfromtxt(fastchem / 'output' / 'vulcan_EQ.dat', names=True)
+    with netCDF4.Dataset(first_run) as ds:
         ds.set_auto_mask(False)
         assert ds.steps == 1
         mass = dict(zip(ds['species'][:], ds['molecular_mass'][:]))  # g/mol
         start = dict(zip(ds['species'][:], ds['N_gas_ini'][:].T))  # cm-3 in each layer
+        gas = ds['number_density_total'][:]  # cm-3
         h2cs = ds['N_gas'][:, list(ds['species'][:]).index('H2CS')]
         photolysis = list(ds['reaction_equation'][:]).index('H2CS -> H2 + CS')
         assert np.all(ds['rate_coefficient'][:, photolysis] > 1e-6)  # s-1
@@ -83,9 +119,35 @@ def test_the_model_starts_with_the_2025_sulfur_network(tmp_path):
                 for density in ('N_gas_ini', 'N_gas')
             )
             assert after == pytest.approx(before, rel=1e-10)
+    for sp, column in (('CH3CCH', 'CH3C2H'), ('CH2CCH2', 'C3H4')):
+        np.testing.assert_allclose(start[sp], equilibrium[column] * gas, rtol=1e-6)
     assert np.all((start['CH3CCH'] > start['CH2CCH2']) & (start['CH2CCH2'] > 0))
     assert np.all(start['H2CS'] == 0)
     assert np.isfinite(h2cs).all() and h2cs.max() > 1  # cm-3
     h, c, sulfur = 1.008, 12.011, 32.06
     assert mass['H2CS'] == pytest.approx(2 * h + c + sulfur, abs=0.01)
     assert mass['CH3CCH'] == pytest.approx(4 * h + 3 * c, abs=0.01)
+
+
+def test_compiled_chemistry_gives_each_photolysis_reaction_its_own_rate(package, first_run):
+    """A run with compiled chemistry has the photolysis rates of the run that compiled it.
+
+    The shipped file prints numbers that are not those of its rows. Compiling writes the row
+    numbers into the file; the second run reads the shipped file again.
+    """
+    listed = (Path(THERMO_DIR) / NETWORK).read_text().partition('# photo')[2]
+    listed = {' '.join(reaction.split()) for reaction in re.findall(r'\[(.*?)\]', listed)}
+    assert len(listed) == 61
+    rates = []
+    for result in (first_run, package[1]('reused')):
+        with netCDF4.Dataset(result) as ds:
+            ds.set_auto_mask(False)
+            names, types = ds['reaction_equation'][:], ds['reaction_type'][:]
+            k = ds['rate_coefficient'][:]
+            forward = range(0, len(names), 2)  # each reaction is followed by its reverse
+            rates.append({names[i]: k[:, i] for i in forward if names[i] in listed})
+            labelled = {names[i] for i in forward if types[i] == 'photolysis'}
+    assert rates[0].keys() == listed
+    different = [r for r in sorted(listed) if not np.allclose(*(k[r] for k in rates), 1e-12, 0)]
+    assert different == []
+    assert labelled == listed  # in the run with the compiled chemistry
