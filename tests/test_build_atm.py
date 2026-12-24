@@ -219,7 +219,8 @@ def test_a_start_from_a_file_keeps_its_composition(tmp_path, ini_mix):
         y = np.zeros((3, len(spec_list)))
         y[:, spec_list.index('H2')], y[:, spec_list.index('H2O')] = 0.999 * n, 0.001 * n
         path.write_bytes(pickle.dumps({'variable': {'species': spec_list, 'y': y}}))
-    x, _ = _started(use_ini_cold_trap=True, ini_mix=ini_mix, vul_ini=str(path))
+    x, atm = _started(use_ini_cold_trap=True, ini_mix=ini_mix, vul_ini=str(path))
+    assert atm.sat_mix['H2O'][1] < 1e-3 / 2  # a cold trap would act in the middle layer
     np.testing.assert_allclose(x, 0.001, rtol=1e-12)
 
 
