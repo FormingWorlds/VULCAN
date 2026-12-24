@@ -42,9 +42,11 @@ Additional variants live in `thermo/Test_networks/`. The other files in `thermo/
 (thermodynamic polynomials), and `photo_cross/` (UV cross sections).
 
 !!! tip "Confirm a network's elements before using it"
-    Set `atom_list` to the elements of the reactions in the file (see below). The element
-    prefix gives them. The first comment line does not always: `SNCHO_photo_network.txt` and
-    3 other `SNCHO` networks call themselves N-C-H-O there.
+    Set `atom_list` to the elements of the species in the file (see below); helium needs no
+    entry. The element prefix does not name all of them: `TiSNCHO_photo_network.txt` also holds
+    vanadium, and `NCHO_earth_photo_network.txt` holds argon. Look up the species in
+    `thermo/all_compose.txt`, which has 1 column per element. The first comment line is no guide
+    either: `SNCHO_photo_network.txt` and 3 other `SNCHO` networks call themselves N-C-H-O there.
 
 ---
 
@@ -98,6 +100,13 @@ and `C` (the activation term) expressed in kelvin. Example:
 
 !!! note "Reactions are auto-numbered"
     VULCAN **rewrites the network file in place** on each run, prefixing every reaction with a managed integer index (`read_network` in `make_chem_funs.py`). Any leading number you type is overwritten, so just write the `[ ... ] A B C` line and let the code handle indexing. Forward reactions receive odd numbers (1, 3, 5, …).
+
+    With `-n` the file is only read, and the position of a reaction in the file counts, not its printed number. The reactions must stand in the same order as in the file that was compiled.
+
+!!! warning "Stored results of runs with `-n`"
+    In VULCAN 26.12.02 and earlier, a run with `-n` can hold wrong photolysis rates, because the printed number of a photolysis reaction was taken for its position. This needs a network file with other printed numbers than the compiled one, for example a shipped file that `git checkout` put back. With `SNCHO_photo_network_2025.txt` all 61 photolysis rates then go to other reactions. A run without `-n` is not affected.
+
+    To check a stored NetCDF file, look at `reaction_type`: in an affected file, `H2O -> H + OH` or another photolysis reaction of the network has the type `thermal`.
 
 ### Reaction sections
 
