@@ -1,4 +1,4 @@
-"""Unit tests for vulcan.vulcan: the checks on the climate coupling settings."""
+"""Unit tests for vulcan.vulcan: the checks on the settings before a run starts."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import pytest
 
 from vulcan import Config
 from vulcan.climate import ClimateUpdate
-from vulcan.vulcan import check_climate_config
+from vulcan.vulcan import check_climate_config, run_vulcan
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -51,3 +51,37 @@ def test_check_climate_config_refuses_settings_that_cannot_work(settings, with_h
     with pytest.raises(ValueError, match=match):
         check_climate_config(cfg, climate=_hook if with_hook else None)
     assert cfg.agni_call_frq == 0  # the check changes no setting
+
+
+FALLING = dict(use_settling=True, use_moldiff=False, non_gas_sp=['H2O_l_s'])
+CONDENSING = dict(use_condense=True, condense_sp=['H2O'], stop_conden_time=-1.0)
+
+
+@pytest.mark.parametrize(
+    'settings, match',
+    [
+        (FALLING, 'use_settling = True needs use_moldiff = True'),
+        (dict(CONDENSING, use_relax=['S8']), "use_relax has 'S8'"),
+        (dict(CONDENSING, use_relax=['H2O_l_s']), "use_relax has 'H2O_l_s'"),
+        (
+            dict(CONDENSING, fix_species=['H2O', 'CO'], fix_species_from_coldtrap_lev=True),
+            "fix_species has 'CO'",
+        ),
+    ],
+    ids=['settling-without-diffusion', 'relaxed-S8', 'relaxed-ice', 'fixed-without-saturation'],
+)
+def test_a_run_with_unusable_condensation_settings_keeps_the_old_output(
+    tmp_path, settings, match
+):
+    """The refusal names the setting and comes before the old results are removed."""
+    cfg = Config()
+    cfg.output_dir, cfg.plot_dir = f'{tmp_path}/', f'{tmp_path}/plot/'
+    cfg.nz, cfg.ini_mix, cfg.use_photo, cfg.count_max = 10, 'const_mix', False, 1
+    cfg.plot_TP = cfg.use_plot_end = cfg.use_plot_evo = cfg.use_live_plot = False
+    for key, val in settings.items():
+        setattr(cfg, key, val)
+    old = tmp_path / 'old.vul'
+    old.write_text('result')
+    with pytest.raises(ValueError, match=match):
+        run_vulcan(cfg, make_network=False)
+    assert old.read_text() == 'result'

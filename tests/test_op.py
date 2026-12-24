@@ -1564,20 +1564,47 @@ def test_a_species_is_held_fixed_only_below_its_cold_trap(mixed_state, sat_mix, 
     assert np.all(np.abs(after[held:] / before[held:] - 1) > 1e-6)
 
 
-@pytest.mark.parametrize('sp', ['H2O', 'NH3'])
-def test_the_held_amount_includes_the_last_relaxation(mixed_state, monkeypatch, sp):
-    """The step that starts to hold a condensate keeps what relaxation adds to it in that step."""
-    condensate = spec_list.index('H2O')
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gas', ['H2O', 'NH3'])
+@pytest.mark.parametrize('dt', [1e5, 1e8])
+def test_relaxation_does_not_move_the_cold_trap(state, monkeypatch, gas, dt):
+    """A gas that relaxes to saturation is held below the layer with its least saturation ratio.
 
-    def grow(self, var, atm):
-        var.y[:, condensate] *= 2.0
-        var.ymix[:, condensate] *= 2.0
-        return var
-
-    monkeypatch.setattr(op.Integration, f'{sp.lower()}_conden_evap_relax', grow)
-    _, before, after = _held_after_one_step(mixed_state, use_relax=[sp])
-    np.testing.assert_allclose(after, before, rtol=1e-9)
-    assert before[0] == pytest.approx(2e-3 * mixed_state[2].n_0[0], rel=1e-2)
+    Eddy mixing brings gas into that layer from both sides, so it is far above saturation before
+    the relaxation. The relaxation puts every cloud layer at saturation, and a slow descent that
+    removes less than 0.01 % of the total density then leaves the layers just below it. What is
+    held is the relaxed state: gas at saturation, and the condensate with the excess.
+    """
+    cfg, var, atm, para, _, make_atm = _climate_setup(state)
+    trap, vapour, solid = 5, spec_list.index('H2O'), spec_list.index('He')
+    # H2O stands for NH3 too, and helium for the condensate, which the CHO network lacks
+    names = {vapour: gas, solid: f'{gas}_l_s'}
+    for module in (op, build_atm):
+        renamed = [names.get(n, x) for n, x in enumerate(spec_list)]
+        monkeypatch.setattr(module, 'species', renamed)
+    atm.gas_indx.remove(solid)
+    cfg.condense_sp, cfg.non_gas_sp, cfg.use_relax = [gas], [f'{gas}_l_s'], [gas]
+    cfg.use_condense, cfg.fix_species = True, [gas, f'{gas}_l_s']
+    cfg.fix_species_from_coldtrap_lev = True
+    cfg.stop_conden_time, cfg.count_max = -1.0, 0
+    cfg.atom_list = ['H']
+    saturation = 1e-5 * (1.0 + (np.arange(NZ) - trap) ** 2.0)
+    atm.sat_mix[gas], atm.sat_p[gas] = saturation, saturation * atm.pco
+    atm.r_p, atm.rho_p = {f'{gas}_l_s': 1e-6}, {f'{gas}_l_s': 1.0}
+    atm.vz[:] = -5e3 / dt  # [cm s-1], 50 m in the step
+    var.k = {i: np.zeros(NZ) for i in range(1, nr + 1)}
+    var.ymix[:] = 0.0
+    var.ymix[:, vapour], var.ymix[:, spec_list.index('H2')] = saturation, 1.0 - saturation
+    var.y, var.dt = atm.n_0[:, None] * var.ymix, dt
+    build_atm.InitialAbun(cfg).ele_sum(var)
+    solver, para.start_time = op.Ros2(cfg), 0.0
+    solver.naming_solver(para)
+    op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, make_atm)
+    assert var.t == dt
+    assert atm.conden_min_lev == {gas: trap, f'{gas}_l_s': NZ}
+    held = var.fix_y[gas][1 : trap + 1] / atm.n_0[1 : trap + 1]
+    np.testing.assert_allclose(held, saturation[1 : trap + 1], rtol=1e-3)
+    assert var.fix_y[f'{gas}_l_s'][trap] > saturation[trap] * atm.n_0[trap]
 
 
 @pytest.mark.parametrize('relaxed', [[], ['H2O'], ['NH3'], ['H2O', 'NH3']])
