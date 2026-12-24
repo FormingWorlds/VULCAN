@@ -52,7 +52,7 @@ The code takes $\mu$ in g/(cm s) for the background gas (`atm_base`) and the tem
 
 !!! warning "Settling needs molecular diffusion"
     The solver moves particles only together with molecular diffusion. A run with `use_settling = True`, `use_moldiff = False` and
-    a species in `non_gas_sp` stops with an error. The code has no molecular diffusion
+    a species in `non_gas_sp` stops with an error before it starts. The code has no molecular diffusion
     coefficients for a background of H$_2$O, and a run with `atm_base = 'H2O'` and `use_moldiff = True` stops. Particles
     therefore cannot fall through a background of steam in a run.
 
@@ -65,13 +65,16 @@ condensable species:
 |---|---|
 | H$_2$O | Ackerman & Marley (2001)[^cite-ackerman2001], separate ice ($T<0$ °C) and liquid branches |
 | NH$_3$ | Weast (1971)[^cite-weast1971], as fitted by Ackerman & Marley (2001) |
-| H$_2$SO$_4$ | Ayers form |
+| H$_2$SO$_4$ | Ayers et al. (1980)[^cite-ayers1980], Eq. 5 for the pure acid, measured from 338 to 445 K |
 | S$_2$, S$_8$ | Zahnle et al. (2016)[^cite-zahnle2016], refit from Lyons (2008)[^cite-lyons2008]; piecewise at 413 K |
 | S$_4$ | Lyons (2008) |
 | C | NIST fit |
 | H$_2$S | Giauque & Blue (1936)[^cite-giauque1936], ice from 164.9 to 187.6 K and liquid from 187.6 to 213.2 K |
 
-The H$_2$S law gives the pressure in cm Hg, and the code converts it with 76 cm Hg for 1 atm. The case
+The H$_2$SO$_4$ law is an extrapolation outside its range. In colder gas the heat of vaporization is larger than in the
+measurements. Eq. 33 of Kulmala & Laaksonen (1990)[^cite-kulmala1990] estimates this effect: the pressure becomes 0.59 times the value of the code at 250 K and 0.22 times at 200 K.
+
+The H$_2$S law of the paper gives the pressure in cm Hg, and the code converts it with 76 cm Hg for 1 atm. The case
 [saturation pressure of H$_2$S](../Validation/saturation.md#h2s-has-the-saturation-pressure-of-the-reference-data) compares it with
 reference data. The code uses the law of the ice up to 187.6 K and that of the liquid at every higher temperature. Above the
 critical temperature of H$_2$S, 373 K, no liquid exists; the law still gives a pressure there, and above 596 K this pressure
@@ -112,6 +115,20 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
   `fix_species_from_coldtrap_lev = True` a gas is held only below its cold trap, and in no layer if it is nowhere saturated,
   while a condensate (a species in `non_gas_sp`) is held in all layers.
 
+### The cold trap of a held gas
+
+Gas that rises passes every layer of the cloud, and each layer lets through at most its saturation mixing ratio. The layer with the smallest ratio, the cold
+trap, therefore limits the gas above. When VULCAN starts to hold a gas, it takes the saturated layer with the smallest ratio as the trap.
+
+- **Saturated** means the state before the relaxation of that step. Mixing brings gas into the trap from both sides, so it is above saturation then. The relaxation
+  puts all layers of the cloud at saturation, where shifts far below 1 % would select the layer.
+- **The held amounts** are those after the relaxation: gas at saturation, and the excess in the condensate. Without it, the held gas would stay
+  above saturation for the rest of the run and feed the layers above.
+- **A layer below saturation between 2 saturated layers** does not count. A warm one has a large ratio and is never the trap. The coldest one can
+  fall slightly below saturation when the time step comes near the mixing time of a layer. The trap is then the saturated layer with the
+  next smallest ratio. If this is the layer above, the coldest layer is held below its saturation and still limits the gas. If it is the layer below, the gas
+  above gets the ratio of that layer, which is larger by the step between 2 neighbours of the grid.
+
 Non-gaseous (condensate) species are excluded when forming mixing ratios from number
 densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas phase only.
 
@@ -136,6 +153,8 @@ densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas ph
 [^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
 [^cite-lyons2008]: J. R. Lyons, *[An estimate of the equilibrium speciation of sulfur vapor over solid sulfur and implications for planetary atmospheres](https://doi.org/10.1080/17415990802195615)*, Journal of Sulfur Chemistry, 29, 269-279, 2008.
 [^cite-giauque1936]: W. F. Giauque, R. W. Blue, *[Hydrogen Sulfide. The Heat Capacity and Vapor Pressure of Solid and Liquid. The Heat of Vaporization. A Comparison of Thermodynamic and Spectroscopic Values of the Entropy](https://doi.org/10.1021/ja01296a045)*, Journal of the American Chemical Society, 58, 831-837, 1936. [SciX](https://scixplorer.org/abs/1936JAChS..58..831G/abstract).
+[^cite-ayers1980]: G. P. Ayers, R. W. Gillett, J. L. Gras, *[On the vapor pressure of sulfuric acid](https://doi.org/10.1029/GL007i006p00433)*, Geophysical Research Letters, 7, 433-436, 1980. [SciX](https://scixplorer.org/abs/1980GeoRL...7..433A/abstract).
 [^cite-iapws2008]: International Association for the Properties of Water and Steam, *[Release on the IAPWS Formulation 2008 for the Viscosity of Ordinary Water Substance](https://iapws.org/relguide/viscosity.html)*, IAPWS R12-08, 2008.
+[^cite-kulmala1990]: M. Kulmala, A. Laaksonen, *[Binary nucleation of water-sulfuric acid system: Comparison of classical theories with different H2SO4 saturation vapor pressures](https://doi.org/10.1063/1.459519)*, The Journal of Chemical Physics, 93, 696-701, 1990. [SciX](https://scixplorer.org/abs/1990JChPh..93..696K/abstract).
 [^cite-nist]: E. W. Lemmon, I. H. Bell, M. L. Huber, M. O. McLinden, *[Thermophysical Properties of Fluid Systems](https://doi.org/10.18434/T4D303)*, in NIST Chemistry WebBook, NIST Standard Reference Database Number 69, P. J. Linstrom, W. G. Mallard (eds.), National Institute of Standards and Technology, read on 24 December 2026.
 [^cite-cloutman2000]: L. D. Cloutman, *[A Selected Library of Transport Coefficients for Combustion and Plasma Physics Applications](https://doi.org/10.2172/793685)*, Lawrence Livermore National Laboratory report UCRL-ID-139893, 2000.

@@ -6,7 +6,7 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 ## H2S has the saturation pressure of the reference data
 
-**Why this check exists.** The laboratory papers of the last century give pressures in cm Hg, mm Hg or atm, and VULCAN works in dyn/cm$^2$. If the code reads cm Hg as mm Hg, the saturation pressure is 10 times too low, and nothing else in the run shows the error.
+**Why this check exists.** The laboratory papers of the last century give pressures in cm Hg, mm Hg or atm, and VULCAN works in dyn/cm$^2$. The paper behind the H$_2$S formula uses cm Hg (Giauque & Blue (1936)[^cite-giauque1936], Eqs. 1 and 2). If the code reads cm Hg as mm Hg, the saturation pressure is 10 times too low, and nothing else in the run shows the error.
 
 **What it tests.** The test computes the saturation pressure of H$_2$S at 7 temperatures from 187.66 K, the triple point, to 212.87 K, the boiling point at 1 atm. Each value must be equal to the reference to 1 %. At 4 temperatures of the ice, from 165 to 180 K, each value must be equal to the reference to 3.2 %. A second test, which compares numbers and has no plot, looks at 187.6 K, where the code changes from the law of the ice to that of the liquid. The 2 pressures must be equal to 0.5 %. The heats that follow from the slope of the pressure on the 2 sides must differ by the heat of fusion, to 10 %.
 

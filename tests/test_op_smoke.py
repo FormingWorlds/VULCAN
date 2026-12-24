@@ -371,3 +371,42 @@ def test_a_fixed_bottom_mixing_ratio_holds_after_the_step(tmp_path):
     assert var.y[0, H2O] == pytest.approx(x_fixed * atm.n_0[0], rel=1e-12)
     np.testing.assert_allclose(change[1:, H2O], free_change[1:, H2O], rtol=1e-6)
     assert np.all(change[1:, H2O] != 0)
+
+
+@pytest.mark.parametrize(
+    'temperature, steps, start, fixed, low, high',
+    [
+        (1500.0, 450, {'H2': 0.99, 'CO': 0.01}, {'H2O': 0.00894}, 1.5e-4, 3.5e-4),
+        (2500.0, 120, *2 * ({'H2O': 0.6, 'CO2': 0.2, 'CO': 0.1, 'H2': 0.1},), 1.95e-3, 2.05e-3),
+    ],
+    ids=['one-gas', 'all-main-gases'],
+)
+def test_chemistry_keeps_fixed_bottom_ratios_slightly_off(
+    tmp_path, temperature, steps, start, fixed, low, high
+):
+    """After the first steps, the largest error of a fixed ratio at 100 bar is 0.03 % or 0.2 %.
+
+    When the fixed ratios add up to 1, each is low by the share of the gases that the chemistry
+    forms.
+    """
+    solver, var, atm, para = _start(
+        tmp_path,
+        ini_mix='const_mix',
+        const_mix=start,
+        atm_type='isothermal',
+        Tiso=temperature,
+        Kzz_prof='const',
+        use_fix_sp_bot=fixed,
+        diff_esc=[],
+        count_max=steps,
+        count_min=steps + 10,
+    )
+    cfg, para.start_time = solver.cfg, 0.0
+    op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, build_atm.Atm(cfg))
+    bottom = np.array(var.y_time)[5:, 0]
+    ratio = bottom[:, [spec_list.index(sp) for sp in fixed]] / bottom.sum(axis=1, keepdims=True)
+    error = ratio / list(fixed.values()) - 1.0
+    assert low < np.abs(error).max() < high
+    if sum(fixed.values()) == pytest.approx(1.0):
+        others = 1.0 - ratio.sum(axis=1, keepdims=True)
+        np.testing.assert_allclose(error, np.broadcast_to(-others, error.shape), atol=1e-9)
