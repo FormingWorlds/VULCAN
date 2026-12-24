@@ -83,7 +83,7 @@ The second atmosphere has a surface at 895 K and 2.2 bar, and is near 200 K at 1
 | N | 1.7 to 2.6 × 10$^{-17}$ | 1.7 to 2.9 × 10$^{-17}$ | 4.2 × 10$^{-21}$ |
 | CN | 3.9 to 4.1 × 10$^{-24}$ | 4.2 × 10$^{-24}$ | 1.4 × 10$^{-21}$ |
 
-In every gas above 10$^{-12}$ the ranges of (a) and (b) overlap or lie within 2.2 % of each other, in every layer, so these runs cannot tell the 2 rates apart. Rate (c) destroys CS wherever N is present: at 0.38 mbar it leaves 3.6 × 10$^{-15}$ of CS, against 1.1 × 10$^{-11}$ or more with (a) and (b).
+In every gas above 10$^{-12}$ the ranges of (a) and (b) overlap or lie within 2.2 % of each other, in every layer, so these runs cannot tell the 2 rates apart. Rate (c) destroys CS in the layers just above, where N is more abundant: at 0.38 mbar it leaves 3.6 × 10$^{-15}$ of CS, against 1.1 to 1.5 × 10$^{-11}$ with (a) and (b).
 
 **Gases that are not reproducible.** In the second atmosphere, S, S$_2$, S$_3$, S$_4$, SO, SO$_2$, COS and CS between about 4 and 0.1 mbar depend on rounding errors: the 3 runs with (a) differ by a factor of 3.8 in COS, 3.4 in S and 69 in S$_4$ at 0.74 mbar.
 
