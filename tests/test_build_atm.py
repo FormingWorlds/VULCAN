@@ -153,6 +153,10 @@ def test_cold_steam_without_particles_is_accepted():
     make_atm, atm = _layers([240.0, 240.0], atm_base='H2O', non_gas_sp=[])
     make_atm.settling_velocity(atm)
     assert not np.any(atm.vs)
+    make_atm.cfg.non_gas_sp = ['H2O']
+    atm.rho_p, atm.r_p, atm.g[:] = {'H2O': 1.0}, {'H2O': 1e-3}, 1000.0
+    with pytest.raises(ValueError, match='250 K'):  # the same steam with a particle
+        make_atm.settling_velocity(atm)
 
 
 @pytest.mark.parametrize('atm_base', ['H2', 'N2'])
