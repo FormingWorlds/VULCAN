@@ -311,7 +311,7 @@ def test_a_held_cloud_keeps_the_columns_and_the_ratios_of_the_dry_gases(
     dry = [CO, C2H4]
 
     def change(dt_max, rule_2=True):
-        column = _start(tmp_path, dttry=1e4, dt_max=dt_max)
+        column = _start(tmp_path, dttry=1e5, dt_max=dt_max)
         _, solver, var, atm, _, _ = column
         if not rule_2:
             mixing = solver.water_hold._dry_mixing
@@ -322,12 +322,12 @@ def test_a_held_cloud_keeps_the_columns_and_the_ratios_of_the_dry_gases(
         columns = _columns(var.y, atm)[[H2O, *dry]] / before[[H2O, *dry]] - 1.0
         return columns, spread, x[:, H2O] / x0[:, H2O], atm.pco
 
-    runs = {dt: change(dt) for dt in (1e6, 1e7)}
+    runs = {dt: change(dt) for dt in (3e6, 3e7)}
     for columns, spread, water, _ in runs.values():
         assert np.all(np.abs(columns) < 1e-3)
         assert spread < 1e-3
         np.testing.assert_allclose(water, 1.0, atol=1e-3)
-    columns, _, lost, p = change(1e6, rule_2=False)
+    columns, _, lost, p = change(3e6, rule_2=False)
     assert columns[0] < -0.05
     assert np.all(columns[1:] > 5e-3)
 
@@ -416,7 +416,7 @@ def test_the_columns_keep_every_element_with_chemistry(tmp_path):
     The solver steps close the budget to round-off. The larger limit is for the step to a fixed
     total density, which has no budget: rain changes the total of the layers that it leaves.
     """
-    settings = dict(chemistry=True, nz=12, Tiso=1000.0, dttry=1e-6, rtol=0.1)
+    settings = dict(chemistry=True, nz=12, Tiso=1000.0, dttry=1e-3, rtol=0.3)
     column = _start(tmp_path, dry={'CO': 0.9, 'H2': 0.1}, **settings)
     _, solver, var, atm, _, _ = column
     before = _columns(var.y, atm)
