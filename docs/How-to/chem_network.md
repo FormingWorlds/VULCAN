@@ -189,7 +189,9 @@ species         H   O   C   He  N   S   P   Na  K   Si  Fe  Ar  Ti  V   Mg  Ca  
 H2O             2   1   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   18.016
 ```
 
-This file drives the element-conservation check, so an incorrect atom count will be caught at startup.
+The mass is the sum of the elements in g/mol, with 16.000 for oxygen as in the other rows. Give each name 1 row: VULCAN reads the first one. A unit test checks both.
+
+The model compares the element counts of each reaction of the network at startup, so it finds a wrong count of a species that reacts.
 
 ### 3. (Photodissociating species only) cross sections
 
