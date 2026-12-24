@@ -25,7 +25,7 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 
 Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the default of PROTEUS. `SNCHO_photo_network.txt` is the older file, for repeats of earlier runs.
 
-The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. It has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
+The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. The copy here differs in 1 reaction, see [N + CS](#the-rate-of-n-cs-is-an-estimate). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
 
 The 2025 file adds 26 reactions, among them the chemistry of thioformaldehyde (H$_2$CS), and it treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). 6 reactions stand only in the older file (M is a collision partner, any other molecule of the gas):
 
@@ -44,9 +44,46 @@ In hot, deep gas the H$_2$CS reactions keep CS and CS$_2$ close to equilibrium w
 
 - **C$_3$H$_4$ and SH.** The last row of the table is a real reaction (Zeng et al. (2016)[^cite-zeng2016]). Without it, SH does not destroy propyne and allene. How much this changes their amounts is not tested.
 - **Source of the CS$_2$ rate.** The file names "KIDA/Alzueta+19" for SH + CS → CS$_2$ + H. Alzueta et al. (2019)[^cite-alzueta2019] form CS$_2$ from HCS with S or S$_2$ and do not give this rate.
-- **Slow steps in cold gas with nitrogen and sulfur.** Both files give S + CN → N + CS without an energy barrier, although it absorbs 36 kJ mol$^{-1}$. VULCAN computes the reverse rate from the equilibrium constant and gets 0.06 cm$^3$ s$^{-1}$ at 200 K, the lowest temperature of the Gibbs energies. Collisions allow about 10$^{-10}$ cm$^3$ s$^{-1}$. The time step can then stay near 0.01 s for thousands of steps. This happened with the 2025 file in 1 of 2 runs of a cold column rich in CO$_2$; with the reaction turned around, the median step of a short run was 83 s. The log shows it: `Elapsed time` hardly grows.
+- **An estimated rate.** We know of no measurement of N + CS → S + CN. See [The rate of N + CS is an estimate](#the-rate-of-n-cs-is-an-estimate).
 - **Start from equilibrium.** FastChem has no data for H$_2$CS, so a run with `ini_mix = 'eq'` starts without it. The log names each species that FastChem lacks.
 - **Water.** The file lets H$_2$O condense. This acts only with `use_condense`, see [Condensation and rainout](condensation.md).
+
+### The rate of N + CS is an estimate
+
+A nitrogen atom can take the carbon from CS: N + CS → S + CN. We know of no measurement of this reaction. The 2025 file has the rate coefficient of the UMIST database (Millar et al. (2024)[^cite-millar2024], reaction 7456, given for 38 to 300 K):
+
+$$k = 3.80 \times 10^{-11} \left(\frac{T}{300\,\mathrm{K}}\right)^{0.5} \exp\left(-\frac{1160\,\mathrm{K}}{T}\right)\ \mathrm{cm^3\,s^{-1}},$$
+
+which is $2.19 \times 10^{-12}\,T^{0.5} \exp(-1160\,\mathrm{K}/T)$ in the units of the file and $8.0 \times 10^{-13}$ cm$^3$ s$^{-1}$ at 300 K. UMIST took it from Mitchell (1984)[^cite-mitchell1984], who took it from the table of Westley (1980)[^cite-westley1980]. The first source is a report of Benson et al. (1975)[^cite-benson1975], which estimates rates with general rules.
+
+**The barrier is uncertain.** The barrier of 1160 K equals the heat that the reaction absorbs with the heat of formation of CS in that report, 55.0 ± 5.0 kcal mol$^{-1}$ (230 ± 21 kJ mol$^{-1}$). With the present value, 282.2 ± 0.7 kJ mol$^{-1}$ (Active Thermochemical Tables[^cite-atct]), the reaction releases 35.5 kJ mol$^{-1}$, and the rule of the same report then gives no barrier: $1.05 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$. The second rate is our inference, and no run used it.
+
+**The direction in the file.** The original 2025 file lists the reverse, S + CN → N + CS, without a barrier, although it absorbs heat. VULCAN computes the other direction from the equilibrium constant and then gets 0.06 cm$^3$ s$^{-1}$ for N + CS at 200 K, the lowest temperature of the Gibbs energies. Collisions allow about 10$^{-10}$ cm$^3$ s$^{-1}$. The time step can then stay near 0.01 s for thousands of steps. This happened in 1 of 2 runs of a cold column rich in CO$_2$. The log shows it: `Elapsed time` hardly grows. The old line stands in the file as a comment. `SNCHO_photo_network.txt`, `SNCHO_photo_network_2024.txt` and 3 other files in `thermo/` still use it.
+
+**How much the rate changes.** We ran 2 atmospheres of PROTEUS rich in CO$_2$ for each of 3 rates:
+
+- (a) the rate of the file,
+- (b) the same without the barrier, $2.19 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$,
+- (c) the line of the original file.
+
+The first atmosphere has a surface at 1688 K and 105 bar. There the 3 rates give the same gas: every gas above 10$^{-12}$ agrees within 0.3 % in every layer.
+
+The second atmosphere has a surface at 895 K and 2.2 bar, and about 200 K near 1 mbar. For (a) and (b) we made 3 runs each. Their start amounts differ by 10$^{-12}$ of their value, which stands for the rounding errors of a computer. The table gives the lowest and the highest mixing ratio of the 3 runs after 10$^8$ s, at 0.92 mbar:
+
+| Gas | (a), 3 runs | (b), 3 runs | (c), 1 run |
+|---|---|---|---|
+| CS | 1.9 to 3.4 × 10$^{-11}$ | 2.0 to 3.9 × 10$^{-11}$ | 2.1 × 10$^{-11}$ |
+| CS$_2$ | 6.3 to 7.0 × 10$^{-8}$ | 6.7 to 7.0 × 10$^{-8}$ | 6.5 × 10$^{-8}$ |
+| S | 4.8 to 7.8 × 10$^{-7}$ | 4.6 to 7.7 × 10$^{-7}$ | 6.6 × 10$^{-7}$ |
+| S$_4$ | 0.7 to 6.4 × 10$^{-11}$ | 0.5 to 5.9 × 10$^{-11}$ | 2.7 × 10$^{-11}$ |
+| SO$_2$ | 2.8 to 4.3 × 10$^{-12}$ | 3.1 to 4.3 × 10$^{-12}$ | 3.8 × 10$^{-12}$ |
+| COS | 1.0 to 1.9 × 10$^{-6}$ | 0.9 to 1.8 × 10$^{-6}$ | 1.6 × 10$^{-6}$ |
+| N | 1.7 to 2.6 × 10$^{-17}$ | 1.7 to 2.9 × 10$^{-17}$ | 4.2 × 10$^{-21}$ |
+| CN | 3.9 to 4.1 × 10$^{-24}$ | 4.2 × 10$^{-24}$ | 1.4 × 10$^{-21}$ |
+
+The runs with (a) and (b) overlap, so this atmosphere cannot tell the 2 rates apart. The line of the original file does change the gas: it uses up N and, a little higher up, CS. At 0.38 mbar CS falls from 1.1 × 10$^{-11}$ or more to 3.6 × 10$^{-15}$, and CS$_2$ from 5.5 × 10$^{-9}$ or more to 1.5 × 10$^{-10}$.
+
+**Sulfur gases that are not reproducible.** In the second atmosphere, S, S$_2$, S$_3$, S$_4$, SO, SO$_2$, COS and CS between about 4 and 0.1 mbar depend on rounding errors: 3 runs with (a) differ by a factor of 3.8 in COS, 3.4 in S and 69 in S$_4$ at 0.74 mbar.
 
 ## Rate coefficients
 
@@ -146,6 +183,11 @@ care is needed to keep important trace intermediates in the subset.
 [^cite-yang2026]: J. Yang, V. Nagpal, M. Zhang, et al., *[Photochemical Production of CS2 in Temperate-to-Warm Gas Giant Exoplanet Atmospheres](https://arxiv.org/abs/2606.23820)*, arXiv:2606.23820, 2026.
 [^cite-zeng2016]: Z. Zeng, M. Altarawneh, I. Oluwoye, P. Glarborg, B. Z. Dlugogorski, *[Inhibition and Promotion of Pyrolysis by Hydrogen Sulfide (H2S) and Sulfanyl Radical (SH)](https://doi.org/10.1021/acs.jpca.6b09357)*, The Journal of Physical Chemistry A, 120, 8941-8948, 2016.
 [^cite-alzueta2019]: M. U. Alzueta, R. Pernía, M. Abián, Á. Millera, R. Bilbao, *[CH3SH conversion in a tubular flow reactor. Experiments and kinetic modelling](https://doi.org/10.1016/j.combustflame.2019.01.017)*, Combustion and Flame, 203, 23-30, 2019.
+[^cite-millar2024]: T. J. Millar, C. Walsh, M. Van de Sande, A. J. Markwick, *[The UMIST Database for Astrochemistry 2022](https://doi.org/10.1051/0004-6361/202346908)*, Astronomy & Astrophysics, 682, A109, 2024.
+[^cite-mitchell1984]: G. F. Mitchell, *[Effects of shocks on the sulfur chemistry of a dense interstellar cloud](https://doi.org/10.1086/162723)*, The Astrophysical Journal, 287, 665, 1984.
+[^cite-westley1980]: F. Westley, *[Table of Recommended Rate Constants for Chemical Reactions Occurring in Combustion](https://nvlpubs.nist.gov/nistpubs/Legacy/NSRDS/nbsnsrds67.pdf)*, NSRDS-NBS 67, National Bureau of Standards, 1980.
+[^cite-benson1975]: S. W. Benson, D. M. Golden, R. W. Lawrence, R. Shaw, R. W. Woolfolk, *[Estimating the Kinetics of Combustion Including Reactions Involving Oxides of Nitrogen and Sulfur](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=20006BK5.TXT)*, EPA-600/2-75-019, U.S. Environmental Protection Agency, 1975.
+[^cite-atct]: B. Ruscic, D. H. Bross, *[Active Thermochemical Tables](https://atct.anl.gov)*, version 1.202, Argonne National Laboratory.
 [^cite-jasper2007]: A. W. Jasper, S. J. Klippenstein, L. B. Harding, B. Ruscic, *[Kinetics of the Reaction of Methyl Radical with Hydroxyl Radical and Methanol Decomposition](https://doi.org/10.1021/jp067585p)*, The Journal of Physical Chemistry A, 111, 3932-3950, 2007. [SciX](https://scixplorer.org/abs/2007JPCA..111.3932J/abstract).
 [^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
 [^cite-frenklach2002]: M. Frenklach, *[Reaction mechanism of soot formation in flames](https://doi.org/10.1039/b110045a)*, Physical Chemistry Chemical Physics, 4, 2028-2037, 2002. [SciX](https://scixplorer.org/abs/2002PCCP....4.2028F/abstract).
