@@ -1608,6 +1608,42 @@ def test_relaxation_does_not_move_the_cold_trap(state, monkeypatch, gas, dt):
     assert var.fix_y[f'{gas}_l_s'][trap] > saturation[trap] * atm.n_0[trap]
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gas', ['H2O', 'NH3'])
+def test_a_condensate_evaporates_no_further_than_saturation(state, monkeypatch, gas):
+    """A layer just below saturation reaches it in a long step, and not a multiple of it.
+
+    With D m / (rho r^2) (n_sat - n) as the rate, an explicit step of 1e7 s gives far more gas. The
+    condensate that is there sets the other limit, and gas and condensate together stay constant.
+    """
+    cfg, var, atm, _, integ, _ = _climate_setup(state)
+    vapour, solid = spec_list.index('H2O'), spec_list.index('He')  # stand-ins, as above
+    names = {vapour: gas, solid: f'{gas}_l_s'}
+    monkeypatch.setattr(op, 'species', [names.get(n, x) for n, x in enumerate(spec_list)])
+    atm.gas_indx.remove(solid)
+    atm.r_p, atm.rho_p = {f'{gas}_l_s': 1e-4}, {f'{gas}_l_s': 1.0}
+    saturation = 1e-5
+    atm.sat_p[gas] = saturation * atm.pco
+    before = np.zeros_like(var.ymix)
+    before[:, vapour] = 0.95 * saturation
+    before[:, spec_list.index('H2')] = 1.0 - before[:, vapour]
+    before[:, solid] = np.where(np.arange(NZ) < 5, 1e-2, 1e-7)  # much ice, or too little
+    relax = getattr(integ, f'{gas.lower()}_conden_evap_relax')
+    rate = atm.Dzz[0, vapour] * {'H2O': 18.0, 'NH3': 17.0}[gas] / Navo / 1e-4**2
+    rate *= 0.05 * saturation * atm.n_0[0]  # [s-1] in the lowest layer
+    for dt, gained in [(1e7, 0.05 * saturation), (1e-6 / rate, 0.05e-6 * saturation)]:
+        var.ymix, var.y, var.dt = before.copy(), before * atm.n_0[:, None], dt
+        relax(var, atm)
+        change = var.ymix - before
+        assert change[0, vapour] == pytest.approx(gained, rel=1e-3)
+        assert np.all(var.ymix[:, vapour] <= saturation * (1.0 + 1e-12))
+        np.testing.assert_allclose(change[:, solid], -change[:, vapour], atol=1e-17)
+        assert np.all(var.ymix[:, solid] >= 0.0)
+    var.ymix, var.y, var.dt = before.copy(), before * atm.n_0[:, None], 1e12
+    relax(var, atm)
+    np.testing.assert_allclose(var.ymix[5:, vapour], 0.96 * saturation, rtol=1e-6)
+
+
 @pytest.mark.parametrize('relaxed', [[], ['H2O'], ['NH3'], ['H2O', 'NH3']])
 @pytest.mark.parametrize(
     'sp, reaction, mass', [('H2O', 'H2O -> H2O_l_s', 18.0), ('NH3', 'NH3 -> NH3_l', 17.0)]
