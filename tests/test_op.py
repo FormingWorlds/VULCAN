@@ -1680,7 +1680,8 @@ def test_photo_reactions_are_numbered_by_row(state, tmp_path):
         branches = [row.partition(']')[2].split()[:2] for row in rows[start:stop]]
         forward = range(2 * start + 1, 2 * stop, 2)  # forward reactions are 1, 3, 5, ...
         assert index == {(sp, int(n)): i for (sp, n), i in zip(branches, forward, strict=True)}
-    assert set(var.Rindx.values()) == {7}  # the printed number is kept as it is
+    # the printed number of each row is kept as it is
+    assert var.Rindx == {2 * row + 1: 7 for row in range(len(rows))}
 
 
 _CHEM_FUNS_SCRIPT = """

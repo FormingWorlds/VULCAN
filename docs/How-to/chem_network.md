@@ -49,8 +49,11 @@ Additional variants live in `thermo/Test_networks/`. The other files in `thermo/
 
     Two gases that do not react are special. List helium only to start from equilibrium with
     your own `He_H` (`use_solar = False`); without the entry, FastChem takes the solar value.
+    With `use_solar = False` each other element of `atom_list` needs its ratio too: `Config` has
+    no `Ti_H` and no `V_H`, so set these 2 yourself for the titanium network.
     Leave out the argon of `NCHO_earth_photo_network.txt`: FastChem has none, and the check of
-    the element totals fails for an element that starts at zero.
+    the element totals fails for an element that starts at zero. This network has no helium
+    either, so set `scat_sp = ['H2']`: the default also names `He`, and the run then stops with an error.
 
 ---
 
@@ -108,9 +111,9 @@ and `C` (the activation term) expressed in kelvin. Example:
     With `-n` the file is only read, and the position of a reaction in the file counts, not its printed number. The reactions must stand in the same order as in the file that was compiled, each with a number in front. VULCAN does not check the order.
 
 !!! warning "Stored results of runs with `-n`"
-    In VULCAN 26.12.02 and earlier, a run with `-n` can hold wrong photolysis rates, because the printed number of a photolysis reaction was taken for its position. This needs a network file with other printed numbers than the compiled one, for example a shipped file that `git checkout` put back. With `SNCHO_photo_network_2025.txt` all 61 photolysis reactions then have a wrong rate: H2O → H + OH has none, and each of the others has the rate of the reaction above it. A run without `-n` is not affected.
+    In VULCAN 26.12.02 and earlier, a run with `-n` can hold wrong rate coefficients of photolysis and photoionisation reactions, because the printed number of such a reaction was taken for its position. This needs a network file with other printed numbers than the compiled one, for example a shipped file that `git checkout` put back. With `SNCHO_photo_network_2025.txt` all 61 photolysis reactions then have a wrong coefficient: that of H2O → H + OH is zero, and each of the others has the coefficient of the reaction above it. A run without `-n` is not affected.
 
-    To check a stored NetCDF file, look at `reaction_type`. If `H2O -> H + OH` or another photolysis reaction of the network has the type `thermal`, the file is affected. The opposite is no proof: when only numbers inside the photolysis section are exchanged, every label is right and the rates are wrong. In doubt, run again without `-n`.
+    To check a stored NetCDF file, look at `reaction_type`. A file is affected when a photolysis reaction of the network, for example `H2O -> H + OH`, has the type `thermal` and no second entry of the same equation has the type `photolysis`. Some networks list one equation as a thermal and as a photolysis reaction, such as `H2O2 -> OH + OH` in `CRAHCNO_network_v3.txt`. Correct labels are no proof: when only numbers inside the photolysis section are exchanged, every label is right and the coefficients are wrong. In doubt, run again without `-n`.
 
 ### Reaction sections
 

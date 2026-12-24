@@ -300,6 +300,12 @@ def test_a_second_entry_of_a_reaction_is_found(line):
     assert _listed_twice(f'{text}\n[ {line} ]  1E-11 0. 0.\n') == []  # it has no reverse there
 
 
+def test_only_the_last_marker_ends_the_reversible_reactions():
+    """A repeated reaction between 2 `# reverse stops` lines counts, one below the last does not."""
+    text = '[ A -> B ]\n# reverse stops\n[ B -> A ]\n# reverse stops\n[ A -> B ]\n'
+    assert _listed_twice(text) == ['B -> A']
+
+
 @pytest.mark.physics_invariant
 def test_forward_rate_reaches_both_density_limits(tmp_path):
     """CH3 + CH3 + M -> C2H6 + M has the low- and high-density Arrhenius rates of its line.

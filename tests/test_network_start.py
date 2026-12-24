@@ -77,6 +77,8 @@ def package(tmp_path_factory):
         )
         assert done.returncode == 0, done.stderr[-2000:]
         assert 'Clipping negative solutions' not in done.stdout + done.stderr
+        renumbered = Path(network_file).read_text() != (Path(THERMO_DIR) / NETWORK).read_text()
+        assert renumbered == (name == 'compiled')  # only compiling writes the file
         return out / f'{name}.nc'
 
     return tree, run
@@ -105,7 +107,7 @@ def test_the_model_starts_with_the_2025_sulfur_network(package, first_run):
         mass = dict(zip(ds['species'][:], ds['molecular_mass'][:]))  # g/mol
         start = dict(zip(ds['species'][:], ds['N_gas_ini'][:].T))  # cm-3 in each layer
         gas = ds['number_density_total'][:]  # cm-3
-        pressure = ds['p'][:]  # dyn cm-2
+        pressure, temperature = ds['p'][:], ds['tmp'][:]  # dyn cm-2, K
         h2cs = ds['N_gas'][:, list(ds['species'][:]).index('H2CS')]
         photolysis = list(ds['reaction_equation'][:]).index('H2CS -> H2 + CS')
         assert np.all(ds['rate_coefficient'][:, photolysis] > 1e-6)  # s-1
@@ -116,6 +118,8 @@ def test_the_model_starts_with_the_2025_sulfur_network(package, first_run):
             )
             assert after == pytest.approx(before, rel=1e-10)
     np.testing.assert_allclose(equilibrium['P'], pressure / 1e6, rtol=1e-3)  # bar
+    # FastChem reads the temperature with 1 decimal
+    np.testing.assert_allclose(equilibrium['T'], temperature, rtol=0, atol=0.051)  # K
     for sp, column in (('CH3CCH', 'CH3C2H'), ('CH2CCH2', 'C3H4')):
         np.testing.assert_allclose(start[sp], equilibrium[column] * gas, rtol=1e-6)
     assert np.all((start['CH3CCH'] > start['CH2CCH2']) & (start['CH2CCH2'] > 0))
@@ -145,6 +149,7 @@ def test_compiled_chemistry_gives_each_photolysis_reaction_its_own_rate(package,
             rates.append({names[i]: k[:, i] for i in forward if names[i] in listed})
             labelled = {names[i] for i in forward if types[i] == 'photolysis'}
             assert labelled == listed
+            assert [r for r in listed if not rates[-1][r].max() > 0] == []
     compiled, reused = rates
     assert compiled.keys() == listed
     different = [
