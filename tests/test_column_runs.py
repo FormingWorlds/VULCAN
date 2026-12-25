@@ -206,16 +206,16 @@ def test_hd189733b_has_the_published_abundances(run, validation_plot):
     layers, same network and setup. The limits are 0.03 dex above 1 mbar, 0.10 dex from 1 mbar
     to 1 microbar and 0.20 dex above that height.
     """
-    table = np.genfromtxt(
-        HERE / 'validation/data/hd189_tsai2021.csv', names=True, delimiter=','
-    )
+    file = HERE / 'validation/data/hd189_tsai2021.csv'
+    table = np.genfromtxt(file, names=True, delimiter=',', skip_header=2)
     (col,) = run('hd189')
     published = table['pressure'] / 1e6  # bar
     difference, gases = {}, table.dtype.names[1:]
     for sp in gases:
         x = np.log10(np.maximum(col.x[:, col.species.index(sp)], 1e-99))
         x = np.interp(np.log(published[::-1]), np.log(col.pressure[::-1]), x[::-1])[::-1]
-        difference[sp] = np.where(table[sp] > 1e-10, x - np.log10(table[sp]), 0.0)
+        reference = np.log10(np.maximum(table[sp], 1e-99))
+        difference[sp] = np.where(table[sp] > 1e-10, x - reference, 0.0)
     bands = ((1e-3, np.inf, 0.03), (1e-6, 1e-3, 0.10), (0.0, 1e-6, 0.20))
     for low, high, limit in bands:
         band = (published >= low) & (published < high)
