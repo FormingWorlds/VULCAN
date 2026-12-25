@@ -61,7 +61,7 @@ The physics described in the Methods pages maps onto the source code, located in
 3. [Chemical networks](chemical_networks.md)
 4. [Computing photochemistry](photochemistry.md)
 5. [Temperature-dependent UV cross sections](uv_cross_sections.md)
-6. [Condensation and rainout](condensation.md) and [water that a climate model rained out](held_water.md)
+6. Condensation: [condensation and rainout](condensation.md), [water that a climate model rained out](held_water.md)
 7. [Chemistry of Ti and V compounds](titanium_vanadium.md)
 8. [Photochemical haze precursors](haze_precursors.md)
 

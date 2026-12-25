@@ -594,6 +594,7 @@ def test_only_an_accepted_step_enters_the_budget(tmp_path, monkeypatch):
     _one_step(column, 1.0)
     hold = column[1].water_hold
     np.testing.assert_allclose(hold.drift, 3e-7 * hold.start_column, rtol=1e-12)
+    assert column[2].dt == 0.25  # 2 repeats
 
 
 @pytest.mark.parametrize('atom', [0, 1], ids=['H', 'O'])
@@ -672,6 +673,8 @@ def test_densities_of_another_temperature_move_no_water(tmp_path):
     var.y *= np.linspace(0.8, 1.3, NZ)[:, None]
     _one_step(column, 1.0)
     np.testing.assert_allclose(var.ymix, x, rtol=1e-12)
+    hold = column[1].water_hold
+    assert np.all(hold.drift < 1e-12 * hold.start_column)
 
 
 def test_a_run_stops_when_the_gas_below_the_cloud_turns_to_steam(tmp_path):
@@ -819,8 +822,10 @@ def test_90_percent_of_water_can_be_held_and_more_cannot(layer):
 
 def test_the_pairs_of_the_clouds_can_be_lists_and_tuples():
     """A TOML file gives lists, a script often tuples."""
-    pco = np.array([1e6, 1e5, 1e4, 1e3, 1e2])
-    layers = cloud_layers([(1e5, 1e5), [1e3, 1e3]], pco, np.zeros(5))
+    cfg, pco = Config(), np.array([1e6, 1e5, 1e4, 1e3, 1e2])
+    cfg.hold_water_clouds = [(1e5, 1e5), [1e3, 1e3]]
+    assert check_hold_config(cfg) is None
+    layers = cloud_layers(cfg.hold_water_clouds, pco, np.zeros(5))
     assert [list(held) for held in layers] == [[1], [3]]
 
 

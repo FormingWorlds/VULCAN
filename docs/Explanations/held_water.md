@@ -2,20 +2,24 @@
 
 What does VULCAN do with a cloud whose water has already fallen as rain in the climate model?
 
-It can hold the water of the cloud layers at the value of the climate model, from the cloud base to the cold trap. The cold trap
-is the top of the cloud, where the least water passes. All other gases stay free, and so does the water below the cloud and above
-the trap. Two rules make sure that no H, O, C, N or S appears or disappears. The setting is
+It can hold the water of the cloud layers at the value of the climate model, from the cloud base to the cold trap. Without this, mixing
+carries the deep water back up through the cloud, and the radicals OH, O and H come out wrong. The cold trap is the top of the cloud,
+where the least water passes. It is held too, unlike the trap layer of a gas in `fix_species`
+([cold trap of a held gas](condensation.md#the-cold-trap-of-a-held-gas)). All other gases stay free, and so does the water below the cloud
+and above the trap.
+
+Two rules keep the number of atoms of each element, up to the error described in [the budget](#the-budget). The setting is
 [`hold_water_clouds`](../Reference/config.md#condensation-settling), and it is off by default.
 
 ## Why the cloud needs a rule
 
 A climate model such as AGNI lowers the water of a cold layer to saturation. The rain falls and evaporates again below the cloud, so
-the column keeps its water. Photochemical models of planets with an ocean do this inside the chemistry: they fix the water at the
-surface and let it condense above saturation (Hu et al. (2012)[^cite-hu2012], p. 22 of the preprint). VULCAN has its own law
-for that (Tsai et al. (2021)[^cite-tsai2021], Eqs. 13 and 14 on p. 9; see [condensation and rainout](condensation.md)).
+the atmosphere keeps its water. The model of Hu et al. (2012)[^cite-hu2012] treats a planet with an ocean inside the chemistry: it
+fixes the water at the surface and lets it condense above saturation (p. 22 of the preprint). VULCAN has its own law for condensation
+(Tsai et al. (2021)[^cite-tsai2021], Eqs. 13 and 14 on p. 9; see [condensation and rainout](condensation.md)).
 
-A column without an ocean has no fixed supply of water. If VULCAN takes the dry layers of the climate model as a start and nothing else,
-eddies carry the deep water back up through the cloud. In the example column at the end of this page, the water at 1 mbar rises from
+An atmosphere without an ocean has no fixed supply of water. If VULCAN takes the dry layers of the climate model as a start and nothing else,
+eddies carry the deep water back up through the cloud. In the [example](#example-an-atmosphere-from-proteus), the water at 1 mbar rises from
 0.2 % to 9 % in 3 years. Ultraviolet light acts there, so the radicals OH, O and H and the gases that
 react with them come out wrong.
 
@@ -29,8 +33,8 @@ Water also rises through the cloud base by mixing. This vapour condenses and fal
 over the held layers and the layer below, the flux through the base cancels exactly. The loss of the deep gas therefore does not depend on
 the height of the layers.
 
-The code uses one operation for this rule. It adds the change of the held layers to the layer below, each weighted by its height, and
-sets the held rows to zero. The same operation acts on the tendency and on the matrix of the solver.
+The number of molecules in a held layer can change in a step, because chemistry splits and joins them. The layer then gets or gives water
+until its mixing ratio is the start value again. The layer below pays this difference too.
 
 ## Rule 2: dry gas mixes by its ratio to the dry gas
 
@@ -38,60 +42,75 @@ VULCAN keeps the total density of each layer fixed. Its eddies mix each gas by i
 dry gas: there is less water above, so there is more dry gas, and the eddies carry dry gas down while water goes up. Real rain takes
 the water back and the dry gas stays where it is.
 
-In the held layers, each gas $i$ other than water therefore mixes by its ratio to the gas without water:
+In the held layers, eddies and molecular diffusion therefore mix each gas $i$ other than water by its ratio to the gas without water:
 
-$$F_i = -(K_{zz} + D_i)\,(n - n_w)\,\frac{\partial}{\partial z}\left(\frac{n_i}{n - n_w}\right)$$
+$$F_i = -(K_{zz} + D_i)\,(n - n_w)\,\frac{\partial}{\partial z}\left(\frac{n_i}{n - n_w}\right) + S_i$$
 
 Here $F_i$ is the upward flux in cm$^{-2}$ s$^{-1}$, $K_{zz}$ the eddy diffusion coefficient and $D_i$ the molecular diffusion
 coefficient in cm$^2$/s. $n_i$, $n_w$ and $n$ are the number densities of gas $i$, of water and of all gases in cm$^{-3}$, and $z$ is the
-height in cm. The eddy fluxes of all dry gases add up to zero, so eddies change no density.
+height in cm. $S_i$ is the part of the molecular flux that gravity and the temperature gradient drive
+([Equation 2](basic_equations.md#transport-flux)). The rule does not change it, and it is zero without molecular diffusion. The eddy fluxes
+of all dry gases add up to zero, so eddies move no dry gas as a whole through an interface of the cloud.
 
 The law follows from two conditions: the total dry gas does not move, and the total density stays constant. The rising vapour then
 carries the gas with it, at a speed that exactly balances the dry gas that eddies bring down. The upward flux of vapour, which the rain
 brings back, is $1/(1 - x_w)$ times the eddy flux of water, where $x_w = n_w/n$. With 10 % of water this factor is 1.1, with 57 % it is 2.3.
 
+Particles follow the same law, because gas that rises loses water as rain and keeps its dry gas and its particles. Their fall comes
+on top. Rain washes out no particles in VULCAN.
+
 ## The budget
 
-Each solver step closes the columns of H and O to round-off. The run adds up what is left over, and it stops with an error when this
-sum is larger than 1e-6 of the column. At the end it writes how much the water below the lowest cloud has changed, as a warning when
-the change is above 10 %.
+The column of an element is the number of its atoms above 1 cm$^2$. Each solver step keeps the columns of H and O to round-off. The run
+adds up the sizes of the errors that are left, and it stops when this sum is larger than 1e-6 of the column. C, N and S are not checked. At
+the end the run writes the mean water below the lowest held cloud at the start and at the end to the log, as a warning when it changed by
+more than 10 %.
 
-One step of VULCAN lies outside this budget. After each solver step, VULCAN scales each layer back to its fixed density. Rain takes molecules
-from the layer below the cloud and chemistry leaves them in the cloud, so this step replaces some gas of one layer with gas of the
-other. The error is small when chemistry changes little water in the cloud. It is the reason why the columns of a run agree to 1e-4
-and not to 1e-6.
+The layer below a cloud can only pay with the water that it has. When a step needs more, the solver repeats it with a shorter time step. When
+the shortest step still needs more, the run stops.
+
+Two parts of a VULCAN run lie outside this budget:
+
+- **The fixed density:** after each solver step, VULCAN scales each layer back to its fixed density. Rule 1 takes water from the layer below the
+  cloud, while the products of the chemistry stay in the cloud. The scaling then replaces some gas of one layer with gas of the other. The error
+  is small when chemistry changes little water in the cloud. In the chemistry test of the
+  [validation page](../Validation/held_water.md#dry-gas-stays-where-it-is), the columns of H, O and C stay within 1e-4 of their start values.
+- **A fixed bottom ratio:** a gas in `use_fix_sp_bot` has an outside supply, as from an ocean. If H$_2$O is such a gas and the cloud starts just
+  above the lowest layer, this supply pays for the cloud.
 
 ## Limits
 
-- **Much water:** a cloud with more than 90 % of water in one of its layers, or in the layer below it, stops the run. The rain then carries more
-  than 10 times the eddy flux. In almost pure steam the dry gas $n - n_w$ goes to zero, and the flow of steam sets the profile, not mixing.
+- **Layers:** a cloud holds the layers whose centre lies between the pressures of its base and its trap.
+- **Refused input:** the run stops when a cloud covers no layer, when a pressure is not between 0 and 1e30 dyn cm$^{-2}$, when the pressure
+  of the base is below that of the trap, or when the network has no H$_2$O.
+- **Much water:** a cloud with more than 90 % of water in one of its layers, or in the layer below it, stops the run, also when the layer below
+  passes this limit during the run. The rain then carries more than 10 times the eddy flux. In almost pure steam the dry gas $n - n_w$ goes to zero, and the flow of steam sets the profile, not mixing.
 - **Lowest layer:** a cloud that reaches the lowest layer has no layer below it that can pay. The run warns and does not hold this cloud.
 - **Several clouds:** each cloud pays from the layer below it. At least 1 free layer must lie between 2 clouds, else the run stops.
 - **Transport:** molecular diffusion and falling particles work with both rules. The run stops with `use_vm_mol` and with
   a vertical wind (`use_vz`), which would carry water through the cloud.
-- **Condensation in VULCAN:** the run stops when `condense_sp` contains H2O, or when `fix_species` holds a gas. Other gases can condense.
+- **Condensation in VULCAN:** with `use_condense = True`, the run stops when `condense_sp` contains H2O or when `fix_species` is not empty. Other
+  gases can condense. H2O must be a gas, so it cannot be in `non_gas_sp`.
 - **Climate coupling:** the run stops when a climate model changes the temperature during the run, because the cloud would move.
 - **Only water:** other gases that rained out in the climate model are not held.
 
-## What it changes
+## Example: an atmosphere from PROTEUS
 
 The example is a CO$_2$-rich atmosphere from a PROTEUS run, with 2.2 bar and 890 K at the surface and 10.5 % of water. AGNI has rained out a
-cloud from 13 to 1.4 mbar. Both runs start from this gas and last 1e8 s with the network `SNCHO_photo_network_2025.txt`.
+cloud from 13 to 1.4 mbar. Both runs start from this gas and last 1e8 s with the network `SNCHO_photo_network_2025.txt`. The run with held
+water takes 3352 time steps, the run with free water 17089.
 
 | Mixing ratio at 1 mbar | Water held | Water free |
 |---|---|---|
-| H$_2$O | 0.188 % | 8.75 % |
+| H$_2$O | 1.88e-3 | 8.75e-2 |
 | O | 3.6e-11 | 3.3e-13 |
 | OH | 7.3e-15 | 1.1e-14 |
 | H | 2.5e-10 | 3.9e-10 |
 | SO$_2$ | 1.2e-9 | 2.2e-12 |
-| Time steps of the run | 3352 | 17089 |
 
 AGNI leaves 0.199 % of water at 1 mbar, and the run with held water ends at 0.188 %. Light does not destroy this water at 1 mbar: mixing
-replaces it there about 180 times faster than chemistry uses it. Photochemistry uses water in the top layers, from 0.16 to 0.1 mbar, and the
-flux that feeds these layers needs a gradient. The law of the
-[validation case](../Validation/held_water.md#water-above-the-cold-trap-follows-the-diffusion-equation) gives the water of the run at 0.92 mbar
-to 0.1 % when it takes this flux.
+replaces it there about 180 times faster than chemistry uses it. Summed from 0.16 to 0.1 mbar, chemistry destroys more water than it makes,
+and the flux that feeds these layers needs a gradient.
 
 **Where this is checked.** The cases on [held water](../Validation/held_water.md) compare the water above the trap with an analytical profile
 and check the columns of the dry gases.

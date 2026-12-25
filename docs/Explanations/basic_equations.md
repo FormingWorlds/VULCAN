@@ -30,7 +30,9 @@ diffusion coefficient, $X_{\text{i}} = n_{\text{i}}/n_\mathrm{tot}$ the mixing r
 species scale height, and $\alpha_T$ the thermal diffusion factor. The four contributions are,
 in order: advection along the wind, eddy diffusion smearing out compositional gradients,
 molecular diffusion driving each species toward its own diffusive equilibrium, and thermal
-diffusion (a secondary effect except for light species in the thermosphere).
+diffusion (a secondary effect except for light species in the thermosphere). In a cloud whose
+water is held, eddy and molecular mixing act on the ratio to the gas without water, see
+[held water](held_water.md#rule-2-dry-gas-mixes-by-its-ratio-to-the-dry-gas).
 
 !!! info "Two forms of Equation 2"
     Eq. 2 given above is the version as published in Tsai et al. (2021)[^cite-tsai2021]. In the code, the term in round brackets is written as $-1/H_0 + 1/H_{\text{i}} + (\alpha_T/T)\,\mathrm{d}T/\mathrm{d}z$, where $H_0 = k_B T/(\bar m g)$ is the
