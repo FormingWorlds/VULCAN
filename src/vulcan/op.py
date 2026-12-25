@@ -4769,7 +4769,7 @@ class ODESolver(object):
 
     def print_lossBig(self, para):
         """
-        Log that a step was rejected because the element conservation changed too much.
+        Log that a step is repeated because it changed the atoms of an element too much.
 
         Parameters
         ----------
@@ -4777,9 +4777,11 @@ class ODESolver(object):
             Reads `count`.
         """
 
-        log.warning('Element conservation is violated too large')
-        log.warning('at step: ' + str(para.count))
-        log.warning(spacer)
+        log.debug(
+            'Step %d changes the atoms of an element by more than %.1e and is repeated',
+            para.count,
+            self.cfg.loss_eps,
+        )
 
     def thomas_vec(a, b, c, d):
         """
