@@ -55,6 +55,7 @@ def _read(path):
             atoms={str(a): atoms[a].astype(float) for a in ds['atom'][:]},
             atom_loss=dict(zip(ds['atom'][:], ds['atom_loss'][:])),
             steps=int(ds.steps),
+            poor_solves=int(ds.linear_solve_repeats + ds.steps_refused_by_solve),
             steady=int(ds.end_case) == 1,
         )
 
@@ -104,9 +105,9 @@ def run(tmp_path_factory):
 
 
 def _largest_change(a, b):
-    """Largest relative difference of each gas in the layers where both runs have more than `RARE`."""
-    both = np.minimum(a.x, b.x) > RARE
-    return np.max(np.where(both, np.abs(a.x / np.where(both, b.x, 1.0) - 1), 0.0), axis=0)
+    """Largest relative difference of each gas in the layers where a run has more than `RARE`."""
+    top = np.maximum(a.x, b.x)
+    return np.max(np.where(top > RARE, np.abs(a.x - b.x) / np.maximum(top, RARE), 0.0), axis=0)
 
 
 def _balance(col, forward, backward, layers, shift=0):
@@ -297,6 +298,7 @@ def test_the_solve_keeps_the_atoms_of_each_column(run, validation_plot):
     names = [name for name in RUNS if name not in ('steam_2', 'steam_3')]
     counts = {}
     for name, col in zip(names, run(*names), strict=True):
+        assert col.poor_solves == 0  # each solve was accurate with the diagonal as pivots
         start, end = (_atoms_per_mass(col, x) for x in (col.x_start, col.x))
         second = {a: end[a] / start[a] - 1 for a in col.atom_loss}
         for count in (col.atom_loss, second):

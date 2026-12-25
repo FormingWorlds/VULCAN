@@ -205,6 +205,14 @@ def test_the_floor_ignores_terms_below_the_absolute_tolerance():
     assert LinearSolve(a, 1, 1.0, None).residual(wrong, b) < 1e-18
 
 
+def test_an_equation_without_terms_is_exact_without_a_floor():
+    """A gas with no density and no rates has the exact change 0, also for a floor of 0."""
+    a, b = 2.0 * np.eye(3), np.array([1.0, 0.0, 4.0])
+    solve = LinearSolve(a, 1, 0.0, None)
+    np.testing.assert_array_equal(solve(b), [0.5, 0.0, 2.0])
+    assert (solve.repeats, solve.refused) == (0, False)
+
+
 @pytest.fixture
 def poor_factors(monkeypatch):
     """Replace the factors by some that give 1.001 times the solution."""

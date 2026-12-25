@@ -980,6 +980,7 @@ def _step_and_clip(cfg, var, atm, para, dt):
     var.dt = dt
     integ.odesolver.solver(var, atm, para)
     integ.odesolver.clip(var, para, atm, pos_cut=cfg.pos_cut, nega_cut=cfg.nega_cut)
+    assert para.repeat_count == 0  # the diagonal gives accurate pivots
     return integ.odesolver
 
 
@@ -1058,6 +1059,17 @@ def test_atoms_that_cross_the_ends_of_the_column_are_no_loss(mixed_state, bounda
         assert abs(var.atom_loss[atom]) < 1e-13
 
 
+def test_the_net_charge_is_not_counted(mixed_state):
+    """`solver` sets the electrons from the charges, so the element `e` has no budget."""
+    cfg, var, atm, para = mixed_state
+    cfg.atom_list, var.atom_loss['e'] = [*cfg.atom_list, 'e'], 0.0
+    solver = _step_and_clip(cfg, var, atm, para, 1e5)
+    solver.atoms[spec_list.index('CO'), -1] = 1.0
+    solver.loss(var, atm, para)
+    assert var.atom_loss['e'] == 0
+    assert var.atom_loss['C'] == pytest.approx(0, abs=1e-12)
+
+
 @pytest.mark.parametrize('held', [False, True])
 def test_atoms_of_a_held_gas_are_not_counted(mixed_state, held):
     """While a condensed gas is held at its profile, its elements have no budget."""
@@ -1073,18 +1085,35 @@ def test_atoms_of_a_held_gas_are_not_counted(mixed_state, held):
     assert var.atom_loss['C'] == pytest.approx(-0.1, abs=1e-10)
 
 
-@pytest.mark.parametrize('density', [0.0, 1e-30], ids=['absent', 'below-atol'])
-def test_an_element_without_atoms_does_not_stop_the_step(mixed_state, density):
+@pytest.mark.parametrize(
+    'density, atol', [(0.0, 0.1), (1e-30, 0.1), (0.0, 0.0)], ids=['absent', 'rare', 'no-atol']
+)
+def test_an_element_without_atoms_does_not_stop_the_step(mixed_state, density, atol):
     """A step without carbon, or with 1e-30 cm-3 of CO that the step may lose, is a good step."""
     cfg, var, atm, para = mixed_state
+    cfg.atol = atol
     var.y[:, ['C' in sp for sp in spec_list]] = 0.0
     var.y[:, spec_list.index('CO')] = density
     var.ymix = var.y / var.y.sum(axis=1, keepdims=True)
     solver = _step_and_clip(cfg, var, atm, para, 1e-10)
     assert var.atom_loss['C'] == pytest.approx(0, abs=1e-12)
     assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
-    var.y[0, spec_list.index('CO')] = atm.n_0[0]  # new carbon does count
-    assert solver.loss(var, atm, para).atom_loss['C'] > 1
+    with np.errstate(divide='ignore'):
+        var.y[0, spec_list.index('CO')] = atm.n_0[0]  # new carbon does count
+        assert solver.loss(var, atm, para).atom_loss['C'] > 1
+
+
+@pytest.mark.physics_invariant
+def test_new_atoms_of_an_absent_element_count_against_atol(mixed_state):
+    """1 % of `atol` in 1 of the layers is 1 % of the share of this layer in the height."""
+    cfg, var, atm, para = mixed_state
+    _set_heights(atm)
+    var.y[:, ['C' in sp for sp in spec_list]] = 0.0
+    solver = _step_and_clip(cfg, var, atm, para, 1e-10)
+    var.y[1, spec_list.index('CO')] = 0.01 * cfg.atol
+    heights = _column_weights(atm)
+    solver.loss(var, atm, para)
+    assert var.atom_loss['C'] == pytest.approx(0.01 * heights[1] / heights.sum(), rel=1e-9)
 
 
 def test_an_element_in_loss_ex_keeps_its_loss(mixed_state):
@@ -1155,14 +1184,15 @@ def test_step_ok_rejects_each_failure_mode(state):
     assert not solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
 
 
-def test_step_reject_truncation_error_resets_and_shrinks_step(state):
-    """A step with delta > rtol is undone and retried with dt * dt_var_min."""
+@pytest.mark.parametrize('delta', [2.0, np.nan])
+def test_step_reject_truncation_error_resets_and_shrinks_step(state, delta):
+    """A step with delta > rtol, or not a number, is undone and retried with dt * dt_var_min."""
     cfg, var, atm, para = state
     solver = op.Ros2(cfg)
     _ready_for_acceptance(var, para, cfg)
     y_prev = var.y_prev.copy()
     var.y = var.y * 3.0
-    para.delta = 2.0 * cfg.rtol
+    para.delta = delta * cfg.rtol
 
     stop = solver.step_reject(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
 
@@ -1219,15 +1249,28 @@ def test_a_rejected_step_gives_back_the_mixing_ratios(state):
     np.testing.assert_allclose(var.y / var.y.sum(axis=1, keepdims=True), ymix, rtol=1e-12)
 
 
+def test_the_smallest_step_is_tried_before_the_solver_gives_up(state):
+    """A rejected step between dt_min and 2 dt_min is repeated with dt_min."""
+    cfg, var, atm, para = state
+    solver = op.Ros2(cfg)
+    _ready_for_acceptance(var, para, cfg)
+    var.ymix_prev, cfg.dt_min = var.ymix, 0.6 * var.dt
+    para.delta = 2.0 * cfg.rtol
+    assert not solver.step_reject(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
+    assert var.dt == cfg.dt_min
+    assert solver.step_reject(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
+    assert (var.dt, para.delta_count) == (cfg.dt_min, 2)
+
+
 @pytest.fixture
 def smallest_step(mixed_state):
-    """The mixed state and its solver at a step of 1000 s that cannot be halved."""
+    """The mixed state and its solver at the smallest step, 1000 s."""
     cfg, var, atm, para = mixed_state
     integ = _integration(cfg)
     var.atom_loss = dict.fromkeys(cfg.atom_list, 0.0)
     integ.backup(var)
     integ.odesolver.naming_solver(para)
-    cfg.dt_min = 0.6 * var.dt
+    cfg.dt_min = var.dt
     return cfg, var, atm, para, integ.odesolver
 
 
@@ -1262,6 +1305,31 @@ def test_a_step_at_dt_min_that_loses_atoms_stops_the_run(smallest_step, monkeypa
     assert para.loss_count == 1
 
 
+def test_negative_densities_at_dt_min_stop_the_run(smallest_step):
+    """A step that leaves a negative density is never kept."""
+    cfg, var, atm, para, solver = smallest_step
+    para.delta = 0.0
+    solver.check_smallest_step(var, para)
+    var.y[0, 0] = -1.0
+    with pytest.raises(RuntimeError, match='smallest density -1.0'):
+        solver.check_smallest_step(var, para)
+
+
+def test_the_floor_of_the_solve_is_a_density_of_atol(mixed_state, monkeypatch):
+    """Terms below atol / (r h) do not count: the rate at which atol appears in 1 step."""
+    cfg, var, atm, para = mixed_state
+    floors = []
+
+    class Recorded(linear_solve.LinearSolve):
+        def __init__(self, a, nb, floor, exchanged):
+            floors.append(floor)
+            super().__init__(a, nb, floor, exchanged)
+
+    monkeypatch.setattr(op, 'LinearSolve', Recorded)
+    _step_and_clip(cfg, var, atm, para, 1e3)
+    assert floors == [pytest.approx(cfg.atol / ((1 + 0.5**0.5) * 1e3), rel=1e-12)]
+
+
 def test_a_step_without_an_accurate_solve_is_halved_and_stops_at_dt_min(
     smallest_step, monkeypatch
 ):
@@ -1271,8 +1339,8 @@ def test_a_step_without_an_accurate_solve_is_halved_and_stops_at_dt_min(
     monkeypatch.setattr(linear_solve, 'MAX_RESIDUAL', -1.0)  # no solution is accurate
     with pytest.raises(RuntimeError, match='no accurate linear solve'):
         solver.one_step(var, atm, para)
-    assert var.dt == pytest.approx(250)  # 1000, 500 and 250 s were refused
-    assert (para.refused_count, para.repeat_count, para.delta_count) == (3, 3, 0)
+    assert var.dt == pytest.approx(200)  # 1000, 500, 250 and 200 s were refused
+    assert (para.refused_count, para.repeat_count, para.delta_count) == (4, 4, 0)
 
 
 # ---------------------------------------------------------------------------
