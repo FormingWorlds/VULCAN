@@ -123,10 +123,11 @@ smallest ratio, the cold trap, limits the gas above. When VULCAN starts to hold 
 and holds the layers below it. The trap layer itself is free. With `use_relax` nothing condenses after this moment. Without other sources and
 sinks, the gas above then takes the ratio of the highest held layer, one layer below the trap, and this ratio is larger than that of the trap.
 
-- **Saturated** means the state before the relaxation of that step. A relaxation that is fast compared with the time step puts all layers of the cloud at
-  saturation, where shifts far below 1 % would select the layer. Before it, the trap is usually above saturation, because mixing brings gas in from richer layers.
+- **Saturated** means a mixing ratio at or above saturation before the relaxation of that step. A relaxation that is fast compared with the time step puts all layers of the cloud at
+  saturation, where round-off would select the layer. Before it, the trap is usually above saturation, because mixing brings gas in from richer layers.
 - **The held amounts** are those after the relaxation, which moves the fraction $a/(1+a)$ of the excess gas to the condensate, with $a$ the time step divided by
-  the relaxation time. The held gas is at saturation only if the time step is much longer than the relaxation time.
+  the relaxation time. The held gas is at saturation only if the time step is much longer than the relaxation time. NH$_3$ relaxes to the condensate
+  only up to the layer with its smallest saturation ratio; above this layer the excess stays in the gas.
 - **A layer below saturation between 2 saturated layers** does not count. A warm one has a large ratio and is not the trap. The coldest one can be
   slightly below saturation, for example when the time step comes near the mixing time of a layer. The trap is then the saturated layer with the
   next smallest ratio. If this layer is higher up, the coldest layer is held, and it still limits the gas above. If it is lower down, the coldest
