@@ -4564,7 +4564,8 @@ class ODESolver(object):
         Update the element totals, and add to `atom_loss` what the last step lost or made.
 
         An exact step leaves `column_atoms` in the column. The rest is the error of the solve and
-        of the densities that `clip` set to 0. Elements in `Config.loss_ex` are skipped, and those
+        of the densities that `clip` set to 0; it is relative to these atoms and a density of
+        `Config.atol` in each layer. Elements in `Config.loss_ex` are skipped, and those
         of `Config.fix_species` while these gases are held.
 
         Parameters
@@ -4583,7 +4584,9 @@ class ODESolver(object):
             `data_var`.
         """
         total = np.sum(data_var.y, axis=0) @ self.atoms
-        change = layer_heights(atm) @ data_var.y @ self.atoms / data_var.column_atoms - 1.0
+        heights = layer_heights(atm)
+        change = heights @ data_var.y @ self.atoms - data_var.column_atoms
+        change /= data_var.column_atoms + self.atol * heights.sum()  # an element can be absent
 
         held = self.cfg.fix_species if self.cfg.use_condense and para.fix_species_start else []
         held_atoms = self.atoms[[species.index(sp) for sp in held]].any(axis=0)
