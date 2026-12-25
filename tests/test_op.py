@@ -1240,18 +1240,19 @@ def test_step_reject_negative_reports_the_right_species(state, caplog):
 
 
 def test_step_reject_element_loss_branch(state, caplog):
-    """A step rejected for element non-conservation is counted as a loss rejection."""
+    """A step that changes the atoms too much is counted as such, and only the debug log tells it."""
     cfg, var, atm, para = state
     cfg.use_print_prog = True
     solver = op.Ros2(cfg)
     _ready_for_acceptance(var, para, cfg)
     var.atom_loss['H'] = 1.0
 
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.DEBUG):
         solver.step_reject(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
 
     assert para.loss_count == 1
-    assert 'Element conservation' in caplog.text
+    lines = [r for r in caplog.records if 'atoms of an element' in r.message]
+    assert [r.levelname for r in lines] == ['DEBUG']  # a shorter step repairs it, no warning
 
 
 def test_a_rejected_step_gives_back_the_mixing_ratios(state):
