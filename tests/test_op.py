@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 import scipy.linalg
 
-from vulcan import Config, build_atm, op, store
+from vulcan import Config, build_atm, linear_solve, op, store
 from vulcan.chem_funs import ni, nr, spec_list
 from vulcan.climate import ClimateUpdate
 from vulcan.phy_const import Navo, kb
@@ -1265,6 +1265,19 @@ def test_a_step_at_dt_min_that_loses_atoms_stops_the_run(smallest_step, monkeypa
     with pytest.raises(RuntimeError, match='changes the atoms of the column by'):
         solver.one_step(var, atm, para)
     assert para.loss_count == 1
+
+
+def test_a_step_without_an_accurate_solve_is_halved_and_stops_at_dt_min(
+    smallest_step, monkeypatch
+):
+    """Each refused solve halves the step; at `dt_min` the run stops, whatever the tolerance."""
+    cfg, var, atm, para, solver = smallest_step
+    cfg.dt_min, cfg.rtol = 0.2 * var.dt, 1e9
+    monkeypatch.setattr(linear_solve, 'MAX_RESIDUAL', -1.0)  # no solution is accurate
+    with pytest.raises(RuntimeError, match='no accurate linear solve'):
+        solver.one_step(var, atm, para)
+    assert var.dt == pytest.approx(250)  # 1000, 500 and 250 s were refused
+    assert (para.refused_count, para.repeat_count, para.delta_count) == (3, 3, 0)
 
 
 # ---------------------------------------------------------------------------

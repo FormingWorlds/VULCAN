@@ -41,6 +41,7 @@ from vulcan import plot
 from vulcan.build_atm import compo, compo_row, saturation_mixing_ratio
 from vulcan.climate import max_relative_change, regrid_kzz, regrid_temperature
 from vulcan.config import Config
+from vulcan.linear_solve import LinearSolve
 from vulcan.paths import CROSS_DIR
 from vulcan.phy_const import (  # hc is used to convert to the actinic flux
     Navo,
@@ -1200,6 +1201,7 @@ class Integration(object):
         nz = self.cfg.nz
         self.climate = climate
         self.make_atm = make_atm
+        self.loss_criteria = 0.0005  # doubled each time the loss reaches it
 
         while not self.stop(var, para, atm):  # Looping until the stop condition is satisfied
             var = self.backup(var)
@@ -1227,7 +1229,6 @@ class Integration(object):
 
             # integrating one step
             var, para = self.odesolver.one_step(var, atm, para)
-            self.loss_criteria = 0.0005
 
             # # TEST 2025: using atom_loss to reduce rtol
             if self.cfg.use_adapt_rtol and para.count % 10 == 0:
@@ -1373,12 +1374,12 @@ class Integration(object):
 
     def backup(self, var):
         """
-        Store `y`, `dy` and `atom_loss` as the previous-step values, so a step can be undone.
+        Store `y`, `ymix`, `dy` and `atom_loss` as the previous-step values, so a step can be undone.
 
         Parameters
         ----------
         var : store.Variables
-            Sets `y_prev` [cm-3], `dy_prev` and `atom_loss_prev`.
+            Sets `y_prev` [cm-3], `ymix_prev`, `dy_prev` and `atom_loss_prev`.
 
         Returns
         -------
@@ -1386,6 +1387,7 @@ class Integration(object):
             `var`.
         """
         var.y_prev = np.copy(var.y)
+        var.ymix_prev = np.copy(var.ymix)
         var.dy_prev = np.copy(var.dy)
         var.atom_loss_prev = var.atom_loss.copy()
         return var
@@ -1407,8 +1409,8 @@ class Integration(object):
             Climate hook, called as `climate(pco, Tco, species, ymix)` with copies of the
             present state; returns a `vulcan.climate.ClimateUpdate`.
         var : store.Variables
-            Reads `ymix`; updates `y` [cm-3], the rate coefficients and the atom budgets, and
-            `dt` [s] after a large change.
+            Reads `ymix`; updates `y` [cm-3] and the rate coefficients, and `dt` [s] after a
+            large change.
         atm : store.AtmData
             Updates `Tco` [K], `Kzz` [cm2 s-1] and every quantity derived from them.
         para : store.Parameters
@@ -1455,21 +1457,10 @@ class Integration(object):
         return d_tmp
 
     def _refresh_densities(self, var, atm):
-        """Recompute the number densities at the new temperature, keeping the mixing ratios.
-
-        The element totals that `loss` compares with are rescaled too, keeping the relative
-        element loss accumulated so far.
-        """
+        """Recompute the number densities at the new temperature, keeping the mixing ratios."""
         atm.M = atm.pco / (kb * atm.Tco)
         atm.n_0 = atm.M.copy()
         var.y = np.vstack(atm.n_0) * var.ymix
-        for atom in self.cfg.atom_list:
-            total = np.sum(
-                [compo[compo_row.index(species[i])][atom] * var.y[:, i] for i in range(ni)]
-            )
-            var.atom_ini[atom] = total / (1.0 + var.atom_loss.get(atom, 0.0))
-            var.atom_sum[atom] = total
-        var.atom_loss_prev = var.atom_loss.copy()
 
     def _refresh_rates(self, var, atm):
         """Recompute the rate coefficients at the new temperature, as at the start of a run.
@@ -2305,6 +2296,25 @@ class Integration(object):
         return var
 
 
+def layer_heights(atm) -> np.ndarray:
+    """
+    Height of each layer in the transport scheme of `ODESolver`.
+
+    Parameters
+    ----------
+    atm : store.AtmData
+        Reads `dzi`, the distances of the layer centres [cm].
+
+    Returns
+    -------
+    np.ndarray
+        Shape (nz,) [cm]. The column sum of these heights times a density changes only by the
+        fluxes at the 2 ends.
+    """
+    dzi = atm.dzi
+    return np.concatenate([dzi[:1], 0.5 * (dzi[:-1] + dzi[1:]), dzi[-1:]])
+
+
 class ODESolver(object):
     """
     Terms of the continuity equation dn/dt = P - L - dphi/dz and their Jacobians.
@@ -2339,6 +2349,9 @@ class ODESolver(object):
         self.fix_sp_bot_mix = np.array(
             [self.cfg.use_fix_sp_bot[sp] for sp in self.cfg.use_fix_sp_bot.keys()]
         )
+        # atoms of each element of `atom_list` in each species
+        rows = compo[[compo_row.index(sp) for sp in species]]
+        self.atoms = np.column_stack([rows[a] for a in self.cfg.atom_list]).astype(float)
 
     @staticmethod
     def sub_interior(dfdy, offset, val):
@@ -4534,7 +4547,7 @@ class ODESolver(object):
         # Also setting y=0 when ymix<mtol
         y[np.logical_and(ymix < self.mtol, y < 0)] = 0.0
 
-        var = self.loss(var)
+        var = self.loss(var, atm, para)
 
         # store y and ymix
         # TEST condensation excluding non-gaseous species
@@ -4546,45 +4559,45 @@ class ODESolver(object):
 
         return var, para
 
-    def loss(self, data_var):
+    def loss(self, data_var, atm, para):
         """
-        Update the element totals and their relative change since the start.
+        Update the element totals, and add to `atom_loss` what the last step lost or made.
 
-        Elements in `Config.loss_ex` are skipped.
+        An exact step leaves `column_atoms` in the column. The rest is the error of the solve and
+        of the densities that `clip` set to 0. Elements in `Config.loss_ex` are skipped, and those
+        of `Config.fix_species` while these gases are held.
 
         Parameters
         ----------
         data_var : store.Variables
-            Reads `y` and `atom_ini`; sets `atom_sum` [cm-3, summed over all layers] and
-            `atom_loss` [dimensionless].
+            Reads `y` [cm-3], `column_atoms` [cm-2] and `atom_loss_prev`; sets `atom_sum`
+            [cm-3, summed over all layers] and `atom_loss` [dimensionless].
+        atm : store.AtmData
+            Reads `dzi` [cm].
+        para : store.Parameters
+            Reads `fix_species_start`.
 
         Returns
         -------
         store.Variables
             `data_var`.
         """
+        total = np.sum(data_var.y, axis=0) @ self.atoms
+        change = layer_heights(atm) @ data_var.y @ self.atoms / data_var.column_atoms - 1.0
 
-        y = data_var.y
-        atom_list = self.cfg.atom_list
-
-        # changed atom_tot to dictionary atom_sum
-        atom_sum = data_var.atom_sum
-
-        for atom in atom_list:
-            # data_var.atom_sum[atom] = np.sum([compo[compo_row.index(species[i])][atom] * data_var.y[:,i] for i in range(ni)])
-            # TEST V scaling
-            if atom not in getattr(self.cfg, 'loss_ex', []):  # shami added 2024
-                data_var.atom_sum[atom] = np.sum(
-                    [
-                        compo[compo_row.index(species[i])][atom] * data_var.y[:, i]
-                        for i in range(ni)
-                    ]
-                )  # *data_var.v_ratio
-                data_var.atom_loss[atom] = (
-                    data_var.atom_sum[atom] - data_var.atom_ini[atom]
-                ) / data_var.atom_ini[atom]
+        held = self.cfg.fix_species if self.cfg.use_condense and para.fix_species_start else []
+        held_atoms = self.atoms[[species.index(sp) for sp in held]].any(axis=0)
+        for i, atom in enumerate(self.cfg.atom_list):
+            if atom not in getattr(self.cfg, 'loss_ex', []) and not held_atoms[i]:
+                data_var.atom_sum[atom] = total[i]
+                data_var.atom_loss[atom] = data_var.atom_loss_prev[atom] + change[i]
 
         return data_var
+
+    def step_loss(self, var) -> float:
+        """Largest fraction of the atoms of an element in the column that the last step lost or made."""
+        loss = np.fromiter(var.atom_loss.values(), float)
+        return np.amax(np.abs(loss - np.fromiter(var.atom_loss_prev.values(), float)))
 
     def step_ok(self, var, para, loss_eps=1e-1, rtol=0.6):
         """
@@ -4608,35 +4621,24 @@ class ODESolver(object):
         -------
         bool
         """
-        if (
-            np.all(var.y >= 0)
-            and np.amax(
-                np.abs(
-                    np.fromiter(var.atom_loss.values(), float)
-                    - np.fromiter(var.atom_loss_prev.values(), float)
-                )
-            )
-            < loss_eps
-            and para.delta <= rtol
-        ):
+        if np.all(var.y >= 0) and self.step_loss(var) < loss_eps and para.delta <= rtol:
             return True
         else:
             return False
 
     def step_reject(self, var, para, loss_eps=1e-1, rtol=0.6):
         """
-        Reject the step: count the reason, restore y and reduce the time step.
+        Reject the step: count the reason, restore the state and reduce the time step.
 
-        The time step is multiplied by `Config.dt_var_min`. If it falls below `Config.dt_min`,
-        it is set to `dt_min`, negative densities are set to zero, and the integration moves on
-        from the restored state.
+        The time step is multiplied by `Config.dt_var_min`. If it would fall below
+        `Config.dt_min`, the state is left as it is for `keep_smallest_step`.
 
         Parameters
         ----------
         var : store.Variables
-            Updates `y` [cm-3] and `dt` [s].
+            Updates `y` [cm-3], `ymix` and `dt` [s].
         para : store.Parameters
-            Increments `delta_count`, `nega_count` or `loss_count`.
+            Increments `refused_count`, `delta_count`, `nega_count` or `loss_count`.
         loss_eps : float
             Not used.
         rtol : float
@@ -4645,11 +4647,13 @@ class ODESolver(object):
         Returns
         -------
         bool
-            True if the time step reached `dt_min` and the integration should move on,
-            otherwise False.
+            True if the time step cannot be reduced, otherwise False.
         """
 
-        if para.delta > rtol:  # truncation error larger than the tolerence value
+        if np.isinf(para.delta):  # the linear system has no accurate solution
+            para.refused_count += 1
+
+        elif para.delta > rtol:  # truncation error larger than the tolerence value
             para.delta_count += 1
 
         elif np.any(var.y < 0):
@@ -4665,28 +4669,56 @@ class ODESolver(object):
             if self.cfg.use_print_prog:
                 self.print_lossBig(para)
 
-        # reset y and dt to the values at previous step
-        var = self.reset_y(var, dt_reduc=self.cfg.dt_var_min)
-
-        if var.dt < self.cfg.dt_min:
-            var.dt = self.cfg.dt_min
-            var.y[var.y < 0] = 0.0  # clipping of negative values
-
-            log.warning(
-                'Keep producing negative values! Clipping negative solutions and moving on!'
-            )
+        if var.dt * self.cfg.dt_var_min < self.cfg.dt_min:
             return True
 
+        # reset the state and dt to the values at previous step
+        self.reset_y(var, dt_reduc=self.cfg.dt_var_min)
         return False
 
-    def reset_y(self, var, dt_reduc=0.5):
+    def keep_smallest_step(self, var, atm, para):
         """
-        Restore y to the previous step and multiply the time step by `dt_reduc`.
+        Take a step that was rejected at the smallest time step, with its composition and time.
+
+        Only its truncation error may be too large: negative densities become 0, and the linear
+        solve and the atoms of the column must fulfil their limits.
 
         Parameters
         ----------
         var : store.Variables
-            Updates `y` [cm-3] and `dt` [s].
+            Updates `y` [cm-3], `ymix`, `atom_sum` and `atom_loss`.
+        atm : store.AtmData
+            Atmospheric structure.
+        para : store.Parameters
+            Reads `delta`.
+
+        Raises
+        ------
+        RuntimeError
+            If the linear solve was refused, or if the step changes the atoms of an element in
+            the column by `Config.loss_eps` or more.
+        """
+        self.clip(var, para, atm, pos_cut=self.cfg.pos_cut, nega_cut=-np.inf)
+        lost = self.step_loss(var)
+        if not (np.isfinite(para.delta) and lost < self.cfg.loss_eps):
+            raise RuntimeError(
+                f'VULCAN stops at t = {var.t:.3e} s: the smallest step, {var.dt:.1e} s, changes '
+                f'the atoms of the column by {lost:.1e} (limit {self.cfg.loss_eps:.1e}) with a '
+                f'truncation error of {para.delta:.1e} (inf: no accurate linear solve)'
+            )
+        log.warning(
+            'Step of %.1e s at the smallest time step kept with a truncation error of %.1e'
+            % (var.dt, para.delta)
+        )
+
+    def reset_y(self, var, dt_reduc=0.5):
+        """
+        Restore y and ymix to the previous step and multiply the time step by `dt_reduc`.
+
+        Parameters
+        ----------
+        var : store.Variables
+            Updates `y` [cm-3], `ymix` and `dt` [s].
         dt_reduc : float
             Factor applied to `dt`.
 
@@ -4698,6 +4730,7 @@ class ODESolver(object):
 
         # reset and store y and dt
         var.y = var.y_prev
+        var.ymix = var.ymix_prev
         var.dt *= dt_reduc
         # var.dt = np.maximum(var.dt, self.cfg.dt_min)
 
@@ -5274,11 +5307,13 @@ class Ros2(ODESolver):
         Parameters
         ----------
         var : store.Variables
-            Reads `y`, `ymix`, `dt` [s] and `k`; sets `y` [cm-3] and `ymix`.
+            Reads `y`, `ymix`, `dt` [s] and `k`; sets `y` [cm-3], `ymix` and `column_atoms`
+            [cm-2].
         atm : store.AtmData
             Atmospheric structure.
         para : store.Parameters
-            Sets `delta` [dimensionless].
+            Sets `delta` [dimensionless], inf when no solution of the linear system was accurate;
+            adds to `repeat_count`.
 
         Returns
         -------
@@ -5340,8 +5375,10 @@ class Ros2(ODESolver):
             lhs[atm.fix_e_indx, :] = 0
             lhs[atm.fix_e_indx, atm.fix_e_indx] = 1.0 / (r * h)
 
-        lhs_lu = self.band_lu(lhs, ni)
-        k1_flat = self.band_solve(lhs_lu, df)
+        solve = LinearSolve(
+            lhs, ni, self.atol / (r * h), lambda b: self.band_solve(self.band_lu(lhs, ni), b)
+        )
+        k1_flat = solve(df)
         k1 = k1_flat.reshape(y.shape)
 
         yk2 = y + k1 / r
@@ -5356,10 +5393,12 @@ class Ros2(ODESolver):
             df[atm.fix_e_indx] = 0
 
         rhs = df - 2.0 / (r * h) * k1_flat
-        k2 = self.band_solve(lhs_lu, rhs)
+        k2 = solve(rhs)
         k2 = k2.reshape(y.shape)
+        para.repeat_count += solve.repeats
 
         sol = y + 3.0 / (2.0 * r) * k1 + 1 / (2.0 * r) * k2
+        gain = self.boundary_gain(y, k1, k2, atm, h)
 
         ### for Hycean ###
         if (
@@ -5382,7 +5421,11 @@ class Ros2(ODESolver):
 
         # setting particles on the surace = 0
         if self.cfg.use_fix_sp_bot:  # if use_fix_sp_bot = {} (empty), it returns false
-            sol[0, self.fix_sp_bot_index] = self.fix_sp_bot_mix * atm.n_0[0]
+            fixed = self.fix_sp_bot_mix * atm.n_0[0]
+            supply = layer_heights(atm)[0] * (fixed - sol[0, self.fix_sp_bot_index])
+            gain[self.fix_sp_bot_index] += supply  # the surface keeps the ratio
+            sol[0, self.fix_sp_bot_index] = fixed
+        var.column_atoms = (layer_heights(atm) @ y + gain) @ self.atoms
 
         delta = np.abs(sol - yk2)
         delta[ymix < self.mtol] = 0
@@ -5425,6 +5468,8 @@ class Ros2(ODESolver):
             )
 
         delta = np.amax(delta[sol > 0] / sol[sol > 0])
+        if solve.refused:
+            delta = np.inf  # `step_reject` counts it and shortens the step
 
         var.y = sol
 
@@ -5448,6 +5493,38 @@ class Ros2(ODESolver):
                 )
 
         return var, para
+
+    def boundary_gain(self, y, k1, k2, atm, h):
+        """
+        Molecules that the boundary fluxes bring into the column in one step of `solver`.
+
+        The deposition loss follows the 2 stages of the step, like the densities themselves.
+
+        Parameters
+        ----------
+        y : np.ndarray
+            Number densities at the start of the step, shape (nz, ni) [cm-3].
+        k1, k2 : np.ndarray
+            Stages of the step, same shape [cm-3].
+        atm : store.AtmData
+            Reads `top_flux` and `bot_flux` [cm-2 s-1] and `bot_vdep` [cm s-1].
+        h : float
+            Time step [s].
+
+        Returns
+        -------
+        np.ndarray
+            Shape (ni,) [cm-2].
+        """
+        gain = np.zeros(ni)
+        if self.cfg.use_topflux:
+            gain += h * atm.top_flux
+        if self.cfg.use_botflux:
+            r = 1.0 + 1.0 / 2.0**0.5
+            lost1 = r * h * atm.bot_vdep * (y[0] + k1[0])
+            lost2 = r * h * atm.bot_vdep * (y[0] + k1[0] / r + k2[0]) - 2.0 * lost1
+            gain += h * atm.bot_flux - (3.0 * lost1 + lost2) / (2.0 * r)
+        return gain
 
     def solver_fix_all_bot(self, var, atm, para):
         """
@@ -5561,8 +5638,8 @@ class Ros2(ODESolver):
         Take solver steps until one is accepted.
 
         After each step, `clip` cleans the densities. The loop ends when `step_ok` accepts the
-        step, or when `step_reject` reaches `Config.dt_min`; otherwise the step is repeated
-        with a smaller time step.
+        step, or with `keep_smallest_step` when `step_reject` reaches `Config.dt_min`; otherwise
+        the step is repeated with a smaller time step.
 
         Parameters
         ----------
@@ -5594,22 +5671,23 @@ class Ros2(ODESolver):
             if self.step_ok(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
                 break
             elif self.step_reject(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
+                self.keep_smallest_step(var, atm, para)
                 break
 
         return var, para
 
     def step_size(self, var, para, dt_var_min=2, dt_var_max=0.5, dt_min=1e-10, dt_max=1e18):
         """
-        Set the next time step from the truncation error of the last step.
+        Set the next time step from the truncation error and the atom loss of the last step.
 
         h_new = h * 0.9 (rtol / delta)^(1/2), with the factor limited to
         [`dt_var_min`, `dt_var_max`] and h_new to [`dt_min`, `dt_max`]; a zero delta counts as
-        0.01 rtol.
+        0.01 rtol. The loss counts as an error that reaches rtol at `Config.loss_eps`.
 
         Parameters
         ----------
         var : store.Variables
-            Updates `dt` [s].
+            Reads `atom_loss` and `atom_loss_prev`; updates `dt` [s].
         para : store.Parameters
             Reads `delta` [dimensionless].
         dt_var_min, dt_var_max : float
@@ -5623,8 +5701,8 @@ class Ros2(ODESolver):
             `var`.
         """
         h = var.dt
-        delta = para.delta
         rtol = self.cfg.rtol
+        delta = max(para.delta, rtol * self.step_loss(var) / self.cfg.loss_eps)
 
         if delta == 0:
             delta = 0.01 * rtol
@@ -5765,14 +5843,14 @@ class Output(object):
 
     def print_end_msg(self, var, para):
         """
-        Log the final element loss and the counts of rejected steps.
+        Log the final element loss, the counts of rejected steps and of repeated linear solves.
 
         Parameters
         ----------
         var : store.Variables
             Reads `atom_loss`.
         para : store.Parameters
-            Reads `nega_count`, `loss_count` and `delta_count`.
+            Reads `nega_count`, `loss_count`, `delta_count`, `refused_count` and `repeat_count`.
         """
         log.info('Total atom loss:')
         for atom in self.cfg.atom_list:
@@ -5781,6 +5859,10 @@ class Output(object):
         log.debug('negative solution counter: ' + str(para.nega_count))
         log.debug('loss rejected counter: ' + str(para.loss_count))
         log.debug('delta rejected counter: ' + str(para.delta_count))
+        log.info(
+            'Linear solves repeated with row exchange: %d; steps refused for their solve: %d'
+            % (para.repeat_count, para.refused_count)
+        )
         log.info('------ Live long and prosper \\V/ ------')
 
     def save_out(self, var, atm, para):

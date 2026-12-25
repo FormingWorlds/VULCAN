@@ -79,7 +79,9 @@ def _state(use_photo=True):
         M=M,
         ms=np.array([1.0, 2.0, 2.0]),
     )
-    para = SimpleNamespace(end_case=1, count=1234, start_time=None)
+    para = SimpleNamespace(
+        end_case=1, count=1234, start_time=None, repeat_count=3, refused_count=2
+    )
     cfg = SimpleNamespace(
         nz=NZ,
         atom_list=['H', 'O'],
@@ -188,6 +190,7 @@ def test_write_netcdf_roundtrip(tmp_path):
 
         assert ds.termination == 'converged to steady state'
         assert ds.steps == 1234
+        assert (ds.linear_solve_repeats, ds.steps_refused_by_solve) == (3, 2)
         assert ds.rocky == 'n'
         assert ds.use_photo == 'y'
         assert 'wall_time_s' not in ds.ncattrs()

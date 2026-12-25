@@ -92,9 +92,9 @@ class Config:
         self.dbin2 = 2.0  # the uniform bin width > dbin_12trans (nm)
         self.dbin_12trans = 240.0  # the wavelength switching from dbin1 to dbin2 (nm)
 
-        # the frequency to update the actinic flux and optical depth
-        self.ini_update_photo_frq = 100
-        self.final_update_photo_frq = 5
+        # steps between updates of the actinic flux and optical depth, first and near the end
+        self.ini_update_photo_frq = 1
+        self.final_update_photo_frq = 1
 
         # ====== Mixing processes ======
         self.use_moldiff = True
@@ -107,7 +107,7 @@ class Config:
         self.const_Kzz = 1e10  # Only reads when Kzz_prof = 'const'
         self.K_max = 1e5  # for Kzz_prof = 'Pfunc'
         self.K_p_lev = 0.1  # for Kzz_prof = 'Pfunc'
-        self.update_frq = 100  # frequency for updating dz and dzi due to change of mu
+        self.update_frq = 1  # steps between updates of dz and dzi due to change of mu
 
         # ====== Setting up the boundary conditions ======
         self.use_topflux = False
@@ -175,7 +175,7 @@ class Config:
         self.mtol_conv = 1.0e-20
         self.pos_cut = 0
         self.nega_cut = -1.0
-        self.loss_eps = 1e-1
+        self.loss_eps = 1e-6  # largest change of the atoms of an element per step
         self.yconv_cri = 0.01  # for checking steady-state
         self.slope_cri = 1e-4  # for checking steady-state
         self.yconv_min = 0.1

@@ -170,6 +170,8 @@ def write_netcdf(fpath, var, atm, para, cfg, species, nr, re_wM_dict, compress=T
         ds.end_case = end_case
         ds.termination = END_CASES.get(end_case, 'unknown')
         ds.steps = int(para.count)
+        ds.linear_solve_repeats = int(para.repeat_count)
+        ds.steps_refused_by_solve = int(para.refused_count)
         ds.model_time_s = float(var.t)
         ds.dt_s = float(var.dt)
         ds.longdy = float(var.longdy)
@@ -337,7 +339,7 @@ def write_netcdf(fpath, var, atm, para, cfg, species, nr, re_wM_dict, compress=T
             ('atom',),
             [var.atom_loss[a] for a in atoms],
             '1',
-            'fractional change (atom_sum - atom_initial) / atom_initial',
+            'fraction of the atoms in the column that the steps lost or made',
         )
         if getattr(var, 'atom_conden', None):
             _put(
