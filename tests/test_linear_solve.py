@@ -142,10 +142,10 @@ def test_every_entry_of_the_band_counts():
 
 def test_the_floor_ignores_terms_below_the_absolute_tolerance():
     """An equation whose terms are far below the floor cannot fail the check."""
-    a, b = 2.0 * np.eye(3), np.array([1.0, 1.0, 1e-20])
-    wrong = np.array([0.5, 0.5, 5e-19])  # 100 times the solution of the last equation
+    a, b = 2.0 * np.eye(3), np.array([1e-9, 1e-9, 1e-29])
+    wrong = np.array([5e-10, 5e-10, 5e-28])  # 100 times the solution of the last equation
     assert LinearSolve(a, 1, 0.0, None).residual(wrong, b) == pytest.approx(99 / 101)
-    assert LinearSolve(a, 1, 1.0, None).residual(wrong, b) < 1e-18
+    assert LinearSolve(a, 1, 1e-9, None).residual(wrong, b) < 1e-18
 
 
 def test_an_equation_without_terms_is_exact_without_a_floor():
@@ -208,6 +208,15 @@ def test_two_poor_solutions_refuse_the_solve(poor_factors, failure):
     assert not solve(b).any()
     assert not solve(3 * b).any()
     assert (solve.repeats, solve.refused, len(calls)) == (1, True, 1)
+
+
+@pytest.mark.parametrize('residual, refused', [(0.9e-12, False), (1.1e-12, True)])
+def test_the_second_solution_has_the_limit_of_the_first(poor_factors, residual, refused):
+    """A solution with row exchange counts up to a residual of 1e-12, not above it."""
+    a, b = 2.0 * np.eye(4), np.arange(1.0, 5.0)
+    solve = LinearSolve(a, 1, 0.0, lambda b: 0.5 * b * (1 + 2 * residual))
+    assert solve(b).any() != refused
+    assert (solve.repeats, solve.refused) == (1, refused)
 
 
 def test_a_singular_matrix_is_solved_again_and_refused():

@@ -987,7 +987,7 @@ def _step_and_clip(cfg, var, atm, para, dt):
 def test_atom_sum_counts_atoms_from_composition(state):
     """Element totals follow the chemical formulae: H = 2 H2O + 4 CH4 + 2 H2, etc."""
     cfg, var, atm, para = state
-    n_h2o, n_ch4, n_co2, n_h2 = 3.0e12, 5.0e11, 2.0e10, 7.0e15
+    n_h2o, n_ch4, n_co2, n_h2 = 3.0e12, 5.0e11, -2.0e10, 7.0e15  # a negative one counts too
     y = np.zeros((NZ, ni))
     for sp, n in (('H2O', n_h2o), ('CH4', n_ch4), ('CO2', n_co2), ('H2', n_h2)):
         y[:, spec_list.index(sp)] = n
@@ -1219,6 +1219,22 @@ def test_step_ok_rejects_each_failure_mode(state):
     var.y = var.y.copy()
     var.y[0, 0] = -1.0
     assert not solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
+
+
+def test_a_step_with_values_at_their_limits(state):
+    """An error of `rtol` and a density of 0 are accepted, a loss of `loss_eps` is not."""
+    cfg, var, atm, para = state
+    solver = op.Ros2(cfg)
+    _ready_for_acceptance(var, para, cfg)
+    para.delta, var.y[0, 0] = cfg.rtol, 0.0
+    assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
+    solver.check_smallest_step(var, para)
+    var.atom_loss['C'] = cfg.loss_eps
+    assert not solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
+    with pytest.raises(RuntimeError, match='smallest step'):
+        solver.check_smallest_step(var, para)
+    solver.step_reject(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
+    assert (para.delta_count, para.loss_count) == (0, 1)
 
 
 @pytest.mark.parametrize('delta', [2.0, np.nan])
