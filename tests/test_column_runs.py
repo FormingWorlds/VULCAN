@@ -141,10 +141,9 @@ def _scatter_figure(pairs, limit):
             used = change > 0
             ax.loglog(top[used], 100 * change[used], marker, ms=4, alpha=0.75, label=label)
         ax.axhline(100 * limit, color='0.55', ls='--', label='limit')
-        ax.set(
-            xlabel='Largest mixing ratio of the gas in the column',
-            ylabel='Largest difference of the 2 runs [%]',
-        )
+        ax.set(xlabel='Largest mixing ratio of the gas', ylabel='Largest difference [%]')
+        ax.set_xticks(10.0 ** np.arange(-15, 1, 5))
+        ax.minorticks_off()
         ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), fontsize='small')
         fig.tight_layout()
         return fig
@@ -159,8 +158,8 @@ def test_rare_gases_balance_the_fast_reaction_pair_that_controls_them(run, valid
 
     Reference: detailed balance. In these layers all other reactions and the mixing have at most
     3e-5 of the rate of the pair, so the backward rate over the forward rate is 1. The densities
-    of the layer above do not fulfil it. HC3N has 1 to 1e4 molecules per cm3 there, in a gas of
-    1e21 molecules per cm3.
+    of the layer above do not fulfil it. HC3N has 0.02 to 14 molecules per cm3 there, in a gas of
+    2e20 to 9e20.
     """
     pairs = {
         'CN + C$_2$H$_2$ = HC$_3$N + H': ('CN + C2H2 -> HC3N + H', 'HC3N + H -> CN + C2H2'),
@@ -227,20 +226,28 @@ def test_hd189733b_has_the_published_abundances(run, validation_plot):
         import matplotlib.pyplot as plt
 
         fig, (ax, side) = plt.subplots(
-            1, 2, figsize=(8.4, 4.6), sharey=True, width_ratios=(1.5, 1)
+            1, 2, figsize=(8.4, 4.4), sharey=True, width_ratios=(1.6, 1), layout='constrained'
         )
-        for i, sp in enumerate(('H2O', 'CO', 'CH4', 'NH3', 'HCN', 'C2H2', 'H', 'CO2')):
-            (line,) = ax.loglog(col.x[:, col.species.index(sp)], col.pressure, label=sp)
-            ax.loglog(table[sp][i::8], published[i::8], 'o', ms=3, color=line.get_color())
-        for dex in difference.values():
-            side.semilogy(dex, published, lw=0.8, alpha=0.75)
-        for low, high, limit in bands:
-            edge = np.clip([low, high], published.min(), published.max())
-            for sign in (-1, 1):
-                side.semilogy([sign * limit] * 2, edge, color='0.55', ls='--')
+        for i, sp in enumerate(('H2O', 'CO', 'CH4', 'NH3', 'CO2')):
+            (line,) = ax.loglog(col.x[::5, col.species.index(sp)], col.pressure[::5], label=sp)
+            some = slice(5 * i, None, 25)
+            ax.loglog(table[sp][some], published[some], 'o', ms=4, color=line.get_color())
         ax.set(xlim=(1e-10, 2), xlabel='Mixing ratio', ylabel='Pressure [bar]')
+        ax.set_xticks(10.0 ** np.arange(-9, 0, 3))
+        ax.set_yticks(10.0 ** np.arange(-9, 4, 3))
+        ax.minorticks_off()
         ax.set_ylim(published.max(), published.min())
-        side.set(xlabel='VULCAN / published [dex]', xlim=(-0.24, 0.24))
+        largest = np.max(np.abs(list(difference.values())), axis=0)
+        side.semilogy(largest[::2], published[::2], color='0.55', label='largest')
+        edges = [np.clip(band[:2], published.min(), published.max()) for band in bands]
+        side.semilogy(
+            np.repeat([band[2] for band in bands], 2),
+            np.ravel([edge[::-1] for edge in edges]),
+            '--',
+            color='0.55',
+            label='limit',
+        )
+        side.set(xlabel='Difference [dex]', xlim=(0, 0.24), xticks=(0, 0.1, 0.2))
         fig.legend(loc='outside right upper', fontsize='small')
         return fig
 
@@ -252,12 +259,11 @@ def test_starts_that_differ_by_round_off_have_the_same_end(run, validation_plot)
     names = ['steam_1', 'steam_2', 'steam_3']
     columns = run(*names)
     assert all(col.steady for col in columns)
-    pairs = []
-    for i, k in combinations(range(3), 2):
-        change = _largest_change(columns[i], columns[k])
-        assert change.max() < 0.02, (columns[i].species[change.argmax()], change.max())
-        assert np.count_nonzero(change) > 40  # gases that the comparison holds
-        pairs.append((f'starts {i + 1} and {k + 1}', columns[i], change))
+    changes = np.array([_largest_change(a, b) for a, b in combinations(columns, 2)])
+    largest = changes.max(axis=0)
+    assert largest.max() < 0.02, (columns[0].species[largest.argmax()], largest.max())
+    assert np.all(np.count_nonzero(changes, axis=1) > 40)  # gases that each comparison holds
+    pairs = [('3 starts', columns[0], largest)]
     validation_plot(_scatter_figure(pairs, 0.02), 'starts_with_round_off')
 
 
@@ -303,16 +309,14 @@ def test_the_solve_keeps_the_atoms_of_each_column(run, validation_plot):
     def figure():
         import matplotlib.pyplot as plt
 
-        fig, axes = plt.subplots(1, 2, figsize=(8.4, 4.2), sharey=True)
-        titles = ('Count of the code', 'Count from the output file')
-        for ax, title, which in zip(axes, titles, (0, 1)):
-            for atom, marker in zip('HOCNS', 'osd^v'):
-                loss = [abs(count[which].get(atom, np.nan)) for count in counts.values()]
-                ax.semilogx(np.maximum(loss, 1e-14), range(len(loss)), marker, ms=4, label=atom)
-            ax.axvline(1e-4, color='0.55', ls='--')
-            ax.set(xlabel='|change of the atoms in the run|', title=title)
-        axes[0].set_yticks(range(len(counts)), counts)
-        axes[1].legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), fontsize='small')
+        fig, ax = plt.subplots(figsize=(8.4, 4.2))
+        for which, label, marker, size in ((1, 'output file', 's', 8), (0, 'code', 'o', 5)):
+            largest = [max(map(abs, count[which].values())) for count in counts.values()]
+            ax.semilogx(largest, range(len(largest)), marker, ms=size, label=label)
+        ax.axvline(1e-4, color='0.55', ls='--', label='limit')
+        ax.set(xlabel='Largest change of the atoms of an element')
+        ax.set_yticks(range(len(counts)), counts)
+        ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), fontsize='small')
         fig.tight_layout()
         return fig
 

@@ -29,11 +29,11 @@ The page [time steps and the linear solve](../Explanations/time_steps.md) explai
 
 **How to read the plot.** Each mark is one gas. The horizontal axis is its density in cm$^{-3}$, the vertical axis the error of its change divided by its density. Circles show VULCAN, crosses a standard solver that exchanges rows. A pass means that all circles lie below the dashed line. The crosses rise towards the left: with row exchange, the rarest gas has an error of more than 1000 times its density.
 
-**Known limit.** The error grows with the time step, because more reactions are close to balance. For this layer it stays below 10$^{-9}$ up to a step of 10$^3$ s and is 3×10$^{-9}$ at 10$^4$ s.
+**Known limit.** The error grows with the time step, because more reactions are close to balance. For the rarest gases of this layer it is about 10$^{-10}$ of the density at 100 s, 10$^{-9}$ at 10$^3$ s, 10$^{-8}$ at 10$^4$ s and 10$^{-7}$ at 5×10$^4$ s.
 
 ??? info "Test details"
     - Reference: the same system solved with 50 digits (mpmath); for the 3 equations, exact fractions
-    - Tolerance: 1e-9 of the density for each gas above 0.1 cm-3 (measured: @C1@); 1e-14 relative for the 3 equations
+    - Tolerance: 1e-9 of the density for each gas above 0.1 cm-3 (measured: 1.2e-10); 1e-14 relative for the 3 equations
     - Test id: `tests/test_linear_solve.py::test_rare_gases_of_a_steam_layer_have_the_exact_solution`
     - Command: `pytest tests/test_linear_solve.py::test_rare_gases_of_a_steam_layer_have_the_exact_solution` (add `--validation-plots` to write the plot pair)
     - Related tests in the same file: `test_three_gases_with_a_pivot_of_zero_have_the_exact_solution` (the 3 equations), `test_a_random_network_is_solved_or_refused` (random networks with densities from 1e-20 to 1e22 cm-3), and the tests of the repeated and the refused solve
@@ -60,9 +60,9 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 ??? info "Test details"
     - Reference: detailed balance of the fastest pair of reactions of each gas
-    - Tolerance: 1e-3 on the ratio of the rates in the 4 deepest layers, for 3 runs (measured: @C2@); the densities of the layer above give a ratio that is off by more than 0.1
+    - Tolerance: 1e-3 on the ratio of the rates in the 4 deepest layers, for 3 runs (measured: 7.7e-6); the densities of the layer above give a ratio that is off by more than 0.1
     - Test id: `tests/test_column_runs.py::test_rare_gases_balance_the_fast_reaction_pair_that_controls_them`
-    - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_rare_gases_balance_the_fast_reaction_pair_that_controls_them` (about @M3@ minutes per run; `VULCAN_TEST_JOBS=3` makes the 3 runs at the same time)
+    - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_rare_gases_balance_the_fast_reaction_pair_that_controls_them` (about 3 minutes per run; `VULCAN_TEST_JOBS=3` makes the 3 runs at the same time)
 
 ## Starts that differ by round-off end in the same state
 
@@ -74,14 +74,14 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 **Why it matters.** A planet with a magma ocean gives much of its water to the atmosphere, so PROTEUS meets such columns in many runs.
 
-![Largest difference between 2 runs for each gas against its mixing ratio, for 3 pairs of starts](../assets/validation/starts_with_round_off.svg#only-light){ width="80%" }
-![Largest difference between 2 runs for each gas against its mixing ratio, for 3 pairs of starts](../assets/validation/starts_with_round_off_dark.svg#only-dark){ width="80%" }
+![Largest difference between 3 runs from different starts for each gas against its mixing ratio](../assets/validation/starts_with_round_off.svg#only-light){ width="80%" }
+![Largest difference between 3 runs from different starts for each gas against its mixing ratio](../assets/validation/starts_with_round_off_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each mark is one gas in one pair of runs. The horizontal axis is its largest mixing ratio in the column. The vertical axis is the largest difference between the 2 runs in any layer, in %. A pass means that all marks lie below the dashed line. The rare gases on the left agree as well as the main gases on the right.
+**How to read the plot.** Each mark is one gas. The horizontal axis is its largest mixing ratio in the column. The vertical axis is the largest difference between any 2 of the 3 runs in any layer, in %. A pass means that all marks lie below the dashed line. The rare gases on the left agree as well as the main gases on the right.
 
 ??? info "Test details"
     - Reference: the end state of the same column from another start, or with short steps
-    - Tolerance: 2 % for each gas above a mixing ratio of 1e-15 in each layer (measured: @C4a@ for the 3 pairs; @C4b@ for the column with 5 % water, which needs @S4b@ steps)
+    - Tolerance: 2 % for each gas above a mixing ratio of 1e-15 in each layer (measured: 0.17, 0.68 and 0.85 % for the 3 pairs; 0.57 % for the column with 5 % water, which needs 946 steps)
     - Test ids: `tests/test_column_runs.py::test_starts_that_differ_by_round_off_have_the_same_end` and `tests/test_column_runs.py::test_a_column_with_5_percent_water_reaches_its_steady_state`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py -k "round_off or 5_percent"`
 
@@ -102,7 +102,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 ??? info "Test details"
     - Reference: the end state of the same column with the other tolerance
-    - Tolerance: 1 % for each gas above a mixing ratio of 1e-15 in each layer (measured: @C5@)
+    - Tolerance: 1 % for each gas above a mixing ratio of 1e-15 in each layer (measured: 0.44 %)
     - Test id: `tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_step_tolerance`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_step_tolerance`
 
@@ -125,7 +125,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 ??? info "Test details"
     - Reference: the end state of the same column with steps of at most 3e3 s
-    - Tolerance: 1 % for each gas above a mixing ratio of 1e-15 in each layer (measured: @C7@)
+    - Tolerance: 1 % for each gas above a mixing ratio of 1e-15 in each layer (measured: 0.06 %)
     - Test id: `tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_length_of_the_steps`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_length_of_the_steps`
 
@@ -139,14 +139,14 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 **Why it matters.** PROTEUS takes the elements of the atmosphere from its own mass balance. The chemistry must not change them.
 
-![Change of the atoms of each element in 9 runs, in the count of the code and in a count from the output file](../assets/validation/atoms_of_the_column.svg#only-light){ width="80%" }
-![Change of the atoms of each element in 9 runs, in the count of the code and in a count from the output file](../assets/validation/atoms_of_the_column_dark.svg#only-dark){ width="80%" }
+![Largest change of the atoms of an element in 9 runs, in the count of the code and in a count from the output file](../assets/validation/atoms_of_the_column.svg#only-light){ width="80%" }
+![Largest change of the atoms of an element in 9 runs, in the count of the code and in a count from the output file](../assets/validation/atoms_of_the_column_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each row is one run, each mark one element. The horizontal axis is the change of its atoms in the whole run, as a fraction. A pass means that all marks lie left of the dashed lines. The left panel shows the count of the code, the right panel the count from the output file. The second count is coarser, because the pressure difference across a layer is not exactly its mass in the transport equations.
+**How to read the plot.** Each row is one run. The horizontal axis is the change of the atoms in the whole run, as a fraction, for the element that changes most. Circles show the count of the code, squares the count from the output file. A pass means that all marks lie left of the dashed line. The second count is coarser, because the pressure difference across a layer is not exactly its mass in the transport equations.
 
 ??? info "Test details"
     - Reference: conservation of the atoms of a closed column
-    - Tolerance: 1e-4 of the atoms of each element per run in both counts (measured: at most @C6a@ in the count of the code and @C6b@ in the second one); VULCAN itself refuses a step that changes them by 1e-6 or more
+    - Tolerance: 1e-4 of the atoms of each element per run in both counts (measured: at most 1.2e-5 in the count of the code and 5.2e-5 in the second one); VULCAN itself refuses a step that changes them by 1e-6 or more
     - Test id: `tests/test_column_runs.py::test_the_solve_keeps_the_atoms_of_each_column`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_the_solve_keeps_the_atoms_of_each_column`
     - Related tests in `tests/test_op.py`: `test_mixing_between_layers_of_different_height_loses_no_atoms`, `test_atoms_that_cross_the_ends_of_the_column_are_no_loss` and `test_the_loss_adds_up_the_atoms_that_a_step_removes` follow single steps
