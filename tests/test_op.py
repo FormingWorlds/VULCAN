@@ -1070,9 +1070,13 @@ def test_the_net_charge_is_not_counted(mixed_state):
     assert var.atom_loss['C'] == pytest.approx(0, abs=1e-10)
 
 
-def test_electrons_never_get_a_negative_density(mixed_state, monkeypatch):
+@pytest.mark.parametrize('cloud', [False, True])
+def test_electrons_never_get_a_negative_density(mixed_state, monkeypatch, cloud):
     """A layer with more negative than positive ions gets no electrons, and the step counts."""
     cfg, var, atm, para = mixed_state
+    if cloud:
+        cfg.non_gas_sp = ['H2O']
+        atm.gas_indx = np.delete(np.arange(ni), spec_list.index('H2O'))
     names = [{'C6H6': 'O_m', 'He': 'e'}.get(sp, sp) for sp in spec_list]
     monkeypatch.setattr(op, 'species', names)
     cfg.use_ion, var.charge_list = True, ['O_m']

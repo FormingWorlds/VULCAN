@@ -62,6 +62,7 @@ def test_a_random_network_is_solved_or_refused(seed, n_gases, n_layers, step):
     x = solve(b)
     if solve.refused:
         assert not x.any()
+        assert step > 1e-6  # a shorter step makes the diagonal larger than all other entries
     else:
         terms = np.abs(a) @ np.abs(x) + np.abs(b)
         assert np.max(np.abs(b - a @ x) / terms) < 1.01 * MAX_RESIDUAL + 1e-15
@@ -90,20 +91,25 @@ def test_the_solution_does_not_depend_on_the_units_of_a_gas(seed):
     step=steps,
     delta=st.floats(0, 1e30),
     loss=st.floats(-1, 1e3),
+    before=st.floats(-1, 1),
     rtol=st.floats(0.02, 2.5),
     loss_eps=st.floats(1e-15, 1.0),
 )
-def test_the_larger_of_the_two_errors_sets_the_next_step(step, delta, loss, rtol, loss_eps):
+def test_the_larger_of_the_two_errors_sets_the_next_step(
+    step, delta, loss, before, rtol, loss_eps
+):
     """Both errors relative to their limits count alike, and the step keeps its bounds."""
     cfg = Config()
     cfg.rtol, cfg.loss_eps = rtol, loss_eps
     var = SimpleNamespace(
-        dt=step, atom_loss={'H': loss, 'O': 0.0}, atom_loss_prev={'H': 0.0, 'O': 0.0}
+        dt=step,
+        atom_loss={'H': before + loss, 'O': before},
+        atom_loss_prev={'H': before, 'O': before},
     )
     solver = op.ODESolver.__new__(op.Ros2)  # no network needed
     solver.cfg = cfg
     op.Ros2.step_size(solver, var, SimpleNamespace(delta=delta), 0.1, 2.0, DT_MIN, DT_MAX)
-    error = max(delta / rtol, abs(loss) / loss_eps)
+    error = max(delta / rtol, abs((before + loss) - before) / loss_eps)
     factor = 2.0 if error < 0.2 else np.clip(0.9 / np.sqrt(error), 0.1, 2.0)
     assert var.dt == pytest.approx(np.clip(step * factor, DT_MIN, DT_MAX), rel=1e-9)
     assert var.dt < step or error < 0.81 * (1 + 1e-9) or step <= DT_MIN

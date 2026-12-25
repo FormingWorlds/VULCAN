@@ -222,6 +222,15 @@ def test_a_singular_matrix_is_solved_again_and_refused():
 
 
 @pytest.mark.parametrize('bad', [np.nan, np.inf])
+def test_a_value_that_no_equation_uses_must_be_finite(bad):
+    """An unknown with a column of zeros is in no equation, but a NaN in it is no solution."""
+    solve = LinearSolve(np.diag([1.0, 0.0]), 1, 0.0, lambda b: np.array([1.0, bad]))
+    x = solve(np.array([1.0, 0.0]))
+    assert (solve.repeats, solve.refused) == (1, True)
+    np.testing.assert_array_equal(x, np.zeros(2))
+
+
+@pytest.mark.parametrize('bad', [np.nan, np.inf])
 def test_a_matrix_or_right_hand_side_that_is_not_finite_is_an_error(bad):
     """The solve raises for a value that is not finite, as LAPACK does, and solves nothing."""
     a, b = np.eye(4), np.ones(4)
