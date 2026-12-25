@@ -154,7 +154,7 @@ def _scatter_figure(pairs, limit):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_rare_gases_balance_the_fast_reaction_pair_that_controls_them(run, validation_plot):
+def test_rare_gases_balance_the_fast_reaction_pair_that_controls_them(run, plot_of_run):
     """HC3N and C6H6 obey the balance of their fastest reaction pair in the deepest 4 layers.
 
     Reference: detailed balance. In these layers all other reactions and the mixing have at most
@@ -195,11 +195,11 @@ def test_rare_gases_balance_the_fast_reaction_pair_that_controls_them(run, valid
         fig.tight_layout()
         return fig
 
-    validation_plot(figure, 'rare_gas_balance')
+    plot_of_run(figure, 'rare_gas_balance')
 
 
 @pytest.mark.reference_pinned
-def test_hd189733b_has_the_published_abundances(run, validation_plot):
+def test_hd189733b_has_the_published_abundances(run, plot_of_run):
     """13 gases of HD 189733 b agree with the published table where they are above 1e-10.
 
     Reference: supplement of Tsai et al. (2021), https://doi.org/10.3847/1538-4357/ac29bc, 150
@@ -252,10 +252,10 @@ def test_hd189733b_has_the_published_abundances(run, validation_plot):
         fig.legend(loc='outside right upper', fontsize='small')
         return fig
 
-    validation_plot(figure, 'hd189733b_abundances')
+    plot_of_run(figure, 'hd189733b_abundances')
 
 
-def test_starts_that_differ_by_round_off_have_the_same_end(run, validation_plot):
+def test_starts_that_differ_by_round_off_have_the_same_end(run, plot_of_run):
     """3 starts of the column with 57 % water that differ by 1e-12 end within 2 % of each other."""
     names = ['steam_1', 'steam_2', 'steam_3']
     columns = run(*names)
@@ -265,7 +265,7 @@ def test_starts_that_differ_by_round_off_have_the_same_end(run, validation_plot)
     assert largest.max() < 0.02, (columns[0].species[largest.argmax()], largest.max())
     assert np.all(np.count_nonzero(changes, axis=1) > 40)  # gases that each comparison holds
     pairs = [('3 starts', columns[0], largest)]
-    validation_plot(_scatter_figure(pairs, 0.02), 'starts_with_round_off')
+    plot_of_run(_scatter_figure(pairs, 0.02), 'starts_with_round_off')
 
 
 def test_a_column_with_5_percent_water_reaches_its_steady_state(run):
@@ -277,7 +277,7 @@ def test_a_column_with_5_percent_water_reaches_its_steady_state(run):
     assert change.max() < 0.02, (free.species[change.argmax()], change.max())
 
 
-def test_the_end_state_does_not_depend_on_the_step_tolerance(run, validation_plot):
+def test_the_end_state_does_not_depend_on_the_step_tolerance(run, plot_of_run):
     """The default run of PROTEUS at 65,000 yr ends within 1 % for `rtol` 0.1 and 0.9."""
     fine, coarse = run('early_lo', 'early_hi')
     assert fine.steady and coarse.steady
@@ -285,11 +285,11 @@ def test_the_end_state_does_not_depend_on_the_step_tolerance(run, validation_plo
     change = _largest_change(fine, coarse)
     assert change.max() < 0.01, (fine.species[change.argmax()], change.max())
     pairs = [('rtol 0.1 and 0.9', fine, change)]
-    validation_plot(_scatter_figure(pairs, 0.01), 'step_tolerance')
+    plot_of_run(_scatter_figure(pairs, 0.01), 'step_tolerance')
 
 
 @pytest.mark.physics_invariant
-def test_the_solve_keeps_the_atoms_of_each_column(run, validation_plot):
+def test_the_solve_keeps_the_atoms_of_each_column(run, plot_of_run):
     """No element changes by more than 1e-4 in a run, in the count of the code and in a second one.
 
     The second count uses only the first and the last state in the output file: the atoms per
@@ -322,10 +322,10 @@ def test_the_solve_keeps_the_atoms_of_each_column(run, validation_plot):
         fig.tight_layout()
         return fig
 
-    validation_plot(figure, 'atoms_of_the_column')
+    plot_of_run(figure, 'atoms_of_the_column')
 
 
-def test_the_end_state_does_not_depend_on_the_length_of_the_steps(run, validation_plot):
+def test_the_end_state_does_not_depend_on_the_length_of_the_steps(run, plot_of_run):
     """2 columns end within 1 % with free steps and with steps of at most 3e3 s."""
     pairs = []
     for names, label in (
@@ -338,4 +338,4 @@ def test_the_end_state_does_not_depend_on_the_length_of_the_steps(run, validatio
         change = _largest_change(free, short)
         assert change.max() < 0.01, (free.species[change.argmax()], change.max())
         pairs.append((label, free, change))
-    validation_plot(_scatter_figure(pairs, 0.01), 'length_of_the_steps')
+    plot_of_run(_scatter_figure(pairs, 0.01), 'length_of_the_steps')

@@ -73,7 +73,7 @@ def test_the_residual_finds_the_error_of_a_small_pivot():
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_rare_gases_of_a_steam_layer_have_the_exact_solution(validation_plot):
+def test_rare_gases_of_a_steam_layer_have_the_exact_solution(plot_of_run):
     """Each gas of a layer at 65 bar changes in a step of 100 s by the exact amount.
 
     The stored system is the chemistry of 93 gases, 1e21 to below 1 cm-3, in a column with 57 %
@@ -120,7 +120,7 @@ def test_rare_gases_of_a_steam_layer_have_the_exact_solution(validation_plot):
         fig.tight_layout()
         return fig
 
-    validation_plot(figure, 'linear_solve_rare_gases')
+    plot_of_run(figure, 'linear_solve_rare_gases')
 
 
 def _random_network(rng, n_gases, n_layers):
