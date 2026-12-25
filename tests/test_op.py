@@ -1083,13 +1083,19 @@ def test_electrons_never_get_a_negative_density(mixed_state, monkeypatch):
     assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=np.inf)
 
 
-@pytest.mark.parametrize('held', [False, True])
-def test_atoms_of_a_held_gas_are_not_counted(mixed_state, held):
-    """While a condensed gas is held at its profile, its elements have no budget."""
+@pytest.mark.parametrize('trap', [None, 0, 3], ids=['whole-column', 'no-trap', 'trap'])
+@pytest.mark.parametrize('started', [False, True])
+def test_atoms_of_a_held_gas_are_not_counted(mixed_state, started, trap):
+    """While a gas is held in a layer or more, its elements have no budget.
+
+    With `fix_species_from_coldtrap_lev` it is held below the cold trap, layer 0 without one.
+    """
     cfg, var, atm, para = mixed_state
     solver = _step_and_clip(cfg, var, atm, para, 1e5)
     cfg.use_condense, cfg.fix_species = True, ['H2O']
-    para.fix_species_start = held
+    cfg.fix_species_from_coldtrap_lev, atm.conden_min_lev = trap is not None, {'H2O': trap}
+    para.fix_species_start = started
+    held = started and trap != 0
     var.y = 0.9 * var.y
     solver.loss(var, atm, para)
     expected = 0.0 if held else -0.1
