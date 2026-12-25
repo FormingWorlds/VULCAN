@@ -923,6 +923,7 @@ def test_step_size_follows_error_controller(state, delta_over_rtol, expected_fac
     """The step grows/shrinks by 0.9 sqrt(rtol/delta), clamped to [dt_var_min, dt_var_max]."""
     cfg, var, atm, para = state
     var.dt = 1.0e3
+    var.atom_loss_prev = var.atom_loss.copy()
     para.delta = delta_over_rtol * cfg.rtol
     out = op.Ros2(cfg).step_size(
         var,
@@ -939,6 +940,7 @@ def test_step_size_respects_dt_bounds(state):
     """The new step never leaves [dt_min, dt_max]."""
     cfg, var, atm, para = state
     solver = op.Ros2(cfg)
+    var.atom_loss_prev = var.atom_loss.copy()
     para.delta = 1e-6 * cfg.rtol
     var.dt = 0.9e3
     assert solver.step_size(var, para, 0.5, 2.0, 1e-8, 1e3).dt == pytest.approx(1e3)
@@ -947,36 +949,141 @@ def test_step_size_respects_dt_bounds(state):
     assert solver.step_size(var, para, 0.5, 2.0, 1e-8, 1e3).dt == pytest.approx(1e-8)
 
 
+def test_step_size_keeps_the_atom_loss_below_its_limit(state):
+    """A step that loses 4 times `loss_eps` counts as one with an error of 4 `rtol`."""
+    cfg, var, atm, para = state
+    solver = op.Ros2(cfg)
+    para.delta = 0.25 * cfg.rtol  # alone, it gives a factor of 1.8
+    var.atom_loss_prev = {'H': 0.0, 'O': 1e-3, 'C': 0.0}
+    for factor, expected in ((4.0, 0.45), (0.01, 1.8)):
+        var.dt = 1.0e3
+        var.atom_loss = {'H': 0.0, 'O': 1e-3 - factor * cfg.loss_eps, 'C': 0.0}
+        assert solver.step_loss(var) == pytest.approx(factor * cfg.loss_eps, rel=1e-6)
+        out = solver.step_size(var, para, 0.1, 2.0, 1e-8, 1e18)
+        assert out.dt == pytest.approx(1.0e3 * expected, rel=1e-6)
+
+
 # ---------------------------------------------------------------------------
 # Clipping, element conservation and step acceptance
 # ---------------------------------------------------------------------------
 
 
-def test_loss_counts_atoms_from_composition(state):
+def _set_heights(atm):
+    """Give the layers heights that differ by up to a factor of 3."""
+    atm.dzi = atm.dzi * np.linspace(0.5, 1.5, NZ - 1)
+
+
+def _step_and_clip(cfg, var, atm, para, dt):
+    """One attempt of `one_step` from the present state, after a backup; returns the solver."""
+    integ = _integration(cfg)
+    integ.backup(var)
+    var.dt = dt
+    integ.odesolver.solver(var, atm, para)
+    integ.odesolver.clip(var, para, atm, pos_cut=cfg.pos_cut, nega_cut=cfg.nega_cut)
+    return integ.odesolver
+
+
+def test_atom_sum_counts_atoms_from_composition(state):
     """Element totals follow the chemical formulae: H = 2 H2O + 4 CH4 + 2 H2, etc."""
     cfg, var, atm, para = state
     n_h2o, n_ch4, n_co2, n_h2 = 3.0e12, 5.0e11, 2.0e10, 7.0e15
     y = np.zeros((NZ, ni))
-    y[:, spec_list.index('H2O')] = n_h2o
-    y[:, spec_list.index('CH4')] = n_ch4
-    y[:, spec_list.index('CO2')] = n_co2
-    y[:, spec_list.index('H2')] = n_h2
+    for sp, n in (('H2O', n_h2o), ('CH4', n_ch4), ('CO2', n_co2), ('H2', n_h2)):
+        y[:, spec_list.index(sp)] = n
     var.y = y
-    var.atom_ini = {'H': 1.0e17, 'O': 1.0e13, 'C': 1.0e13}
+    _integration(cfg).backup(var)
+    var.column_atoms = np.ones(3)
 
-    var = op.Ros2(cfg).loss(var)
+    var = op.Ros2(cfg).loss(var, atm, para)
 
-    expected = {
-        'H': NZ * (2 * n_h2o + 4 * n_ch4 + 2 * n_h2),
-        'O': NZ * (n_h2o + 2 * n_co2),
-        'C': NZ * (n_ch4 + n_co2),
-    }
-    for atom, total in expected.items():
-        # integer stoichiometry times exact inputs: machine precision
-        assert var.atom_sum[atom] == pytest.approx(total, rel=1e-12)
-        assert var.atom_loss[atom] == pytest.approx(
-            (total - var.atom_ini[atom]) / var.atom_ini[atom], rel=1e-12
-        )
+    # integer stoichiometry times exact inputs: machine precision
+    assert var.atom_sum['H'] == pytest.approx(
+        NZ * (2 * n_h2o + 4 * n_ch4 + 2 * n_h2), rel=1e-12
+    )
+    assert var.atom_sum['O'] == pytest.approx(NZ * (n_h2o + 2 * n_co2), rel=1e-12)
+    assert var.atom_sum['C'] == pytest.approx(NZ * (n_ch4 + n_co2), rel=1e-12)
+
+
+@pytest.mark.physics_invariant
+def test_mixing_between_layers_of_different_height_loses_no_atoms(mixed_state):
+    """The loss of a step weights each layer with its height, so mixing alone gives none.
+
+    The sum of the densities without heights changes by more than 1e-4 in the same step.
+    """
+    cfg, var, atm, para = mixed_state
+    _set_heights(atm)
+    build_atm.InitialAbun(cfg).ele_sum(var)
+    before = dict(var.atom_ini)
+    _step_and_clip(cfg, var, atm, para, 1e7)
+    for atom in cfg.atom_list:
+        assert abs(var.atom_loss[atom]) < 1e-13
+    assert max(abs(var.atom_sum[a] / before[a] - 1) for a in cfg.atom_list) > 1e-4
+
+
+@pytest.mark.physics_invariant
+def test_the_loss_adds_up_the_atoms_that_a_step_removes(mixed_state):
+    """Atoms that leave a layer without a flux are counted, on top of the loss so far."""
+    cfg, var, atm, para = mixed_state
+    _set_heights(atm)
+    var.atom_loss = {'H': 2e-3, 'O': 0.0, 'C': -1e-3}
+    solver = _step_and_clip(cfg, var, atm, para, 1e3)
+    methane, heights = spec_list.index('CH4'), _column_weights(atm)
+    removed = 0.5 * var.y[1, methane]
+    var.y[1, methane] -= removed
+    solver.loss(var, atm, para)
+
+    column = dict(zip(cfg.atom_list, heights @ var.y_prev @ solver.atoms, strict=True))
+    carbon, hydrogen = (n * removed * heights[1] / column[a] for a, n in (('C', 1), ('H', 4)))
+    assert min(carbon, hydrogen) > 1e-4
+    assert var.atom_loss['C'] == pytest.approx(-1e-3 - carbon, abs=1e-10)
+    assert var.atom_loss['H'] == pytest.approx(2e-3 - hydrogen, abs=1e-10)
+    assert var.atom_loss['O'] == pytest.approx(0.0, abs=1e-10)
+    assert solver.step_loss(var) == pytest.approx(max(carbon, hydrogen), abs=1e-10)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('boundary', ['use_fix_sp_bot', 'use_topflux', 'use_botflux'])
+def test_atoms_that_cross_the_ends_of_the_column_are_no_loss(mixed_state, boundary):
+    """A surface with a fixed mixing ratio, an escape flux and deposition change the column only."""
+    cfg, var, atm, para = mixed_state
+    _set_heights(atm)
+    water = spec_list.index('H2O')
+    setattr(cfg, boundary, {'H2O': 0.3} if boundary == 'use_fix_sp_bot' else True)
+    atm.top_flux[water] = -1e12  # [cm-2 s-1]
+    atm.bot_flux[water], atm.bot_vdep[water] = 1e15, 10.0  # [cm-2 s-1], [cm s-1]
+    start = _column_weights(atm) @ var.y[:, water]
+    _step_and_clip(cfg, var, atm, para, 1e3)
+    assert abs(_column_weights(atm) @ var.y[:, water] / start - 1) > 1e-11
+    for atom in cfg.atom_list:
+        assert abs(var.atom_loss[atom]) < 1e-13
+
+
+@pytest.mark.parametrize('held', [False, True])
+def test_atoms_of_a_held_gas_are_not_counted(mixed_state, held):
+    """While a condensed gas is held at its profile, its elements have no budget."""
+    cfg, var, atm, para = mixed_state
+    solver = _step_and_clip(cfg, var, atm, para, 1e5)
+    cfg.use_condense, cfg.fix_species = True, ['H2O']
+    para.fix_species_start = held
+    var.y = 0.9 * var.y
+    solver.loss(var, atm, para)
+    expected = 0.0 if held else -0.1
+    assert var.atom_loss['H'] == pytest.approx(expected, abs=1e-10)
+    assert var.atom_loss['O'] == pytest.approx(expected, abs=1e-10)
+    assert var.atom_loss['C'] == pytest.approx(-0.1, abs=1e-10)
+
+
+def test_an_element_in_loss_ex_keeps_its_loss(mixed_state):
+    """`loss_ex` leaves an element out: its total and its loss stay as they are."""
+    cfg, var, atm, para = mixed_state
+    solver = _step_and_clip(cfg, var, atm, para, 1e5)
+    total = var.atom_sum['O']
+    cfg.loss_ex = ['O']
+    var.y = 0.9 * var.y
+    solver.loss(var, atm, para)
+    assert (var.atom_sum['O'], var.atom_loss_prev['O']) == (total, 0.0)
+    assert abs(var.atom_loss['O']) < 1e-10
+    assert var.atom_loss['C'] == pytest.approx(-0.1, abs=1e-10)
 
 
 def test_clip_zeroes_negatives_and_renormalises(state):
@@ -994,6 +1101,8 @@ def test_clip_zeroes_negatives_and_renormalises(state):
     var.y = y
     var.ymix = y / y.sum(axis=1, keepdims=True)
     para.nega_y = 0.0
+    _integration(cfg).backup(var)
+    var.column_atoms = np.ones(3)
 
     var, para = op.Ros2(cfg).clip(var, para, atm, pos_cut=0, nega_cut=-1)
 
@@ -1081,19 +1190,81 @@ def test_step_reject_element_loss_branch(state, caplog):
     assert 'Element conservation' in caplog.text
 
 
-def test_step_reject_gives_up_at_minimum_step(state):
-    """Once dt would drop below dt_min, negatives are clipped and the step is forced through."""
+def test_a_rejected_step_gives_back_the_mixing_ratios(state):
+    """The next try starts from the densities and the mixing ratios of the last good step."""
     cfg, var, atm, para = state
-    solver = op.Ros2(cfg)
-    _ready_for_acceptance(var, para, cfg)
-    var.y_prev = var.y.copy()
-    var.y_prev[1, 1] = -3.0  # the state restored by the rejection is negative
-    var.dt = cfg.dt_min  # halving takes it below dt_min
+    integ = _integration(cfg)
+    var.atom_loss = dict.fromkeys(cfg.atom_list, 0.0)
+    integ.backup(var)
+    ymix = var.ymix.copy()
+    var.y, var.ymix = 3.0 * var.y, var.ymix[::-1].copy()
     para.delta = 2.0 * cfg.rtol
+    var.dt = 1.0e3
+    assert not integ.odesolver.step_reject(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
+    np.testing.assert_array_equal(var.ymix, ymix)
+    np.testing.assert_allclose(var.y / var.y.sum(axis=1, keepdims=True), ymix, rtol=1e-12)
 
-    assert solver.step_reject(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol) is True
-    assert var.dt == cfg.dt_min
+
+@pytest.fixture
+def smallest_step(mixed_state):
+    """The mixed state and its solver at a step of 1000 s that cannot be halved."""
+    cfg, var, atm, para = mixed_state
+    integ = _integration(cfg)
+    var.atom_loss = dict.fromkeys(cfg.atom_list, 0.0)
+    integ.backup(var)
+    integ.odesolver.naming_solver(para)
+    cfg.dt_min = 0.6 * var.dt
+    return cfg, var, atm, para, integ.odesolver
+
+
+@pytest.mark.physics_invariant
+def test_a_step_rejected_at_dt_min_keeps_its_composition_and_its_time(smallest_step, caplog):
+    """The composition, the densities and the time of the step that moves on belong together."""
+    cfg, var, atm, para, solver = smallest_step
+    dt, cfg.rtol = var.dt, 0.0  # no step fulfils this tolerance
+    with caplog.at_level(logging.WARNING):
+        solver.one_step(var, atm, para)
+    assert (var.dt, para.delta_count) == (dt, 1)
+    np.testing.assert_allclose(var.ymix, var.y / var.y.sum(axis=1, keepdims=True), rtol=1e-12)
+    assert np.abs(var.y / var.y_prev - 1).max() > 1e-6  # the state moved with the time
     assert np.all(var.y >= 0)
+    assert solver.step_loss(var) < 1e-12
+    assert 'smallest time step kept' in caplog.text
+
+
+def test_negative_densities_at_dt_min_become_zero(smallest_step, monkeypatch):
+    """A negative density that `clip` leaves is set to 0, and its atoms count as a gain."""
+    cfg, var, atm, para, solver = smallest_step
+    helium, step = spec_list.index('He'), type(solver).solver
+
+    def with_a_negative_density(self, var, atm, para):
+        step(self, var, atm, para)
+        var.y[3, helium] = -5.0
+        var.ymix = var.y / var.y.sum(axis=1, keepdims=True)
+        return var, para
+
+    monkeypatch.setattr(op.Ros2, 'solver', with_a_negative_density)
+    cfg.nega_cut = -1.0
+    solver.mtol = -np.inf  # `clip` leaves the value of -5
+    solver.one_step(var, atm, para)
+    assert not np.any([var.y[3, helium], var.ymix[3, helium]])
+    assert para.nega_count == 1
+
+
+def test_a_step_at_dt_min_that_loses_atoms_stops_the_run(smallest_step, monkeypatch):
+    """No smaller step can keep the atoms, so the run stops with the size of the loss."""
+    cfg, var, atm, para, solver = smallest_step
+    step = type(solver).solver
+
+    def with_lost_carbon(self, var, atm, para):
+        step(self, var, atm, para)
+        var.y[2, spec_list.index('CO')] *= 0.5
+        return var, para
+
+    monkeypatch.setattr(op.Ros2, 'solver', with_lost_carbon)
+    with pytest.raises(RuntimeError, match='changes the atoms of the column by'):
+        solver.one_step(var, atm, para)
+    assert para.loss_count == 1
 
 
 # ---------------------------------------------------------------------------
@@ -1173,6 +1344,72 @@ def _history(var, para, n, last_change=0.0):
     var.y_time[-1] = var.y * (1.0 + last_change)
     var.ymix = var.y / var.y.sum(axis=1, keepdims=True)
     var.aflux_change = 0.0
+
+
+class _CountingSolver(op.Ros2):
+    """A solver whose steps change the composition and give a chosen loss; counts the light."""
+
+    loss_so_far = 0.0
+
+    def one_step(self, var, atm, para):
+        var.ymix = np.roll(var.ymix, 1, axis=0)
+        var.y = var.ymix * atm.n_0[:, None]
+        var.atom_loss = dict.fromkeys(self.cfg.atom_list, self.loss_so_far)
+        para.delta = self.cfg.rtol
+        return var, para
+
+    def compute_tau(self, var, atm):
+        self.light_from.append(var.ymix.copy())
+
+    def compute_flux(self, var, atm):
+        pass
+
+    compute_J = compute_flux
+
+
+def _run_loop(state, steps, loss=0.0, **settings):
+    """Run the integration loop for `steps` steps of `_CountingSolver`; returns the solver."""
+    cfg, var, atm, para = state
+    for key, value in settings.items():
+        assert hasattr(cfg, key), key
+        setattr(cfg, key, value)
+    cfg.count_min, cfg.count_max, cfg.use_print_prog = 10**6, steps - 1, False
+    para.start_time = 0.0
+    solver = _CountingSolver(cfg)
+    solver.loss_so_far, solver.light_from = loss, []
+    solver.loop = op.Integration(solver, op.Output(cfg), cfg)
+    solver.loop(var, atm, para, build_atm.Atm(cfg))
+    assert (para.count, para.end_case) == (steps, 3)
+    return solver
+
+
+def test_light_and_layer_heights_belong_to_the_present_composition(state):
+    """With the default options, light and heights are renewed in each step."""
+    cfg, var, atm, para = state
+    rng = np.random.default_rng(3)
+    var.ymix = rng.dirichlet(np.ones(ni), NZ)
+    var.y = var.ymix * atm.n_0[:, None]
+    start = var.ymix.copy()
+    solver = _run_loop(state, 4, use_photo=True)
+    assert len(solver.light_from) == 4
+    for step, ymix in enumerate(solver.light_from):
+        np.testing.assert_allclose(ymix, np.roll(start, step, axis=0), rtol=1e-12)
+    np.testing.assert_allclose(atm.mu, var.ymix @ atm.ms, rtol=1e-12)
+    assert np.ptp(atm.mu) > 1.0  # [g mol-1]: old heights would show
+
+
+@pytest.mark.parametrize(
+    'loss, cuts',
+    [(4e-4, 0), (6e-4, 1), (3e-3, 3)],
+    ids=['below-the-first-limit', 'above-1-limit', 'above-3-limits'],
+)
+def test_the_tolerance_falls_once_for_each_limit_of_the_loss(state, loss, cuts):
+    """Every tenth step cuts `rtol` by 0.75 while the loss is above 5e-4, 1e-3, 2e-3 and so on."""
+    cfg = state[0]
+    cfg.rtol = 0.25
+    solver = _run_loop(state, 45, loss=loss)
+    assert cfg.rtol == pytest.approx(0.25 * 0.75**cuts, rel=1e-12)
+    assert solver.loop.loss_criteria == pytest.approx(5e-4 * 2**cuts, rel=1e-12)
 
 
 def test_stop_reports_convergence(state):
@@ -1333,22 +1570,21 @@ def test_climate_update_recomputes_densities_and_rates_at_the_new_temperature(st
 
 @pytest.mark.physics_invariant
 def test_climate_update_keeps_the_accumulated_element_loss(state):
-    """The element totals follow the new densities, so the relative loss so far is unchanged.
+    """The new densities are no loss of a step: the loss so far stays, and the next step is fine.
 
-    Without the rescaled baseline, the loss after a 30% warming would read 1/1.3 - 1 = -23%,
-    which `step_ok` would take as a failed step.
+    The densities themselves change by 1/1.3 - 1 = -23 %, far above the limit of a step.
     """
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
     var.atom_loss = {atom: 2e-3 for atom in cfg.atom_list}
-    ini_old = dict(var.atom_ini)
+    cold = var.y.copy()
 
     integ.update_climate(_isothermal_scaled(1.3), var, atm, para, make_atm)
-    integ.odesolver.loss(var)
+    np.testing.assert_allclose(var.y, cold / 1.3, rtol=1e-3)
+    solver = _step_and_clip(cfg, var, atm, para, 1e-12)  # short enough for the hot gas
 
     for atom in cfg.atom_list:
         assert var.atom_loss[atom] == pytest.approx(2e-3, rel=1e-9)
-        stale = (var.atom_sum[atom] - ini_old[atom]) / ini_old[atom]
-        assert abs(stale - 2e-3) > 0.1
+    assert solver.step_loss(var) < 1e-12
 
 
 def test_climate_kzz_replaces_the_profile_only_with_kzz_prof_climate(state):
