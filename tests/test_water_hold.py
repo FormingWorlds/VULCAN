@@ -289,6 +289,12 @@ def test_a_particle_in_the_cloud_mixes_like_a_dry_gas_and_falls(tmp_path):
     fall = (atm.vs[:, CO2] * var.y[1:, CO2])[inside]
     np.testing.assert_allclose(flux, fall, rtol=1e-6)
     assert np.abs(mixed / fall - 1.0).max() > 10.0  # by the ratio to all gas
+    # the end of a step counts the particles in no ratio
+    var.y[:, CO2] = 0.1 * gas
+    solver.water_hold.restore(var.y, var.y.copy(), atm, np.zeros(ni))
+    cloud = solver.water_hold.clouds[0]
+    ratio = var.y[cloud, H2O] / var.y[cloud][:, atm.gas_indx].sum(axis=1)
+    np.testing.assert_allclose(ratio, var.ymix[cloud, H2O], rtol=1e-12)
 
 
 # ---------------------------------------------------------------------------
@@ -690,7 +696,7 @@ def test_a_run_stops_when_the_gas_below_the_cloud_turns_to_steam(tmp_path):
 
 
 @pytest.mark.parametrize(
-    'factor, level', [(0.89, 'WARNING'), (0.91, 'INFO'), (1.09, 'INFO'), (1.11, 'WARNING')]
+    'factor, level', [(0.899, 'WARNING'), (0.901, 'INFO'), (1.099, 'INFO'), (1.101, 'WARNING')]
 )
 def test_a_large_change_of_the_deep_water_gives_a_warning(tmp_path, caplog, factor, level):
     """The report compares the water below the cloud with its start, not that in the cloud."""
@@ -787,8 +793,12 @@ def test_a_cloud_includes_the_layers_at_its_limits():
 
 @pytest.mark.parametrize(
     'nz, limits, cloud, held',
-    [(40, (1e6, 300.0), (300.0, 300.0), [39]), (46, (2.2e6, 100.0), (2.2e6, 1e6), None)],
-    ids=['the-top-layer', 'the-lowest-layer'],
+    [
+        (40, (1e6, 300.0), (300.0, 300.0), [39]),
+        (40, (1e6, 50.0), (50.0, 50.0), [39]),
+        (46, (2.2e6, 100.0), (2.2e6, 1e6), None),
+    ],
+    ids=['top-layer-above-the-limit', 'top-layer-below-the-limit', 'the-lowest-layer'],
 )
 def test_the_ends_of_the_grid_can_limit_a_cloud(caplog, nz, limits, cloud, held):
     """The pressure grid of a run misses `P_b` and `P_t` by round-off, and a cloud does not."""
