@@ -269,6 +269,29 @@ def test_each_dry_gas_follows_the_mixing_law_of_the_cloud(tmp_path):
     np.testing.assert_allclose(added, law, atol=1e-9 * np.abs(law).max())
 
 
+@pytest.mark.physics_invariant
+def test_a_particle_in_the_cloud_mixes_like_a_dry_gas_and_falls(tmp_path):
+    """Eddies keep the ratio of a particle to the dry gas; only its fall moves it.
+
+    A parcel that rises loses water as rain and keeps its dry gas and its particles.
+    """
+    column = _start(tmp_path, nz=15, use_moldiff=True, non_gas_sp=['CO2'])
+    _, solver, var, atm, _, _ = column
+    assert CO2 not in atm.gas_indx
+    assert np.all(atm.Dzz[:, CO2] == 0.0)
+    atm.vs[:, CO2] = -np.linspace(1e-3, 1e-2, 14)  # [cm s-1]
+    gas = var.y[:, atm.gas_indx].sum(axis=1)
+    var.y[:, CO2] = 1e-5 * (gas - var.y[:, H2O])
+    free, held = (
+        _tendency(column, var.y, 'diffdf_settling', on)[:, CO2] for on in (False, True)
+    )
+    inside = solver.water_hold.interfaces
+    flux, mixed = (-np.cumsum(layer_heights(atm) * dn)[inside] for dn in (held, free))
+    fall = (atm.vs[:, CO2] * var.y[1:, CO2])[inside]
+    np.testing.assert_allclose(flux, fall, rtol=1e-6)
+    assert np.abs(mixed / fall - 1.0).max() > 10.0  # by the ratio to all gas
+
+
 # ---------------------------------------------------------------------------
 # Runs
 # ---------------------------------------------------------------------------
@@ -299,9 +322,11 @@ def test_water_above_the_trap_falls_by_the_flux_that_leaves_the_column(
 
     x, (_, solver, _, atm, _, _) = steady([CLOUD])
     cloud = solver.water_hold.clouds[0]
-    p, trap = atm.pco, cloud[-1]
+    p = atm.pco
+    trap = np.flatnonzero(p >= CLOUD[1])[-1]  # from the setting, not from the solver
     height = kb * T_GAS * Navo / (28.03 * GRAVITY)  # of CO and C2H4 [cm]
-    law = x[trap] - flux * height * kb * T_GAS / KZZ * (1 / p[trap:] - 1 / p[trap])
+    x_trap = _water_profile(p)[trap]
+    law = x_trap - flux * height * kb * T_GAS / KZZ * (1 / p[trap:] - 1 / p[trap])
     assert law[-1] < 0.6 * law[0]
     np.testing.assert_allclose(x[trap:], law, rtol=0.01)
     np.testing.assert_allclose(x[cloud], _water_profile(p)[cloud], rtol=1e-6)
@@ -440,15 +465,26 @@ def test_the_loss_of_the_deep_water_does_not_depend_on_the_layers(tmp_path):
 def test_the_columns_keep_every_element_with_chemistry(tmp_path):
     """Chemistry in a hot cloud destroys water, and H, O and C stay in the column.
 
+    The held layers have their start ratios after every step, although chemistry changes the
+    number of molecules.
     The solver steps close the budget to round-off. The larger limit is for the step to a fixed
     total density, which has no budget: rain changes the total of the layers that it leaves.
     """
     settings = dict(chemistry=True, nz=12, Tiso=1000.0, dttry=1e-3, rtol=0.3)
     column = _start(tmp_path, dry={'CO': 0.9, 'H2': 0.1}, **settings)
     _, solver, var, atm, _, _ = column
-    before = _columns(var.y, atm)
+    before, hold, step, moved = _columns(var.y, atm), solver.water_hold, solver.one_step, []
+    cloud, x0 = hold.clouds[0], var.ymix[hold.clouds[0], H2O].copy()
+
+    def checked(*args):
+        result = step(*args)
+        moved.append(np.abs(var.ymix[cloud, H2O] / x0 - 1.0).max())
+        return result
+
+    solver.one_step = checked
     _run(column, 1e4)
-    after, hold = _columns(var.y, atm), solver.water_hold
+    after = _columns(var.y, atm)
+    assert max(moved) < 1e-12
     np.testing.assert_allclose(after @ ATOMS, before @ ATOMS, rtol=1e-4)
     assert after[H2O] < 0.9 * before[H2O]
     assert np.all(np.abs(hold.drift) < 1e-12 * hold.start_column)
@@ -514,48 +550,146 @@ def test_the_end_of_a_step_resets_the_cloud_and_keeps_the_column(tmp_path):
     hold, heights = solver.water_hold, layer_heights(atm)
     y = var.y.copy()
     sol = y.copy()
-    sol[:, H2O] *= np.random.default_rng(2).uniform(0.9, 1.1, NZ)
+    rng = np.random.default_rng(2)
+    sol[:, H2O] *= rng.uniform(0.9, 1.1, NZ)
+    sol[:, CO] *= rng.uniform(0.9, 1.1, NZ)
     new = sol.copy()
     hold.restore(new, y, atm, np.zeros(ni))
     cloud = hold.clouds[0]
-    np.testing.assert_allclose(new[cloud, H2O], y[cloud, H2O], rtol=1e-12)
+    ratio = new[cloud, H2O] / new[cloud].sum(axis=1)
+    np.testing.assert_allclose(ratio, var.ymix[cloud, H2O], rtol=1e-12)
     assert _columns(new, atm)[H2O] == pytest.approx(_columns(sol, atm)[H2O], rel=1e-14)
     changed = np.zeros(NZ, bool)
     changed[[hold.below[0], *cloud]] = True
     np.testing.assert_array_equal(np.any(new != sol, axis=1), changed)
-    drift = heights @ (sol - y)[:, H2O]
-    np.testing.assert_allclose(hold._step_drift, [2.0 * drift, drift], rtol=1e-9)
+    water, dry = heights @ (sol - y)[:, [H2O, CO]]
+    np.testing.assert_allclose(hold._step_drift, [2.0 * water, water + dry], rtol=1e-9)
 
 
-def test_only_an_accepted_step_enters_the_budget(tmp_path, monkeypatch):
-    """A step that the solver repeats leaves no trace, and a drift above the limit stops the run."""
-    _, solver, var, atm, para, _ = _start(tmp_path)
-    hold, drifts, answers = solver.water_hold, [], iter([False, False, True])
-    solve = solver.solver
+def _one_step(column, dt):
+    """Take 1 accepted step of the solver, which starts with the time step `dt` [s]."""
+    integ, solver, var, atm, para, _ = column
+    integ.backup(var)
+    var.dt = dt
+    return solver.one_step(var, atm, para)
+
+
+def _with_drift(column, monkeypatch, drifts, answers):
+    """Give the steps of the solver these budget errors, relative to the columns of H and O."""
+    solver, solve, drifts, answers = column[1], column[1].solver, iter(drifts), iter(answers)
+    hold = solver.water_hold
 
     def drifting(*args):
         result = solve(*args)
-        hold._step_drift = 1e-7 * hold.start_column * (len(drifts) + 1)
-        drifts.append(hold._step_drift)
+        hold._step_drift = next(drifts) * hold.start_column
         return result
 
     monkeypatch.setattr(solver, 'solver', drifting)
     monkeypatch.setattr(solver, 'step_ok', lambda *args, **kwargs: next(answers))
-    var.y_prev, var.dt = var.y.copy(), 1.0
-    solver.one_step(var, atm, para)
-    assert len(drifts) == 3
+
+
+def test_only_an_accepted_step_enters_the_budget(tmp_path, monkeypatch):
+    """A step that the solver repeats leaves no trace."""
+    column = _start(tmp_path)
+    _with_drift(column, monkeypatch, [1e-7, 2e-7, 3e-7], [False, False, True])
+    _one_step(column, 1.0)
+    hold = column[1].water_hold
     np.testing.assert_allclose(hold.drift, 3e-7 * hold.start_column, rtol=1e-12)
-    hold._step_drift = -1.4e-6 * hold.start_column * [0.0, 1.0]
-    with pytest.raises(
-        RuntimeError, match=r'changed the columns of H and O by 3\.0e-07 and 1\.1e'
-    ):
-        hold.accept()
-    hold.drift, hold._step_drift = np.zeros(2), np.array([np.nan, 0.0])
-    with pytest.raises(RuntimeError, match='limit 1e-06'):
-        hold.accept()
 
 
-@pytest.mark.parametrize('factor, level', [(0.8, 'WARNING'), (0.95, 'INFO'), (1.2, 'WARNING')])
+@pytest.mark.parametrize('atom', [0, 1], ids=['H', 'O'])
+@pytest.mark.parametrize('drifts', [(6e-7, -1.5e-6), (6e-7, -6e-7), (np.nan,)])
+def test_a_budget_error_above_the_limit_stops_the_run(tmp_path, monkeypatch, drifts, atom):
+    """The sizes of the errors add up, so errors of opposite sign cannot hide each other."""
+    column = _start(tmp_path)
+    drifts = [error * np.eye(2)[atom] for error in drifts]
+    _with_drift(column, monkeypatch, drifts, [True] * len(drifts))
+    for _ in drifts[:-1]:
+        _one_step(column, 1.0)
+    with pytest.raises(RuntimeError, match='changed the columns of H and O .*limit 1e-06'):
+        _one_step(column, 1.0)
+
+
+def test_a_column_without_hydrogen_has_a_closed_budget(tmp_path):
+    """No H at the start and none after a step is no error of the budget."""
+    column = _start(tmp_path, np.zeros_like, dry={'CO': 1.0}, atom_list=['O', 'C'])
+    _one_step(column, 1.0)
+    hold = column[1].water_hold
+    assert hold.start_column[0] == 0.0 < hold.start_column[1]
+    assert hold.drift[0] == 0.0
+
+
+DRY_CLOUD = dict(const_Kzz=0.0, use_topflux=True, hold_water_clouds=[(CLOUD[0], 0.9 * P_TOP)])
+
+
+@pytest.mark.physics_invariant
+def test_a_step_that_overdraws_the_layer_below_is_repeated(tmp_path):
+    """The layer below a cloud pays no more water than it has, and the column loses F dt.
+
+    Nothing mixes, and the cloud reaches the top, so the layer below pays all that leaves there.
+    """
+    column = _start(tmp_path, **DRY_CLOUD)
+    _, solver, var, atm, para, _ = column
+    low = solver.water_hold.below[0]
+    supply = layer_heights(atm)[low] * var.y[low, H2O]  # [cm-2]
+    atm.top_flux[H2O] = -supply / 1e6
+    before = _columns(var.y, atm)[H2O]
+    _one_step(column, 1.6e6)
+    assert (var.dt, para.delta_count) == (0.8e6, 1)
+    assert _columns(var.y, atm)[H2O] - before == pytest.approx(-0.8 * supply, rel=1e-9)
+    assert var.y[low, H2O] * layer_heights(atm)[low] == pytest.approx(0.2 * supply, rel=1e-9)
+
+
+def test_a_run_stops_when_the_layer_below_has_no_water_left(tmp_path):
+    """No step is short enough once the supply is used up."""
+    column = _start(tmp_path, **DRY_CLOUD, dt_min=1.0)
+    column[3].top_flux[H2O] = -1e17
+    with pytest.raises(RuntimeError, match='below a held cloud has no water left'):
+        for _ in range(100):
+            _one_step(column, 1e6)
+
+
+@pytest.mark.physics_invariant
+def test_a_fixed_bottom_ratio_supplies_the_water_of_the_cloud(tmp_path):
+    """A lowest layer with a fixed ratio is a reservoir: it pays more than its own content."""
+    cloud = (1.01 * P_LAYERS[1], 0.9 * P_TOP)
+    settings = DRY_CLOUD | {'hold_water_clouds': [cloud], 'use_fix_sp_bot': {'H2O': 0.1}}
+    column = _start(tmp_path, **settings)
+    _, solver, var, atm, para, _ = column
+    supply = layer_heights(atm)[0] * var.y[0, H2O]
+    atm.top_flux[H2O] = -supply / 1e6
+    _one_step(column, 5e6)
+    assert (var.dt, para.delta_count) == (5e6, 0)
+    assert var.y[0, H2O] == pytest.approx(0.1 * atm.n_0[0], rel=1e-12)
+    assert np.all(solver.water_hold.drift < 1e-11 * solver.water_hold.start_column)
+
+
+@pytest.mark.physics_invariant
+def test_densities_of_another_temperature_move_no_water(tmp_path):
+    """A start from an earlier run at another temperature keeps the ratios of every layer."""
+    column = _start(tmp_path, const_Kzz=0.0)
+    var = column[2]
+    x = var.ymix.copy()
+    var.y *= np.linspace(0.8, 1.3, NZ)[:, None]
+    _one_step(column, 1.0)
+    np.testing.assert_allclose(var.ymix, x, rtol=1e-12)
+
+
+def test_a_run_stops_when_the_gas_below_the_cloud_turns_to_steam(tmp_path):
+    """The limit of 90 % of water holds during the run, not only at the start."""
+    column = _start(tmp_path, lambda p: _water_profile(p, deep=0.895), use_botflux=True)
+    _, solver, var, atm, _, _ = column
+    _one_step(column, 1.0)
+    atm.bot_flux[H2O] = 0.02 * _columns(var.y, atm)[H2O] / 1e8  # [cm-2 s-1]
+    atm.Kzz[: solver.water_hold.below[0]] = 1e10
+    with pytest.raises(RuntimeError, match='below a held cloud has more than 90% of water'):
+        for _ in range(20):
+            _one_step(column, 1e7)
+
+
+@pytest.mark.parametrize(
+    'factor, level', [(0.89, 'WARNING'), (0.91, 'INFO'), (1.09, 'INFO'), (1.11, 'WARNING')]
+)
 def test_a_large_change_of_the_deep_water_gives_a_warning(tmp_path, caplog, factor, level):
     """The report compares the water below the cloud with its start, not that in the cloud."""
     _, solver, var, atm, _, _ = _start(tmp_path)
@@ -565,13 +699,24 @@ def test_a_large_change_of_the_deep_water_gives_a_warning(tmp_path, caplog, fact
     var.y[low, CO] += moved
     var.y[solver.water_hold.clouds[0], H2O] *= 0.5
     caplog.set_level('INFO', logger='fwl')
-    assert solver.water_hold.report(var, atm) == pytest.approx(factor - 1.0, rel=1e-9)
+    solver.water_hold.report(var, atm)
     last = caplog.records[-1]
     assert last.levelname == level
-    assert f'changed by {factor - 1.0:+.1%}' in last.message
+    assert f'went from 1.000e-01 to {0.1 * factor:.3e}' in last.message
 
 
-def test_the_report_counts_the_molecules_below_the_cloud(tmp_path):
+@pytest.mark.parametrize('x, level', [(0.0, 'INFO'), (1e-9, 'WARNING')])
+def test_water_in_a_deep_gas_that_was_dry_gives_a_warning(tmp_path, caplog, x, level):
+    """Without water at the start there is no relative change; any water is reported."""
+    _, solver, var, atm, _, _ = _start(tmp_path, np.zeros_like)
+    var.y[:, H2O] = x * atm.n_0
+    caplog.set_level('INFO', logger='fwl')
+    solver.water_hold.report(var, atm)
+    assert caplog.records[-1].levelname == level
+    assert f'went from 0.000e+00 to {x:.3e}' in caplog.records[-1].message
+
+
+def test_the_report_counts_the_molecules_below_the_cloud(tmp_path, caplog):
     """Water that leaves the lowest, densest layer counts more than the mean over the layers."""
     _, solver, var, atm, _, _ = _start(tmp_path)
     low = slice(0, solver.water_hold.below[0] + 1)
@@ -579,9 +724,11 @@ def test_the_report_counts_the_molecules_below_the_cloud(tmp_path):
     moved = 0.5 * var.y[0, H2O]
     var.y[0, H2O] -= moved
     var.y[0, CO] += moved
-    lost = -0.5 * column[0] / column.sum()
-    assert abs(lost) > 1.5 * 0.5 / column.size
-    assert solver.water_hold.report(var, atm) == pytest.approx(lost, rel=1e-9)
+    lost = 0.5 * column[0] / column.sum()
+    assert lost > 1.5 * 0.5 / column.size
+    caplog.set_level('INFO', logger='fwl')
+    solver.water_hold.report(var, atm)
+    assert f'to {0.1 * (1.0 - lost):.3e}' in caplog.records[-1].message
 
 
 # ---------------------------------------------------------------------------
@@ -636,6 +783,48 @@ def test_a_cloud_includes_the_layers_at_its_limits():
     assert [list(held) for held in cloud_layers([(1e4, 1e4)], pco, dry)] == [[2]]
 
 
+@pytest.mark.parametrize(
+    'nz, limits, cloud, held',
+    [(40, (1e6, 300.0), (300.0, 300.0), [39]), (46, (2.2e6, 100.0), (2.2e6, 1e6), None)],
+    ids=['the-top-layer', 'the-lowest-layer'],
+)
+def test_the_ends_of_the_grid_can_limit_a_cloud(caplog, nz, limits, cloud, held):
+    """The pressure grid of a run misses `P_b` and `P_t` by round-off, and a cloud does not."""
+    cfg = Config()
+    cfg.nz, (cfg.P_b, cfg.P_t) = nz, limits
+    pco = store.AtmData(cfg).pco
+    assert not set(cloud) & {pco[0], pco[-1]}
+    layers = cloud_layers([cloud], pco, np.zeros(nz))
+    assert [list(each) for each in layers] == ([held] if held else [])
+    assert ('its water is not held' in caplog.text) == (held is None)
+
+
+@pytest.mark.parametrize('layer', [1, 2, 3], ids=['below', 'base', 'trap'])
+def test_90_percent_of_water_can_be_held_and_more_cannot(layer):
+    """The limit counts for the layers of the cloud and for the layer below it."""
+    pco, x = np.array([1e6, 1e5, 1e4, 1e3, 1e2]), np.full(5, 0.1)
+    for water, valid in (
+        (0.9, True),
+        (0.0, True),
+        (0.9001, False),
+        (-1e-9, False),
+        (np.nan, 0),
+    ):
+        x[layer] = water
+        if valid:
+            assert [list(held) for held in cloud_layers([(1e4, 1e3)], pco, x)] == [[2, 3]]
+        else:
+            with pytest.raises(ValueError, match='more than 90% of water'):
+                cloud_layers([(1e4, 1e3)], pco, x)
+
+
+def test_the_pairs_of_the_clouds_can_be_lists_and_tuples():
+    """A TOML file gives lists, a script often tuples."""
+    pco = np.array([1e6, 1e5, 1e4, 1e3, 1e2])
+    layers = cloud_layers([(1e5, 1e5), [1e3, 1e3]], pco, np.zeros(5))
+    assert [list(held) for held in layers] == [[1], [3]]
+
+
 @pytest.mark.parametrize('base', [2 * P_BOTTOM, 1.01 * P_LAYERS[0]])
 def test_a_cloud_in_the_lowest_layer_is_not_held(tmp_path, caplog, base):
     """No layer lies below it to take the rain: a warning, and the other clouds are held."""
@@ -671,6 +860,7 @@ CONDENSING = {'use_condense': True, 'condense_sp': ['H2O']}
         ({'agni_call_frq': 5}, 'climate update'),
         (CONDENSING, 'H2O in condense_sp'),
         (CONDENSING | {'condense_sp': ['S8'], 'fix_species': ['S8']}, 'fix_species'),
+        ({'non_gas_sp': ['H2O']}, 'H2O in non_gas_sp'),
     ],
 )
 def test_a_run_with_unusable_hold_settings_stops_before_the_network(

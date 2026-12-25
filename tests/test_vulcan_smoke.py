@@ -87,3 +87,17 @@ def test_a_run_holds_the_water_of_a_cloud(tmp_path, caplog):
     np.testing.assert_allclose(water[7:9], start[7:9], rtol=1e-8)  # free: 2e-7 and 5e-7 less
     assert water[9] > 10 * start[9]
     assert 'Water held in 2 layers' in caplog.text
+
+
+def test_a_cloud_that_cannot_be_held_keeps_the_old_results(tmp_path):
+    """The run stops for a cloud outside the column before it empties the output folder."""
+    cfg = Config()
+    cfg.nz = 10
+    cfg.output_dir, cfg.plot_dir = f'{tmp_path}/', f'{tmp_path}/plot/'
+    cfg.plot_TP = False
+    cfg.hold_water_clouds = [(1e14, 1e13)]
+    old = tmp_path / 'old.vul'
+    old.write_text('result')
+    with pytest.raises(ValueError, match='covers no layer'):
+        run_vulcan(cfg, make_network=False)
+    assert old.read_text() == 'result'
