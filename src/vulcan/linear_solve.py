@@ -78,12 +78,7 @@ class LinearSolve:
         self._exchanged = exchanged
         self.repeats, self.refused = 0, False
         try:
-            self._lu = splu(
-                self._a,
-                permc_spec='NATURAL',
-                diag_pivot_thresh=0.0,
-                options={'Equil': False, 'SymmetricMode': True},
-            )
+            self._lu = splu(self._a, permc_spec='NATURAL', diag_pivot_thresh=0.0)
         except RuntimeError:  # exactly singular
             self._lu = None
 
@@ -92,6 +87,7 @@ class LinearSolve:
         if not np.all(np.isfinite(x)):
             return np.inf
         terms = self._abs_a @ np.abs(x) + np.abs(b) + self._floor
+        terms[terms == 0] = 1.0  # an equation without terms has the residual 0
         return float(np.max(np.abs(b - self._a @ x) / terms))
 
     def __call__(self, b):
@@ -114,27 +110,27 @@ class LinearSolve:
             If b contains infs or NaNs.
         """
         b = np.asarray_chkfinite(b)
-        x, error = np.zeros_like(b), np.inf
         if self.refused:
-            return x
+            return np.zeros_like(b)
+        error = error_exchanged = np.inf
         if self._lu is not None:
             x = self._lu.solve(b)
             x += self._lu.solve(b - self._a @ x)
             error = self.residual(x, b)
-        if error <= MAX_RESIDUAL:
-            return x
+            if error <= MAX_RESIDUAL:
+                return x
 
         self.repeats += 1
         try:
-            x_exchanged = self._exchanged(b)
-            error_exchanged = self.residual(x_exchanged, b)
+            x = self._exchanged(b)
+            error_exchanged = self.residual(x, b)
         except np.linalg.LinAlgError:
-            error_exchanged = np.inf
+            pass
         log.warning(
             'Linear solve: residual %.1e with the diagonal as pivots, %.1e with row exchange'
             % (error, error_exchanged)
         )
-        if min(error, error_exchanged) > MAX_RESIDUAL:
-            self.refused = True
-            return np.zeros_like(b)
-        return x_exchanged
+        if error_exchanged <= MAX_RESIDUAL:
+            return x
+        self.refused = True
+        return np.zeros_like(b)

@@ -201,13 +201,13 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `runtime` | `1e22` | Maximum simulated time (s). |
 | `count_min`, `count_max` | `120`, `30000` | Minimum/maximum number of steps. |
 | `rtol` | `0.25` | Relative tolerance controlling Rosenbrock step size. |
-| `use_adapt_rtol` | `True` | Reduce `rtol` when `atom_loss` passes 5e-4, 1e-3, 2e-3 and so on. |
+| `use_adapt_rtol` | `True` | Change `rtol` during the run: times 0.75 when `atom_loss` passes 5e-4, 1e-3, 2e-3 and so on, and times 1.25 every 1000 steps while `atom_loss` is below 2e-4. |
 | `rtol_min`, `rtol_max` | `0.02`, `2.5` | Bounds for the adaptive `rtol`. |
 | `post_conden_rtol` | `0.1` | `rtol` used after condensable species are fixed. |
 | `atol` | `1e-1` | Absolute number-density floor for error control. |
 | `mtol` | `1e-22` | Minimum mixing ratio considered. |
 | `mtol_conv` | `1e-20` | Minimum mixing ratio considered for convergence. |
-| `pos_cut`, `nega_cut` | `0`, `-1.0` | Clipping thresholds for small/negative number densities. |
+| `pos_cut`, `nega_cut` | `0`, `-1.0` | Densities between them are set to 0. With `pos_cut` above 0 the removed atoms count as lost. |
 | `loss_eps` | `1e-6` | Largest fraction of the atoms of an element in the column that a step can lose or make. A step above it is rejected, and the next step is set so that it stays below it. |
 
 ---

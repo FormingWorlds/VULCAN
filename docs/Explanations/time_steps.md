@@ -30,7 +30,7 @@ Here k numbers the equations, $|A|$ holds the absolute values of the entries, an
 - Larger: VULCAN solves the system again with row exchange, keeps that solution if it passes the same test, and writes a warning.
 - Both too large: the step is refused, and VULCAN tries again with half the time step.
 
-The output file counts the last 2 cases as `linear_solve_repeats` and `steps_refused_by_solve`. Both are 0 in all columns of the validation page.
+The output file counts the last 2 cases as `linear_solve_repeats` and `steps_refused_by_solve`. Both are 0 in all columns of the [validation page](../Validation/rare_gases.md).
 
 ## How the atoms are counted
 
@@ -56,7 +56,7 @@ After each step VULCAN sets negative densities to 0. Then it repeats the step wi
 
 The repeated step starts again from the densities and mixing ratios before it.
 
-At the smallest time step `dt_min` the step cannot become shorter. VULCAN then keeps the step if only its error is above `rtol`, and writes a warning. If the solve was refused or atoms were lost, the run stops with a message, because the result would be wrong.
+A step of the length `dt_min` cannot become shorter. VULCAN then keeps the step if only its error is above `rtol`, and writes a warning. If the solve was refused or atoms were lost, the run stops with a message, because the result would be wrong.
 
 ## Light and layer heights
 

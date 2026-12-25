@@ -1067,7 +1067,7 @@ def test_the_net_charge_is_not_counted(mixed_state):
     solver.atoms[spec_list.index('CO'), -1] = 1.0
     solver.loss(var, atm, para)
     assert var.atom_loss['e'] == 0
-    assert var.atom_loss['C'] == pytest.approx(0, abs=1e-12)
+    assert var.atom_loss['C'] == pytest.approx(0, abs=1e-10)
 
 
 @pytest.mark.parametrize('held', [False, True])

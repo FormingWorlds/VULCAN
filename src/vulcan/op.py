@@ -4565,8 +4565,9 @@ class ODESolver(object):
 
         An exact step leaves `column_atoms` in the column. The rest is the error of the solve and
         of the densities that `clip` set to 0; it is relative to these atoms and a density of
-        `Config.atol` in each layer. Elements in `Config.loss_ex` are skipped, and those
-        of `Config.fix_species` while these gases are held.
+        `Config.atol` in each layer. Skipped are the elements in `Config.loss_ex`, those of
+        `Config.fix_species` while these gases are held, and the net charge `e`, because
+        `solver` sets the electrons from the charges.
 
         Parameters
         ----------
@@ -4586,12 +4587,14 @@ class ODESolver(object):
         total = np.sum(data_var.y, axis=0) @ self.atoms
         heights = layer_heights(atm)
         change = heights @ data_var.y @ self.atoms - data_var.column_atoms
-        change /= data_var.column_atoms + self.atol * heights.sum()  # an element can be absent
+        counted = change != 0  # an element can be absent
+        change[counted] /= (data_var.column_atoms + self.atol * heights.sum())[counted]
 
         held = self.cfg.fix_species if self.cfg.use_condense and para.fix_species_start else []
         held_atoms = self.atoms[[species.index(sp) for sp in held]].any(axis=0)
+        left_out = [*getattr(self.cfg, 'loss_ex', []), 'e']
         for i, atom in enumerate(self.cfg.atom_list):
-            if atom not in getattr(self.cfg, 'loss_ex', []) and not held_atoms[i]:
+            if atom not in left_out and not held_atoms[i]:
                 data_var.atom_sum[atom] = total[i]
                 data_var.atom_loss[atom] = data_var.atom_loss_prev[atom] + change[i]
 
@@ -4624,17 +4627,16 @@ class ODESolver(object):
         -------
         bool
         """
-        if np.all(var.y >= 0) and self.step_loss(var) < loss_eps and para.delta <= rtol:
-            return True
-        else:
-            return False
+        return bool(
+            np.all(var.y >= 0) and self.step_loss(var) < loss_eps and para.delta <= rtol
+        )
 
     def step_reject(self, var, para, loss_eps=1e-1, rtol=0.6):
         """
         Reject the step: count the reason, restore the state and reduce the time step.
 
-        The time step is multiplied by `Config.dt_var_min`. If it would fall below
-        `Config.dt_min`, the state is left as it is for `check_smallest_step`.
+        The time step is multiplied by `Config.dt_var_min`, down to `Config.dt_min`. A step
+        of this length leaves the state as it is for `check_smallest_step`.
 
         Parameters
         ----------
@@ -4656,7 +4658,7 @@ class ODESolver(object):
         if np.isinf(para.delta):  # the linear system has no accurate solution
             para.refused_count += 1
 
-        elif para.delta > rtol:  # truncation error larger than the tolerence value
+        elif not para.delta <= rtol:  # truncation error above the tolerance, or NaN
             para.delta_count += 1
 
         elif np.any(var.y < 0):
@@ -4672,11 +4674,12 @@ class ODESolver(object):
             if self.cfg.use_print_prog:
                 self.print_lossBig(para)
 
-        if var.dt * self.cfg.dt_var_min < self.cfg.dt_min:
+        if var.dt <= self.cfg.dt_min:
             return True
 
         # reset the state and dt to the values at previous step
         self.reset_y(var, dt_reduc=self.cfg.dt_var_min)
+        var.dt = max(var.dt, self.cfg.dt_min)
         return False
 
     def check_smallest_step(self, var, para):
@@ -4688,22 +4691,23 @@ class ODESolver(object):
         Parameters
         ----------
         var : store.Variables
-            Reads `t` and `dt` [s], `atom_loss` and `atom_loss_prev`.
+            Reads `y` [cm-3], `t` and `dt` [s], `atom_loss` and `atom_loss_prev`.
         para : store.Parameters
             Reads `delta`.
 
         Raises
         ------
         RuntimeError
-            If the linear solve was refused, or if the step changes the atoms of an element in
-            the column by `Config.loss_eps` or more.
+            If the linear solve was refused, if a density is negative, or if the step changes
+            the atoms of an element in the column by `Config.loss_eps` or more.
         """
-        lost = self.step_loss(var)
-        if not (np.isfinite(para.delta) and lost < self.cfg.loss_eps):
+        lost, lowest = self.step_loss(var), np.min(var.y)
+        if not (np.isfinite(para.delta) and lost < self.cfg.loss_eps and lowest >= 0):
             raise RuntimeError(
                 f'VULCAN stops at t = {var.t:.3e} s: the smallest step, {var.dt:.1e} s, changes '
                 f'the atoms of the column by {lost:.1e} (limit {self.cfg.loss_eps:.1e}) with a '
-                f'truncation error of {para.delta:.1e} (inf: no accurate linear solve)'
+                f'truncation error of {para.delta:.1e} (inf: no accurate linear solve) and a '
+                f'smallest density {lowest:.1f} cm-3'
             )
         log.warning(
             'Step of %.1e s at the smallest time step kept with a truncation error of %.1e'
@@ -5419,12 +5423,12 @@ class Ros2(ODESolver):
         ### for Hycean ###
 
         # setting particles on the surace = 0
+        heights = layer_heights(atm)
         if self.cfg.use_fix_sp_bot:  # if use_fix_sp_bot = {} (empty), it returns false
             fixed = self.fix_sp_bot_mix * atm.n_0[0]
-            supply = layer_heights(atm)[0] * (fixed - sol[0, self.fix_sp_bot_index])
-            gain[self.fix_sp_bot_index] += supply  # the surface keeps the ratio
+            gain[self.fix_sp_bot_index] += heights[0] * (fixed - sol[0, self.fix_sp_bot_index])
             sol[0, self.fix_sp_bot_index] = fixed
-        var.column_atoms = (layer_heights(atm) @ y + gain) @ self.atoms
+        var.column_atoms = (heights @ y + gain) @ self.atoms
 
         delta = np.abs(sol - yk2)
         delta[ymix < self.mtol] = 0
@@ -5497,7 +5501,8 @@ class Ros2(ODESolver):
         """
         Molecules that the boundary fluxes bring into the column in one step of `solver`.
 
-        The deposition loss follows the 2 stages of the step, like the densities themselves.
+        The deposition uses the density that the 2 stages of the step give the bottom layer:
+        y + ((1 + 1/r) k1 + k2) / 2 with r = 1 + 1/sqrt(2).
 
         Parameters
         ----------
@@ -5520,9 +5525,10 @@ class Ros2(ODESolver):
             gain += h * atm.top_flux
         if self.cfg.use_botflux:
             r = 1.0 + 1.0 / 2.0**0.5
-            lost1 = r * h * atm.bot_vdep * (y[0] + k1[0])
-            lost2 = r * h * atm.bot_vdep * (y[0] + k1[0] / r + k2[0]) - 2.0 * lost1
-            gain += h * atm.bot_flux - (3.0 * lost1 + lost2) / (2.0 * r)
+            deposited = y[0] + 0.5 * (
+                (1.0 + 1.0 / r) * k1[0] + k2[0]
+            )  # mean density in the step
+            gain += h * (atm.bot_flux - atm.bot_vdep * deposited)
         return gain
 
     def solver_fix_all_bot(self, var, atm, para):
