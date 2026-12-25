@@ -5476,15 +5476,6 @@ class Ros2(ODESolver):
 
         var.y = sol
 
-        # # TEST condensation excluding non-gaseous species
-        if self.cfg.non_gas_sp:
-            var.ymix = var.y / np.vstack(np.sum(var.y[:, atm.gas_indx], axis=1))
-        else:
-            var.ymix = var.y / np.vstack(np.sum(var.y, axis=1))
-        # TEST condensation excluding non-gaseous species
-
-        para.delta = delta
-
         # use charge balance to obtain the number density of electrons (such that [ions] = [e])
         if self.cfg.use_ion:
             # clear e
@@ -5494,6 +5485,15 @@ class Ros2(ODESolver):
                 var.y[:, species.index('e')] -= (
                     compo[compo_row.index(sp)]['e'] * var.y[:, species.index(sp)]
                 )
+
+        # # TEST condensation excluding non-gaseous species
+        if self.cfg.non_gas_sp:
+            var.ymix = var.y / np.vstack(np.sum(var.y[:, atm.gas_indx], axis=1))
+        else:
+            var.ymix = var.y / np.vstack(np.sum(var.y, axis=1))
+        # TEST condensation excluding non-gaseous species
+
+        para.delta = delta
 
         return var, para
 
