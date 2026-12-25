@@ -13,7 +13,7 @@ This tab lists the tests that compare VULCAN with an independent result: a publi
 | [Molecular diffusion](molecular_diffusion.md#atom-ratios-in-coupled-runs) | H/O and C/O in coupled runs | `tests/test_moldiff_long_runs.py::test_the_coupled_atom_ratios_at_two_step_limits` | initial atmosphere and stored final ratios | unit tier, stored data, plot pair |
 | [Chemical rates](chemical_rates.md#reactions-balance-at-chemical-equilibrium) | Forward and reverse rates at equilibrium | `tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium` | detailed balance with the NASA Gibbs energies | unit tier; plot pair |
 | [Chemical rates](chemical_rates.md#hnco-breaks-up-at-the-measured-rate) | Break-up of HNCO | `tests/test_make_chem_funs.py::test_hnco_dissociation_follows_the_shock_tube_rate` | shock tube rate of Wu et al. (1990)[^cite-wu1990] | unit tier; plot pair |
-| [Chemical rates](chemical_rates.md#cs2-is-lost-to-hydrogen-at-the-measured-rate) | Loss of CS2 with H | `tests/test_make_chem_funs.py::test_cs2_loss_follows_the_shock_tube_rate` | shock tube rate of Woiki & Roth (1996)[^cite-woiki1996] | unit tier; plot pair |
+| [Chemical rates](chemical_rates.md#cs2-is-lost-to-hydrogen-within-a-factor-of-2-of-the-measured-rate) | Loss of CS2 with H | `tests/test_make_chem_funs.py::test_cs2_loss_follows_the_shock_tube_rate` | shock tube rate of Woiki & Roth (1996)[^cite-woiki1996] | unit tier; plot pair |
 | [Chemical rates](chemical_rates.md#ch2cn-and-hydrogen-form-ch3cn-at-the-rate-of-a-second-code) | Recombination of CH2CN and H | `tests/test_make_chem_funs.py::test_ch2cn_hydrogen_addition_follows_kinetics` | network of the KINETICS code, archived with Tsai et al. (2023)[^cite-tsai2023] | unit tier; plot pair |
 | Chemical kinetics: abundance profiles | none yet | | | no comparison with a published profile yet |
 
@@ -33,7 +33,7 @@ pytest -m reference_pinned tests --validation-plots
 pytest tests/test_moldiff_long_runs.py --validation-plots
 ```
 
-Without `--validation-plots` the tests assert and write nothing. Commit only the pair of the case you changed, because the bytes match only for the same matplotlib and Pillow versions. The integration cases need the FastChem executable (`make` in `fastchem_vulcan/`).
+Without `--validation-plots` the tests write nothing. They then also compare a summary of the plotted numbers with the one stored in the committed plots, and a difference fails the test. With the option this comparison does not run. Commit only the pair of the case you changed, because the bytes match only for the same matplotlib and Pillow versions. The integration cases need the FastChem executable (`make` in `fastchem_vulcan/`).
 
 [^cite-wu1990]: C. H. Wu, H. T. Wang, M. C. Lin, R. A. Fifer, *[Kinetics of carbon monoxide and hydrogen-atom production from the decomposition of cyanic acid in shock waves](https://doi.org/10.1021/j100371a028)*, The Journal of Physical Chemistry, 94, 3344-3347, 1990.
 [^cite-woiki1996]: D. Woiki, P. Roth, *[A Shock Tube Study of the Reactions of H Atoms with COS, CS2, and H2S](https://doi.org/10.1002/ijch.199600039)*, Israel Journal of Chemistry, 36, 279-283, 1996.
