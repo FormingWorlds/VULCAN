@@ -215,6 +215,29 @@ def test_repeated_run_in_one_process_is_bitwise_identical(equilibrium_runs, tmp_
     np.testing.assert_array_equal(second['variable']['y'], first['variable']['y'])
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize(('save_evolution', 'every'), [(False, 1), (True, 10)])
+def test_run_vulcan_returns_the_final_state_with_its_history(tmp_path, save_evolution, every):
+    """The returned state is the one in the output file, and its history holds the time [s]
+    and the densities [cm-3] of each step, or of every 10th step with save_evolution."""
+    start = {'H2': 0.85, 'He': 0.148, 'H2O': 1e-3, 'CH4': 1e-3}
+    limits = dict(count_max=40, count_min=1, save_evolution=save_evolution, save_evo_frq=10)
+    cfg = _config(tmp_path, ini_mix='const_mix', const_mix=start, **EQ_SETTINGS, **limits)
+    state = run_vulcan(cfg, make_network=False)
+    with open(cfg.output_dir + cfg.out_name + '.pkl', 'rb') as hdl:
+        saved = pickle.load(hdl)
+
+    steps = saved['parameter']['count']
+    assert steps >= 40
+    np.testing.assert_array_equal(state.y, saved['variable']['y'])
+    assert state.y_time.shape == (-(-steps // every), cfg.nz, len(spec_list))
+    assert len(state.t_time) == len(state.y_time)
+    assert np.all(np.diff(state.t_time) > 0)
+    if not save_evolution:
+        assert state.t_time[-1] == state.t
+        np.testing.assert_allclose(state.y_time[-1], state.y, rtol=1e-12)
+
+
 # ---------------------------------------------------------------------------
 # Photochemistry: default HD 189733b column on a coarse grid
 # ---------------------------------------------------------------------------
