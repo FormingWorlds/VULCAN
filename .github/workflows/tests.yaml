@@ -14,11 +14,17 @@ on:
       - ready_for_review
   workflow_dispatch:
 
+# Unit and smoke tiers, and the quick model runs on 1 version of Python; nightly.yml runs every tier.
+permissions:
+  contents: read
+
 jobs:
   test:
     if: github.event.pull_request.draft == false
-    name: Run Coverage and Tests
+    name: Unit and smoke tests
+    timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
         os: ['ubuntu-latest',]
         python-version: ['3.11', '3.12', '3.13']
@@ -33,6 +39,8 @@ jobs:
           sudo apt-get install -y gcc g++ make
 
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v6
@@ -53,31 +61,63 @@ jobs:
         if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' }}
         run: python tools/agents/check_agents_md.py
 
+      # The checkout of a pull request is a merge commit; its first parent is the base branch
+      - name: Find the commit to compare with
+        if: ${{ matrix.python-version == '3.13' }}
+        run: |
+          base=HEAD^1
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            git fetch --depth=1 origin main
+            base=FETCH_HEAD
+          fi
+          sha=$(git rev-parse --verify "$base^{commit}")
+          echo "BASE=$sha" >> $GITHUB_ENV
+
+      - name: Check that no coverage floor falls
+        if: ${{ matrix.python-version == '3.13' }}
+        run: |
+          set -o pipefail
+          git show "$BASE:pyproject.toml" | python tools/check_coverage_floor.py -
+
+      - name: Check the tiers and the quality of the tests
+        if: ${{ matrix.python-version == '3.13' }}
+        run: |
+          bash tools/validate_test_structure.sh
+          python tools/check_test_quality.py --check
+          stored=$(git ls-tree "$BASE" tools/test_quality_baseline.json)
+          if [ -n "$stored" ]; then
+            git show "$BASE:tools/test_quality_baseline.json" > base_counts.json
+            python tools/check_test_quality.py --check --base-file base_counts.json
+          fi
+
       - name: Compile fastchem
         run: |
           cd fastchem_vulcan
           make
           cd ..
 
-      - name: Test with pytest
-        run: |
-          pytest --cov-report term --cov-report json:coverage.json --cov-report markdown-append:$GITHUB_STEP_SUMMARY --cov=vulcan tests/
+      # On 3.12 the coverage tracer makes the model runs about 10 times slower
+      - name: Test without coverage
+        if: ${{ matrix.python-version != '3.13' }}
+        run: pytest -m "unit or smoke"
 
-      - name: Report coverage
-        run: |
-          export TOTAL=$(python -c "import json;print(json.load(open('coverage.json'))['totals']['percent_covered_display'])")
-          echo "total=$TOTAL" >> $GITHUB_ENV
-          echo "Total coverage: ${TOTAL}%"
+      # The run of the default configuration takes minutes: nightly only
+      - name: Test the quick model runs
+        if: ${{ matrix.python-version == '3.11' }}
+        run: pytest -m integration --ignore=tests/test_integration.py
 
-      - name: Make coverage badge
-        if: ${{ github.ref == 'refs/heads/main' && matrix.python-version == '3.13' }}
-        uses: schneegans/dynamic-badges-action@v1.9.0
+      - name: Test with coverage
+        if: ${{ matrix.python-version == '3.13' }}
+        run: |
+          FLOOR=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['tool']['vulcan']['coverage_fast']['fail_under'])")
+          pytest -m "unit or smoke" --cov=vulcan --cov-fail-under="$FLOOR" --cov-report=term --cov-report=xml --cov-report=markdown-append:$GITHUB_STEP_SUMMARY
+
+      - name: Upload coverage to Codecov
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
+        uses: codecov/codecov-action@v6
         with:
-          auth: ${{ secrets.GIST_TOKEN }}
-          gistID: 59f094e7d22cd6af9a1cb3ea665b4260
-          filename: covbadge.svg
-          label: Coverage
-          message: ${{ env.total }}%
-          minColorRange: 50
-          maxColorRange: 80
-          valColorRange: ${{ env.total }}
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: FormingWorlds/VULCAN
+          files: coverage.xml
+          flags: unit-tests
+          fail_ci_if_error: false

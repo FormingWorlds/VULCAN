@@ -1,0 +1,131 @@
+name: VULCAN nightly
+
+on:
+  schedule:
+    # 03:30 UTC daily
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+# Every tier: unit, smoke and integration on 2 versions of Python, and the slow tier in a job with AGNI. Linux only, because GitHub has few macOS machines and a job waits long for one.
+permissions:
+  contents: read
+
+env:
+  OMP_NUM_THREADS: 1
+  # The commits that PROTEUS uses: [tool.proteus.modules] in its pyproject.toml
+  AGNI_REF: 861d7a3375185b503f22cc6e0d6c4db2a920b46b
+  SOCRATES_REF: c32965865c2c6bb1ba27b94e958a36982d74b0bf
+
+jobs:
+  all-but-slow:
+    name: Unit, smoke and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.13']  # the oldest and the newest that VULCAN supports
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install VULCAN and FastChem
+        run: |
+          python -m pip install -e '.[develop]'
+          make -C fastchem_vulcan
+
+      - name: Test without coverage
+        if: ${{ matrix.python-version != '3.13' }}
+        run: pytest -m "not slow"
+
+      - name: Test with coverage
+        if: ${{ matrix.python-version == '3.13' }}
+        run: pytest -m "not slow" --cov=vulcan --cov-report=term --cov-report=xml --cov-report=json --cov-report=markdown-append:$GITHUB_STEP_SUMMARY
+
+      - name: Upload coverage to Codecov
+        if: ${{ !cancelled() && matrix.python-version == '3.13' }}
+        uses: codecov/codecov-action@v6
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: FormingWorlds/VULCAN
+          files: coverage.xml
+          flags: nightly
+          fail_ci_if_error: false
+
+      - name: Read the total coverage
+        if: ${{ matrix.python-version == '3.13' }}
+        run: |
+          total=$(python -c "import json; print(json.load(open('coverage.json'))['totals']['percent_covered_display'])")
+          echo "total=$total" >> $GITHUB_ENV
+
+      - name: Make coverage badge
+        if: ${{ github.ref == 'refs/heads/main' && matrix.python-version == '3.13' }}
+        uses: schneegans/dynamic-badges-action@v1.9.0
+        with:
+          auth: ${{ secrets.GIST_TOKEN }}
+          gistID: 59f094e7d22cd6af9a1cb3ea665b4260
+          filename: covbadge.svg
+          label: Coverage
+          message: ${{ env.total }}%
+          minColorRange: 50
+          maxColorRange: 80
+          valColorRange: ${{ env.total }}
+
+  agni:
+    name: Real AGNI atmosphere
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      LD_LIBRARY_PATH: ''
+      RAD_DIR: ${{ github.workspace }}/SOCRATES
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/checkout@v6
+        with:
+          repository: nichollsh/AGNI
+          ref: ${{ env.AGNI_REF }}
+          path: AGNI
+
+      - uses: actions/checkout@v6
+        with:
+          repository: FormingWorlds/SOCRATES
+          ref: ${{ env.SOCRATES_REF }}
+          path: SOCRATES
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+
+      - uses: julia-actions/cache@v3
+
+      - name: Install VULCAN and FastChem
+        run: |
+          python -m pip install -e '.[develop]'
+          make -C fastchem_vulcan
+
+      - name: Build SOCRATES and AGNI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libnetcdff-dev netcdf-bin gfortran
+          (cd SOCRATES && ./configure && ./build_code)
+          export RAD_BIN="$RAD_DIR/bin/" FC="$(command -v gfortran)"
+          cd AGNI && julia --project -e 'using Pkg; Pkg.build()'
+
+      - name: Check that Julia starts and AGNI is in place
+        run: |
+          test -f AGNI/agni.jl
+          python -c "from juliacall import Main; Main.seval('1')"
+
+      - name: Test the slow tier and check that the AGNI test passed
+        run: |
+          set -o pipefail
+          pytest -m slow tests -rap | tee slow.log
+          grep "^PASSED tests/test_agni_run.py::test_agni_climate_keeps_the_temperature_and_returns_a_positive_kzz$" slow.log

@@ -204,7 +204,8 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
         assert np.isfinite([k_forward, k_reverse, stored[j]]).all()
         k_expected = k_forward * (k[j + 1] / k[j])[::-1]
         np.testing.assert_allclose(k_reverse, k_expected, rtol=1e-12)
-        if var.Rf[j] != 'OH + CH3 + M -> CH3OH + M':  # `k_fun` lacks its broadening factor
+        # never take the rate of OH + CH3 + M from `k_fun`: it lacks the broadening factor
+        if var.Rf[j] != 'OH + CH3 + M -> CH3OH + M':
             np.testing.assert_allclose(k_forward, stored[j][::-1], rtol=1e-12)
     assert np.min(forward) > 0
     np.testing.assert_allclose(forward, mass_action, rtol=1e-12)
@@ -336,12 +337,15 @@ def test_hnco_dissociation_follows_the_shock_tube_rate(network, tmp_path, reques
 
     Reference: Wu et al. (1990), J. Phys. Chem. 94, 3344, https://doi.org/10.1021/j100371a028,
     k = 10^17.0 exp(-56400 / T) cm3 mol-1 s-1 for HNCO + Ar -> H + NCO + Ar at 2120 to 2570 K.
+    A second-order rate coefficient does not depend on the total density.
     """
     tco = np.linspace(2120.0, 2570.0, 7)
     _, var, _ = _read_rates(network, tco, np.full(7, 1e18), tmp_path)
     rate = _forward_rate(HNCO_LOSS, var)
     fit = 1e17 / N_A * np.exp(-56400 / tco)
     np.testing.assert_allclose(rate, fit, rtol=5e-3)
+    _, thin, _ = _read_rates(network, tco, np.full(7, 1e12), tmp_path)
+    np.testing.assert_allclose(_forward_rate(HNCO_LOSS, thin), rate, rtol=1e-12)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -375,6 +379,8 @@ def test_ch2cn_hydrogen_addition_follows_kinetics(network, tmp_path, request):
     second_order = _forward_rate(CH2CN_ADDITION, var).reshape(tco.shape) * density
     lindemann = k_0 * density / (1 + k_0 * density / k_inf)
     np.testing.assert_allclose(second_order, np.broadcast_to(lindemann, tco.shape), rtol=1e-6)
+    np.testing.assert_allclose(second_order[:, 0], k_0 * density[0], rtol=1e-5)
+    np.testing.assert_allclose(second_order[:, -1], k_inf, rtol=1e-5)
 
     def figure():
         import matplotlib.pyplot as plt

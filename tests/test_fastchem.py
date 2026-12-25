@@ -7,8 +7,9 @@ import pytest
 
 from vulcan.paths import FASTCHEM_DIR
 
+pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
-@pytest.mark.unit
+
 def test_fastchem_exists():
 
     # Fastchem dir

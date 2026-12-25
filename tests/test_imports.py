@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
+
 
 def test_package_imports():
     import vulcan

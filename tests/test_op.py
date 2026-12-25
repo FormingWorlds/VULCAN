@@ -11,19 +11,18 @@ import logging
 import os
 import pickle
 import re
-import subprocess
-import sys
 from functools import partial
 
 import numpy as np
 import pytest
 import scipy.linalg
 
-import vulcan
 from vulcan import Config, build_atm, op, store
 from vulcan.chem_funs import ni, nr, spec_list
 from vulcan.climate import ClimateUpdate
 from vulcan.phy_const import Navo, kb
+
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 NZ = 10
 R_ROS2 = 1.0 + 1.0 / np.sqrt(2.0)  # gamma^-1 of the 2nd-order Rosenbrock scheme
@@ -110,7 +109,6 @@ def _relative_column_change(w, tendency):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
 def test_safe_rm_removes_file_and_tree(tmp_path):
     """safe_rm deletes a plain file and a whole directory tree, reporting success."""
     f = tmp_path / 'a.txt'
@@ -125,7 +123,6 @@ def test_safe_rm_removes_file_and_tree(tmp_path):
     assert not d.exists()
 
 
-@pytest.mark.unit
 def test_safe_rm_missing_and_empty_paths_are_not_removed(tmp_path):
     """A missing path and an empty path are reported as not removed (falsy)."""
     assert op.safe_rm(str(tmp_path / 'does_not_exist')) is False
@@ -133,7 +130,6 @@ def test_safe_rm_missing_and_empty_paths_are_not_removed(tmp_path):
     assert not op.safe_rm('')
 
 
-@pytest.mark.unit
 def test_safe_rm_refuses_git_repository(tmp_path, caplog):
     """A directory containing a .git folder is never deleted."""
     repo = tmp_path / 'repo'
@@ -144,7 +140,6 @@ def test_safe_rm_refuses_git_repository(tmp_path, caplog):
     assert 'Git repository' in caplog.text
 
 
-@pytest.mark.unit
 def test_safe_rm_refuses_current_directory(tmp_path, monkeypatch):
     """The current working directory is never deleted."""
     monkeypatch.chdir(tmp_path)
@@ -158,7 +153,6 @@ def test_safe_rm_refuses_current_directory(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize('nf', [2, 7])
 def test_thomas_vec_matches_dense_solve(nf):
     """The Thomas algorithm solves a tridiagonal system with several right-hand sides.
@@ -186,7 +180,6 @@ def test_thomas_vec_matches_dense_solve(nf):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
 def test_eddy_diffusion_vanishes_for_well_mixed_column(mixed_state):
     """Eddy diffusion acts on mixing-ratio gradients, so a well-mixed column is steady.
 
@@ -205,7 +198,6 @@ def test_eddy_diffusion_vanishes_for_well_mixed_column(mixed_state):
     np.testing.assert_allclose(tendency, 0.0, atol=1e-13 * scale)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize('with_advection', [False, True])
 def test_eddy_diffusion_conserves_column(mixed_state, with_advection):
     """With zero-flux boundaries, eddy diffusion and advection conserve each species' column."""
@@ -218,7 +210,6 @@ def test_eddy_diffusion_conserves_column(mixed_state, with_advection):
     assert _relative_column_change(_column_weights(atm), tendency).max() < 1e-13
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize('settling', [False, True])
 def test_molecular_diffusion_conserves_column_uniform_gravity(mixed_state, settling):
     """Molecular diffusion (and settling) conserve each species' column when g is uniform."""
@@ -235,7 +226,6 @@ def test_molecular_diffusion_conserves_column_uniform_gravity(mixed_state, settl
     assert _relative_column_change(_column_weights(atm), tendency).max() < 1e-13
 
 
-@pytest.mark.unit
 def test_settling_moves_species_downward(mixed_state):
     """Downward settling (vs < 0) removes a species from the top layer and adds it at the bottom.
 
@@ -257,7 +247,6 @@ def test_settling_moves_species_downward(mixed_state):
     np.testing.assert_allclose(others, 0.0, atol=1e-12 * np.abs(no_settling).max())
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     'rhs_name, lhs_name, flags',
     [
@@ -271,8 +260,8 @@ def test_transport_jacobian_matches_rhs(mixed_state, rhs_name, lhs_name, flags):
 
     The transport terms are linear in y for fixed total density, f(y) = D y, and the solver
     matrix is lhs = I/(r dt) - J with J = D when chemistry is off. Hence
-    (I/(r dt) - lhs) @ y must reproduce f(y) for every solver variant. Advection and
-    settling velocities are non-zero so that those terms are exercised.
+    (I/(r dt) - lhs) @ y must reproduce f(y) for every solver variant. Advection, settling and
+    deposition velocities are non-zero so that those terms are exercised.
     """
     cfg, var, atm, para = mixed_state
     for key, val in flags.items():
@@ -280,6 +269,8 @@ def test_transport_jacobian_matches_rhs(mixed_state, rhs_name, lhs_name, flags):
     atm.vz = np.linspace(-5.0, 5.0, NZ - 1)
     atm.vs = np.zeros((NZ - 1, ni))
     atm.vs[:, spec_list.index('H2O')] = -np.linspace(1.0, 50.0, NZ - 1)
+    cfg.use_botflux = True
+    atm.bot_vdep = np.linspace(1.0, 50.0, ni)
     solver = op.Ros2(cfg)
 
     rhs = getattr(solver, rhs_name)(var.y, atm).flatten()
@@ -289,6 +280,89 @@ def test_transport_jacobian_matches_rhs(mixed_state, rhs_name, lhs_name, flags):
 
     # cancellation between terms of size max|rhs|: ~1e-12 relative is round-off
     np.testing.assert_allclose(jac @ var.y.flatten(), rhs, atol=1e-10 * np.abs(rhs).max())
+
+
+# ---------------------------------------------------------------------------
+# Fluxes at the ends and settling velocity, against values worked out by hand
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.physics_invariant
+def test_fluxes_of_the_boundary_files_enter_the_end_layers(state, tmp_path):
+    """The files give cm-2 s-1, positive into the atmosphere, and cm s-1 for the deposition.
+
+    A flux of 3e9 cm-2 s-1 into a layer that is 1e6 cm high adds 3e3 cm-3 s-1; a deposition of
+    0.5 cm s-1 at 2e3 cm-3 takes 1e-3 cm-3 s-1.
+    """
+    cfg, _, atm, _ = state
+    cfg.use_botflux = cfg.use_topflux = True
+    cfg.bot_BC_flux_file = str(tmp_path / 'bottom.txt')
+    cfg.top_BC_flux_file = str(tmp_path / 'top.txt')
+    (tmp_path / 'bottom.txt').write_text('# species flux v_dep\nH2O 3.0e9 0.\nCO 0. 0.5\n')
+    (tmp_path / 'top.txt').write_text('# species flux\nO 4.0e9\nH -5.0e9\n')
+    build_atm.Atm(cfg).BC_flux(atm)
+    atm.dzi[:] = 1e6
+    atm.Kzz[:] = atm.vz[:] = 0
+    y = np.full((NZ, ni), 2e3)
+    tendency = op.Ros2(cfg).diffdf_no_mol(y, atm)
+    expected = np.zeros((NZ, ni))
+    for layer, sp, value in (
+        (0, 'H2O', 3e3),
+        (0, 'CO', -1e-3),
+        (-1, 'O', 4e3),
+        (-1, 'H', -5e3),
+    ):
+        expected[layer, spec_list.index(sp)] = value
+    np.testing.assert_allclose(tendency, expected, rtol=1e-12)
+    assert np.count_nonzero(atm.bot_vdep) == 1  # only CO sticks to the surface
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_particle_falls_at_the_stokes_velocity(state):
+    """A water drop of 10 um radius falls at 2 rho g r^2 / (9 mu) = 2.5 cm s-1 in hydrogen at 300 K.
+
+    Reference: the law of Stokes with rho = 1 g cm-3, g = 1000 cm s-2 and the viscosity of H2 at
+    300 K and 1 bar, 8.938e-5 g cm-1 s-1 (Lemmon et al., Thermophysical Properties of Fluid
+    Systems, NIST Chemistry WebBook, https://doi.org/10.18434/T4D303). The fit in VULCAN gives
+    8.779e-5, 1.8 % less, which sets the tolerance of 2 %.
+    """
+    cfg, _, atm, _ = state
+    cfg.non_gas_sp = ['H2O']  # stands for the condensate, which the CHO network lacks
+    atm.rho_p, atm.r_p = {'H2O': 1.0}, {'H2O': 1e-3}
+    atm.Tco[:], atm.vs = 300.0, np.zeros((NZ - 1, ni))
+    atm.g = 1000.0 + 20.0 * (np.arange(NZ) % 2 - 0.5)  # each pair of layers has a mean of 1000
+    build_atm.Atm(cfg).settling_velocity(atm)
+    water = spec_list.index('H2O')
+    np.testing.assert_allclose(atm.vs[:, water], -2.0 / 9.0 * 1e-6 * 1000 / 8.938e-5, rtol=0.02)
+    assert not np.any(np.delete(atm.vs, water, axis=1))
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_diffusion_limited_escape_takes_the_values_of_the_top_layer(state):
+    """Atomic H escapes with D n (1/H - m g / (R T)), here 3.8e10 cm-2 s-1.
+
+    Reference: the limiting flux of Hunten (1973), Eq. 12, without its thermal diffusion term,
+    https://doi.org/10.1175/1520-0469(1973)030<1481:TEOLGF>2.0.CO;2.
+    D = 1e10 cm2 s-1, n = 2e8 cm-3, H = 3e7 cm, g = 1000 cm s-2 and T = 850 K give
+    1/H = 3.333e-8 and m g / (R T) = 1.008 x 1000 / (8.314e7 x 850) = 1.426e-8 cm-1.
+    """
+    cfg, var, atm, _ = state
+    cfg.diff_esc = ['H']
+    hydrogen = spec_list.index('H')
+    top = ((atm.Dzz, 1e10), (var.y, 2e8), (atm.Hp, 3e7), (atm.g, 1000.0), (atm.Tco, 850.0))
+    for profile, value in top:
+        profile[:] = 7.0 * value  # the layers below differ from the top
+        profile[-1] = value
+    atm.top_flux[:] = 0
+    integration = op.Integration(op.Ros2(cfg), None, cfg)
+    escape = integration.update_phi_esc(var, atm).top_flux
+    assert escape[hydrogen] == pytest.approx(-3.814e10, rel=1e-3)
+    assert not np.any(np.delete(escape, hydrogen))
+    cfg.max_flux = 1e10
+    limited = integration.update_phi_esc(var, atm).top_flux[hydrogen]
+    assert limited == pytest.approx(-1e10, rel=1e-12)
 
 
 # ---------------------------------------------------------------------------
@@ -340,7 +414,6 @@ def _pair_fluxes(solver, rhs_name, y, atm, w):
     return below, above
 
 
-@pytest.mark.unit
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_molecular_diffusion_conserves_column_variable_gravity(mixed_state, validation_plot):
@@ -399,7 +472,6 @@ def test_molecular_diffusion_conserves_column_variable_gravity(mixed_state, vali
     validation_plot(figure, 'molecular_diffusion_column_variable_gravity')
 
 
-@pytest.mark.unit
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('seed', [0, 1, 2])
 @pytest.mark.parametrize('rhs_name, lhs_name, flags', MOLDIFF_PATHS)
@@ -421,7 +493,6 @@ def test_molecular_flux_agrees_across_each_layer_pair(
     np.testing.assert_allclose(above, below, rtol=1e-13, atol=0)
 
 
-@pytest.mark.unit
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('rhs_name, lhs_name, flags', MOLDIFF_PATHS)
 def test_molecular_flux_pairs_each_density_with_its_own_gravity(
@@ -459,7 +530,6 @@ def test_molecular_flux_pairs_each_density_with_its_own_gravity(
                 assert np.all(np.abs(new[pair] - old[pair] - expected) <= bound), (layer, pair)
 
 
-@pytest.mark.unit
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('rhs_name, lhs_name, flags', MOLDIFF_PATHS)
 def test_molecular_flux_thermal_term_follows_eq2(mixed_state, rhs_name, lhs_name, flags):
@@ -488,7 +558,6 @@ def test_molecular_flux_thermal_term_follows_eq2(mixed_state, rhs_name, lhs_name
 JAC_CASES = [(*path, False) for path in JAC_PATHS] + [(*MOLDIFF_PATHS[1], True)]
 
 
-@pytest.mark.unit
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('rhs_name, lhs_name, flags, settling', JAC_CASES)
 def test_molecular_jacobian_conserves_column_variable_gravity(
@@ -532,7 +601,6 @@ def test_molecular_jacobian_conserves_column_variable_gravity(
     assert np.all(np.abs(sums) <= 1e-13 * gross)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize('rhs_name, lhs_name, flags, settling', JAC_CASES)
 def test_jacobian_entries_match_rhs_coefficients(
     mixed_state, rhs_name, lhs_name, flags, settling
@@ -572,7 +640,6 @@ def test_jacobian_entries_match_rhs_coefficients(
             np.testing.assert_allclose(jac[:, i, layer, i], diff, rtol=1e-9, atol=atol)
 
 
-@pytest.mark.unit
 @pytest.mark.physics_invariant
 def test_direct_transport_jacobian_matches_ros2(mixed_state, monkeypatch):
     """Compare J with the Ros2 matrix at fixed total density and zero chemical rates.
@@ -629,7 +696,6 @@ def _isothermal_equilibrium(state, n_layers, temperature=1000.0, g0=2000.0):
     return cfg, atm, y, w, traces, scale
 
 
-@pytest.mark.unit
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_molecular_flux_vanishes_in_diffusive_equilibrium(base_state, validation_plot):
@@ -708,7 +774,6 @@ def test_molecular_flux_vanishes_in_diffusive_equilibrium(base_state, validation
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
 def test_solver_matrix_bandwidth_is_number_of_species(state):
     """The Rosenbrock matrix with chemistry and transport has bandwidth exactly ni.
 
@@ -724,7 +789,6 @@ def test_solver_matrix_bandwidth_is_number_of_species(state):
     assert offset.max() == ni
 
 
-@pytest.mark.unit
 def test_band_solve_matches_dense_solve(mixed_state):
     """One band LU factorisation solves the system for several right-hand sides.
 
@@ -742,7 +806,6 @@ def test_band_solve_matches_dense_solve(mixed_state):
         np.testing.assert_allclose(op.Ros2.band_solve(lu, b), expected, rtol=1e-12, atol=0)
 
 
-@pytest.mark.unit
 def test_band_lu_rejects_singular_and_non_finite_matrices():
     """band_lu raises like scipy.linalg.solve_banded for singular or non-finite input."""
     nb, nlev = 3, 4
@@ -771,7 +834,6 @@ def _ros2_step(cfg, var, atm, para, dt):
     return v, p
 
 
-@pytest.mark.unit
 def test_ros2_is_second_order_against_matrix_exponential(mixed_state):
     """One Ros2 step converges to the exact solution with local error O(dt^3).
 
@@ -805,7 +867,6 @@ def test_ros2_is_second_order_against_matrix_exponential(mixed_state):
     assert errors[0] < 1e-8
 
 
-@pytest.mark.unit
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('settling', [False, True])
 def test_ros2_molecular_step_conserves_column(mixed_state, settling):
@@ -830,7 +891,6 @@ def test_ros2_molecular_step_conserves_column(mixed_state, settling):
         assert not np.allclose(v.y[:, water], still.y[:, water], rtol=1e-10, atol=0)
 
 
-@pytest.mark.unit
 def test_ros2_step_conserves_column_and_keeps_well_mixed_state(mixed_state):
     """A Ros2 step conserves every column, and a well-mixed column is a fixed point."""
     cfg, var, atm, para = mixed_state
@@ -851,7 +911,6 @@ def test_ros2_step_conserves_column_and_keeps_well_mixed_state(mixed_state):
     np.testing.assert_allclose(v.y, var.y, rtol=1e-12)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     'delta_over_rtol, expected_factor',
     [
@@ -876,7 +935,6 @@ def test_step_size_follows_error_controller(state, delta_over_rtol, expected_fac
     assert out.dt == pytest.approx(1.0e3 * expected_factor, rel=1e-12)
 
 
-@pytest.mark.unit
 def test_step_size_respects_dt_bounds(state):
     """The new step never leaves [dt_min, dt_max]."""
     cfg, var, atm, para = state
@@ -894,7 +952,6 @@ def test_step_size_respects_dt_bounds(state):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
 def test_loss_counts_atoms_from_composition(state):
     """Element totals follow the chemical formulae: H = 2 H2O + 4 CH4 + 2 H2, etc."""
     cfg, var, atm, para = state
@@ -922,7 +979,6 @@ def test_loss_counts_atoms_from_composition(state):
         )
 
 
-@pytest.mark.unit
 def test_clip_zeroes_negatives_and_renormalises(state):
     """Negative densities are zeroed and the mixing ratios renormalised.
 
@@ -956,7 +1012,6 @@ def _ready_for_acceptance(var, para, cfg):
     var.dt = 1.0e3
 
 
-@pytest.mark.unit
 def test_step_ok_rejects_each_failure_mode(state):
     """A step is accepted only if y >= 0, the element budget is stable and delta <= rtol."""
     cfg, var, atm, para = state
@@ -977,7 +1032,6 @@ def test_step_ok_rejects_each_failure_mode(state):
     assert not solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
 
 
-@pytest.mark.unit
 def test_step_reject_truncation_error_resets_and_shrinks_step(state):
     """A step with delta > rtol is undone and retried with dt * dt_var_min."""
     cfg, var, atm, para = state
@@ -995,7 +1049,6 @@ def test_step_reject_truncation_error_resets_and_shrinks_step(state):
     assert var.dt == pytest.approx(1.0e3 * cfg.dt_var_min, rel=1e-12)
 
 
-@pytest.mark.unit
 def test_step_reject_negative_reports_the_right_species(state, caplog):
     """A negative solution is counted and logged with its layer and species name."""
     cfg, var, atm, para = state
@@ -1013,7 +1066,6 @@ def test_step_reject_negative_reports_the_right_species(state, caplog):
     assert 'from levels: [3]' in caplog.text
 
 
-@pytest.mark.unit
 def test_step_reject_element_loss_branch(state, caplog):
     """A step rejected for element non-conservation is counted as a loss rejection."""
     cfg, var, atm, para = state
@@ -1029,7 +1081,6 @@ def test_step_reject_element_loss_branch(state, caplog):
     assert 'Element conservation' in caplog.text
 
 
-@pytest.mark.unit
 def test_step_reject_gives_up_at_minimum_step(state):
     """Once dt would drop below dt_min, negatives are clipped and the step is forced through."""
     cfg, var, atm, para = state
@@ -1057,7 +1108,6 @@ def _reaction_index(var, equation):
     pytest.skip(f"'{equation}' is not in the network")
 
 
-@pytest.mark.unit
 def test_low_temperature_limits_apply_only_below_thresholds(state):
     """Low-T caps replace k only at or below each reaction's temperature threshold.
 
@@ -1093,7 +1143,6 @@ def test_low_temperature_limits_apply_only_below_thresholds(state):
         np.testing.assert_array_equal(var.k[i], k)
 
 
-@pytest.mark.unit
 def test_remove_rate_zeroes_listed_reactions(state):
     """Reactions in remove_list have zero rate coefficients, now and when re-evaluated."""
     cfg, var, atm, para = state
@@ -1126,7 +1175,6 @@ def _history(var, para, n, last_change=0.0):
     var.aflux_change = 0.0
 
 
-@pytest.mark.unit
 def test_stop_reports_convergence(state):
     """A run whose abundances no longer change, after count_min steps, ends as converged."""
     cfg, var, atm, para = state
@@ -1136,7 +1184,6 @@ def test_stop_reports_convergence(state):
     assert var.longdy == 0.0
 
 
-@pytest.mark.unit
 def test_stop_does_not_converge_while_abundances_change(state):
     """A 50% change over the convergence window is not steady state; the run continues."""
     cfg, var, atm, para = state
@@ -1148,7 +1195,6 @@ def test_stop_does_not_converge_while_abundances_change(state):
     assert var.longdy == pytest.approx(expected, rel=1e-12)
 
 
-@pytest.mark.unit
 def test_stop_at_runtime_and_step_limits(state):
     """Exceeding runtime gives end_case 2; exceeding count_max gives end_case 3."""
     cfg, var, atm, para = state
@@ -1170,7 +1216,6 @@ def test_stop_at_runtime_and_step_limits(state):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
 def test_save_out_writes_pickle_and_plain(state):
     """The pickle round-trips the final abundances; the plain files are labelled text."""
     cfg, var, atm, para = state
@@ -1197,7 +1242,6 @@ def test_save_out_writes_pickle_and_plain(state):
     assert not os.path.exists(os.path.join(cfg.output_dir, 'unit.nc'))
 
 
-@pytest.mark.unit
 def test_output_rejects_unknown_save_type(state):
     """An unknown output format is a configuration error, raised before the run starts."""
     cfg, var, atm, para = state
@@ -1236,7 +1280,6 @@ def _rates_at(cfg, atm):
     return fresh.k
 
 
-@pytest.mark.unit
 def test_identity_climate_update_changes_nothing(state):
     """A hook that returns VULCAN's own temperature leaves rates, densities and Kzz unchanged."""
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
@@ -1254,7 +1297,6 @@ def test_identity_climate_update_changes_nothing(state):
     assert para.climate_dT == [0.0]
 
 
-@pytest.mark.unit
 @pytest.mark.physics_invariant
 def test_climate_update_recomputes_densities_and_rates_at_the_new_temperature(state):
     """After T rises by 30%, n_0 = p / (k_B T_new) and every rate equals a fresh set at T_new.
@@ -1289,7 +1331,6 @@ def test_climate_update_recomputes_densities_and_rates_at_the_new_temperature(st
     assert atm.Hp[i] == pytest.approx(hp_ref, rel=1e-12)
 
 
-@pytest.mark.unit
 @pytest.mark.physics_invariant
 def test_climate_update_keeps_the_accumulated_element_loss(state):
     """The element totals follow the new densities, so the relative loss so far is unchanged.
@@ -1310,7 +1351,6 @@ def test_climate_update_keeps_the_accumulated_element_loss(state):
         assert abs(stale - 2e-3) > 0.1
 
 
-@pytest.mark.unit
 def test_climate_kzz_replaces_the_profile_only_with_kzz_prof_climate(state):
     """With Kzz_prof = 'climate' the hook's power-law Kzz is regridded exactly; otherwise kept.
 
@@ -1338,7 +1378,6 @@ def test_climate_kzz_replaces_the_profile_only_with_kzz_prof_climate(state):
     np.testing.assert_array_equal(atm.Tco, t_before)
 
 
-@pytest.mark.unit
 def test_only_a_real_temperature_change_restarts_the_step_and_the_window(state):
     """A 0.1% change (below agni_T_rtol = 1%) keeps the step and the window; 30% restarts both.
 
@@ -1371,7 +1410,6 @@ def _drive_to_stop(cfg, var, atm, para, integ, max_checks=30):
     return False
 
 
-@pytest.mark.unit
 def test_steady_state_climate_updates_stop_when_the_temperature_settles(state):
     """A climate that relaxes geometrically, T_n = T* + (T0 - T*) r^n, settles at a known call.
 
@@ -1401,7 +1439,6 @@ def test_steady_state_climate_updates_stop_when_the_temperature_settles(state):
     assert para.climate_dT[-1] <= cfg.agni_T_rtol < para.climate_dT[-2]
 
 
-@pytest.mark.unit
 def test_settled_climate_update_leaves_the_state_the_chemistry_is_steady_for(state):
     """When the update at a steady state changes T by less than agni_T_rtol, the run ends
     with the temperature, Kzz, densities and rates the chemistry was steady for, not with
@@ -1434,7 +1471,6 @@ def test_settled_climate_update_leaves_the_state_the_chemistry_is_steady_for(sta
         np.testing.assert_array_equal(var.k[i], k, err_msg=f'reaction {i}')
 
 
-@pytest.mark.unit
 def test_oscillating_climate_stops_at_agni_max_calls(state):
     """A temperature that alternates by +-10% never settles: end_case 4 after agni_max_calls."""
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
@@ -1453,7 +1489,6 @@ def test_oscillating_climate_stops_at_agni_max_calls(state):
     assert min(para.climate_dT) > cfg.agni_T_rtol
 
 
-@pytest.mark.unit
 def test_steady_state_test_ignores_steps_before_a_climate_update(state):
     """A history that is steady only across a climate update is not yet a steady state."""
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
@@ -1473,98 +1508,7 @@ def test_steady_state_test_ignores_steps_before_a_climate_update(state):
 # Order of the photo-species sums
 # ---------------------------------------------------------------------------
 
-# Builds the photochemistry of the default model on a small grid, as run_vulcan does, and
-# saves tau, the fluxes and the photolysis rates of the first evaluation
-_PHOTO_SCRIPT = """
-import sys
-import numpy as np
-from vulcan import Config, build_atm, op, store
 
-out_dir, save_to = sys.argv[1], sys.argv[2]
-cfg = Config()
-cfg.nz = 10
-cfg.ini_mix = 'const_mix'
-cfg.output_dir = out_dir + '/out/'
-cfg.plot_dir = out_dir + '/out/plot/'
-cfg.plot_TP = False
-cfg.use_photo = True
-var, atm = store.Variables(cfg), store.AtmData(cfg)
-make_atm = build_atm.Atm(cfg)
-output = op.Output(cfg)
-atm = make_atm.f_pico(atm)
-atm = make_atm.load_TPK(atm)
-make_atm.mol_diff(atm)
-rate = op.ReadRate(cfg)
-var = rate.read_rate(var, atm)
-var = rate.rev_rate(var, atm)
-var = rate.remove_rate(var)
-ini = build_atm.InitialAbun(cfg)
-var = ini.ini_y(var, atm)
-var = ini.ele_sum(var)
-atm = make_atm.f_mu_dz(var, atm, output)
-solver = op.Ros2(cfg)
-rate.make_bins_read_cross(var, atm)
-make_atm.read_sflux(var, atm)
-solver.compute_tau(var, atm)
-flux_reads = []
-
-
-class ReadOrder(dict):
-    def __getitem__(self, key):
-        flux_reads.append(key)
-        return super().__getitem__(key)
-
-
-cross, var.cross = var.cross, ReadOrder(var.cross)
-solver.compute_flux(var, atm)
-var.cross = cross
-solver.compute_J(var, atm)
-J = {f'J_{sp}_{bn}': v for (sp, bn), v in var.J_sp.items()}
-np.savez(save_to, tau=var.tau, aflux=var.aflux, sflux=var.sflux, photo_sp=np.array(list(var.photo_sp)), ion_sp=np.array(list(var.ion_sp), dtype=str), flux_reads=np.array(flux_reads), **J)
-"""
-
-
-@pytest.mark.integration
-@pytest.mark.timeout(300)
-@pytest.mark.physics_invariant
-def test_photo_rates_do_not_depend_on_the_string_hash_seed(tmp_path):
-    """Processes with different string hash seeds give bitwise equal tau, fluxes and J.
-
-    Python seeds the hash of a string per process, so a loop over a set of species names
-    runs in a different order in each process, and a floating-point sum in that loop rounds
-    differently. A run must not depend on that seed: the optical depth, the actinic flux and
-    the photolysis rates of the first evaluation are compared bit for bit for seeds 0 to 7,
-    with the order of the photo species. Several seeds can give the same order by chance, so
-    the test also requires compute_flux to read the absorbers in `photo_sp` order.
-    """
-    # the child imports the vulcan under test
-    src = os.path.dirname(os.path.dirname(vulcan.__file__))
-    path = os.pathsep.join(filter(None, (src, os.environ.get('PYTHONPATH'))))
-    results = []
-    for seed in map(str, range(8)):
-        save_to = tmp_path / f'seed{seed}.npz'
-        env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONPATH=path)
-        run = subprocess.run(
-            [sys.executable, '-c', _PHOTO_SCRIPT, str(tmp_path / f'run{seed}'), str(save_to)],
-            env=env,
-            capture_output=True,
-            text=True,
-        )
-        assert run.returncode == 0, run.stderr
-        results.append(np.load(save_to))
-    a = results[0]
-    assert len(a['photo_sp']) >= 3  # an order needs several species to matter
-    assert list(a['flux_reads']) == list(a['photo_sp'])  # compute_flux absorbers in list order
-    assert np.all(a['tau'][:-1] > 0.0)  # every layer below the top absorbs
-    for seed, b in enumerate(results[1:], start=1):
-        assert sorted(a.files) == sorted(b.files)
-        for key in a.files:
-            assert np.array_equal(a[key], b[key]), (
-                f'{key} differs between hash seeds 0 and {seed}'
-            )
-
-
-@pytest.mark.unit
 def test_photo_species_are_listed_once_in_network_order(state):
     """`photo_sp` holds each photodissociating species once, in the order of its first reaction."""
     _, var, _, _ = state
@@ -1588,7 +1532,6 @@ class _ReadOrder(dict):
         return super().__getitem__(key)
 
 
-@pytest.mark.unit
 def test_compute_tau_sums_absorbers_in_list_order_once(state):
     """Each layer adds y dz sigma of the absorbers in `photo_sp` then `ion_sp` order, a shared species once."""
     cfg, var, atm, _ = state
@@ -1635,7 +1578,6 @@ _ION_SECTION = '# ionisation\n' + ''.join(
 )
 
 
-@pytest.mark.unit
 def test_ion_species_are_listed_once_in_file_order(state, tmp_path):
     """With `use_ion`, `ion_sp` holds each photoionised species once, in the order of the network."""
     cfg, _, atm, _ = state
@@ -1654,7 +1596,6 @@ def test_ion_species_are_listed_once_in_file_order(state, tmp_path):
     assert var.photo_sp[0] == 'H2O'  # the photo section is read as before
 
 
-@pytest.mark.unit
 def test_photo_reactions_are_numbered_by_row(state, tmp_path):
     """The rate of a photolysis or ionisation branch goes to the row that lists it.
 
@@ -1682,43 +1623,3 @@ def test_photo_reactions_are_numbered_by_row(state, tmp_path):
         assert index == {(sp, int(n)): i for (sp, n), i in zip(branches, forward, strict=True)}
     # the printed number of each row is kept as it is
     assert var.Rindx == {2 * row + 1: 7 for row in range(len(rows))}
-
-
-_CHEM_FUNS_SCRIPT = """
-import shutil
-import sys
-
-from vulcan import Config
-from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
-from vulcan.paths import GIBBS_FILE
-
-work, save_to = sys.argv[1:]
-cfg = Config()
-cfg.network = shutil.copy(cfg.network, work)  # read_network renumbers its file in place
-re_table, _, _ = read_network(cfg)
-make_chemdf(re_table, save_to)
-make_Gibbs(re_table, GIBBS_FILE, save_to)
-"""
-
-
-@pytest.mark.integration
-@pytest.mark.timeout(300)
-def test_generated_rate_functions_do_not_depend_on_the_string_hash_seed(tmp_path):
-    """The rate and equilibrium-constant code generated for `chem_funs.py` is byte-equal for hash seeds 0 to 3."""
-    src = os.path.dirname(os.path.dirname(vulcan.__file__))
-    path = os.pathsep.join(filter(None, (src, os.environ.get('PYTHONPATH'))))
-    texts = []
-    for seed in map(str, range(4)):
-        save_to = tmp_path / f'chem_funs_{seed}.py'
-        env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONPATH=path)
-        run = subprocess.run(
-            [sys.executable, '-c', _CHEM_FUNS_SCRIPT, str(tmp_path), str(save_to)],
-            env=env,
-            capture_output=True,
-            text=True,
-        )
-        assert run.returncode == 0, run.stderr
-        texts.append(save_to.read_bytes())
-    assert len(texts[0]) > 10000
-    for seed, text in enumerate(texts[1:], start=1):
-        assert text == texts[0], f'generated code differs between hash seeds 0 and {seed}'

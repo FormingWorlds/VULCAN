@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
+
 nc = pytest.importorskip('netCDF4')
 
 from vulcan.netcdf import compute_reaction_rates, write_netcdf  # noqa: E402
@@ -91,7 +93,6 @@ def _state(use_photo=True):
     return var, atm, para, cfg
 
 
-@pytest.mark.unit
 def test_reaction_rates_match_hand_computed_mass_action():
     var, atm, _, _ = _state()
     rates = compute_reaction_rates(var.k, var.y, atm.M, RE_WM_DICT, SPECIES, NR)
@@ -106,7 +107,6 @@ def test_reaction_rates_match_hand_computed_mass_action():
     assert var.k[1][0] == 1e-32
 
 
-@pytest.mark.unit
 def test_reaction_rates_reproduce_net_chemical_tendency():
     """Sum of stoichiometry x rate must equal an independently coded dn/dt."""
     var, atm, _, _ = _state()
@@ -131,7 +131,6 @@ def test_reaction_rates_reproduce_net_chemical_tendency():
     np.testing.assert_allclose(dndt @ atm.ms, 0.0, atol=1e-12 * np.abs(expected).max())
 
 
-@pytest.mark.unit
 def test_write_netcdf_roundtrip(tmp_path):
     var, atm, para, cfg = _state(use_photo=True)
     fpath = tmp_path / 'out.nc'
@@ -198,7 +197,6 @@ def test_write_netcdf_roundtrip(tmp_path):
         assert ds.hostname
 
 
-@pytest.mark.unit
 def test_write_netcdf_without_photo(tmp_path):
     var, atm, para, cfg = _state(use_photo=False)
     fpath = tmp_path / 'out.nc'
@@ -219,7 +217,6 @@ def _output_stub(save_type, out_name='example', output_humanread=None):
     return out
 
 
-@pytest.mark.unit
 def test_save_types_accepts_str_or_list():
     assert _output_stub('NetCDF')._save_types() == ['netcdf']
     assert _output_stub(['pickle', 'netcdf', 'pickle'])._save_types() == ['pickle', 'netcdf']
@@ -227,13 +224,11 @@ def test_save_types_accepts_str_or_list():
         _output_stub('hdf5')._save_types()
 
 
-@pytest.mark.unit
 def test_save_types_maps_deprecated_output_humanread():
     assert _output_stub('netcdf', output_humanread=True)._save_types() == ['netcdf', 'plain']
     assert _output_stub('pickle', output_humanread=False)._save_types() == ['pickle']
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize('out_name', ['vulcan', 'vulcan.pkl', 'vulcan.nc'])
 def test_out_path_replaces_known_extension(out_name):
     out = _output_stub('netcdf', out_name=out_name)
@@ -241,7 +236,6 @@ def test_out_path_replaces_known_extension(out_name):
     assert out._out_path('.pkl') == '/x/out/vulcan.pkl'
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize('compress', [True, False])
 def test_write_netcdf_compress_keyword(tmp_path, compress):
     var, atm, para, cfg = _state(use_photo=True)
@@ -254,7 +248,6 @@ def test_write_netcdf_compress_keyword(tmp_path, compress):
         np.testing.assert_allclose(ds['rate_coefficient'][:, 2], var.k[3])
 
 
-@pytest.mark.unit
 def test_write_netcdf_booleans_as_yn_chars(tmp_path):
     var, atm, para, cfg = _state(use_photo=True)
     fpath = tmp_path / 'out.nc'
