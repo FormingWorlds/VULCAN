@@ -96,6 +96,7 @@ def main(column, folder, name, *options):
     cfg.save_type, cfg.clean_output, cfg.print_prog_num = ['netcdf'], False, 500
     cfg.output_dir = cfg.plot_dir = f'{folder.parent}/'
     cfg.out_name = name
+    cfg.count_max = 6000  # a column that needs more steps has no steady state
     for key, value in options.items():
         assert hasattr(cfg, key), key
         setattr(cfg, key, value)
