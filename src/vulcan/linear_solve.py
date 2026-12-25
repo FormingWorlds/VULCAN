@@ -35,8 +35,8 @@ class LinearSolve:
 
     No theorem excludes a small pivot, so each solution is checked. The residual of equation i is
     |b - A x|_i / (|A| |x| + |b| + floor)_i. Above `MAX_RESIDUAL`, the system is solved again with
-    row exchange and the solution with the smaller residual counts. When both are above the
-    limit, `refused` is True and the step must be repeated with a shorter time step.
+    row exchange, and that solution counts when its residual is within the limit. When both are
+    above it, `refused` is True and the step must be repeated with a shorter time step.
 
     Attributes
     ----------
