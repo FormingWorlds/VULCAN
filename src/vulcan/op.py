@@ -2162,10 +2162,7 @@ class Integration(object):
         # cannot lose more than it has
         ice_loss = np.minimum(var.ymix[:, species.index('NH3_l_s')], ice_loss)
 
-        # how many gas molecules are contained in one particle with the assumed size r_p
-        # n_mol = 4./3*np.pi*r_p**3 *rho_p /m
-        # and converting the mixing ratio of molecules /cm3 to droplets/cm3
-        # "move" the condensed ammonia to NH3_l_s
+        # move the condensed ammonia to NH3_l_s
         var.ymix[conden_indx, species.index('NH3_l_s')] += (
             var.ymix[conden_indx, species.index('NH3')] - y_conden[conden_indx]
         )
