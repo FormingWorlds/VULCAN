@@ -36,7 +36,7 @@ The page [time steps and the linear solve](../Explanations/time_steps.md) explai
     - Tolerance: 1e-9 of the density for each gas above 0.1 cm-3 (measured: 1.2e-10); 1e-14 relative for the 3 equations
     - Test id: `tests/test_linear_solve.py::test_rare_gases_of_a_steam_layer_have_the_exact_solution`
     - Command: `pytest tests/test_linear_solve.py::test_rare_gases_of_a_steam_layer_have_the_exact_solution` (add `--validation-plots` to write the plot pair)
-    - Related tests in the same file: `test_three_gases_with_a_pivot_of_zero_have_the_exact_solution` (the 3 equations), `test_a_random_network_is_solved_or_refused` (random networks with densities from 1e-20 to 1e22 cm-3), and the tests of the repeated and the refused solve
+    - Related tests in the same file: `test_three_gases_with_a_pivot_of_zero_have_the_exact_solution` (the 3 equations) and the tests of the repeated and the refused solve. In `tests/test_time_step_properties.py`: `test_a_random_network_is_solved_or_refused` (random networks with densities from 1e-20 to 1e22 cm-3)
 
 ## Rare gases balance the reactions that control them
 

@@ -123,63 +123,6 @@ def test_rare_gases_of_a_steam_layer_have_the_exact_solution(plot_of_run):
     plot_of_run(figure, 'linear_solve_rare_gases')
 
 
-def _random_network(rng, n_gases, n_layers):
-    """Matrix 1 / (r h) - J of random reactions 2 A -> B or A + B -> C + D and of mixing.
-
-    The densities cover 1e-20 to 1e22 cm-3. Each layer has its own densities and rates.
-    """
-    n = n_gases * n_layers
-    density = 10.0 ** rng.uniform(-20, 22, n)
-    jacobian = np.zeros((n, n))
-    for layer in range(n_layers):
-        at = layer * n_gases
-        for _ in range(3 * n_gases):
-            left, right = at + rng.integers(0, n_gases, 2), at + rng.integers(0, n_gases, 2)
-            rate = 10.0 ** rng.uniform(-3, 3) * min(density[left])  # [cm-3 s-1]
-            for gas in left:
-                jacobian[left, gas] -= rate / density[gas]
-                np.add.at(jacobian, (right, gas), rate / density[gas])
-    down, up = np.arange(n - n_gases), np.arange(n_gases, n)
-    for a, b in ((down, up), (up, down)):
-        jacobian[a, a] -= 1e-6
-        jacobian[a, b] += 1e-6
-    return np.eye(n) / rng.choice([1e-3, 1.0, 1e3]) - jacobian, density
-
-
-@pytest.mark.physics_invariant
-@pytest.mark.parametrize('seed', range(20))
-def test_a_random_network_is_solved_or_refused(seed):
-    """Whatever the densities, a solution fulfils each equation, or the solve says that it fails."""
-    rng = np.random.default_rng(seed)
-    a, density = _random_network(rng, 6, 4)
-    b = rng.uniform(-1, 1, density.size) * density
-    solve = LinearSolve(a, 6, 0.0, _lapack(a))
-    x = solve(b)
-    if solve.refused:
-        assert not x.any()
-    else:
-        terms = np.abs(a) @ np.abs(x) + np.abs(b)
-        assert np.max(np.abs(b - a @ x) / terms) < 1.01 * MAX_RESIDUAL + 1e-15
-    assert np.isfinite(x).all()
-
-
-@pytest.mark.physics_invariant
-@pytest.mark.parametrize('seed', range(5))
-def test_the_solution_does_not_depend_on_the_units_of_a_gas(seed):
-    """Other units for each density scale the solution bit for bit; row exchange does not keep it."""
-    rng = np.random.default_rng(seed)
-    a, density = _random_network(rng, 6, 4)
-    b = rng.uniform(-1, 1, density.size) * density
-    unit = 2.0 ** -np.round(np.log2(density))  # powers of 2 have no round-off
-    scaled = a * unit[:, None] / unit[None, :]
-    x = LinearSolve(a, 6, 0.0, _lapack(a))(b)
-    assert x.all()
-    np.testing.assert_array_equal(
-        LinearSolve(scaled, 6, 0.0, _lapack(scaled))(b * unit), x * unit
-    )
-    assert np.any(_lapack(scaled)(b * unit) != _lapack(a)(b) * unit)
-
-
 def _band_system(rng, n, nb):
     """Random matrix with a strong diagonal that fills the band |row - column| <= nb."""
     a = np.triu(np.tril(rng.uniform(-1, 1, (n, n)), nb), -nb)
