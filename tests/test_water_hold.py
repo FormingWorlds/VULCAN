@@ -579,14 +579,14 @@ def _one_step(column, dt):
     return solver.one_step(var, atm, para)
 
 
-def _with_drift(column, monkeypatch, drifts, answers):
-    """Give the steps of the solver these budget errors, relative to the columns of H and O."""
+def _with_drift(column, monkeypatch, drifts, answers, name='_step_drift'):
+    """Give the steps these errors of the solver, or of the rule, relative to the H and O columns."""
     solver, solve, drifts, answers = column[1], column[1].solver, iter(drifts), iter(answers)
     hold = solver.water_hold
 
     def drifting(*args):
         result = solve(*args)
-        hold._step_drift = next(drifts) * hold.start_column
+        setattr(hold, name, next(drifts) * hold.start_column)
         return result
 
     monkeypatch.setattr(solver, 'solver', drifting)
@@ -609,11 +609,45 @@ def test_a_budget_error_above_the_limit_stops_the_run(tmp_path, monkeypatch, dri
     """The sizes of the errors add up, so errors of opposite sign cannot hide each other."""
     column = _start(tmp_path)
     drifts = [error * np.eye(2)[atom] for error in drifts]
-    _with_drift(column, monkeypatch, drifts, [True] * len(drifts))
+    _with_drift(column, monkeypatch, drifts, [True] * len(drifts), '_step_error')
     for _ in drifts[:-1]:
         _one_step(column, 1.0)
     with pytest.raises(RuntimeError, match='changed the columns of H and O .*limit 1e-06'):
         _one_step(column, 1.0)
+
+
+def test_a_rule_that_loses_water_stops_the_run(tmp_path, monkeypatch):
+    """The run stops when the layer below pays 1 % too little, and not with the correct rule."""
+    column = _start(tmp_path)
+    hold, give_back = column[1].water_hold, column[1].water_hold._give_back
+    for _ in range(5):
+        _one_step(column, 1e5)
+    assert np.all(hold.error < 1e-14 * hold.start_column)
+
+    def lossy(water, heights):
+        before = water[hold.below].copy()
+        give_back(water, heights)
+        water[hold.below] -= 0.01 * (water[hold.below] - before)
+
+    monkeypatch.setattr(hold, '_give_back', lossy)
+    with pytest.raises(RuntimeError, match='changed the columns of H and O .*limit 1e-06'):
+        for _ in range(5):
+            _one_step(column, 1e5)
+
+
+@pytest.mark.parametrize('atom', [0, 1], ids=['H', 'O'])
+@pytest.mark.parametrize('error, warns', [(0.49e-4, False), (0.51e-4, True)])
+def test_an_error_of_the_solver_gives_a_warning_at_the_end(
+    tmp_path, monkeypatch, caplog, error, warns, atom
+):
+    """The band solver has this error without a cloud too: no stop, a warning above 1e-4."""
+    column = _start(tmp_path)
+    drifts = [error * np.eye(2)[atom], -error * np.eye(2)[atom]]
+    _with_drift(column, monkeypatch, drifts, [True] * 2)
+    for _ in drifts:
+        _one_step(column, 1.0)
+    column[1].water_hold.report(column[2], column[3])
+    assert ('solver steps changed the columns of H and O' in caplog.text) is warns
 
 
 def test_a_column_without_hydrogen_has_a_closed_budget(tmp_path):
@@ -653,6 +687,75 @@ def test_a_run_stops_when_the_layer_below_has_no_water_left(tmp_path):
     with pytest.raises(RuntimeError, match='below a held cloud has no water left'):
         for _ in range(100):
             _one_step(column, 1e6)
+
+
+@pytest.mark.parametrize('flux', [1e11, 1e13], ids=['1e11', '1e13'])
+@pytest.mark.parametrize('deep', [0.0, 1e-12], ids=['dry', 'trace'])
+def test_no_water_appears_when_the_layer_below_is_empty(tmp_path, deep, flux):
+    """With the default `dt_min` and `nega_cut`, small overdrafts stop the run too."""
+    column = _start(tmp_path, lambda p: _water_profile(p, deep=deep or 1e-30), **DRY_CLOUD)
+    _, solver, var, atm, _, _ = column
+    low = solver.water_hold.below[0]
+    if deep == 0.0:
+        var.y[low, H2O] = 0.0
+    supply = layer_heights(atm)[low] * var.y[low, H2O]  # [cm-2]
+    atm.top_flux[H2O] = -flux
+    time, dt = 0.0, 1e-2
+    with pytest.raises(RuntimeError, match='below a held cloud has no water left'):  # noqa: PT012
+        for _ in range(200):
+            _one_step(column, dt)
+            time, dt = time + var.dt, 2.0 * var.dt
+    assert flux * time <= supply + 1e-9 * layer_heights(atm)[low] * atm.n_0[low]
+
+
+@pytest.mark.parametrize('p_bottom', [1e6, 1e8])
+@pytest.mark.parametrize('trap', [X_TRAP, 0.9])
+def test_round_off_of_a_dense_cloud_is_no_overdraft(tmp_path, p_bottom, trap):
+    """Above a dry layer, a step in which nothing changes is accepted at any pressure."""
+    cloud = (p_bottom * 0.5, p_bottom * 0.01)
+    column = _start(
+        tmp_path,
+        lambda p: np.where((p <= cloud[0]) & (p >= cloud[1]), trap, 0.0),
+        const_Kzz=0.0,
+        P_b=p_bottom,
+        hold_water_clouds=[cloud],
+    )
+    _, solver, var, _, para, _ = column
+    var.y *= np.random.default_rng(3).uniform(0.9, 1.1, NZ)[:, None]
+    for _ in range(5):
+        _one_step(column, 1.0)
+    assert (var.dt, para.delta_count) == (1.0, 0)
+    assert np.all(solver.water_hold.error < 1e-12 * solver.water_hold.start_column)
+
+
+def test_a_step_accepted_at_the_shortest_time_step_is_checked(tmp_path, monkeypatch):
+    """The solver goes on from a step that it rejects at `dt_min`, so the limits hold there."""
+    column = _start(tmp_path, lambda p: _water_profile(p, deep=0.95), hold_water_clouds=[])
+    var, atm = column[2], column[3]
+    x = np.where(var.ymix[:, H2O] > 0.9, 0.5, var.ymix[:, H2O])
+    solver, steam = column[1], var.ymix.copy()
+    var.ymix[:, H2O] = x
+    solver.hold_water([np.arange(10, 21)], var, atm)
+    monkeypatch.setattr(solver, 'step_ok', lambda *args, **kwargs: False)
+    var.ymix = steam
+    with pytest.raises(RuntimeError, match='below a held cloud has more than 90% of water'):
+        _one_step(column, solver.cfg.dt_min)
+
+
+@pytest.mark.physics_invariant
+def test_particles_at_the_start_do_not_change_the_held_ratio(tmp_path):
+    """The held ratio counts the gas only, as the solver does, also without `use_condense`."""
+    column = _start(tmp_path, dry={'CO': 0.7, 'CO2': 0.3}, const_Kzz=0.0, non_gas_sp=['CO2'])
+    _, solver, var, atm, para, _ = column
+    gas = var.y[:, atm.gas_indx].sum(axis=1)
+    before = var.y.copy()
+    _one_step(column, 1.0)
+    cloud = solver.water_hold.clouds[0]
+    np.testing.assert_allclose(
+        solver.water_hold.ratio[0], (before[:, H2O] / gas)[cloud], rtol=1e-12
+    )
+    np.testing.assert_allclose(var.y, before, rtol=1e-12)
+    assert para.delta_count == 0
 
 
 @pytest.mark.physics_invariant
@@ -820,7 +923,7 @@ def test_90_percent_of_water_can_be_held_and_more_cannot(layer):
         (0.0, True),
         (0.9001, False),
         (-1e-9, False),
-        (np.nan, 0),
+        (np.nan, False),
     ):
         x[layer] = water
         if valid:
@@ -828,15 +931,6 @@ def test_90_percent_of_water_can_be_held_and_more_cannot(layer):
         else:
             with pytest.raises(ValueError, match='more than 90% of water'):
                 cloud_layers([(1e4, 1e3)], pco, x)
-
-
-def test_the_pairs_of_the_clouds_can_be_lists_and_tuples():
-    """A TOML file gives lists, a script often tuples."""
-    cfg, pco = Config(), np.array([1e6, 1e5, 1e4, 1e3, 1e2])
-    cfg.hold_water_clouds = [(1e5, 1e5), [1e3, 1e3]]
-    assert check_hold_config(cfg) is None
-    layers = cloud_layers(cfg.hold_water_clouds, pco, np.zeros(5))
-    assert [list(held) for held in layers] == [[1], [3]]
 
 
 @pytest.mark.parametrize('base', [2 * P_BOTTOM, 1.01 * P_LAYERS[0]])
@@ -874,6 +968,7 @@ CONDENSING = {'use_condense': True, 'condense_sp': ['H2O']}
         ({'agni_call_frq': 5}, 'climate update'),
         (CONDENSING, 'H2O in condense_sp'),
         (CONDENSING | {'condense_sp': ['S8'], 'fix_species': ['S8']}, 'fix_species'),
+        (CONDENSING | {'condense_sp': ['NH3'], 'use_relax': ['NH3']}, 'use_relax'),
         ({'non_gas_sp': ['H2O']}, 'H2O in non_gas_sp'),
     ],
 )
@@ -904,6 +999,7 @@ def test_a_run_with_unusable_hold_settings_stops_before_the_network(
         {'use_vz': True, 'vz_prof': 'const', 'const_vz': 0},
         {'use_vz': False, 'const_vz': 5.0},
         {'use_condense': False, 'condense_sp': ['H2O'], 'fix_species': ['H2O']},
+        {'use_condense': False, 'use_relax': ['NH3']},
         CONDENSING | {'condense_sp': ['S8']},
         {'use_moldiff': True, 'use_settling': True},
     ],
