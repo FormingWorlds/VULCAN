@@ -35,6 +35,17 @@ RUNS = {  # name: column and options of `column_run.py`
     'default_short': ('default', 'dt_max=3e3'),
     'hd189': ('hd189',),
 }
+LABELS = {  # of the runs in the plot of the atoms
+    'steam_1': '57 % water',
+    'water_free': '5 % water',
+    'water_short': '5 % water, short steps',
+    'early_lo': '0.065 Myr',
+    'early_hi': '0.065 Myr, rtol 0.9',
+    'early_short': '0.065 Myr, short steps',
+    'default_free': '0.22 Myr',
+    'default_short': '0.22 Myr, short steps',
+    'hd189': 'HD 189733 b',
+}
 RARE = 1e-15  # smallest mixing ratio that the comparisons of 2 runs use
 
 
@@ -296,9 +307,8 @@ def test_the_solve_keeps_the_atoms_of_each_column(run, plot_of_run):
     The second count uses only the first and the last state in the output file: the atoms per
     gram of the column, with the pressure difference across each layer as its mass.
     """
-    names = [name for name in RUNS if name not in ('steam_2', 'steam_3')]
     counts = {}
-    for name, col in zip(names, run(*names), strict=True):
+    for name, col in zip(LABELS, run(*LABELS), strict=True):
         assert col.poor_solves == 0  # each solve was accurate with the diagonal as pivots
         start, end = (_atoms_per_mass(col, x) for x in (col.x_start, col.x))
         second = {a: end[a] / start[a] - 1 for a in col.atom_loss}
@@ -318,7 +328,7 @@ def test_the_solve_keeps_the_atoms_of_each_column(run, plot_of_run):
             ax.semilogx(largest, range(len(largest)), marker, ms=size, label=label)
         ax.axvline(1e-4, color='0.55', ls='--', label='limit')
         ax.set(xlabel='Largest change of the atoms of an element')
-        ax.set_yticks(range(len(counts)), counts)
+        ax.set_yticks(range(len(counts)), LABELS.values())
         ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), fontsize='small')
         fig.tight_layout()
         return fig

@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_column_runs.py::test_starts_that_differ_by_round_off_have_the_same_end; command: pytest tests/test_column_runs.py::test_starts_that_differ_by_round_off_have_the_same_end --validation-plots=/tmp/dev12plots; summary: {"v": 1, "axes": [{"scales": ["log", "log"], "categories": [null, null], "lines": [[66, -14.718266378416939, -0.24505267774325268, -8.736075478126402, 0.27680988160608594, -2.9815580795889423, -0.07636335209539123, -1.2898621537449806, 0.04851653960435891], [1, 0.0, 0.0, 0.0, 0.0, 0.3010299956639812, 0.3010299956639812, 0.3010299956639812, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_column_runs.py::test_starts_that_differ_by_round_off_have_the_same_end; command: pytest tests/test_column_runs.py::test_starts_that_differ_by_round_off_have_the_same_end --validation-plots; summary: {"v": 1, "axes": [{"scales": ["log", "log"], "categories": [null, null], "lines": [[66, -14.718266378416939, -0.24505267774325268, -8.736075478126402, 0.27680988160608594, -2.9815580795889423, -0.07636335209539123, -1.2898621537449806, 0.04851653960435891], [1, 0.0, 0.0, 0.0, 0.0, 0.3010299956639812, 0.3010299956639812, 0.3010299956639812, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>

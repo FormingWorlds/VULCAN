@@ -142,7 +142,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 ![Largest change of the atoms of an element in 9 runs, in the count of the code and in a count from the output file](../assets/validation/atoms_of_the_column.svg#only-light){ width="80%" }
 ![Largest change of the atoms of an element in 9 runs, in the count of the code and in a count from the output file](../assets/validation/atoms_of_the_column_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each row is one run. The horizontal axis is the change of the atoms in the whole run, as a fraction, for the element that changes most. Circles show the count of the code, squares the count from the output file. A pass means that all marks lie left of the dashed line. The second count is coarser, because the pressure difference across a layer is not exactly its mass in the transport equations.
+**How to read the plot.** Each row is one run: 0.065 Myr and 0.22 Myr are the 2 ages of the default run of PROTEUS, `rtol` is 0.1 at 0.065 Myr if the row gives no other value, and short steps last at most 3×10$^3$ s. The horizontal axis is the change of the atoms in the whole run, as a fraction, for the element that changes most. Circles show the count of the code, squares the count from the output file. A pass means that all marks lie left of the dashed line. The second count is coarser, because the pressure difference across a layer is not exactly its mass in the transport equations.
 
 ??? info "Test details"
     - Reference: conservation of the atoms of a closed column
