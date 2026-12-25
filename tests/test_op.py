@@ -1073,6 +1073,20 @@ def test_atoms_of_a_held_gas_are_not_counted(mixed_state, held):
     assert var.atom_loss['C'] == pytest.approx(-0.1, abs=1e-10)
 
 
+@pytest.mark.parametrize('density', [0.0, 1e-30], ids=['absent', 'below-atol'])
+def test_an_element_without_atoms_does_not_stop_the_step(mixed_state, density):
+    """A step without carbon, or with 1e-30 cm-3 of CO that the step may lose, is a good step."""
+    cfg, var, atm, para = mixed_state
+    var.y[:, ['C' in sp for sp in spec_list]] = 0.0
+    var.y[:, spec_list.index('CO')] = density
+    var.ymix = var.y / var.y.sum(axis=1, keepdims=True)
+    solver = _step_and_clip(cfg, var, atm, para, 1e-10)
+    assert var.atom_loss['C'] == pytest.approx(0, abs=1e-12)
+    assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
+    var.y[0, spec_list.index('CO')] = atm.n_0[0]  # new carbon does count
+    assert solver.loss(var, atm, para).atom_loss['C'] > 1
+
+
 def test_an_element_in_loss_ex_keeps_its_loss(mixed_state):
     """`loss_ex` leaves an element out: its total and its loss stay as they are."""
     cfg, var, atm, para = mixed_state
