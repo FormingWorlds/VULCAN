@@ -413,17 +413,15 @@ def test_cs2_loss_follows_the_shock_tube_rate(tmp_path, validation_plot, monkeyp
     fit = 1.4e15 / N_A * np.exp(-9250 / tco)  # [cm3 s-1]
     density = np.full(7, 1e18)  # [M] in cm-3
 
-    def loss_rate(network, reaction, offset):
-        table, reactions = _reactions(network, tmp_path)
-        chem = _compile(table, tmp_path)
-        monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
-        monkeypatch.setattr(op, 'nr', chem.nr)
-        reader, var, atm = _read_rates(network, tco, density, tmp_path)
-        (number,) = [j for j, sides in reactions.items() if sides == _sides(reaction)]
-        return reader.rev_rate(var, atm).k[number + offset]
-
-    rate = loss_rate('SNCHO_photo_network_2025.txt', 'SH + CS -> CS2 + H', offset=1)
-    older = loss_rate('SNCHO_photo_network.txt', 'CS2 + H -> SH + CS', offset=0)
+    table, reactions = _reactions('SNCHO_photo_network_2025.txt', tmp_path)
+    chem = _compile(table, tmp_path)
+    monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
+    monkeypatch.setattr(op, 'nr', chem.nr)
+    reader, var, atm = _read_rates('SNCHO_photo_network_2025.txt', tco, density, tmp_path)
+    (number,) = [j for j, r in reactions.items() if r == _sides('SH + CS -> CS2 + H')]
+    rate = reader.rev_rate(var, atm).k[number + 1]
+    _, var, _ = _read_rates('SNCHO_photo_network.txt', tco, density, tmp_path)
+    older = _forward_rate('CS2 + H -> SH + CS', var)
     ratio = rate / fit
     assert np.all((ratio > 0.5) & (ratio < 2))
     assert ratio.max() < 1.2 * ratio.min()
