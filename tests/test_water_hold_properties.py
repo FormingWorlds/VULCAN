@@ -152,7 +152,7 @@ def test_every_accepted_cloud_keeps_its_water_and_the_columns(pairs, water, seed
     # the end of a step
     sol = var.y + 0.1 * df
     new = sol.copy()
-    hold.restore(new, var.y, atm, np.zeros(len(SPECIES)))
+    hold.restore(new, var.y, atm, np.zeros(len(SPECIES)), 1.0)
     ratio = new[held, 0] / new[held].sum(axis=1)
     np.testing.assert_allclose(ratio, var.ymix[held, 0], rtol=1e-12)
     np.testing.assert_array_equal(new[:, 1:], sol[:, 1:])

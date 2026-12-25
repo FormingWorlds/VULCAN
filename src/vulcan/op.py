@@ -56,7 +56,7 @@ from vulcan.phy_const import (  # hc is used to convert to the actinic flux
     kb,
     spacer,
 )
-from vulcan.water_hold import WaterHold, cloud_layers
+from vulcan.water_hold import NO_WATER, WaterHold, cloud_layers
 
 from .chem_funs import (  # number of species and reactions in the network
     Gibbs,
@@ -2149,9 +2149,9 @@ def held_clouds(cfg, var, atm):
     cfg : Config
         Run configuration.
     var : store.Variables
-        Start state; reads `ymix`.
+        Start state; reads `y` [cm-3].
     atm : store.AtmData
-        Reads `pco` [dyn cm-2].
+        Reads `pco` [dyn cm-2] and `gas_indx`.
 
     Returns
     -------
@@ -2167,7 +2167,8 @@ def held_clouds(cfg, var, atm):
         return []
     if 'H2O' not in species:
         raise ValueError('hold_water_clouds needs H2O in the network')
-    return cloud_layers(cfg.hold_water_clouds, atm.pco, var.ymix[:, species.index('H2O')])
+    x = var.y[:, species.index('H2O')] / var.y[:, atm.gas_indx].sum(axis=1)
+    return cloud_layers(cfg.hold_water_clouds, atm.pco, x)
 
 
 class ODESolver(object):
@@ -5254,7 +5255,7 @@ class Ros2(ODESolver):
 
         sol = y + 3.0 / (2.0 * r) * k1 + 1 / (2.0 * r) * k2
         if hold is not None:
-            hold.restore(sol, y, atm, self.boundary_gain(y, k1, k2, atm, h))
+            hold.restore(sol, y, atm, self.boundary_gain(y, k1, k2, atm, h), h)
 
         ### for Hycean ###
         if (
@@ -5320,8 +5321,10 @@ class Ros2(ODESolver):
             )
 
         delta = np.amax(delta[sol > 0] / sol[sol > 0])
-        if hold is not None and np.any(sol[hold.below, hold.water] < self.cfg.nega_cut):
-            delta = np.inf  # `clip` would make up for the water that a layer cannot pay
+        if hold is not None:
+            hold.check_payment(sol, y, atm, accurate=delta <= self.cfg.rtol)
+            if hold.short:
+                delta = np.inf  # repeat the step
 
         var.y = sol
 
@@ -5527,13 +5530,14 @@ class Ros2(ODESolver):
             )
 
             if self.step_ok(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
-                if self.water_hold is not None:
-                    self.water_hold.accept(var.ymix)
                 break
             elif self.step_reject(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
-                if self.water_hold is not None and para.delta == np.inf:
-                    raise RuntimeError('The layer below a held cloud has no water left to pay')
+                if self.water_hold is not None and self.water_hold.short:
+                    raise RuntimeError(NO_WATER)
                 break
+
+        if self.water_hold is not None:  # also for a rejected step: its `ymix` stays
+            self.water_hold.accept(var.ymix)
 
         return var, para
 

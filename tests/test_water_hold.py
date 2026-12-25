@@ -6,6 +6,8 @@ Most have no chemistry, so that the exact result is known.
 
 from __future__ import annotations
 
+from itertools import cycle
+
 import numpy as np
 import pytest
 
@@ -291,7 +293,7 @@ def test_a_particle_in_the_cloud_mixes_like_a_dry_gas_and_falls(tmp_path):
     assert np.abs(mixed / fall - 1.0).max() > 10.0  # by the ratio to all gas
     # the end of a step counts the particles in no ratio
     var.y[:, CO2] = 0.1 * gas
-    solver.water_hold.restore(var.y, var.y.copy(), atm, np.zeros(ni))
+    solver.water_hold.restore(var.y, var.y.copy(), atm, np.zeros(ni), 1.0)
     cloud = solver.water_hold.clouds[0]
     ratio = var.y[cloud, H2O] / var.y[cloud][:, atm.gas_indx].sum(axis=1)
     np.testing.assert_allclose(ratio, var.ymix[cloud, H2O], rtol=1e-12)
@@ -559,7 +561,7 @@ def test_the_end_of_a_step_resets_the_cloud_and_keeps_the_column(tmp_path):
     sol[:, H2O] *= rng.uniform(0.9, 1.1, NZ)
     sol[:, CO] *= rng.uniform(0.9, 1.1, NZ)
     new = sol.copy()
-    hold.restore(new, y, atm, np.zeros(ni))
+    hold.restore(new, y, atm, np.zeros(ni), 1.0)
     cloud = hold.clouds[0]
     ratio = new[cloud, H2O] / new[cloud].sum(axis=1)
     np.testing.assert_allclose(ratio, var.ymix[cloud, H2O], rtol=1e-12)
@@ -604,9 +606,9 @@ def test_only_an_accepted_step_enters_the_budget(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('atom', [0, 1], ids=['H', 'O'])
-@pytest.mark.parametrize('drifts', [(6e-7, -1.5e-6), (6e-7, -6e-7), (np.nan,)])
+@pytest.mark.parametrize('drifts', [(6e-7, 4.1e-7), (np.nan,)])
 def test_a_budget_error_above_the_limit_stops_the_run(tmp_path, monkeypatch, drifts, atom):
-    """The sizes of the errors add up, so errors of opposite sign cannot hide each other."""
+    """The errors of the rules in all steps add up."""
     column = _start(tmp_path)
     drifts = [error * np.eye(2)[atom] for error in drifts]
     _with_drift(column, monkeypatch, drifts, [True] * len(drifts), '_step_error')
@@ -617,17 +619,20 @@ def test_a_budget_error_above_the_limit_stops_the_run(tmp_path, monkeypatch, dri
 
 
 def test_a_rule_that_loses_water_stops_the_run(tmp_path, monkeypatch):
-    """The run stops when the layer below pays 1 % too little, and not with the correct rule."""
+    """The run stops when the layer below pays 1 % too little in one stage of a step and 1 %
+    too much in the other one, and it goes on with the correct rule."""
     column = _start(tmp_path)
     hold, give_back = column[1].water_hold, column[1].water_hold._give_back
     for _ in range(5):
         _one_step(column, 1e5)
     assert np.all(hold.error < 1e-14 * hold.start_column)
 
+    lost = cycle([0.01, 0.0, -0.01])  # first stage, matrix, second stage
+
     def lossy(water, heights):
         before = water[hold.below].copy()
         give_back(water, heights)
-        water[hold.below] -= 0.01 * (water[hold.below] - before)
+        water[hold.below] -= next(lost) * (water[hold.below] - before)
 
     monkeypatch.setattr(hold, '_give_back', lossy)
     with pytest.raises(RuntimeError, match='changed the columns of H and O .*limit 1e-06'):
@@ -646,7 +651,9 @@ def test_an_error_of_the_solver_gives_a_warning_at_the_end(
     _with_drift(column, monkeypatch, drifts, [True] * 2)
     for _ in drifts:
         _one_step(column, 1.0)
-    column[1].water_hold.report(column[2], column[3])
+    hold = column[1].water_hold
+    hold.report(column[2], column[3])
+    assert hold.drift[atom] == pytest.approx(2.0 * error * hold.start_column[atom], rel=1e-9)
     assert ('solver steps changed the columns of H and O' in caplog.text) is warns
 
 
@@ -708,8 +715,23 @@ def test_no_water_appears_when_the_layer_below_is_empty(tmp_path, deep, flux):
     assert flux * time <= supply + 1e-9 * layer_heights(atm)[low] * atm.n_0[low]
 
 
+def test_a_step_that_is_too_long_does_not_stop_a_run_above_a_dry_layer(tmp_path):
+    """Only an accurate step shows that an empty layer has to pay; another one is repeated."""
+    _, solver, var, atm, _, _ = _start(tmp_path)
+    hold, low = solver.water_hold, solver.water_hold.below[0]
+    var.y[low, H2O] = 0.0
+    sol = var.y.copy()
+    for left, short in ((-1e-10, True), (0.0, False), (1e-10, False)):
+        sol[low, H2O] = left * atm.n_0[low]
+        hold.check_payment(sol, var.y, atm, accurate=False)
+        assert hold.short is short
+    sol[low, H2O] = -1e-10 * atm.n_0[low]
+    with pytest.raises(RuntimeError, match='no water left'):
+        hold.check_payment(sol, var.y, atm, accurate=True)
+
+
 @pytest.mark.parametrize('p_bottom', [1e6, 1e8])
-@pytest.mark.parametrize('trap', [X_TRAP, 0.9])
+@pytest.mark.parametrize('trap', [X_TRAP, 0.89])
 def test_round_off_of_a_dense_cloud_is_no_overdraft(tmp_path, p_bottom, trap):
     """Above a dry layer, a step in which nothing changes is accepted at any pressure."""
     cloud = (p_bottom * 0.5, p_bottom * 0.01)

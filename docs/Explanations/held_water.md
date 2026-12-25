@@ -61,13 +61,19 @@ on top. Rain washes out no particles in VULCAN.
 
 ## The budget
 
-The column of an element is the number of its atoms above 1 cm$^2$. Each solver step keeps the columns of H and O to round-off. The run
-adds up the sizes of the errors that are left, and it stops when this sum is larger than 1e-6 of the column. C, N and S are not checked. At
-the end the run writes the mean water below the lowest held cloud at the start and at the end to the log, as a warning when it changed by
-more than 10 %.
+The column of an element is the number of its atoms above 1 cm$^2$. The two rules only move atoms between layers, so they keep the columns
+of H and O to round-off. The run adds up the sizes of the errors that the rules make, and it stops when this sum is larger than 1e-6 of the
+column. C, N and S are not checked.
 
-The layer below a cloud can only pay with the water that it has. When a step needs more, the solver repeats it with a shorter time step. When
-the shortest step still needs more, the run stops.
+Chemistry and transport have a round-off error of their own, with and without a cloud. In a hot column it is larger than that of the rules:
+in 600 steps of a column of HD 189733 b, the error of the O column adds up to 2e-6 in both cases. The run does not stop for this error. It
+gives a warning at the end when the sum for H or O is larger than 1e-4 of the column.
+
+At the end the run also writes the mean water below the lowest held cloud at the start and at the end to the log, as a warning when it
+changed by more than 10 %.
+
+The layer below a cloud can only pay with the water that it has. When a step needs more, the solver repeats it with a shorter time step. The
+run stops when the shortest step still needs more, or when a layer without water has to pay.
 
 Two parts of a VULCAN run lie outside this budget:
 
@@ -89,8 +95,8 @@ Two parts of a VULCAN run lie outside this budget:
 - **Several clouds:** each cloud pays from the layer below it. At least 1 free layer must lie between 2 clouds, else the run stops.
 - **Transport:** molecular diffusion and falling particles work with both rules. The run stops with `use_vm_mol` and with
   a vertical wind (`use_vz`), which would carry water through the cloud.
-- **Condensation in VULCAN:** with `use_condense = True`, the run stops when `condense_sp` contains H2O or when `fix_species` is not empty. Other
-  gases can condense. H2O must be a gas, so it cannot be in `non_gas_sp`.
+- **Condensation in VULCAN:** with `use_condense = True`, the run stops when `condense_sp` contains H2O or when `use_relax` or `fix_species` is not
+  empty. Other gases can condense. H2O must be a gas, so it cannot be in `non_gas_sp`.
 - **Climate coupling:** the run stops when a climate model changes the temperature during the run, because the cloud would move.
 - **Only water:** other gases that rained out in the climate model are not held.
 
