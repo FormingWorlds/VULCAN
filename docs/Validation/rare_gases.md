@@ -81,7 +81,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 ??? info "Test details"
     - Reference: the end state of the same column from another start, or with short steps
-    - Tolerance: 2 % for each gas above a mixing ratio of 1e-15 in each layer (measured: 0.17, 0.67 and 0.84 % for the 3 pairs; 0.57 % for the column with 5 % water, which needs 946 steps)
+    - Tolerance: 2 % for each gas above a mixing ratio of 1e-15 in each layer (measured: at most 0.84 % for the 3 pairs and 0.57 % for the column with 5 % water, which needs about 950 steps)
     - Test ids: `tests/test_column_runs.py::test_starts_that_differ_by_round_off_have_the_same_end` and `tests/test_column_runs.py::test_a_column_with_5_percent_water_reaches_its_steady_state`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py -k "round_off or 5_percent"`
 
