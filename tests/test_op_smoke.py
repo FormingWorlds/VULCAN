@@ -384,7 +384,7 @@ MAIN_GASES = {'H2O': 0.6, 'CO2': 0.2, 'CO': 0.1, 'H2': 0.1}
     ],
     ids=['one-gas', 'all-main-gases'],
 )
-def test_long_steps_leave_fixed_bottom_ratios_slightly_off(
+def test_fixed_bottom_ratios_end_slightly_off(
     tmp_path, temperature, steps, start, fixed, error
 ):
     """At 100 bar a fixed ratio ends 0.1 % too high, or 0.2 % too low if all main gases are fixed.

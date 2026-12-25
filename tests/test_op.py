@@ -1623,8 +1623,8 @@ def test_a_condensate_evaporates_no_further_than_saturation(state, monkeypatch, 
     monkeypatch.setattr(op, 'species', [names.get(n, x) for n, x in enumerate(spec_list)])
     atm.gas_indx.remove(solid)
     atm.r_p, atm.rho_p = {f'{gas}_l_s': 1e-4}, {f'{gas}_l_s': 1.0}
-    saturation = 1e-5
-    atm.sat_p[gas] = saturation * atm.pco
+    saturation, cfg.humidity = 1e-5, 0.5
+    atm.sat_p[gas] = saturation * atm.pco / {'H2O': cfg.humidity, 'NH3': 1.0}[gas]
     before = np.zeros_like(var.ymix)
     before[:, vapour] = 0.95 * saturation
     before[:, spec_list.index('H2')] = 1.0 - before[:, vapour]
@@ -1648,6 +1648,41 @@ def test_a_condensate_evaporates_no_further_than_saturation(state, monkeypatch, 
     var.ymix, var.y, var.dt = before.copy(), before * atm.n_0[:, None], 1e12
     relax(var, atm)
     np.testing.assert_allclose(var.ymix[5:, vapour], 0.96 * saturation, rtol=1e-6)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gas', ['H2O', 'NH3'])
+@pytest.mark.parametrize('total', [0.98, 1.02])
+def test_relaxation_stops_at_saturation_out_of_hydrostatic_balance(
+    state, monkeypatch, gas, total
+):
+    """The gas ends at its saturation mixing ratio when the densities sum to 2 % more or less.
+
+    The solver step changes the total density, and the balance is restored after the relaxation.
+    A layer within 2 % of saturation then has a density on the other side of the saturation density.
+    """
+    _, var, atm, _, integ, _ = _climate_setup(state)
+    vapour, solid = spec_list.index('H2O'), spec_list.index('He')  # stand-ins, as above
+    names = {vapour: gas, solid: f'{gas}_l_s'}
+    monkeypatch.setattr(op, 'species', [names.get(n, x) for n, x in enumerate(spec_list)])
+    atm.gas_indx.remove(solid)
+    atm.r_p, atm.rho_p = {f'{gas}_l_s': 1e-4}, {f'{gas}_l_s': 1.0}
+    saturation = 1e-5 * (
+        1.0 - 1e-3 * np.arange(NZ)
+    )  # least at the top: NH3 can condense in all
+    atm.sat_p[gas] = saturation * atm.pco
+    before = np.zeros_like(var.ymix)
+    before[:, vapour] = saturation * np.tile([0.5, 0.99, 1.0, 1.01, 2.0], 2)
+    before[:, spec_list.index('H2')] = 1.0 - before[:, vapour]
+    before[:, solid] = np.repeat([1e-3, 0.0], 5)  # much ice, or none
+    var.ymix, var.y, var.dt = before.copy(), before * total * atm.n_0[:, None], 1e15
+    getattr(integ, f'{gas.lower()}_conden_evap_relax')(var, atm)
+    dry = (before[:, solid] == 0.0) & (before[:, vapour] < saturation)
+    expected = np.where(dry, before[:, vapour], saturation)
+    np.testing.assert_allclose(var.ymix[:, vapour], expected, rtol=1e-4)
+    condensed = before[:, vapour] - var.ymix[:, vapour]
+    np.testing.assert_allclose(var.ymix[:, solid] - before[:, solid], condensed, atol=1e-17)
+    assert np.all(var.ymix[:, solid] >= 0.0)
 
 
 @pytest.mark.parametrize('relaxed', [[], ['H2O'], ['NH3'], ['H2O', 'NH3']])

@@ -92,9 +92,9 @@ def check_condensation_config(vulcan_cfg: Config) -> None:
     ------
     ValueError
         If particles would settle without molecular diffusion; or, with `use_condense`, if
-        `use_relax` has a species other than H2O and NH3 or one that is not in `condense_sp`,
-        or `fix_species_from_coldtrap_lev` is set and `fix_species` has a species that is
-        neither in `condense_sp` nor in `non_gas_sp`.
+        `use_relax` is set without molecular diffusion, has a species other than H2O and NH3 or
+        one that is not in `condense_sp`, or if `fix_species_from_coldtrap_lev` is set and
+        `fix_species` has a species that is neither in `condense_sp` nor in `non_gas_sp`.
     """
     if vulcan_cfg.use_settling and vulcan_cfg.non_gas_sp and not vulcan_cfg.use_moldiff:
         raise ValueError(
@@ -103,6 +103,11 @@ def check_condensation_config(vulcan_cfg: Config) -> None:
         )
     if not vulcan_cfg.use_condense:
         return
+    if vulcan_cfg.use_relax and not vulcan_cfg.use_moldiff:
+        raise ValueError(
+            'use_relax needs use_moldiff = True: without molecular diffusion the relaxation '
+            'time is infinite and nothing condenses'
+        )
     for sp in vulcan_cfg.use_relax:
         if sp not in ('H2O', 'NH3') or sp not in vulcan_cfg.condense_sp:
             raise ValueError(
