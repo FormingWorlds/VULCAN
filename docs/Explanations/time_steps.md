@@ -12,7 +12,9 @@ A step solves $A\,x = b$. The matrix $A = I/(\gamma\,\Delta t) - J$ of Eq. (6) i
 
 The computer solves this system by elimination: it divides by one entry of the matrix after the other. These entries are the pivots. The usual rule takes the largest entry of a column as the pivot and exchanges rows to get it. That rule compares entries that belong to different gases. In a deep, hot layer one row holds rates of water, with 10$^{21}$ molecules per cm$^3$, and another row those of HC$_3$N, with about 1 molecule per cm$^3$. Numbers in the computer have 16 digits. The round-off of the water rates is then larger than the whole density of HC$_3$N, and each exchange can carry it into the row of HC$_3$N.
 
-VULCAN therefore takes the entries on the diagonal of the matrix as pivots and exchanges no rows. The size of such a pivot belongs to the gas itself. If all densities of one gas had another unit, each step of the elimination would scale with it, so the error of a gas follows its own density.
+## How VULCAN solves the system
+
+VULCAN takes the entries on the diagonal of the matrix as pivots and exchanges no rows. The size of such a pivot belongs to the gas itself. If all densities of one gas had another unit, each step of the elimination would scale with it, so the error of a gas follows its own density.
 
 Without the exchange a pivot can be small by accident, and a division by a small number loses digits. VULCAN repairs this with one correction. It inserts the solution into the equations, solves the same system again for what is left over, and adds the result. Higham (1991)[^cite-higham1991] shows that one such correction brings the error of each equation down to round-off if the first solution is not too poor.
 
@@ -40,9 +42,11 @@ $$C_{\text{a}} = \sum_{\text{j}} w_{\text{j}} \sum_{\text{i}} N_{\text{a,i}}\, n
 
 $n_{\text{i,j}}$ is the density of gas i in layer j in cm$^{-3}$, $N_{\text{a,i}}$ the number of atoms of element a in one molecule, and $w_{\text{j}}$ the height in cm that the [transport equations](basic_equations.md#the-molecular-flux-at-an-interface) give layer j. These heights matter: when gas moves from a thin layer to a thick one, its density changes by different amounts in the 2 layers, and only the sum with the heights stays the same.
 
-Atoms that enter or leave through the 2 ends of the column are booked separately. These are the fluxes at the bottom and the top, deposition, escape, and a surface that holds the mixing ratio of a gas. The rest of the change is an error, and VULCAN divides it by $C_{\text{a}}$ plus the atoms of a gas with the density `atol`. The added term lets a column run that has no atoms of an element.
+Atoms that enter or leave through the 2 ends of the column are booked separately. These are the fluxes at the bottom and the top, deposition, escape, and a surface that holds the mixing ratio of a gas. The rest of the change is an error, and VULCAN divides it by $C_{\text{a}}$ plus the atoms of a gas with the density `atol`. The added term lets a column run that has no atoms of an element. While VULCAN holds a gas after its condensation (`fix_species`), it does not count the elements of this gas.
 
-Why does a correct solve lose atoms at all? The production and loss rates of a gas nearly cancel, and only the term $I/(\gamma\,\Delta t)$ of the matrix holds the atoms. A long step makes this term small compared with the rates, so the round-off of the rates weighs more. In the run of [HD 189733 b](../Validation/hd189733b.md) a step of 5×10$^3$ s loses about 6×10$^{-10}$ of the atoms, and a step of 10$^8$ s about 7×10$^{-6}$.
+## How many atoms a step can lose
+
+A correct solve also loses some atoms. The production and loss rates of a gas nearly cancel, and only the term $I/(\gamma\,\Delta t)$ of the matrix holds the atoms. A long step makes this term small compared with the rates, so the round-off of the rates weighs more. In the run of [HD 189733 b](../Validation/hd189733b.md) a step of 5×10$^3$ s loses about 6×10$^{-10}$ of the atoms, and a step of 10$^8$ s about 7×10$^{-6}$.
 
 The limit is `loss_eps`, 10$^{-6}$ of the atoms per step. It also sets the length of the next step: a step that loses 4 times less than the limit lets the next one grow by at most $0.9\sqrt{4} = 1.8$, in the same way as the error of the time step does. The output variable `atom_loss` adds up all steps of the run.
 
