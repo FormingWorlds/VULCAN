@@ -83,9 +83,9 @@ class LinearSolve:
             self._lu = None
 
     def residual(self, x, b) -> float:
-        """Largest residual of an equation, relative to its terms; inf if a term is not finite."""
+        """Largest residual of an equation, relative to its terms; inf if x or a term is not finite."""
         terms = self._abs_a @ np.abs(x) + np.abs(b) + self._floor
-        if not np.all(np.isfinite(terms)):  # x is not finite, or a sum is above 1.8e308
+        if not (np.all(np.isfinite(x)) and np.all(np.isfinite(terms))):
             return np.inf
         terms[terms == 0] = 1.0  # an equation without terms has the residual 0
         return float(np.max(np.abs(b - self._a @ x) / terms))

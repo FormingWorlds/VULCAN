@@ -207,7 +207,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `atol` | `1e-1` | Absolute number-density floor for error control. |
 | `mtol` | `1e-22` | Minimum mixing ratio considered. |
 | `mtol_conv` | `1e-20` | Minimum mixing ratio considered for convergence. |
-| `pos_cut`, `nega_cut` | `0`, `-1.0` | Densities between them are set to 0, and so is each negative density in a layer with a positive total. With `pos_cut` above 0 the removed atoms count as lost. |
+| `pos_cut`, `nega_cut` | `0`, `-1.0` | Densities between them are set to 0, and so is each negative density in a layer where the gases have a positive sum. With `pos_cut` above 0 the removed atoms count as lost. |
 | `loss_eps` | `1e-6` | Largest fraction of the atoms of an element in the column that a step can lose or make. A step above it is rejected, and the next step is set so that it stays below it. |
 
 ---
