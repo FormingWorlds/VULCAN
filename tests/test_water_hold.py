@@ -618,26 +618,46 @@ def test_a_budget_error_above_the_limit_stops_the_run(tmp_path, monkeypatch, dri
         _one_step(column, 1.0)
 
 
-def test_a_rule_that_loses_water_stops_the_run(tmp_path, monkeypatch):
-    """The run stops when the layer below pays 1 % too little in one stage of a step and 1 %
-    too much in the other one, and it goes on with the correct rule."""
-    column = _start(tmp_path)
-    hold, give_back = column[1].water_hold, column[1].water_hold._give_back
-    for _ in range(5):
-        _one_step(column, 1e5)
-    assert np.all(hold.error < 1e-14 * hold.start_column)
-
-    lost = cycle([0.01, 0.0, -0.01])  # first stage, matrix, second stage
+def _lossy(hold, lost):
+    """A rule 1 in which the layers below the clouds pay too little, by the parts in `lost`."""
+    give_back = hold._give_back
 
     def lossy(water, heights):
         before = water[hold.below].copy()
         give_back(water, heights)
         water[hold.below] -= next(lost) * (water[hold.below] - before)
 
-    monkeypatch.setattr(hold, '_give_back', lossy)
+    return lossy
+
+
+def test_a_rule_that_loses_water_stops_the_run(tmp_path, monkeypatch):
+    """The run stops when the layer below pays 1 % too little in one stage of a step and 1 %
+    too much in the other one, and it goes on with the correct rule."""
+    column = _start(tmp_path)
+    hold = column[1].water_hold
+    for _ in range(5):
+        _one_step(column, 1e5)
+    assert np.all(hold.error < 1e-14 * hold.start_column)
+
+    lost = cycle([0.01, 0.0, -0.01])  # first stage, matrix, second stage
+    monkeypatch.setattr(hold, '_give_back', _lossy(hold, lost))
     with pytest.raises(RuntimeError, match='changed the columns of H and O .*limit 1e-06'):
         for _ in range(5):
             _one_step(column, 1e5)
+
+
+def test_an_error_of_the_rule_counts_once(tmp_path, monkeypatch):
+    """The steps after a wrong one, with the correct rule, add nothing to the sum."""
+    column = _start(tmp_path)
+    hold = column[1].water_hold
+    with monkeypatch.context() as patch:
+        patch.setattr(hold, '_give_back', _lossy(hold, cycle([1e-6])))
+        _one_step(column, 1e5)
+    error = hold.error.copy()
+    assert np.all(error > 1e-14 * hold.start_column)
+    for _ in range(3):
+        _one_step(column, 1e5)
+    np.testing.assert_allclose(hold.error, error, rtol=1e-3)
 
 
 @pytest.mark.parametrize('atom', [0, 1], ids=['H', 'O'])
@@ -730,6 +750,42 @@ def test_a_step_that_is_too_long_does_not_stop_a_run_above_a_dry_layer(tmp_path)
         hold.check_payment(sol, var.y, atm, accurate=True)
 
 
+@pytest.mark.parametrize(
+    'before, after, end',
+    [(0.0, -1e-14, 0.0), (0.0, 1e-14, 0.0), (1e-6, -1e-14, 0.0), (1e-6, 1e-14, 1e-14)],
+)
+def test_water_added_to_an_empty_layer_counts_as_an_error(tmp_path, before, after, end):
+    """Round-off in a layer without water becomes 0; a trace that a wet layer keeps stays."""
+    _, solver, var, atm, _, _ = _start(tmp_path)
+    hold, low = solver.water_hold, solver.water_hold.below[0]
+    y = var.y.copy()
+    y[low, H2O] = before * atm.n_0[low]
+    sol = y.copy()
+    sol[low, H2O] = after * atm.n_0[low]
+    # without a round-off of the held layers in the payment
+    cloud = hold.clouds[0]
+    dry = sol[cloud].sum(axis=1) - sol[cloud, H2O]
+    sol[cloud, H2O] = hold.ratio[0] / (1.0 - hold.ratio[0]) * dry
+    hold.restore(sol, y, atm, np.zeros(ni), 1.0)
+    assert sol[low, H2O] == pytest.approx(end * atm.n_0[low], rel=0.02, abs=1e-300)
+    added = layer_heights(atm)[low] * abs(end - after) * atm.n_0[low]
+    np.testing.assert_allclose(hold._step_error, [2.0 * added, added], rtol=0.02, atol=1.0)
+
+
+def test_the_solver_tells_the_hold_whether_a_step_is_accurate(tmp_path):
+    """The same overdraft of an empty layer stops an accurate step and repeats another one."""
+    column = _start(tmp_path, **DRY_CLOUD)
+    _, solver, var, atm, para, _ = column
+    var.y[solver.water_hold.below[0], H2O] = 0.0
+    atm.top_flux[H2O] = -1e13
+    var.dt, start, solver.cfg.rtol = 1.0, var.y.copy(), -1.0
+    solver.solver(var, atm, para)
+    assert (solver.water_hold.short, para.delta) == (True, np.inf)
+    var.y, solver.cfg.rtol = start, 0.5
+    with pytest.raises(RuntimeError, match='no water left'):
+        solver.solver(var, atm, para)
+
+
 @pytest.mark.parametrize('p_bottom', [1e6, 1e8])
 @pytest.mark.parametrize('trap', [X_TRAP, 0.89])
 def test_round_off_of_a_dense_cloud_is_no_overdraft(tmp_path, p_bottom, trap):
@@ -778,6 +834,14 @@ def test_particles_at_the_start_do_not_change_the_held_ratio(tmp_path):
     )
     np.testing.assert_allclose(var.y, before, rtol=1e-12)
     assert para.delta_count == 0
+    # 60 % of water in all species is 92 % of the gas
+    cfg = column[0].cfg
+    var.y = atm.n_0[:, None] * np.array(
+        [{'H2O': 0.6, 'CO': 0.05, 'CO2': 0.35}.get(sp, 0.0) for sp in spec_list]
+    )
+    var.ymix = var.y / atm.n_0[:, None]
+    with pytest.raises(ValueError, match='more than 90% of water'):
+        op.held_clouds(cfg, var, atm)
 
 
 @pytest.mark.physics_invariant
