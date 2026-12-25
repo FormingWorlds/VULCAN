@@ -1070,6 +1070,19 @@ def test_the_net_charge_is_not_counted(mixed_state):
     assert var.atom_loss['C'] == pytest.approx(0, abs=1e-10)
 
 
+def test_electrons_never_get_a_negative_density(mixed_state, monkeypatch):
+    """A layer with more negative than positive ions gets no electrons, and the step counts."""
+    cfg, var, atm, para = mixed_state
+    names = [{'C6H6': 'O_m', 'He': 'e'}.get(sp, sp) for sp in spec_list]
+    monkeypatch.setattr(op, 'species', names)
+    cfg.use_ion, var.charge_list = True, ['O_m']
+    atm.fix_e_indx = np.arange(names.index('e'), NZ * ni, ni)
+    solver = _step_and_clip(cfg, var, atm, para, 1e-3)
+    assert np.all(var.y[:, names.index('O_m')] > 1)
+    assert not var.y[:, names.index('e')].any()
+    assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=np.inf)
+
+
 @pytest.mark.parametrize('held', [False, True])
 def test_atoms_of_a_held_gas_are_not_counted(mixed_state, held):
     """While a condensed gas is held at its profile, its elements have no budget."""
@@ -1114,6 +1127,7 @@ def test_new_atoms_of_an_absent_element_count_against_atol(mixed_state):
     heights = _column_weights(atm)
     solver.loss(var, atm, para)
     assert var.atom_loss['C'] == pytest.approx(0.01 * heights[1] / heights.sum(), rel=1e-9)
+    assert abs(var.atom_loss['O']) < 1e-12  # the same atoms are nothing next to those of H2O
 
 
 def test_an_element_in_loss_ex_keeps_its_loss(mixed_state):
@@ -1327,7 +1341,9 @@ def test_the_floor_of_the_solve_is_a_density_of_atol(mixed_state, monkeypatch):
 
     monkeypatch.setattr(op, 'LinearSolve', Recorded)
     _step_and_clip(cfg, var, atm, para, 1e3)
-    assert floors == [pytest.approx(cfg.atol / ((1 + 0.5**0.5) * 1e3), rel=1e-12)]
+    _step_and_clip(cfg, var, atm, para, 1e4)
+    assert floors[0] == pytest.approx(cfg.atol / ((1 + 0.5**0.5) * 1e3), rel=1e-12)
+    assert floors[1] == pytest.approx(0.1 * floors[0], rel=1e-12)
 
 
 def test_a_step_without_an_accurate_solve_is_halved_and_stops_at_dt_min(

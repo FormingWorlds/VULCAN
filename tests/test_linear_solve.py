@@ -213,6 +213,16 @@ def test_an_equation_without_terms_is_exact_without_a_floor():
     assert (solve.repeats, solve.refused) == (0, False)
 
 
+def test_terms_beyond_the_largest_number_are_no_solution():
+    """An equation whose terms overflow cannot be checked, also when they cancel to a finite sum."""
+    a, b = np.array([[1.0, -1.0], [0.0, 0.1]]), np.array([1.0, 0.1 * 1.5e308])
+    huge = np.full(2, 1.5e308)  # solves the second equation only
+    solve = LinearSolve(a, 1, 0.0, None)
+    assert np.isfinite(a @ huge).all()
+    assert solve.residual(huge, b) == np.inf
+    assert solve.residual(np.array([np.nan, 1.0]), b) == np.inf
+
+
 @pytest.fixture
 def poor_factors(monkeypatch):
     """Replace the factors by some that give 1.001 times the solution."""
