@@ -4575,7 +4575,7 @@ class ODESolver(object):
             Reads `y` [cm-3], `column_atoms` [cm-2] and `atom_loss_prev`; sets `atom_sum`
             [cm-3, summed over all layers] and `atom_loss` [dimensionless].
         atm : store.AtmData
-            Reads `dzi` [cm].
+            Reads `dzi` [cm] and `conden_min_lev`.
         para : store.Parameters
             Reads `fix_species_start`.
 
@@ -4587,16 +4587,18 @@ class ODESolver(object):
         total = np.sum(data_var.y, axis=0) @ self.atoms
         heights = layer_heights(atm)
         change = heights @ data_var.y @ self.atoms - data_var.column_atoms
-        counted = change != 0  # an element can be absent
-        change[counted] /= (data_var.column_atoms + self.atol * heights.sum())[counted]
+        scale = data_var.column_atoms + self.atol * heights.sum()
 
         held = self.cfg.fix_species if self.cfg.use_condense and para.fix_species_start else []
+        if self.cfg.fix_species_from_coldtrap_lev:  # held below this layer; 0 is in no layer
+            held = [sp for sp in held if atm.conden_min_lev[sp] > 0]
         held_atoms = self.atoms[[species.index(sp) for sp in held]].any(axis=0)
         left_out = [*getattr(self.cfg, 'loss_ex', []), 'e']
         for i, atom in enumerate(self.cfg.atom_list):
             if atom not in left_out and not held_atoms[i]:
+                lost = change[i] / scale[i] if change[i] else 0.0  # an element can be absent
                 data_var.atom_sum[atom] = total[i]
-                data_var.atom_loss[atom] = data_var.atom_loss_prev[atom] + change[i]
+                data_var.atom_loss[atom] = data_var.atom_loss_prev[atom] + lost
 
         return data_var
 

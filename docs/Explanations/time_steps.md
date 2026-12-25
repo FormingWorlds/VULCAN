@@ -56,7 +56,7 @@ After each step VULCAN sets negative densities to 0. Then it repeats the step wi
 
 The repeated step starts again from the densities and mixing ratios before it.
 
-A step of the length `dt_min` cannot become shorter. VULCAN then keeps the step if only its error is above `rtol`, and writes a warning. If the solve was refused or atoms were lost, the run stops with a message, because the result would be wrong.
+A step of the length `dt_min` cannot become shorter. VULCAN then keeps the step if only its error is above `rtol`, and writes a warning. If the solve was refused, if atoms were lost or if a density is still negative, the run stops with a message, because the result would be wrong. A density can only stay negative in a layer whose total density is negative.
 
 ## Light and layer heights
 
