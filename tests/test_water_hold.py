@@ -573,6 +573,28 @@ def test_the_end_of_a_step_resets_the_cloud_and_keeps_the_column(tmp_path):
     np.testing.assert_allclose(hold._step_drift, [2.0 * water, water + dry], rtol=1e-9)
 
 
+@pytest.mark.physics_invariant
+def test_both_stages_of_a_step_leave_the_held_water_alone(tmp_path):
+    """The held layers keep their water before the end of the step sets it.
+
+    Otherwise a stage or the matrix without the rules shows only as a wrong budget.
+    """
+    column = _held_state(tmp_path, 'diffdf_no_mol')
+    _, solver, var, atm, para, _ = column
+    hold, start, ends = solver.water_hold, var.y.copy(), []
+    restore, cloud = hold.restore, np.concatenate(hold.clouds)
+
+    def recorded(sol, *args):
+        ends.append(sol.copy())
+        restore(sol, *args)
+
+    hold.restore, var.dt = recorded, 1.0
+    free = _tendency(column, start, 'diffdf_no_mol', held=False)[cloud, H2O]
+    assert np.all(np.abs(free) * var.dt > 1e-6 * start[cloud, H2O])
+    solver.solver(var, atm, para)
+    np.testing.assert_allclose(ends[0][cloud, H2O], start[cloud, H2O], rtol=1e-12)
+
+
 def _one_step(column, dt):
     """Take 1 accepted step of the solver, which starts with the time step `dt` [s]."""
     integ, solver, var, atm, para, _ = column
@@ -741,7 +763,7 @@ def test_a_step_that_is_too_long_does_not_stop_a_run_above_a_dry_layer(tmp_path)
     hold, low = solver.water_hold, solver.water_hold.below[0]
     var.y[low, H2O] = 0.0
     sol = var.y.copy()
-    for left, short in ((-1e-10, True), (0.0, False), (1e-10, False)):
+    for left, short in ((-1e-10, True), (-1e-14, False), (0.0, False), (1e-10, False)):
         sol[low, H2O] = left * atm.n_0[low]
         hold.check_payment(sol, var.y, atm, accurate=False)
         assert hold.short is short
