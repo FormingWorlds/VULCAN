@@ -233,7 +233,10 @@ def test_run_vulcan_returns_the_final_state_with_its_history(tmp_path, save_evol
     assert state.y_time.shape == (-(-steps // every), cfg.nz, len(spec_list))
     assert len(state.t_time) == len(state.y_time)
     assert np.all(np.diff(state.t_time) > 0)
-    if not save_evolution:
+    if save_evolution:
+        np.testing.assert_array_equal(state.t_time, saved['variable']['t_time'])
+        np.testing.assert_array_equal(state.y_time, saved['variable']['y_time'])
+    else:
         assert state.t_time[-1] == state.t
         np.testing.assert_allclose(state.y_time[-1], state.y, rtol=1e-12)
 
