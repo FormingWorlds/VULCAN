@@ -600,7 +600,7 @@ def test_only_an_accepted_step_enters_the_budget(tmp_path, monkeypatch):
     _one_step(column, 1.0)
     hold = column[1].water_hold
     np.testing.assert_allclose(hold.drift, 3e-7 * hold.start_column, rtol=1e-12)
-    assert column[2].dt == 0.25  # 2 repeats
+    assert column[2].dt == pytest.approx(0.25, rel=1e-12)  # 2 repeats
 
 
 @pytest.mark.parametrize('atom', [0, 1], ids=['H', 'O'])
