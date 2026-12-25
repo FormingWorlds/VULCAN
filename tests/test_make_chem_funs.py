@@ -345,10 +345,12 @@ def _gibbs_over_rt(species, temperature):
 def test_n_and_cs_react_with_the_published_rate(tmp_path, monkeypatch):
     """The 2025 network gives N + CS -> S + CN the rate of reaction 7456 of UMIST Rate22.
 
-    That rate is 3.80e-11 (T / 300 K)^0.5 exp(-1160 K / T) cm3 s-1. The reverse rate is the
-    forward rate over the equilibrium constant. The reaction releases 35.5 kJ/mol (Active
-    Thermochemical Tables), so the reverse is slow; an entry S + CN -> N + CS without a barrier
-    would make N + CS faster than collisions allow, about 1e-10 cm3 s-1.
+    That rate is 3.80e-11 (T / 300 K)^0.5 exp(-1160 K / T) cm3 s-1 (Millar et al. (2024),
+    A&A 682, A109, https://doi.org/10.1051/0004-6361/202346908), an estimate and no measurement.
+    The reverse rate is the forward rate over the equilibrium constant. The reaction releases
+    35.5 kJ/mol (Ruscic and Bross (2024), Active Thermochemical Tables 1.202,
+    https://doi.org/10.17038/CSE/2440256), so the reverse is slow; an entry S + CN -> N + CS
+    without a barrier would make N + CS faster than collisions allow, about 1e-10 cm3 s-1.
     """
     network = 'SNCHO_photo_network_2025.txt'
     assert _networks_with('N + CS -> S + CN') == [network]
