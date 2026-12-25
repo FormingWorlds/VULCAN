@@ -1260,7 +1260,7 @@ def test_step_reject_element_loss_branch(state, caplog):
     _ready_for_acceptance(var, para, cfg)
     var.atom_loss['H'] = 1.0
 
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG, logger='fwl.vulcan.op'):
         solver.step_reject(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
 
     assert para.loss_count == 1

@@ -67,20 +67,21 @@ def run(tmp_path_factory):
     `VULCAN_TEST_JOBS` is the number of runs at the same time. The output files stay in the
     folder `VULCAN_COLUMN_RUNS` when it is set, and a file that is there is not made again.
     """
-    out = Path(os.environ.get('VULCAN_COLUMN_RUNS') or tmp_path_factory.mktemp('columns'))
+    folder = tmp_path_factory.mktemp('columns')  # made here, not in the threads of the runs
+    out = Path(os.environ.get('VULCAN_COLUMN_RUNS') or folder)
 
     def start(name):
         file = out / f'{name}.nc'
         if file.exists():
             return
         # a run writes its compiled network and the FastChem files into its package
-        tree = tmp_path_factory.mktemp('package')
+        tree = folder / f'package_{name}'
         package = Path(vulcan.__file__).parent
         skip = shutil.ignore_patterns('chem_funs.py', '__pycache__')
         shutil.copytree(package, tree / 'src' / 'vulcan', ignore=skip)
         shutil.copytree(Path(VULCAN_DIR) / 'fastchem_vulcan', tree / 'fastchem_vulcan')
-        for folder in ('thermo', 'atm'):
-            (tree / folder).symlink_to(Path(VULCAN_DIR) / folder)
+        for data in ('thermo', 'atm'):
+            (tree / data).symlink_to(Path(VULCAN_DIR) / data)
         column, *options = RUNS[name]
         env = {
             'PYTHONPATH': str(tree / 'src'),
