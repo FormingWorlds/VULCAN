@@ -105,7 +105,7 @@ def check_condensation_config(vulcan_cfg: Config) -> None:
     if vulcan_cfg.use_relax and not vulcan_cfg.use_moldiff:
         raise ValueError(
             'use_relax needs use_moldiff = True: without molecular diffusion the relaxation '
-            'time is infinite and nothing condenses'
+            'time is infinite and nothing condenses or evaporates'
         )
     for sp in vulcan_cfg.use_relax:
         if sp not in ('H2O', 'NH3') or sp not in vulcan_cfg.condense_sp:

@@ -1014,8 +1014,9 @@ class Integration(object):
     -----
     `Config.fix_species` holds the densities `var.fix_y` [cm-3] of the first condensation step after
     `stop_conden_time`, recorded after the relaxation (`Config.use_relax`), which moves the excess
-    gas to the condensate, all of it only in a step much longer than the relaxation time. The cold
-    trap comes from the densities before the relaxation.
+    gas to the condensate, all of it only in a step much longer than the relaxation time, and for
+    NH3 none above the layer with its least saturation mixing ratio. The cold trap comes from the
+    mixing ratios before the relaxation.
     """
 
     def __init__(self, odesolver, output, vulcan_cfg: Config):
@@ -1145,7 +1146,7 @@ class Integration(object):
             ):
                 # updating the condensation rates
                 var = self.conden(var, atm)
-                y_unrelaxed = np.copy(var.y)
+                ymix_unrelaxed = np.copy(var.ymix)
                 if 'H2O' in self.cfg.use_relax:
                     var = self.h2o_conden_evap_relax(var, atm)
                 if 'NH3' in self.cfg.use_relax:
@@ -1175,9 +1176,10 @@ class Integration(object):
                                     atm.conden_min_lev[sp] = nz
                                 # updated 2023
                                 else:
-                                    sat_rho = atm.n_0 * atm.sat_mix[sp]
                                     # after the relaxation, tiny shifts would decide
-                                    conden_status = y_unrelaxed[:, species.index(sp)] >= sat_rho
+                                    conden_status = (
+                                        ymix_unrelaxed[:, species.index(sp)] >= atm.sat_mix[sp]
+                                    )
                                     atm.conden_status = conden_status
 
                                     if conden_status.any():  # if it condenses
@@ -2063,50 +2065,9 @@ class Integration(object):
         store.Variables
             `var`.
         """
-        m = 18.0 / Navo
-        rho_p = atm.rho_p['H2O_l_s']  # mix of water and ice
-        r_p = atm.r_p['H2O_l_s']
         # relative humidity
         sat_humidity = atm.sat_p['H2O'] / kb / atm.Tco * self.cfg.humidity
-
-        # new approach: contiuum regime DM/rho c
-        Dg = np.insert(atm.Dzz[:, species.index('H2O')], 0, atm.Dzz[0, species.index('H2O')])
-        sat_mix = sat_humidity / atm.n_0
-        # from mixing ratios, as var.y does not sum to n_0 before the hydrostatic balance
-        excess = atm.n_0 * (var.ymix[:, species.index('H2O')] - sat_mix)
-        tau = 1.0 / (Dg * m / rho_p / r_p**2 * excess)
-        conden_indx = np.where(tau > 0)
-        evap_indx = np.where(tau < 0)
-        # tau = np.abs(tau)
-
-        # implicit-Euler to remove water
-        y_conden = (var.ymix[:, species.index('H2O')] + var.dt / tau * sat_mix) / (
-            1.0 + var.dt / tau
-        )
-
-        # evaporation to remove ice/water(liquid)
-        # implicit Euler as for the gas: no more than sat_mix - ymix evaporates (tau < 0 here)
-        steps = var.dt / np.abs(tau)
-        ice_loss = (sat_mix - var.ymix[:, species.index('H2O')]) * steps / (1.0 + steps)
-        # cannot lose more than it has
-        ice_loss = np.minimum(var.ymix[:, species.index('H2O_l_s')], ice_loss)
-
-        # how many gas molecules are contained in one particle with the assumed size r_p
-        # n_mol = 4./3*np.pi*r_p**3 *rho_p /m
-        # and converting the mixing ratio of molecules /cm3 to droplets/cm3
-        # "move" the condensed water to H2O_l_s
-        var.ymix[conden_indx, species.index('H2O_l_s')] += (
-            var.ymix[conden_indx, species.index('H2O')] - y_conden[conden_indx]
-        )
-        var.ymix[conden_indx, species.index('H2O')] = y_conden[conden_indx]
-        # store the saturated parts (only relax where ymix > ysat)
-
-        var.ymix[evap_indx, species.index('H2O')] += ice_loss[evap_indx]
-        var.ymix[evap_indx, species.index('H2O_l_s')] -= ice_loss[evap_indx]
-
-        var.y = var.ymix * np.vstack(np.sum(var.y[:, atm.gas_indx], axis=1))
-
-        return var
+        return self._relax(var, atm, 'H2O', 18.0, sat_humidity / atm.n_0, self.cfg.nz - 1)
 
     def nh3_conden_evap_relax(self, var, atm):
         """
@@ -2129,56 +2090,51 @@ class Integration(object):
         store.Variables
             `var`.
         """
-        m = 17.0 / Navo
-        rho_p = atm.rho_p['NH3_l_s']  # mix of water and ice
-        r_p = atm.r_p['NH3_l_s']
-        # relative humidity
-        sat_p = atm.sat_p['NH3'] / kb / atm.Tco
-        sat_mix = sat_p / atm.n_0
+        sat_mix = atm.sat_p['NH3'] / kb / atm.Tco / atm.n_0
+        return self._relax(var, atm, 'NH3', 17.0, sat_mix, np.argmin(sat_mix))
 
-        conden_top = np.argmin(sat_mix)
+    def _relax(self, var, atm, gas, mass, sat_mix, top):
+        """
+        Move `gas` towards its saturation mixing ratio s, to or from its condensate.
 
-        # new approach: contiuum regime DM/rho c
-        Dg = np.insert(atm.Dzz[:, species.index('NH3')], 0, atm.Dzz[0, species.index('NH3')])
-        # from mixing ratios, as var.y does not sum to n_0 before the hydrostatic balance
-        excess = atm.n_0 * (var.ymix[:, species.index('NH3')] - sat_mix)
-        tau = 1.0 / (Dg * m / rho_p / r_p**2 * excess)
-        conden_indx = np.where(tau > 0)[0]
-        evap_indx = np.where(tau < 0)[0]
+        With x the mixing ratio, the rate is 1 / tau = D m / (rho_p r_p^2) n_0 |x - s|. The
+        implicit Euler step of dx/dt = (s - x) / tau is (s - x) a / (1 + a), with a = dt / tau.
 
-        # above the top of condensation zone, there should NOT be any condensation when using the relaxiation method
-        conden_indx = [i for i in conden_indx if i <= conden_top]
-        # evap_indx = [i for i in evap_indx if i <= conden_top]
+        Parameters
+        ----------
+        var : store.Variables
+            Updates `ymix` and `y` [cm-3]. `y` does not sum to n_0 before the hydrostatic balance,
+            so the mixing ratio sets the direction, the rate and the amount.
+        atm : store.AtmData
+            Reads `n_0` [cm-3], `Dzz` [cm2 s-1], `r_p` [cm] and `rho_p` [g cm-3].
+        gas : str
+            Name of the gas; its condensate is `<gas>_l_s`.
+        mass : float
+            Molar mass of the gas [g mol-1].
+        sat_mix : np.ndarray
+            Saturation mixing ratio of each layer.
+        top : int
+            Highest layer in which the gas condenses; the condensate evaporates in all layers.
 
-        # implicit-Euler to remove water
-        y_conden = (var.ymix[:, species.index('NH3')] + var.dt / tau * sat_mix) / (
-            1.0 + var.dt / tau
-        )
+        Returns
+        -------
+        store.Variables
+            `var`.
+        """
+        vapour, solid = species.index(gas), species.index(f'{gas}_l_s')
+        # a gas relaxed before this one has left the gas phase
+        var.ymix /= np.sum(var.ymix[:, atm.gas_indx], axis=1)[:, None]
+        excess = var.ymix[:, vapour] - sat_mix
+        diffusion = np.insert(atm.Dzz[:, vapour], 0, atm.Dzz[0, vapour])
+        growth = diffusion * mass / Navo / atm.rho_p[f'{gas}_l_s'] / atm.r_p[f'{gas}_l_s'] ** 2
+        steps = var.dt * growth * atm.n_0 * np.abs(excess)
 
-        # evaporation to remove ice/water(liquid)
-        # implicit Euler as for the gas: no more than sat_mix - ymix evaporates (tau < 0 here)
-        steps = var.dt / np.abs(tau)
-        ice_loss = (sat_mix - var.ymix[:, species.index('NH3')]) * steps / (1.0 + steps)
-        # cannot lose more than it has
-        ice_loss = np.minimum(var.ymix[:, species.index('NH3_l_s')], ice_loss)
-
-        # move the condensed ammonia to NH3_l_s
-        var.ymix[conden_indx, species.index('NH3_l_s')] += (
-            var.ymix[conden_indx, species.index('NH3')] - y_conden[conden_indx]
-        )
-        var.ymix[conden_indx, species.index('NH3')] = y_conden[conden_indx]
-        # store the saturated parts (only relax where ymix > ysat)
-
-        var.ymix[evap_indx, species.index('NH3')] += ice_loss[evap_indx]
-        var.ymix[evap_indx, species.index('NH3_l_s')] -= ice_loss[evap_indx]
-        # var.ymix[evap_indx,species.index('NH3_l_s')] = 0
-
-        var.ymix[:, species.index('NH3_l_s')] = np.maximum(
-            var.ymix[:, species.index('NH3_l_s')], 0
-        )  # cannot lose more than it has
-
-        var.y = var.ymix * np.vstack(np.sum(var.y[:, atm.gas_indx], axis=1))
-
+        condensed = excess * steps / (1.0 + steps)  # below 0 where the condensate evaporates
+        condensed[top + 1 :] = np.minimum(condensed[top + 1 :], 0.0)
+        condensed = np.maximum(condensed, -var.ymix[:, solid])  # no more than there is
+        var.ymix[:, vapour] -= condensed
+        var.ymix[:, solid] += condensed
+        var.y = var.ymix * np.sum(var.y[:, atm.gas_indx], axis=1)[:, None]
         return var
 
 
