@@ -49,20 +49,22 @@ The physics described in the Methods pages maps onto the source code, located in
 | `store.py` | `Variables`, `AtmData`, `Parameters` containers for state, atmospheric structure, and numerical counters |
 | `build_atm.py` | `InitialAbun` (initial mixing ratios, FastChem equilibrium, cold-trap setup) and `Atm` (T–P, $K_{zz}$, scale heights, molecular diffusion $D_{zz}$, settling, saturation pressures) |
 | `make_chem_funs.py` | Parses the network file and **generates** `chem_funs.py` (the `chemdf` source term, the `Gibbs` reversal function, and the analytic Jacobians) |
-| `op.py` | `ReadRate` (rate constants and cross sections), `Integration` (time stepping, condensation), `ODESolver`/`Ros2` (transport discretization, radiative transfer, photolysis, banded solve), `Output` (plots and saving) |
+| `op.py` | `ReadRate` (rate constants and cross sections), `Integration` (time stepping, condensation), `ODESolver`/`Ros2` (transport discretization, radiative transfer, photolysis, step control), `Output` (plots and saving) |
+| `linear_solve.py` | `LinearSolve`: the linear systems of one step, with a check of each equation |
 | `agni.py` | Optional coupling to the AGNI radiative–convective solver for self-consistent $T(p)$ (post-2021 addition; off by default) |
 | `phy_const.py`, `paths.py`, `logs.py` | Physical constants (cgs), path resolution, logging |
 
 ## Model pages
 
 1. [Basic equations and numerics](basic_equations.md)
-2. [Boundary conditions](boundary_conditions.md)
-3. [Chemical networks](chemical_networks.md)
-4. [Computing photochemistry](photochemistry.md)
-5. [Temperature-dependent UV cross sections](uv_cross_sections.md)
-6. [Condensation and rainout](condensation.md)
-7. [Chemistry of Ti and V compounds](titanium_vanadium.md)
-8. [Photochemical haze precursors](haze_precursors.md)
+2. [Time steps and the linear solve](time_steps.md)
+3. [Boundary conditions](boundary_conditions.md)
+4. [Chemical networks](chemical_networks.md)
+5. [Computing photochemistry](photochemistry.md)
+6. [Temperature-dependent UV cross sections](uv_cross_sections.md)
+7. [Condensation and rainout](condensation.md)
+8. [Chemistry of Ti and V compounds](titanium_vanadium.md)
+9. [Photochemical haze precursors](haze_precursors.md)
 
 [^cite-tsai2017]: S.-M. Tsai, J. R. Lyons, L. Grosheintz, P. B. Rimmer, D. Kitzmann, K. Heng, *[VULCAN: An Open-source, Validated Chemical Kinetics Python Code for Exoplanetary Atmospheres](https://doi.org/10.3847/1538-4365/228/2/20)*, The Astrophysical Journal Supplement Series, 228, 20, 2017. [SciX](https://scixplorer.org/abs/2017ApJS..228...20T/abstract).
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).

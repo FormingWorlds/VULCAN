@@ -100,8 +100,8 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `dbin1` | `0.1` | Wavelength bin width (nm) below `dbin_12trans`. |
 | `dbin2` | `2.0` | Wavelength bin width (nm) above `dbin_12trans`. |
 | `dbin_12trans` | `240.0` | Wavelength (nm) where the bin width switches from `dbin1` to `dbin2`. |
-| `ini_update_photo_frq` | `100` | Initial step interval for recomputing the actinic flux/optical depth. |
-| `final_update_photo_frq` | `5` | Step interval near convergence. |
+| `ini_update_photo_frq` | `1` | Initial step interval for recomputing the actinic flux/optical depth. |
+| `final_update_photo_frq` | `1` | Step interval near convergence. With a value above 1 for these 2, the end state can belong to old light, see [time steps](../Explanations/time_steps.md#light-and-layer-heights). |
 
 ---
 
@@ -118,7 +118,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `const_vz` | `0.0` | Constant vertical velocity (cm s$^{-1}$) when `vz_prof='const'`. |
 | `use_moldiff` | `True` | Include molecular + thermal diffusion. |
 | `use_vm_mol` | `False` | Upwind molecular-diffusion scheme -- **under development, must stay `False`** (raises an error otherwise). |
-| `update_frq` | `100` | Step interval for updating mean molecular weight and layer thicknesses. |
+| `update_frq` | `1` | Step interval for updating mean molecular weight and layer thicknesses. |
 
 !!! warning "`const_Kzz` only applies with `Kzz_prof = 'const'`"
     Under the default `Kzz_prof = 'file'`, the value comes from `atm_file` and `const_Kzz` is
@@ -201,14 +201,14 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `runtime` | `1e22` | Maximum simulated time (s). |
 | `count_min`, `count_max` | `120`, `30000` | Minimum/maximum number of steps. |
 | `rtol` | `0.25` | Relative tolerance controlling Rosenbrock step size. |
-| `use_adapt_rtol` | `True` | Adapt `rtol` from element loss during the run. |
+| `use_adapt_rtol` | `True` | Reduce `rtol` when `atom_loss` passes 5e-4, 1e-3, 2e-3 and so on. |
 | `rtol_min`, `rtol_max` | `0.02`, `2.5` | Bounds for the adaptive `rtol`. |
 | `post_conden_rtol` | `0.1` | `rtol` used after condensable species are fixed. |
 | `atol` | `1e-1` | Absolute number-density floor for error control. |
 | `mtol` | `1e-22` | Minimum mixing ratio considered. |
 | `mtol_conv` | `1e-20` | Minimum mixing ratio considered for convergence. |
 | `pos_cut`, `nega_cut` | `0`, `-1.0` | Clipping thresholds for small/negative number densities. |
-| `loss_eps` | `1e-1` | Per-step element-conservation tolerance (steps exceeding it are rejected). |
+| `loss_eps` | `1e-6` | Largest fraction of the atoms of an element in the column that a step can lose or make. A step above it is rejected, and the next step is set so that it stays below it. |
 
 ---
 

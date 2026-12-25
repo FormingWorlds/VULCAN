@@ -1,0 +1,77 @@
+# Time steps and the linear solve
+
+How does VULCAN make sure that each gas is right after a time step, also a gas with 1 molecule per cm$^3$ in air of 10$^{21}$ molecules per cm$^3$?
+
+Each step solves 2 linear systems. VULCAN solves them in a way that gives each gas an error that is small compared with its own density, and then it checks the result. A step counts only when the solve is accurate, the time step is short enough, and the column keeps the atoms of each element. If a test fails, VULCAN goes back and takes a shorter step.
+
+The method itself, with its 2 stages, is on the page [basic equations](basic_equations.md#time-integration).
+
+## Why a rare gas needs a special solve
+
+A step solves $A\,x = b$. The matrix $A = I/(\gamma\,\Delta t) - J$ of Eq. (6) in [basic equations](basic_equations.md#time-integration) has a row and a column for each gas in each layer. $I$ is the unit matrix, $\Delta t$ the time step in s, $\gamma = 1 + 1/\sqrt{2}$, and $J$ the Jacobian in s$^{-1}$: how the net production of one gas changes with the density of another. The unknown $x$ is the change of each density in cm$^{-3}$.
+
+The computer solves this system by elimination: it divides by one entry of the matrix after the other. These entries are the pivots. The usual rule takes the largest entry of a column as the pivot and exchanges rows to get it. That rule compares entries that belong to different gases. In a deep, hot layer one row holds rates of water, with 10$^{21}$ molecules per cm$^3$, and another row those of HC$_3$N, with about 1 molecule per cm$^3$. Numbers in the computer have 16 digits. The round-off of the water rates is then larger than the whole density of HC$_3$N, and each exchange can carry it into the row of HC$_3$N.
+
+VULCAN therefore takes the entries on the diagonal of the matrix as pivots and exchanges no rows. The size of such a pivot belongs to the gas itself. If all densities of one gas had another unit, each step of the elimination would scale with it, so the error of a gas follows its own density.
+
+Without the exchange a pivot can be small by accident, and a division by a small number loses digits. VULCAN repairs this with one correction. It inserts the solution into the equations, solves the same system again for what is left over, and adds the result. Higham (1991)[^cite-higham1991] shows that one such correction brings the error of each equation down to round-off if the first solution is not too poor.
+
+**Example.** The [first case](../Validation/rare_gases.md#a-rare-gas-in-steam-has-the-exact-solution) of the validation page takes a layer at 65 bar with 57 % water and a step of 100 s. With row exchange, one gas with less than 1 molecule per cm$^3$ changes by more than 1000 times its density too much. With the diagonal as pivots, the error of every gas is below 10$^{-9}$ of its density.
+
+## How the solve is checked
+
+No theorem rules out a small pivot, so VULCAN checks every solution. It computes for the equation of each gas in each layer how well the 2 sides agree, compared with the largest terms in that equation:
+
+$$r_{\text{k}} = \frac{\left|b - A x\right|_{\text{k}}}{\left(|A|\,|x| + |b| + a\right)_{\text{k}}} \tag{1}$$
+
+Here k numbers the equations, $|A|$ holds the absolute values of the entries, and $a$ is the term that a density of `atol` (0.1 cm$^{-3}$) would give. Terms below $a$ do not matter for the result.
+
+- $r_{\text{k}}$ at most 10$^{-12}$ for all equations: the solution counts.
+- Larger: VULCAN solves the system again with row exchange, keeps that solution if it passes the same test, and writes a warning.
+- Both too large: the step is refused, and VULCAN tries again with half the time step.
+
+The output file counts the last 2 cases as `linear_solve_repeats` and `steps_refused_by_solve`. Both are 0 in all columns of the validation page.
+
+## How the atoms are counted
+
+Chemistry moves atoms between gases and mixing moves gases between layers, but the number of atoms of an element in a closed column stays the same. VULCAN uses this as a test of each step. It counts the atoms of element a above 1 cm$^2$ of the surface:
+
+$$C_{\text{a}} = \sum_{\text{j}} w_{\text{j}} \sum_{\text{i}} N_{\text{a,i}}\, n_{\text{i,j}} \tag{2}$$
+
+$n_{\text{i,j}}$ is the density of gas i in layer j in cm$^{-3}$, $N_{\text{a,i}}$ the number of atoms of element a in one molecule, and $w_{\text{j}}$ the height in cm that the [transport equations](basic_equations.md#the-molecular-flux-at-an-interface) give layer j. These heights matter: when gas moves from a thin layer to a thick one, its density changes by different amounts in the 2 layers, and only the sum with the heights stays the same.
+
+Atoms that enter or leave through the 2 ends of the column are booked separately. These are the fluxes at the bottom and the top, deposition, escape, and a surface that holds the mixing ratio of a gas. The rest of the change is an error, and VULCAN divides it by $C_{\text{a}}$ plus the atoms of a gas with the density `atol`. The added term lets a column run that has no atoms of an element.
+
+Why does a correct solve lose atoms at all? The production and loss rates of a gas nearly cancel, and only the term $I/(\gamma\,\Delta t)$ of the matrix holds the atoms. A long step makes this term small compared with the rates, so the round-off of the rates weighs more. In the run of [HD 189733 b](../Validation/hd189733b.md) a step of 5×10$^3$ s loses about 6×10$^{-10}$ of the atoms, and a step of 10$^8$ s about 7×10$^{-6}$.
+
+The limit is `loss_eps`, 10$^{-6}$ of the atoms per step. It also sets the length of the next step: a step that loses 4 times less than the limit lets the next one grow by at most $0.9\sqrt{4} = 1.8$, in the same way as the error of the time step does. The output variable `atom_loss` adds up all steps of the run.
+
+## What happens to a step
+
+After each step VULCAN sets negative densities to 0. Then it repeats the step with half the time step if one of these is true:
+
+- **The linear solve** was refused.
+- **The error of the time step** is above `rtol`.
+- **The atoms** of an element changed by `loss_eps` or more. This includes the atoms that appear when a negative density becomes 0.
+
+The repeated step starts again from the densities and mixing ratios before it.
+
+At the smallest time step `dt_min` the step cannot become shorter. VULCAN then keeps the step if only its error is above `rtol`, and writes a warning. If the solve was refused or atoms were lost, the run stops with a message, because the result would be wrong.
+
+## Light and layer heights
+
+The rate of a photolysis reaction depends on the light in a layer, and the light depends on the gases above it. The height of a layer depends on the mean molar mass of its gas. VULCAN renews both after each step (`ini_update_photo_frq`, `final_update_photo_frq` and `update_frq` are 1).
+
+A larger number saves some time per step, but it counts steps, not seconds. Near the steady state one step can last 10$^6$ s, so 100 steps with the same light can be longer than the whole evolution before. The run then ends in a state that belongs to old light.
+
+## When to distrust a result
+
+- **A density below `atol`** (0.1 cm$^{-3}$) has no guaranteed accuracy.
+- **`atom_loss` above 10$^{-4}$** for an element means that the run took many steps after its steady state. Look at the time and the number of steps.
+- **The run ended at a limit** (`end_case` 2, 3 or 4): it has no steady state.
+- **A gas swings.** In some cold columns the sulfur gases rise and fall for a very long time. Long steps can damp such a swing. To test a steady state, start again from it with short steps (`dt_max` = 10$^3$ s) and see if it stays.
+- **Hot planets with strong ultraviolet light.** After each step VULCAN sets the total density of each layer back to its hydrostatic value. In the upper atmosphere of HD 189733 b the end state then depends on the length of the steps, see the known limit on the page [HD 189733 b](../Validation/hd189733b.md).
+
+**Where this is checked.** [Rare gases and long runs](../Validation/rare_gases.md) and [HD 189733 b](../Validation/hd189733b.md).
+
+[^cite-higham1991]: N. J. Higham, *[Iterative refinement enhances the stability of QR factorization methods for solving linear equations](https://doi.org/10.1007/BF01933262)*, BIT Numerical Mathematics, 31, 447-468, 1991.

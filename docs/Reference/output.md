@@ -104,7 +104,7 @@ source term that VULCAN integrates.
 | `atom` | atom | | Element names. |
 | `atom_initial` | atom | cm-3 | Initial element number density, summed over layers. |
 | `atom_sum` | atom | cm-3 | Final element number density, summed over layers. |
-| `atom_loss` | atom | 1 | Fractional change, (`atom_sum` − `atom_initial`) / `atom_initial`. |
+| `atom_loss` | atom | 1 | Fraction of the atoms in the column that the steps of the run lost or made in total, with the layer heights as weights; positive when atoms were made. Fluxes through the ends of the column do not count. See [time steps](../Explanations/time_steps.md#how-the-atoms-are-counted). |
 | `atom_conden` | atom | cm-3 | Element number density in condensates. |
 
 ### Global attributes
@@ -118,6 +118,8 @@ source term that VULCAN integrates.
 | `end_case`, `termination` | How the run ended: 1 converged, 2 `runtime` limit, 3 `count_max` limit, 4 `agni_max_calls` reached with the temperature still changing. |
 | `climate_updates`, `climate_max_rel_dT` | Number of climate updates, and $\max \lvert \Delta T \rvert / T$ of each (the second only when there was one). |
 | `steps`, `model_time_s`, `dt_s` | Number of steps, final model time and step size. |
+| `linear_solve_repeats` | Linear solves that were repeated with row exchange, see [time steps](../Explanations/time_steps.md#how-the-solve-is-checked). |
+| `steps_refused_by_solve` | Steps that were repeated because the linear system had no accurate solution. |
 | `longdy`, `longdydt` | Final values of the convergence measures. |
 | `wall_time_s` | Wall-clock run time. |
 | `Rp`, `gs`, `r_star`, `orbit_radius`, `sl_angle`, `f_diurnal`, `nz`, `P_b`, `P_t` | Planet, star and grid configuration values, in the units of `Config`. |
@@ -126,6 +128,6 @@ source term that VULCAN integrates.
 The full configuration is written separately to `vulcan_cfg.txt`.
 
 !!! note "Consistency of rate coefficients"
-    Photolysis rate coefficients are only updated every `final_update_photo_frq` steps, so
-    they can lag the final abundances by a few steps. With a climate model, every climate
+    The photolysis rate coefficients belong to the composition at the start of the last step. With
+    `final_update_photo_frq` above 1 they can be older. With a climate model, every climate
     update re-evaluates the rate coefficients at the new temperature.

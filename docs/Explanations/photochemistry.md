@@ -71,8 +71,9 @@ the longer wavelengths (Appendix B of Tsai et al. (2021) gives the resolution er
 
 Each computed branch rate is multiplied by `f_diurnal`, the diurnal-averaging factor
 (`1.0` for a tidally locked planet, `0.5` for a rotating planet such as Earth). The actinic
-flux is recomputed periodically rather than every step: every `ini_update_photo_frq` steps
-initially, switching to `final_update_photo_frq` once the solution is near convergence.
+flux is recomputed every `ini_update_photo_frq` steps, and every `final_update_photo_frq` steps
+once the solution is near convergence. Both are 1: with fewer updates the run can end in a state
+that belongs to old light, see [time steps](time_steps.md#light-and-layer-heights).
 
 ### Relevant parameters
 
