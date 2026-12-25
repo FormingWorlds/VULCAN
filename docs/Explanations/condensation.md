@@ -125,8 +125,8 @@ sinks, the gas above then takes the ratio of the highest held layer, one layer b
 
 - **Saturated** means the state before the relaxation of that step. A relaxation that is fast compared with the time step puts all layers of the cloud at
   saturation, where shifts far below 1 % would select the layer. Before it, the trap is usually above saturation, because mixing brings gas in from richer layers.
-- **The held amounts** are those after the relaxation, so the excess gas of that step is in the condensate. The held gas is at saturation only
-  if the time step is much longer than the relaxation time.
+- **The held amounts** are those after the relaxation, which moves the fraction $a/(1+a)$ of the excess gas to the condensate, with $a$ the time step divided by
+  the relaxation time. The held gas is at saturation only if the time step is much longer than the relaxation time.
 - **A layer below saturation between 2 saturated layers** does not count. A warm one has a large ratio and is not the trap. The coldest one can be
   slightly below saturation, for example when the time step comes near the mixing time of a layer. The trap is then the saturated layer with the
   next smallest ratio. If this layer is higher up, the coldest layer is held, and it still limits the gas above. If it is lower down, the coldest

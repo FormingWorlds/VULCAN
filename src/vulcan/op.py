@@ -1013,8 +1013,9 @@ class Integration(object):
     Notes
     -----
     `Config.fix_species` holds the densities `var.fix_y` [cm-3] of the first condensation step after
-    `stop_conden_time`, recorded after the relaxation (`Config.use_relax`), so that the excess gas
-    of that step is in the condensate. The cold trap comes from the densities before it.
+    `stop_conden_time`, recorded after the relaxation (`Config.use_relax`), which moves the excess
+    gas to the condensate, all of it only in a step much longer than the relaxation time. The cold
+    trap comes from the densities before the relaxation.
     """
 
     def __init__(self, odesolver, output, vulcan_cfg: Config):
