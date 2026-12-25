@@ -67,6 +67,10 @@ CONDENSING = dict(use_condense=True, condense_sp=['H2O'], stop_conden_time=-1.0)
         (dict(CONDENSING, use_relax=['H2O_l_s']), "use_relax has 'H2O_l_s'"),
         (dict(CONDENSING, use_relax=['H2O', 'NH3']), "use_relax has 'NH3'"),
         (
+            dict(CONDENSING, use_relax=['H2O'], use_moldiff=False),
+            'use_relax needs use_moldiff = True',
+        ),
+        (
             dict(CONDENSING, fix_species=['H2O', 'CO'], fix_species_from_coldtrap_lev=True),
             "fix_species has 'CO'",
         ),
@@ -76,6 +80,7 @@ CONDENSING = dict(use_condense=True, condense_sp=['H2O'], stop_conden_time=-1.0)
         'relaxed-S8',
         'relaxed-ice',
         'relaxed-without-saturation',
+        'relaxed-without-diffusion',
         'fixed-without-saturation',
     ],
 )
@@ -104,7 +109,7 @@ def test_a_run_with_unusable_condensation_settings_keeps_the_old_output(
         dict(FALLING, non_gas_sp=[]),
         dict(use_relax=['S8'], fix_species=['CO'], fix_species_from_coldtrap_lev=True),
         dict(CONDENSING, condense_sp=['H2O', 'NH3'], use_relax=['H2O', 'NH3']),
-        dict(CONDENSING, fix_species=['CO']),
+        dict(CONDENSING, fix_species=['CO'], use_moldiff=False),
         dict(
             CONDENSING,
             non_gas_sp=['H2O_l_s'],
