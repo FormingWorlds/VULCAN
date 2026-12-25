@@ -1246,25 +1246,6 @@ def test_a_step_rejected_at_dt_min_keeps_its_composition_and_its_time(smallest_s
     assert 'smallest time step kept' in caplog.text
 
 
-def test_negative_densities_at_dt_min_become_zero(smallest_step, monkeypatch):
-    """A negative density that `clip` leaves is set to 0, and its atoms count as a gain."""
-    cfg, var, atm, para, solver = smallest_step
-    helium, step = spec_list.index('He'), type(solver).solver
-
-    def with_a_negative_density(self, var, atm, para):
-        step(self, var, atm, para)
-        var.y[3, helium] = -5.0
-        var.ymix = var.y / var.y.sum(axis=1, keepdims=True)
-        return var, para
-
-    monkeypatch.setattr(op.Ros2, 'solver', with_a_negative_density)
-    cfg.nega_cut = -1.0
-    solver.mtol = -np.inf  # `clip` leaves the value of -5
-    solver.one_step(var, atm, para)
-    assert not np.any([var.y[3, helium], var.ymix[3, helium]])
-    assert para.nega_count == 1
-
-
 def test_a_step_at_dt_min_that_loses_atoms_stops_the_run(smallest_step, monkeypatch):
     """No smaller step can keep the atoms, so the run stops with the size of the loss."""
     cfg, var, atm, para, solver = smallest_step

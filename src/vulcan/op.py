@@ -4634,7 +4634,7 @@ class ODESolver(object):
         Reject the step: count the reason, restore the state and reduce the time step.
 
         The time step is multiplied by `Config.dt_var_min`. If it would fall below
-        `Config.dt_min`, the state is left as it is for `keep_smallest_step`.
+        `Config.dt_min`, the state is left as it is for `check_smallest_step`.
 
         Parameters
         ----------
@@ -4679,19 +4679,16 @@ class ODESolver(object):
         self.reset_y(var, dt_reduc=self.cfg.dt_var_min)
         return False
 
-    def keep_smallest_step(self, var, atm, para):
+    def check_smallest_step(self, var, para):
         """
-        Take a step that was rejected at the smallest time step, with its composition and time.
+        Warn that a step rejected at the smallest time step is kept, or stop the run.
 
-        Only its truncation error may be too large: negative densities become 0, and the linear
-        solve and the atoms of the column must fulfil their limits.
+        Such a step can only be kept when its truncation error alone is too large.
 
         Parameters
         ----------
         var : store.Variables
-            Updates `y` [cm-3], `ymix`, `atom_sum` and `atom_loss`.
-        atm : store.AtmData
-            Atmospheric structure.
+            Reads `t` and `dt` [s], `atom_loss` and `atom_loss_prev`.
         para : store.Parameters
             Reads `delta`.
 
@@ -4701,7 +4698,6 @@ class ODESolver(object):
             If the linear solve was refused, or if the step changes the atoms of an element in
             the column by `Config.loss_eps` or more.
         """
-        self.clip(var, para, atm, pos_cut=self.cfg.pos_cut, nega_cut=-np.inf)
         lost = self.step_loss(var)
         if not (np.isfinite(para.delta) and lost < self.cfg.loss_eps):
             raise RuntimeError(
@@ -5641,7 +5637,7 @@ class Ros2(ODESolver):
         Take solver steps until one is accepted.
 
         After each step, `clip` cleans the densities. The loop ends when `step_ok` accepts the
-        step, or with `keep_smallest_step` when `step_reject` reaches `Config.dt_min`; otherwise
+        step, or with `check_smallest_step` when `step_reject` reaches `Config.dt_min`; otherwise
         the step is repeated with a smaller time step.
 
         Parameters
@@ -5674,7 +5670,7 @@ class Ros2(ODESolver):
             if self.step_ok(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
                 break
             elif self.step_reject(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
-                self.keep_smallest_step(var, atm, para)
+                self.check_smallest_step(var, para)
                 break
 
         return var, para
