@@ -1083,6 +1083,19 @@ def test_electrons_never_get_a_negative_density(mixed_state, monkeypatch):
     assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=np.inf)
 
 
+def test_mixing_ratios_are_fractions_of_the_gas_without_the_condensate(mixed_state):
+    """With `non_gas_sp`, the ratios of the gases of a layer add up to 1 and exclude the cloud."""
+    cfg, var, atm, para = mixed_state
+    cloud = spec_list.index('H2O')
+    cfg.non_gas_sp, atm.gas_indx = ['H2O'], np.delete(np.arange(ni), cloud)
+    var.dt = 1e-3
+    op.Ros2(cfg).solver(var, atm, para)
+    assert var.ymix[:, atm.gas_indx].sum(axis=1) == pytest.approx(1, rel=1e-13)
+    gas = var.y.sum(axis=1) - var.y[:, cloud]
+    assert np.all(var.y[:, cloud] > 1e-3 * gas)
+    assert var.ymix[:, cloud] == pytest.approx(var.y[:, cloud] / gas, rel=1e-10)
+
+
 @pytest.mark.parametrize('trap', [None, 0, 3], ids=['whole-column', 'no-trap', 'trap'])
 @pytest.mark.parametrize('started', [False, True])
 def test_atoms_of_a_held_gas_are_not_counted(mixed_state, started, trap):
