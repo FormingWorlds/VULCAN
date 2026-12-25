@@ -176,12 +176,6 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     # create atmosphere object
     make_atm = build_atm.Atm(vulcan_cfg)
 
-    # for plotting and printing
-    output = op.Output(vulcan_cfg)
-
-    # write config to disk
-    vulcan_cfg.write_file()
-
     # construct pico
     data_atm = make_atm.f_pico(data_atm)
 
@@ -219,6 +213,15 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     # storing the initial total number of atmos
     data_var = ini_abun.ele_sum(data_var)
 
+    # layers of held water; a wrong cloud stops the run before `Output` deletes old results
+    clouds = op.held_clouds(vulcan_cfg, data_var, data_atm)
+
+    # for plotting and printing
+    output = op.Output(vulcan_cfg)
+
+    # write config to disk
+    vulcan_cfg.write_file()
+
     # calculating mean molecular weight, dz, and dzi and plotting TP
     data_atm = make_atm.f_mu_dz(data_var, data_atm, output)
 
@@ -230,8 +233,7 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
 
     # setting the numerical solver to the desinated one in vulcan_cfg
     solver = op.Ros2(vulcan_cfg)
-    if vulcan_cfg.hold_water_clouds:
-        solver.hold_water(data_var, data_atm)
+    solver.hold_water(clouds, data_var, data_atm)
 
     # Setting up for photo chemistry
     if vulcan_cfg.use_photo:

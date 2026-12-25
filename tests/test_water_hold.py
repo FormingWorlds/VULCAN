@@ -85,8 +85,7 @@ def _start(tmp_path, water=_water_profile, dry=DRY, chemistry=False, **settings)
     atm = make_atm.f_mu_dz(var, atm, output)
     solver = op.Ros2(cfg)
     solver.naming_solver(para)
-    if cfg.hold_water_clouds:
-        solver.hold_water(var, atm)
+    solver.hold_water(op.held_clouds(cfg, var, atm), var, atm)
     return op.Integration(solver, output, cfg), solver, var, atm, para, make_atm
 
 
@@ -306,8 +305,8 @@ def test_water_above_the_trap_falls_by_the_flux_that_leaves_the_column(
 
     Reference: the steady solution x(p) = x_trap - F H k_B T / K (1 / p - 1 / p_trap) of the
     diffusion equation in an isothermal column with scale height H. The run starts with 2 times
-    too much water above the trap. A cloud held 1 layer too low or too high gives another
-    x_trap, and a free cloud fills the column with the deep water.
+    too much water above the trap. A trap 1 layer too low or too high gives another x_trap, and
+    a free cloud fills the column with the deep water.
     """
     flux = 1.5e14  # water that leaves through the top [cm-2 s-1]
 
@@ -331,7 +330,7 @@ def test_water_above_the_trap_falls_by_the_flux_that_leaves_the_column(
     np.testing.assert_allclose(x[trap:], law, rtol=0.01)
     np.testing.assert_allclose(x[cloud], _water_profile(p)[cloud], rtol=1e-6)
     others = {
-        f'cloud 1 layer too {name}': steady([(CLOUD[0], 0.99 * P_LAYERS[trap + shift])])[0]
+        f'trap 1 layer too {name}': steady([(CLOUD[0], 0.99 * P_LAYERS[trap + shift])])[0]
         for name, shift in (('low', -1), ('high', 1))
     }
     others['no held water'] = steady([])[0]
@@ -395,9 +394,9 @@ def test_a_held_cloud_keeps_the_columns_and_the_ratios_of_the_dry_gases(
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(8.4, 4.6))
-        for (dt, run), marker in zip(runs.items(), ('o-', 's--')):
+        for (dt, run), marker, first in zip(runs.items(), ('o-', 's--'), (0, 2)):
             label = f'held, steps to {dt:.0e} s'
-            ax.semilogy(run[2], p / 1e6, marker, ms=3.5, markevery=2, label=label)
+            ax.semilogy(run[2], p / 1e6, marker, ms=3.5, markevery=(first, 4), label=label)
         ax.semilogy(lost, p / 1e6, '-.', label='without the dry mixing law')
         ax.axhline(CLOUD[0] / 1e6, color='0.55', lw=0.8, label='cloud base and trap')
         ax.axhline(CLOUD[1] / 1e6, color='0.55', lw=0.8)
@@ -680,7 +679,7 @@ def test_a_run_stops_when_the_gas_below_the_cloud_turns_to_steam(tmp_path):
     column = _start(tmp_path, lambda p: _water_profile(p, deep=0.895), use_botflux=True)
     _, solver, var, atm, _, _ = column
     _one_step(column, 1.0)
-    atm.bot_flux[H2O] = 0.02 * _columns(var.y, atm)[H2O] / 1e8  # [cm-2 s-1]
+    atm.bot_flux[H2O] = 0.2 * _columns(var.y, atm)[H2O] / 1e8  # [cm-2 s-1]
     atm.Kzz[: solver.water_hold.below[0]] = 1e10
     with pytest.raises(RuntimeError, match='below a held cloud has more than 90% of water'):
         for _ in range(20):
@@ -837,12 +836,12 @@ def test_a_cloud_in_the_lowest_layer_is_not_held(tmp_path, caplog, base):
 
 def test_a_network_without_water_is_refused(tmp_path, monkeypatch):
     """The rule needs H2O among the species."""
-    _, solver, var, atm, _, _ = _start(tmp_path)
-    held = solver.water_hold
+    integ, _, var, atm, _, _ = _start(tmp_path)
     monkeypatch.setattr(op, 'species', ['steam' if sp == 'H2O' else sp for sp in spec_list])
     with pytest.raises(ValueError, match='needs H2O in the network'):
-        solver.hold_water(var, atm)
-    assert solver.water_hold is held
+        op.held_clouds(integ.cfg, var, atm)
+    integ.cfg.hold_water_clouds = []
+    assert op.held_clouds(integ.cfg, var, atm) == []
 
 
 CONDENSING = {'use_condense': True, 'condense_sp': ['H2O']}

@@ -13,9 +13,10 @@ Two rules keep the budget of every element closed:
 1. The layer below the cloud pays for the water that the held layers lose or gain by chemistry
    and transport, in the same step. Mixing through the cloud base cancels in this sum: the
    vapour that rises falls back as rain.
-2. Inside the cloud every other species mixes by its ratio to the dry gas,
+2. Inside the cloud every other species, gas or particle, mixes by its ratio to the dry gas,
    flux = -(K_zz + D) (n - n_w) d[n_i / (n - n_w)] / dz, so that no dry gas flows
-   down out of the layers from which the water rained out.
+   down out of the layers from which the water rained out. The parts of the molecular flux that
+   gravity and the temperature gradient drive, and the fall of particles, stay as they are.
 
 Units are cgs. Index 0 of the vertical axis is the bottom layer.
 """
@@ -36,8 +37,10 @@ MAX_PRESSURE = 1e30
 # Largest water mixing ratio of a held layer or of the layer below the cloud. The rain carries
 # 1 / (1 - x) times the water that eddies mix up: 10 times at this limit.
 MAX_WATER = 0.9
-# Largest relative error of the H and O columns [molecules cm-2] over a run
+# Largest sum of the budget errors of all steps, relative to the H and O columns at the start
 MAX_DRIFT = 1e-6
+# Relative tolerance of the pressures of a cloud: the grid misses `P_b` and `P_t` by round-off
+P_ROUND = 1e-9
 # Relative change of the water below the clouds from which `WaterHold.report` warns
 WARN_CHANGE = 0.1
 
@@ -50,7 +53,7 @@ def check_hold_config(vulcan_cfg: Config, coupled: bool = False) -> None:
     ----------
     vulcan_cfg : Config
         Run configuration; reads `hold_water_clouds`, `use_vm_mol`, `use_vz`, `vz_prof`,
-        `const_vz`, `use_condense`, `condense_sp` and `fix_species`.
+        `const_vz`, `non_gas_sp`, `use_condense`, `condense_sp` and `fix_species`.
     coupled : bool
         Whether a climate model updates the temperature during the run.
 
@@ -59,7 +62,8 @@ def check_hold_config(vulcan_cfg: Config, coupled: bool = False) -> None:
     ValueError
         If `hold_water_clouds` is not a list of pairs of pressures between 0 and `MAX_PRESSURE`
         with the base first; or if it is combined with a climate update, a vertical wind, the
-        upwind scheme for molecular diffusion, water that condenses in VULCAN, or `fix_species`.
+        upwind scheme for molecular diffusion, H2O that is no gas or condenses in VULCAN, or
+        `fix_species`.
     """
     clouds = vulcan_cfg.hold_water_clouds
     if not isinstance(clouds, (list, tuple)):
@@ -86,6 +90,7 @@ def check_hold_config(vulcan_cfg: Config, coupled: bool = False) -> None:
         (coupled, 'a climate update, which moves the cloud'),
         (wind, 'a vertical wind (use_vz), which carries water through the cloud'),
         (vulcan_cfg.use_vm_mol, 'use_vm_mol'),
+        ('H2O' in vulcan_cfg.non_gas_sp, 'H2O in non_gas_sp'),
         (condensing, 'H2O in condense_sp'),
         (vulcan_cfg.use_condense and vulcan_cfg.fix_species, 'fix_species'),
     ):
@@ -137,12 +142,12 @@ def cloud_layers(clouds, pco, x_water) -> list[np.ndarray]:
     Raises
     ------
     ValueError
-        If a cloud covers no layer or leaves no free layer above the cloud below it; or if one
-        of its layers or the layer below it has more water than `MAX_WATER`.
+        If a cloud covers no layer or leaves no free layer above the cloud below it; or if the
+        water of one of its layers or of the layer below it is not between 0 and `MAX_WATER`.
     """
     layers = []
-    for base, trap in sorted(clouds, reverse=True):
-        held = np.flatnonzero((pco <= base) & (pco >= trap))
+    for base, trap in sorted(map(tuple, clouds), reverse=True):
+        held = np.flatnonzero((pco <= base * (1 + P_ROUND)) & (pco >= trap * (1 - P_ROUND)))
         name = f'cloud from {base:.3g} to {trap:.3g} dyn cm-2 of hold_water_clouds'
         if held.size == 0:
             raise ValueError(f'the {name} covers no layer')
@@ -151,10 +156,11 @@ def cloud_layers(clouds, pco, x_water) -> list[np.ndarray]:
             continue
         if layers and held[0] < layers[-1][-1] + 2:
             raise ValueError(f'the {name} has no free layer below it to take the rain')
-        if x_water[held[0] - 1 : held[-1] + 1].max() > MAX_WATER:
+        x = x_water[held[0] - 1 : held[-1] + 1]
+        if not np.all((x >= 0) & (x <= MAX_WATER)):
             raise ValueError(
-                f'the {name} has more than {MAX_WATER:.0%} of water: the flow of steam and '
-                'rain, not mixing, sets the gas there'
+                f'the {name} has more than {MAX_WATER:.0%} of water, or a wrong value: in steam '
+                'the flow of vapour and rain, not mixing, sets the gas'
             )
         layers.append(held)
     return layers
@@ -174,8 +180,9 @@ class WaterHold:
     ratio : list of np.ndarray
         Held mixing ratio of H2O in these layers.
     drift : np.ndarray
-        Change of the H and O columns [cm-2] that no boundary flux explains, over all
-        accepted steps.
+        Sizes of the changes of the H and O columns [cm-2] that no boundary flux explains,
+        added up over all accepted steps. The steps of `op.Ros2` that follow `restore` (fixed
+        bottom ratios, clipping, the step back to a fixed density) are not in it.
     """
 
     def __init__(self, clouds, var, atm, water, atoms, use_moldiff):
@@ -206,7 +213,7 @@ class WaterHold:
         self._step_drift = np.zeros(2)
 
     def _water_below(self, var, atm) -> float:
-        """Mean mixing ratio of H2O below the lowest cloud, weighted with the gas."""
+        """Mean mixing ratio of H2O below the lowest held cloud, weighted with the gas."""
         low = slice(0, self.below[0] + 1)
         gas = layer_heights(atm)[low] @ var.y[low][:, atm.gas_indx].sum(axis=1)
         return layer_heights(atm)[low] @ var.y[low, self.water] / gas
@@ -343,10 +350,10 @@ class WaterHold:
 
     def restore(self, sol, y, atm, gain):
         """
-        End a step: book the budget and set the held layers to their mixing ratios.
+        End a step: set the held layers to their mixing ratios and book the budget.
 
-        The difference, which comes from the density step of the previous step, goes to the
-        layer below the cloud.
+        Chemistry and transport change the dry gas of a held layer, so the water x / (1 - x)
+        n_dry that keeps the ratio x changes too. The layer below the cloud pays the difference.
 
         Parameters
         ----------
@@ -355,39 +362,51 @@ class WaterHold:
         y : np.ndarray
             Number densities at the start of the step, shape (nz, ni) [cm-3].
         atm : store.AtmData
-            Reads `dzi` [cm] and `n_0` [cm-3].
+            Reads `dzi` [cm] and `gas_indx`.
         gain : np.ndarray
             Molecules of each species that the boundary fluxes brought, shape (ni,) [cm-2].
         """
         heights = layer_heights(atm)
-        self._step_drift = (heights @ (sol - y) - gain) @ self.atoms
+        dry = sol[:, atm.gas_indx].sum(axis=1) - sol[:, self.water]
         for held, ratio in zip(self.clouds, self.ratio):
-            low, target = held[0] - 1, ratio * atm.n_0[held]
+            low, target = held[0] - 1, ratio / (1.0 - ratio) * dry[held]
             excess = heights[held] @ (sol[held, self.water] - target)
             sol[low, self.water] += excess / heights[low]
             sol[held, self.water] = target
+        self._step_drift = (heights @ (sol - y) - gain) @ self.atoms
 
-    def accept(self):
+    def accept(self, ymix):
         """
-        Add the budget of an accepted step.
+        Check an accepted step and add its budget.
+
+        Parameters
+        ----------
+        ymix : np.ndarray
+            Mixing ratios at the end of the step, shape (nz, ni).
 
         Raises
         ------
         RuntimeError
-            If the column of H or O drifted by more than `MAX_DRIFT` of its start value.
+            If the errors of the budget of H or O add up to more than `MAX_DRIFT` of the start
+            column, or if a layer below a cloud has more water than `MAX_WATER`.
         """
-        self.drift += self._step_drift
-        change = np.abs(self.drift) / self.start_column
-        if not np.all(change <= MAX_DRIFT):
+        self.drift += np.abs(self._step_drift)
+        if not np.all(self.drift <= MAX_DRIFT * self.start_column):
             raise RuntimeError(
                 'The steps with held water changed the columns of H and O by '
-                f'{change[0]:.1e} and {change[1]:.1e} of their start values '
+                f'{self.drift[0]:.1e} and {self.drift[1]:.1e} cm-2, of '
+                f'{self.start_column[0]:.1e} and {self.start_column[1]:.1e} cm-2 at the start '
                 f'(limit {MAX_DRIFT:.0e})'
+            )
+        if np.any(ymix[self.below, self.water] > MAX_WATER):
+            raise RuntimeError(
+                f'The layer below a held cloud has more than {MAX_WATER:.0%} of water: in steam '
+                'the flow of vapour and rain, not mixing, sets the gas'
             )
 
     def report(self, var, atm):
         """
-        Log how far the water below the lowest cloud is from its start, and warn above 10 %.
+        Log the water below the lowest held cloud, and warn when it changed by more than 10 %.
 
         Parameters
         ----------
@@ -395,17 +414,11 @@ class WaterHold:
             Final state; reads `y` [cm-3].
         atm : store.AtmData
             Reads `dzi` [cm] and `gas_indx`.
-
-        Returns
-        -------
-        float
-            Relative change of the mean mixing ratio of H2O below the lowest cloud.
         """
-        change = self._water_below(var, atm) / self.start_water - 1.0
-        level = logging.WARNING if abs(change) > WARN_CHANGE else logging.INFO
+        start, end = self.start_water, self._water_below(var, atm)
+        large = abs(end - start) > WARN_CHANGE * start
         log.log(
-            level,
-            f'Water held in {sum(map(len, self.clouds))} layers; the water below the lowest '
-            f'cloud changed by {change:+.1%}',
+            logging.WARNING if large else logging.INFO,
+            f'Water held in {sum(map(len, self.clouds))} layers; the mean mixing ratio of water '
+            f'below the lowest held cloud went from {start:.3e} to {end:.3e}',
         )
-        return change

@@ -2184,6 +2184,36 @@ class Integration(object):
         return var
 
 
+def held_clouds(cfg, var, atm):
+    """
+    Layers of the clouds in `Config.hold_water_clouds`.
+
+    Parameters
+    ----------
+    cfg : Config
+        Run configuration.
+    var : store.Variables
+        Start state; reads `ymix`.
+    atm : store.AtmData
+        Reads `pco` [dyn cm-2].
+
+    Returns
+    -------
+    list of np.ndarray
+        Indices of the held layers of each cloud, see `water_hold.cloud_layers`.
+
+    Raises
+    ------
+    ValueError
+        If the network has no H2O, or if `water_hold.cloud_layers` refuses a cloud.
+    """
+    if not cfg.hold_water_clouds:
+        return []
+    if 'H2O' not in species:
+        raise ValueError('hold_water_clouds needs H2O in the network')
+    return cloud_layers(cfg.hold_water_clouds, atm.pco, var.ymix[:, species.index('H2O')])
+
+
 class ODESolver(object):
     """
     Terms of the continuity equation dn/dt = P - L - dphi/dz and their Jacobians.
@@ -2220,27 +2250,21 @@ class ODESolver(object):
         )
         self.water_hold = None  # set by hold_water
 
-    def hold_water(self, var, atm):
+    def hold_water(self, clouds, var, atm):
         """
-        Hold the water of the clouds in `Config.hold_water_clouds` at its present mixing ratio.
+        Hold the water of the clouds at its present mixing ratio.
 
         Parameters
         ----------
+        clouds : list of np.ndarray
+            Layers of each cloud, from `held_clouds`; without a cloud, no water is held.
         var : store.Variables
             Start state; reads `y` [cm-3] and `ymix`.
         atm : store.AtmData
             Atmospheric structure.
-
-        Raises
-        ------
-        ValueError
-            If the network has no H2O, or if `water_hold.cloud_layers` refuses a cloud.
         """
-        if 'H2O' not in species:
-            raise ValueError('hold_water_clouds needs H2O in the network')
-        water = species.index('H2O')
-        clouds = cloud_layers(self.cfg.hold_water_clouds, atm.pco, var.ymix[:, water])
         if clouds:
+            water = species.index('H2O')
             atoms = [[compo[compo_row.index(sp)][el] for el in ('H', 'O')] for sp in species]
             atoms = np.array(atoms, dtype=float)
             self.water_hold = WaterHold(clouds, var, atm, water, atoms, self.cfg.use_moldiff)
@@ -5340,6 +5364,8 @@ class Ros2(ODESolver):
             )
 
         delta = np.amax(delta[sol > 0] / sol[sol > 0])
+        if hold is not None and np.any(sol[hold.below, hold.water] < self.cfg.nega_cut):
+            delta = np.inf  # `clip` would make up for the water that a layer cannot pay
 
         var.y = sol
 
@@ -5524,6 +5550,12 @@ class Ros2(ODESolver):
         -------
         tuple
             `(var, para)`.
+
+        Raises
+        ------
+        RuntimeError
+            If the layer below a held cloud cannot pay for the shortest time step, or if
+            `water_hold.WaterHold.accept` refuses the step.
         """
 
         while True:
@@ -5540,9 +5572,11 @@ class Ros2(ODESolver):
 
             if self.step_ok(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
                 if self.water_hold is not None:
-                    self.water_hold.accept()
+                    self.water_hold.accept(var.ymix)
                 break
             elif self.step_reject(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
+                if self.water_hold is not None and para.delta == np.inf:
+                    raise RuntimeError('The layer below a held cloud has no water left to pay')
                 break
 
         return var, para
