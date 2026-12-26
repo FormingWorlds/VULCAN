@@ -751,6 +751,17 @@ def test_a_refused_solve_does_not_count_as_a_layer_without_water(tmp_path, monke
     assert (len(answers), para.refused_count, para.delta_count) == (2, 1, 0)
 
 
+def test_the_smallest_step_that_overdraws_the_layer_below_stops_the_run(tmp_path):
+    """The layer has water at the start, and the step at `dt_min` needs 2 times as much."""
+    column = _start(tmp_path, **DRY_CLOUD, dt_min=1e6)
+    _, solver, var, atm, para, _ = column
+    low = solver.water_hold.below[0]
+    atm.top_flux[H2O] = -2.0 * layer_heights(atm)[low] * var.y[low, H2O] / 1e6  # [cm-2 s-1]
+    with pytest.raises(RuntimeError, match='below a held cloud has no water left'):
+        _one_step(column, 1e6)
+    assert (var.dt, para.refused_count, para.delta_count) == (1e6, 0, 1)
+
+
 def test_a_run_stops_when_the_layer_below_has_no_water_left(tmp_path):
     """No step is short enough once the supply is used up."""
     column = _start(tmp_path, **DRY_CLOUD, dt_min=1.0)
