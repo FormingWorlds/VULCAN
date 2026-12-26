@@ -223,12 +223,13 @@ def _published_hd189():
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_hd189733b_has_the_published_abundances_where_no_light_splits_h2(run, plot_of_run):
-    """13 gases of HD 189733 b agree with the published table deeper than 1 mbar within 0.05 dex.
+    """The gases of HD 189733 b agree with the published table deeper than 1 mbar within 0.05 dex.
 
     Reference: supplement of Tsai et al. (2021), https://doi.org/10.3847/1538-4357/ac29bc, 150
     layers, same network and setup. That code mixes mole fractions and sets each layer back to
     its density after the step. Where light splits H2, at lower pressures, this gives other
-    abundances, so the test does not use these layers.
+    abundances, so the test does not use these layers. In the deep layers, 11 of the 13 gases in
+    the table have a mixing ratio above 1e-10, the lowest one that counts.
     """
     published, table = _published_hd189()
     (col,) = run('hd189')
@@ -241,7 +242,7 @@ def test_hd189733b_has_the_published_abundances_where_no_light_splits_h2(run, pl
     deep = published >= 1e-3
     largest = {sp: np.abs(dex[deep]).max() for sp, dex in difference.items()}
     assert max(largest.values()) < 0.05, largest
-    assert sum(np.any(table[sp][deep] > 1e-10) for sp in table) >= 8
+    assert sum(np.any(table[sp][deep] > 1e-10) for sp in table) == 11
 
     def figure():
         import matplotlib.pyplot as plt
@@ -367,8 +368,8 @@ def test_the_solve_keeps_the_atoms_of_each_column(run, plot_of_run):
     counts = {}
     for name, col in zip(LABELS, run(*LABELS), strict=True):
         # the free steps of HD 189733 b exceed 1e9 s, where the round-off of the rates exceeds 1/dt;
-        # a refused solve counts twice, so at most 5 % of the steps are refused
-        assert col.poor_solves <= (0.1 * col.steps if name == 'hd189' else 0), name
+        # a refused solve counts twice, so at most 3 % of the steps are refused
+        assert col.poor_solves <= (0.06 * col.steps if name == 'hd189' else 0), name
         start, end = (_atoms_per_mass(col, x) for x in (col.x_start, col.x))
         second = {a: end[a] / start[a] - 1 for a in col.atom_loss}
         for count in (col.atom_loss, second):

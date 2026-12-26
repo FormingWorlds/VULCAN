@@ -311,8 +311,6 @@ def main(folder, *runs):
             dzi=atm.dzi,  # cm
             kzz=atm.Kzz,  # cm2 s-1
             split=var.k[4] * atm.M,  # s-1
-            # water to ice [cm-3 s-1], 0 in a network without ice
-            condenses=var.k[5] * var.y[:, -2] - var.k[6] * var.y[:, -1],
             kt=kb * atm.Tco[0],  # erg
             g=atm.gs,  # cm s-2
             top_flux=atm.top_flux,  # cm-2 s-1, below 0 for a loss

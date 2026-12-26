@@ -4985,9 +4985,8 @@ class Ros2(ODESolver):
         """
         layers, rho = np.arange(len(y)), (y * mass).sum(axis=1)[:, None]
         slope = source[:, None] * mass
-        slope[0] -= (
-            mass[0] * atm.bot_vdep / layer_heights(atm)[0]
-        )  # gas that goes to the ground
+        # gas that goes to the ground
+        slope[0] -= mass[0] * atm.bot_vdep / layer_heights(atm)[0]
         if reacting.any():
             # reactions keep the mass: the rows of the 2 groups give the same, with other signs
             inner = blocks[layers, :, layers]
@@ -5174,9 +5173,8 @@ class Ros2(ODESolver):
                     top = (
                         atm.conden_min_lev[sp] if self.cfg.fix_species_from_coldtrap_lev else nz
                     )
-                    held = slice(
-                        int(i in bottom), top
-                    )  # a fixed ratio holds in the lowest layer
+                    # in the lowest layer a fixed ratio holds
+                    held = slice(int(i in bottom), top)
                     sol[held, i] = var.fix_y[sp][held]
                     delta[:, i] = 0
 

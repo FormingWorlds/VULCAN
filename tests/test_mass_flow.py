@@ -20,7 +20,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 NZ = 8
 MASS = np.array([2.0, 1.0, 4.0, 18.0, 28.0, 98.0])  # g/mol; the last one is a condensate
 GAS, WATER, SOLID = [0, 1, 2, 3, 4], 3, 5
-COUNTS = np.tile([2.0, 1.0, 4.0, 18.0, 28.0, 0.0], (NZ, 1))  # g/mol of the gases that change
+GAS_MASS = np.tile([2.0, 1.0, 4.0, 18.0, 28.0, 0.0], (NZ, 1))  # g/mol of the gases that change
 TRACER = 2
 
 
@@ -59,7 +59,7 @@ def _wind_flux(y, atm):
     return np.maximum(atm.vz, 0)[:, None] * y[:-1] + np.minimum(atm.vz, 0)[:, None] * y[1:]
 
 
-def _net_mass(change, atm, mass=COUNTS):
+def _net_mass(change, atm, mass=GAS_MASS):
     """Mass that the gases of `mass` gain in each layer [g mol-1 cm-2 s-1]."""
     return layer_heights(atm) * (change * mass).sum(axis=1)
 
@@ -94,14 +94,14 @@ def test_no_layer_gains_mass(seed, speed, molecular, wind, source, held, trap):
     The product of the matrix with the densities is the added change.
     """
     atm, y = _column(seed, speed, molecular, wind)
-    mass, held = COUNTS.copy(), sorted(held)
+    mass, held = GAS_MASS.copy(), sorted(held)
     mass[:trap, held] = 0
     change = _change(_eddy_flux(y, atm) + _wind_flux(y, atm), atm)
     change += source * np.random.default_rng(seed + 1).normal(size=y.shape)
     total, matrix, _ = mass_flow(change, y, atm, mass)
     size = _size(change, atm) + _size(matrix @ y, atm)
     gain = _net_mass(total, atm, mass)
-    gain[trap - 1] -= _net_mass(total[:, held], atm, COUNTS[:, held])[trap:].sum()
+    gain[trap - 1] -= _net_mass(total[:, held], atm, GAS_MASS[:, held])[trap:].sum()
     assert np.all(np.abs(gain) <= 1e-12 * size)
     np.testing.assert_allclose(total - change, matrix @ y, atol=1e-12 * np.abs(total).max())
 
@@ -118,7 +118,7 @@ def test_eddies_mix_mass_fractions():
     y[:, TRACER] = 1e-3 * (y[:, others] @ MASS[others]) / (1 - 1e-3 * MASS[TRACER])
     n, rho = y[:, GAS].sum(axis=1), y[:, GAS] @ MASS[GAS]
     flux = _eddy_flux(y, atm)
-    total, *_ = mass_flow(_change(flux, atm), y, atm, COUNTS)
+    total, *_ = mass_flow(_change(flux, atm), y, atm, GAS_MASS)
 
     n_face, mean_mass = 0.5 * (n[1:] + n[:-1]), 0.5 * ((rho / n)[1:] + (rho / n)[:-1])
     fall = np.diff(y / rho[:, None], axis=0)
@@ -145,7 +145,7 @@ def test_fluxes_at_the_ends_pass_through_the_mixed_column(top, bottom):
     change = np.zeros_like(y)
     change[-1] += top * gas / layer_heights(atm)[-1]
     change[0] += bottom * gas / layer_heights(atm)[0]
-    total, matrix, _ = mass_flow(change, y, atm, COUNTS)
+    total, matrix, _ = mass_flow(change, y, atm, GAS_MASS)
     replaced = gas - MASS[WATER] * per_mass
     expected = np.zeros_like(y)
     expected[-1] += top * replaced / layer_heights(atm)[-1]
@@ -178,7 +178,7 @@ def test_a_flow_of_any_strength_takes_gas_only_from_layers_that_have_it(
     change = np.zeros_like(y)
     # what enters or leaves at the top flows through every face
     change[-1, WATER] = -direction * strength * limit / MASS[WATER] / layer_heights(atm)[-1]
-    _, matrix, _ = mass_flow(change, y, atm, COUNTS)
+    _, matrix, _ = mass_flow(change, y, atm, GAS_MASS)
     i = np.arange(NZ - 1)
     heights = layer_heights(atm)
     from_below = matrix[i + 1, i] * heights[1:] + speed / n[:-1]
@@ -207,7 +207,7 @@ def test_the_mass_of_a_wind_leaves_sideways():
     mixed = n[:, None] * (y[0] / n[0])
     for density, same in ((mixed, True), (y, False)):
         carried = _change(_wind_flux(density, atm), atm)
-        total, matrix, _ = mass_flow(carried, density, atm, COUNTS)
+        total, matrix, _ = mass_flow(carried, density, atm, GAS_MASS)
         sideways = -(carried[:, GAS] @ MASS[GAS]) / (density[:, GAS] @ MASS[GAS])
         np.testing.assert_allclose(
             matrix, np.diag(sideways), atol=1e-12 * np.abs(sideways).max()
@@ -226,7 +226,7 @@ def test_the_flow_takes_no_condensate_from_a_layer_without_it():
     y[:-1, SOLID] = 0.0
     change = _change(_eddy_flux(y, atm), atm)
     change[-1, WATER] -= 1e18 / layer_heights(atm)[-1]
-    total, matrix, _ = mass_flow(change, y, atm, COUNTS)
+    total, matrix, _ = mass_flow(change, y, atm, GAS_MASS)
     assert total[-2, SOLID] >= 0
     assert (matrix @ y)[-2, TRACER] != 0
 
@@ -260,7 +260,7 @@ def test_only_dry_gas_flows_through_a_held_cloud(flux):
     transport = _change(_eddy_flux(y, atm), atm)
     transport[-1, WATER] -= flux / layer_heights(atm)[-1]
     change = hold.tendency(y, atm, transport.ravel()).reshape(y.shape)
-    total, *_ = mass_flow(change, y, atm, COUNTS, hold)
+    total, *_ = mass_flow(change, y, atm, GAS_MASS, hold)
     size = _size(transport, atm)
     heights = layer_heights(atm)
     assert np.all(total[cloud, WATER] == 0)
@@ -296,7 +296,7 @@ def test_the_flow_takes_only_gas_that_the_layer_below_a_held_cloud_has(flux):
     transport = _change(_eddy_flux(y, atm), atm)
     transport[-1, 0] -= flux / layer_heights(atm)[-1]
     change = hold.tendency(y, atm, transport.ravel()).reshape(y.shape)
-    total, matrix, _ = mass_flow(change, y, atm, COUNTS, hold)
+    total, matrix, _ = mass_flow(change, y, atm, GAS_MASS, hold)
     assert np.all(total[:3, TRACER] >= 0)
     assert np.abs(matrix @ y).max() > 0
 
@@ -305,7 +305,7 @@ def test_the_flow_takes_only_gas_that_the_layer_below_a_held_cloud_has(flux):
 def test_a_gas_that_moves_only_above_the_layers_that_hold_it_stops_no_run():
     """The other gases of the held layers move by the flow alone, which closes to its round-off."""
     atm, y = _column(29)
-    mass, trap = COUNTS.copy(), 4
+    mass, trap = GAS_MASS.copy(), 4
     mass[:trap, WATER] = 0
     change = np.zeros_like(y)
     change[trap:, WATER] = 1e12 / layer_heights(atm)[trap:]  # brought up through the trap
@@ -324,12 +324,12 @@ def test_a_flow_that_does_not_close_stops_the_run(monkeypatch):
     """
     atm, y = _column(17)
     change = _change(_eddy_flux(y, atm), atm)
-    mass_flow(change, y, atm, COUNTS)
+    mass_flow(change, y, atm, GAS_MASS)
     monkeypatch.setattr(module, 'MAX_NET_MASS', -1.0)
     with pytest.raises(RuntimeError, match='Transport brings .* into layer'):
-        mass_flow(change, y, atm, COUNTS)
+        mass_flow(change, y, atm, GAS_MASS)
     y[2, TRACER] = -1.0
-    mass_flow(change, y, atm, COUNTS)
+    mass_flow(change, y, atm, GAS_MASS)
 
 
 def test_an_error_in_a_thin_layer_stops_the_run():
@@ -346,9 +346,9 @@ def test_an_error_in_a_thin_layer_stops_the_run():
         water[-1] += sum(thin)
 
     hold = SimpleNamespace(interfaces=np.array([], int), water=WATER, give_back=give_back)
-    mass_flow(change, y, atm, COUNTS, hold)
+    mass_flow(change, y, atm, GAS_MASS, hold)
     moved = np.abs(change) @ np.where(np.arange(MASS.size) == SOLID, 0, MASS)
     assert moved[0] > 1e12 * moved[-1] > 0
     thin.append(1e-3 * moved[-1] / MASS[WATER])
     with pytest.raises(RuntimeError, match='Transport brings .* into layer 7'):
-        mass_flow(change, y, atm, COUNTS, hold)
+        mass_flow(change, y, atm, GAS_MASS, hold)
