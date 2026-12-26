@@ -28,6 +28,7 @@ from vulcan import paths
 from vulcan.config import Config
 from vulcan.logs import setup_logger
 from vulcan.make_chem_funs import make_all
+from vulcan.water_hold import check_hold_config
 
 # Get number of threads from OMP_NUM_THREADS variable, if set
 NUM_THREADS = 2
@@ -140,6 +141,7 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
 
     check_climate_config(vulcan_cfg, climate)
     check_condensation_config(vulcan_cfg)
+    check_hold_config(vulcan_cfg, coupled=climate is not None or vulcan_cfg.agni_call_frq > 0)
 
     # make network?
     if make_network:
@@ -173,12 +175,6 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
 
     # create atmosphere object
     make_atm = build_atm.Atm(vulcan_cfg)
-
-    # for plotting and printing
-    output = op.Output(vulcan_cfg)
-
-    # write config to disk
-    vulcan_cfg.write_file()
 
     # construct pico
     data_atm = make_atm.f_pico(data_atm)
@@ -217,6 +213,15 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     # storing the initial total number of atmos
     data_var = ini_abun.ele_sum(data_var)
 
+    # layers of held water; a wrong cloud stops the run before `Output` deletes old results
+    clouds = op.held_clouds(vulcan_cfg, data_var, data_atm)
+
+    # for plotting and printing
+    output = op.Output(vulcan_cfg)
+
+    # write config to disk
+    vulcan_cfg.write_file()
+
     # calculating mean molecular weight, dz, and dzi and plotting TP
     data_atm = make_atm.f_mu_dz(data_var, data_atm, output)
 
@@ -228,6 +233,7 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
 
     # setting the numerical solver to the desinated one in vulcan_cfg
     solver = op.Ros2(vulcan_cfg)
+    solver.hold_water(clouds, data_var, data_atm)
 
     # Setting up for photo chemistry
     if vulcan_cfg.use_photo:
@@ -263,6 +269,8 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     finally:
         if own_climate and climate is not None:
             climate.close()
+    if solver.water_hold is not None:
+        solver.water_hold.report(data_var, data_atm)
 
     # Save result to disk
     output.save_out(data_var, data_atm, data_para)

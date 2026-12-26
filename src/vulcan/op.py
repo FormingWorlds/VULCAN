@@ -31,6 +31,7 @@ import logging
 import os
 import shutil
 import time
+from functools import partial
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -55,6 +56,7 @@ from vulcan.phy_const import (  # hc is used to convert to the actinic flux
     kb,
     spacer,
 )
+from vulcan.water_hold import NO_WATER, WaterHold, cloud_layers
 
 from .chem_funs import (  # number of species and reactions in the network
     Gibbs,
@@ -2138,6 +2140,37 @@ class Integration(object):
         return var
 
 
+def held_clouds(cfg, var, atm):
+    """
+    Layers of the clouds in `Config.hold_water_clouds`.
+
+    Parameters
+    ----------
+    cfg : Config
+        Run configuration.
+    var : store.Variables
+        Start state; reads `y` [cm-3].
+    atm : store.AtmData
+        Reads `pco` [dyn cm-2] and `gas_indx`.
+
+    Returns
+    -------
+    list of np.ndarray
+        Indices of the held layers of each cloud, see `water_hold.cloud_layers`.
+
+    Raises
+    ------
+    ValueError
+        If the network has no H2O, or if `water_hold.cloud_layers` refuses a cloud.
+    """
+    if not cfg.hold_water_clouds:
+        return []
+    if 'H2O' not in species:
+        raise ValueError('hold_water_clouds needs H2O in the network')
+    x = var.y[:, species.index('H2O')] / var.y[:, atm.gas_indx].sum(axis=1)
+    return cloud_layers(cfg.hold_water_clouds, atm.pco, x)
+
+
 class ODESolver(object):
     """
     Terms of the continuity equation dn/dt = P - L - dphi/dz and their Jacobians.
@@ -2172,6 +2205,26 @@ class ODESolver(object):
         self.fix_sp_bot_mix = np.array(
             [self.cfg.use_fix_sp_bot[sp] for sp in self.cfg.use_fix_sp_bot.keys()]
         )
+        self.water_hold = None  # set by hold_water
+
+    def hold_water(self, clouds, var, atm):
+        """
+        Hold the water of the clouds at its present mixing ratio.
+
+        Parameters
+        ----------
+        clouds : list of np.ndarray
+            Layers of each cloud, from `held_clouds`; without a cloud, no water is held.
+        var : store.Variables
+            Start state; reads `y` [cm-3] and `ymix`.
+        atm : store.AtmData
+            Atmospheric structure.
+        """
+        if clouds:
+            water = species.index('H2O')
+            atoms = [[compo[compo_row.index(sp)][el] for el in ('H', 'O')] for sp in species]
+            atoms = np.array(atoms, dtype=float)
+            self.water_hold = WaterHold(clouds, var, atm, water, atoms, self.cfg.use_moldiff)
 
     @staticmethod
     def sub_interior(dfdy, offset, val):
@@ -5148,6 +5201,10 @@ class Ros2(ODESolver):
 
         df = chemdf(y, M, k).flatten() + diffdf(y, atm).flatten()
         lhs = jac_tot(var, atm)
+        hold = self.water_hold
+        if hold is not None:
+            df = hold.tendency(y, atm, df)
+            hold.matrix(y, atm, lhs, 1.0 / (r * h))
 
         # Fixed species including only below the cold trap # TEST 2022
         if self.cfg.use_condense and para.fix_species_start:
@@ -5173,12 +5230,16 @@ class Ros2(ODESolver):
             lhs[atm.fix_e_indx, :] = 0
             lhs[atm.fix_e_indx, atm.fix_e_indx] = 1.0 / (r * h)
 
-        lhs_lu = self.band_lu(lhs, ni)
-        k1_flat = self.band_solve(lhs_lu, df)
+        solve = partial(self.band_solve, self.band_lu(lhs, ni))
+        if hold is not None:
+            solve = hold.bordered(solve)
+        k1_flat = solve(df)
         k1 = k1_flat.reshape(y.shape)
 
         yk2 = y + k1 / r
         df = chemdf(yk2, M, k).flatten() + diffdf(yk2, atm).flatten()
+        if hold is not None:
+            df = hold.tendency(yk2, atm, df)
 
         # TEST condensation
         # Fixed species
@@ -5189,10 +5250,12 @@ class Ros2(ODESolver):
             df[atm.fix_e_indx] = 0
 
         rhs = df - 2.0 / (r * h) * k1_flat
-        k2 = self.band_solve(lhs_lu, rhs)
+        k2 = solve(rhs)
         k2 = k2.reshape(y.shape)
 
         sol = y + 3.0 / (2.0 * r) * k1 + 1 / (2.0 * r) * k2
+        if hold is not None:
+            hold.restore(sol, y, atm, self.boundary_gain(y, k1, k2, atm, h), h)
 
         ### for Hycean ###
         if (
@@ -5258,6 +5321,10 @@ class Ros2(ODESolver):
             )
 
         delta = np.amax(delta[sol > 0] / sol[sol > 0])
+        if hold is not None:
+            hold.check_payment(sol, y, atm, accurate=delta <= self.cfg.rtol)
+            if hold.short:
+                delta = np.inf  # repeat the step
 
         var.y = sol
 
@@ -5281,6 +5348,38 @@ class Ros2(ODESolver):
                 )
 
         return var, para
+
+    def boundary_gain(self, y, k1, k2, atm, h):
+        """
+        Molecules that the boundary fluxes bring into the column in one step of `solver`.
+
+        The deposition loss follows the 2 stages of the step, like the densities themselves.
+
+        Parameters
+        ----------
+        y : np.ndarray
+            Number densities at the start of the step, shape (nz, ni) [cm-3].
+        k1, k2 : np.ndarray
+            Stages of the step, same shape [cm-3].
+        atm : store.AtmData
+            Reads `top_flux` and `bot_flux` [cm-2 s-1] and `bot_vdep` [cm s-1].
+        h : float
+            Time step [s].
+
+        Returns
+        -------
+        np.ndarray
+            Shape (ni,) [cm-2].
+        """
+        gain = np.zeros(ni)
+        if self.cfg.use_topflux:
+            gain += h * atm.top_flux
+        if self.cfg.use_botflux:
+            r = 1.0 + 1.0 / 2.0**0.5
+            lost1 = r * h * atm.bot_vdep * (y[0] + k1[0])
+            lost2 = r * h * atm.bot_vdep * (y[0] + k1[0] / r + k2[0]) - 2.0 * lost1
+            gain += h * atm.bot_flux - (3.0 * lost1 + lost2) / (2.0 * r)
+        return gain
 
     def solver_fix_all_bot(self, var, atm, para):
         """
@@ -5410,6 +5509,12 @@ class Ros2(ODESolver):
         -------
         tuple
             `(var, para)`.
+
+        Raises
+        ------
+        RuntimeError
+            If the layer below a held cloud cannot pay for the shortest time step, or if
+            `water_hold.WaterHold.accept` refuses the step.
         """
 
         while True:
@@ -5427,7 +5532,12 @@ class Ros2(ODESolver):
             if self.step_ok(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
                 break
             elif self.step_reject(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
+                if self.water_hold is not None and self.water_hold.short:
+                    raise RuntimeError(NO_WATER)
                 break
+
+        if self.water_hold is not None:  # also for a rejected step: its `ymix` stays
+            self.water_hold.accept(var.ymix)
 
         return var, para
 

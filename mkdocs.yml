@@ -27,6 +27,7 @@ nav:
         - Photochemistry: Explanations/photochemistry.md
         - UV cross sections: Explanations/uv_cross_sections.md
         - Condensation and rainout: Explanations/condensation.md
+        - Water that a climate model rained out: Explanations/held_water.md
         - Titanium and vanadium chemistry: Explanations/titanium_vanadium.md
         - Haze precursors: Explanations/haze_precursors.md
       - PROTEUS coupling: Explanations/proteus_coupling.md
@@ -39,6 +40,7 @@ nav:
       - Atoms in a closed column: Validation/molecular_diffusion.md
       - H2S saturation pressure: Validation/saturation.md
       - Falling particles and escaping gas: Validation/settling_and_escape.md
+      - Held water in a cloud: Validation/held_water.md
 
   - Reference:
       - Publications: Reference/bibliography.md
@@ -53,6 +55,7 @@ nav:
           - vulcan.build_atm: Reference/api/build_atm.md
           - vulcan.agni: Reference/api/agni.md
           - vulcan.climate: Reference/api/climate.md
+          - vulcan.water_hold: Reference/api/water_hold.md
           - vulcan.config: Reference/api/config.md
           - vulcan.paths: Reference/api/paths.md
           - vulcan.phy_const: Reference/api/phy_const.md

@@ -1,0 +1,160 @@
+"""Properties of the held water over the full range of its settings and of the gas."""
+
+from __future__ import annotations
+
+import contextlib
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+pytest.importorskip('hypothesis')
+from hypothesis import example, given, settings  # noqa: E402
+from hypothesis import strategies as st  # noqa: E402
+
+from vulcan import Config  # noqa: E402
+from vulcan.water_hold import (  # noqa: E402
+    WaterHold,
+    check_hold_config,
+    cloud_layers,
+    layer_heights,
+)
+
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
+
+NZ, SPECIES = 12, ['H2O', 'H2', 'O2', 'OH', 'He']
+ATOMS = np.array([[2, 1], [2, 0], [0, 2], [1, 1], [0, 0]], float)  # H and O in each species
+PRESSURES = np.geomspace(1e6, 1e2, NZ)  # layer centres [dyn cm-2]
+
+anything = st.one_of(
+    st.none(),
+    st.booleans(),
+    st.integers(-3, 10**7),
+    st.floats(),
+    st.text(max_size=3),
+    st.sampled_from([np.float64(1e4), np.nan, np.inf, -np.inf, 1j, 10**400]),
+)
+clouds = st.lists(st.one_of(anything, st.lists(anything, max_size=3)), max_size=3)
+
+
+def _is_pressure(value):
+    number = type(value) in (int, float, np.float64)
+    return number and 0 < value < 1e30
+
+
+@settings(deadline=None, max_examples=300)
+@given(value=st.one_of(anything, clouds))
+@example(value=[[True, 1e3]])
+@example(value=[[1e4, True]])
+@example(value=[[1e4, 1e4]])
+@example(value=[(1e5, 1e4), [1e3, 1e2]])
+@example(value=[[1e3, 1e4]])
+@example(value=[[1e4, 0.0]])
+@example(value=[[np.inf, 1e4]])
+@example(value=[[np.nan, 1e4]])
+@example(value=[[1e4, np.nan]])
+@example(value=[[10**400, 1e4]])
+@example(value=[[np.float64(1e4), 10**400]])
+def test_the_clouds_are_pairs_of_pressures_or_refused(value):
+    """Every value either is a list of (base, trap) with base >= trap > 0, or gives a ValueError."""
+    valid = isinstance(value, list) and all(
+        isinstance(cloud, (list, tuple))
+        and len(cloud) == 2
+        and all(map(_is_pressure, cloud))
+        and cloud[0] >= cloud[1]
+        for cloud in value
+    )
+    cfg = Config()
+    cfg.hold_water_clouds = value
+    if valid:
+        assert check_hold_config(cfg) is None
+        with contextlib.suppress(ValueError):  # a cloud between 2 layers, or 2 that touch
+            assert len(cloud_layers(value, PRESSURES, np.zeros(NZ))) <= len(value)
+    else:
+        with pytest.raises(ValueError, match='hold_water_clouds'):
+            check_hold_config(cfg)
+
+
+pressure = st.floats(1e1, 1e7)
+fraction = st.floats(1e-12, 1.0)
+
+
+def _gas(water, seed):
+    """State and structure of a column with uneven dry gas and the given water."""
+    rng = np.random.default_rng(seed)
+    dry = rng.uniform(0.01, 1.0, (NZ, 4))
+    ymix = np.column_stack([water, dry * ((1 - water) / dry.sum(axis=1))[:, None]])
+    n_0 = PRESSURES / 1.4e-14
+    atm = SimpleNamespace(
+        pco=PRESSURES,
+        n_0=n_0,
+        dzi=rng.uniform(1e5, 1e6, NZ - 1),
+        Kzz=10 ** rng.uniform(3, 9, NZ - 1),
+        Dzz=10 ** rng.uniform(1, 7, (NZ - 1, 5)),
+        gas_indx=np.arange(5),
+    )
+    return SimpleNamespace(ymix=ymix, y=n_0[:, None] * ymix), atm
+
+
+def _expected_layers(pairs, water):
+    """The held layers of each cloud from the rules of the page, or None for a refusal."""
+    layers = []
+    for base, trap in sorted(pairs, reverse=True):
+        inside = [
+            k for k, p in enumerate(PRESSURES) if trap * (1 - 1e-9) <= p <= base * (1 + 1e-9)
+        ]
+        if not inside:
+            return None
+        if inside[0] == 0:
+            continue  # nothing below it can take the rain
+        touches = layers and inside[0] - layers[-1][-1] < 2
+        if touches or any(water[k] > 0.9 for k in [inside[0] - 1, *inside]):
+            return None
+        layers.append(inside)
+    return layers
+
+
+@pytest.mark.physics_invariant
+@settings(deadline=None, max_examples=200)
+@given(
+    pairs=st.lists(st.tuples(pressure, pressure), min_size=1, max_size=3),
+    water=st.lists(fraction, min_size=NZ, max_size=NZ),
+    seed=st.integers(0, 10**6),
+    moldiff=st.booleans(),
+)
+@example(pairs=[(1e6, 1e4)], water=[0.1] * NZ, seed=0, moldiff=True)
+@example(pairs=[(1e5, 1e4)], water=[0.9] * NZ, seed=0, moldiff=True)
+def test_every_accepted_cloud_keeps_its_water_and_the_columns(pairs, water, seed, moldiff):
+    """A start is refused only for its reason, and an accepted one closes the budget."""
+    pairs = [(max(pair), min(pair)) for pair in pairs]
+    var, atm = _gas(np.array(water), seed)
+    expected = _expected_layers(pairs, water)
+    if expected is None:
+        with pytest.raises(ValueError, match='of hold_water_clouds'):
+            cloud_layers(pairs, atm.pco, var.ymix[:, 0])
+        return
+    layers = cloud_layers(pairs, atm.pco, var.ymix[:, 0])
+    assert [list(held) for held in layers] == expected
+    if not layers:
+        return
+    hold = WaterHold(layers, var, atm, 0, ATOMS, moldiff)
+    held = np.concatenate(hold.clouds)
+    assert np.all(np.diff(held) > 0)
+    assert not set(hold.below) & set(held)
+    assert min(hold.below) >= 0
+    heights = layer_heights(atm)
+    df = np.random.default_rng(seed).normal(size=var.y.shape) * var.y
+    dn = hold.tendency(var.y, atm, df.ravel()).reshape(df.shape)
+    assert np.all(np.isfinite(dn))
+    np.testing.assert_array_equal(dn[held, 0], 0.0)
+    moved = heights @ (np.abs(dn) + np.abs(df))
+    assert np.all(np.abs(heights @ (dn - df)) <= 1e-13 * moved)
+    # the end of a step
+    sol = var.y + 0.1 * df
+    new = sol.copy()
+    hold.restore(new, var.y, atm, np.zeros(len(SPECIES)), 1.0)
+    ratio = new[held, 0] / new[held].sum(axis=1)
+    np.testing.assert_allclose(ratio, var.ymix[held, 0], rtol=1e-12)
+    np.testing.assert_array_equal(new[:, 1:], sol[:, 1:])
+    column = heights @ np.abs(sol[:, 0]) + heights @ var.y[:, 0]
+    assert abs(heights @ (new - sol)[:, 0]) <= 1e-13 * column
