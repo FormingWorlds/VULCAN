@@ -52,16 +52,19 @@ The limit is `loss_eps`, 10$^{-6}$ of the atoms per step. It also sets the lengt
 
 ## What happens to a step
 
+Before it builds the network, VULCAN checks that both `rtol` and `loss_eps` are finite positive numbers.
+
 After each step VULCAN sets negative densities to 0, except those of the electrons below. Then it repeats the step with half the time step if one of these is true:
 
 - **The linear solve** was refused.
+- **A layer** has no gas, or a density, a gas total or a mixing ratio is not finite.
 - **The error of the time step** is above `rtol`.
 - **The atoms** of an element changed by `loss_eps` or more. This includes the atoms that appear when a negative density becomes 0.
 - **The electrons** (`use_ion`) got a density below `nega_cut`, -1 cm$^{-3}$, because the step made too few positive ions.
 
 The repeated step starts again from the densities and mixing ratios before it.
 
-A step of the length `dt_min` cannot become shorter. VULCAN then keeps the step if only its error is above `rtol`, and writes a warning. If the solve was refused, if atoms were lost or if a density is still negative, the run stops with a message, because the result would be wrong. A density can only stay negative in a layer where the sum of the gas densities is negative.
+At `dt_min` VULCAN keeps the step with a warning only if the sole failure is a finite truncation error above `rtol`. In all other cases it stops.
 
 ## Light and layer heights
 
