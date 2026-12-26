@@ -42,7 +42,7 @@ $$C_{\text{a}} = \sum_{\text{j}} w_{\text{j}} \sum_{\text{i}} N_{\text{a,i}}\, n
 
 $n_{\text{i,j}}$ is the density of gas i in layer j in cm$^{-3}$, $N_{\text{a,i}}$ the number of atoms of element a in one molecule, and $w_{\text{j}}$ the height in cm that the [transport equations](basic_equations.md#the-molecular-flux-at-an-interface) give layer j. These heights matter: when gas moves from a thin layer to a thick one, its density changes by different amounts in the 2 layers, and only the sum with the heights stays the same.
 
-Atoms that enter or leave through the 2 ends of the column are booked separately. These are the fluxes at the bottom and the top, deposition, escape, and a surface that holds the mixing ratio of a gas. The rest of the change is an error, and VULCAN divides it by $C_{\text{a}}$ plus the atoms of a gas with the density `atol`. The added term lets a column run that has no atoms of an element. While VULCAN holds a gas after its condensation (`fix_species`), it does not count the elements of this gas.
+Atoms that enter or leave through the 2 ends of the column are booked separately. These are the fluxes at the bottom and the top, deposition, escape, and a surface that holds the mixing ratio of a gas. The rest of the change is an error, and VULCAN divides it by $C_{\text{a}}$ plus the atoms of a gas with the density `atol`. The added term lets a column run that has no atoms of an element. While VULCAN holds a gas after its condensation (`fix_species`), this gas supplies atoms, or takes them. A change of its elements below 10 % per step then counts as such a supply, and a larger one as an error.
 
 ## How many atoms a step can lose
 
@@ -52,11 +52,12 @@ The limit is `loss_eps`, 10$^{-6}$ of the atoms per step. It also sets the lengt
 
 ## What happens to a step
 
-After each step VULCAN sets negative densities to 0. Then it repeats the step with half the time step if one of these is true:
+After each step VULCAN sets negative densities to 0, except those of the electrons below. Then it repeats the step with half the time step if one of these is true:
 
 - **The linear solve** was refused.
 - **The error of the time step** is above `rtol`.
 - **The atoms** of an element changed by `loss_eps` or more. This includes the atoms that appear when a negative density becomes 0.
+- **The electrons** (`use_ion`) got a density below `nega_cut`, -1 cm$^{-3}$, because the step made too few positive ions.
 
 The repeated step starts again from the densities and mixing ratios before it.
 
@@ -71,6 +72,8 @@ A larger number saves some time per step, but it counts steps, not seconds. Near
 ## When to distrust a result
 
 - **A density below `atol`** (0.1 cm$^{-3}$) has no guaranteed accuracy.
+- **A gas that holds less than 10$^{-6}$ of the atoms of each of its elements** can become 0 in a step that counts, because the limit is on the atoms of the element. The next steps form it again. All atoms that a run gained this way are part of `atom_loss`.
+- **A surface with fixed gases** (`use_fix_sp_bot`). VULCAN does not test the error of the time step in the lowest layer. Compare with a run with a small `dt_max` when this layer matters.
 - **`atom_loss` above 10$^{-4}$** for an element means that the run took many steps after its steady state. Look at the time and the number of steps.
 - **The run ended at a limit** (`end_case` 2, 3 or 4): it has no steady state.
 - **A gas swings.** In some cold columns the sulfur gases rise and fall for a very long time. Long steps can damp such a swing. To test a steady state, start again from it with short steps (`dt_max` = 10$^3$ s) and see if it stays.

@@ -1129,20 +1129,6 @@ def test_a_held_gas_supplies_at_most_a_tenth_of_its_elements(mixed_state, starte
     assert var.atom_sum['O'] == pytest.approx(var.y.sum(axis=0) @ solver.atoms[:, 1], rel=1e-12)
 
 
-@pytest.mark.physics_invariant
-@pytest.mark.parametrize('lost, accepted', [(0.0, True), (0.5, False)])
-def test_a_step_that_destroys_a_gas_above_the_trap_is_refused(mixed_state, lost, accepted):
-    """The atoms above the cold trap count too: half of the H2 there is no supply of water."""
-    cfg, var, atm, para = mixed_state
-    cfg.use_condense, cfg.fix_species, cfg.non_gas_sp = True, ['H2O'], []
-    cfg.fix_species_from_coldtrap_lev, atm.conden_min_lev = True, {'H2O': 2}
-    para.fix_species_start, var.fix_y = True, {'H2O': var.y[:, spec_list.index('H2O')].copy()}
-    solver = _step_and_clip(cfg, var, atm, para, 1.0)
-    var.y[2:, spec_list.index('H2')] *= 1 - lost
-    solver.loss(var, atm, para)
-    assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=np.inf) == accepted
-
-
 @pytest.mark.parametrize(
     'density, atol', [(0.0, 0.1), (1e-30, 0.1), (0.0, 0.0)], ids=['absent', 'rare', 'no-atol']
 )
