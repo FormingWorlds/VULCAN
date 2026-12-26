@@ -1150,6 +1150,77 @@ def test_a_held_gas_supplies_at_most_a_tenth_of_its_elements(mixed_state, starte
     assert var.atom_sum['O'] == pytest.approx(var.y.sum(axis=0) @ solver.atoms[:, 1], rel=1e-12)
 
 
+def _condensing_step(mixed_state, saturated, **settings):
+    """Step error of 1e-3 of H2O in H2 that is mixed, with saturation in the layers `saturated`.
+
+    After the step the vapour has 2 times its saturation density in these layers and half of it in
+    the others. Nothing condenses inside the step. `held` holds H2O below the layer with this
+    number; any other setting is a field of the configuration.
+    """
+    cfg, var, atm, para = copy.deepcopy(mixed_state)
+    water = spec_list.index('H2O')
+    cfg.use_condense, cfg.condense_sp = True, ['H2O']
+    cfg.fix_species_from_coldtrap_lev, trap = True, settings.pop('held', None)
+    for name, value in settings.items():
+        setattr(cfg, name, value)
+    x = 1e-3 * np.random.default_rng(1).uniform(0.1, 1.0, NZ)
+    var.ymix[:] = 0.0
+    var.ymix[:, water], var.ymix[:, spec_list.index('H2')] = x, 1.0 - x
+    var.y = atm.n_0[:, None] * var.ymix
+    if trap is not None:
+        para.fix_species_start, cfg.fix_species = True, ['H2O']
+        atm.conden_min_lev, var.fix_y = {'H2O': trap}, {'H2O': var.y[:, water].copy()}
+        atm.fix_sp_indx = {'H2O': np.arange(water, NZ * ni, ni)}
+    var.dt = 1e5
+    first = copy.deepcopy((var, atm, para))
+    atm.sat_p['H2O'] = np.full(NZ, np.inf)
+    op.Ros2(cfg).solver(var, atm, para)
+    ratio = np.where(np.isin(np.arange(NZ), saturated), 2.0, 0.5)
+    density = var.y[:, water] / ratio
+    var, atm, para = first
+    atm.sat_p['H2O'] = density * kb * atm.Tco
+    op.Ros2(cfg).solver(var, atm, para)
+    return para.delta
+
+
+@pytest.mark.parametrize('cloud', [[], [0], [3, 4, 5], [1, 7], range(1, NZ), range(NZ)])
+def test_the_error_of_a_condensing_gas_counts_outside_the_cloud(mixed_state, cloud):
+    """The error of a step is the largest one of the layers in which the gas is not saturated.
+
+    Condensation gives a saturated layer its limit after the step, so its error does not stay.
+    Above the cloud only mixing moves the gas, and nothing else sees that the step is too long.
+    """
+    layers = np.arange(NZ)
+    each = [_condensing_step(mixed_state, np.delete(layers, i)) for i in layers]
+    rest = _condensing_step(mixed_state, layers)  # the error of H2
+    assert rest < 0.01 * np.median(each)
+    expected = max([rest, *np.delete(each, list(cloud))])
+    assert _condensing_step(mixed_state, cloud) == pytest.approx(expected, rel=1e-12)
+    without = _condensing_step(mixed_state, [], use_condense=False)
+    assert without == pytest.approx(max(each), rel=1e-12)
+
+
+def test_the_humidity_sets_where_water_is_saturated(mixed_state):
+    """Half of the saturation density is saturated at a humidity of 0.25, and not at 0.51."""
+    counted = _condensing_step(mixed_state, [])
+    assert _condensing_step(mixed_state, [], humidity=0.51) == counted
+    assert _condensing_step(mixed_state, [], humidity=0.25) < 0.01 * counted
+
+
+@pytest.mark.parametrize('trap', [0, 4, NZ - 1, NZ])
+def test_the_error_of_a_held_gas_counts_where_it_is_free(mixed_state, trap):
+    """A gas held below its cold trap has an error in the layers above, saturated or not.
+
+    Relaxation ends when the hold starts, so nothing gives these layers their limit.
+    """
+    rest = _condensing_step(mixed_state, range(NZ))  # the error of H2
+    dry, wet = (_condensing_step(mixed_state, c, held=trap) for c in ([], range(NZ)))
+    assert dry == pytest.approx(wet, rel=1e-9)
+    assert (dry > 100 * rest) == (trap < NZ)
+    whole = _condensing_step(mixed_state, [], held=trap, fix_species_from_coldtrap_lev=False)
+    assert whole < 10 * rest
+
+
 @pytest.mark.parametrize(
     'density, atol', [(0.0, 0.1), (1e-30, 0.1), (0.0, 0.0)], ids=['absent', 'rare', 'no-atol']
 )

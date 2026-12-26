@@ -12,7 +12,9 @@ from hypothesis import given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
 from vulcan import Config, op  # noqa: E402
+from vulcan.chem_funs import ni, spec_list  # noqa: E402
 from vulcan.linear_solve import MAX_RESIDUAL, LinearSolve  # noqa: E402
+from vulcan.phy_const import kb  # noqa: E402
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -143,3 +145,39 @@ def test_a_rejected_step_gives_back_its_state_or_has_the_smallest_length(
         assert var.dt == max(step * factor, shortest)
         np.testing.assert_array_equal(var.y, kept['y'])
         np.testing.assert_array_equal(var.ymix, kept['ymix'])
+
+
+densities = st.floats(0, 1e25)  # [cm-3]
+
+
+@pytest.mark.physics_invariant
+@examples
+@given(
+    density=densities,
+    limit=st.one_of(densities, st.just(np.inf)),
+    temperature=st.floats(50, 5000),
+    humidity=st.floats(0, 2),
+    gas=st.sampled_from(['H2O', 'CO2']),
+)
+def test_a_gas_is_at_saturation_from_99_percent_of_its_limit(
+    density, limit, temperature, humidity, gas
+):
+    """The limit is p_sat / (k T), times the humidity for H2O only, and it has no upper bound.
+
+    Pure steam with p < 0.99 p_sat is a dry gas: the limit is not cut at the density of the layer.
+    """
+    y = np.zeros((1, ni))
+    y[0, spec_list.index(gas)] = density
+    atm = SimpleNamespace(
+        sat_p={gas: np.array([limit]) * kb * temperature}, Tco=np.array([temperature])
+    )
+    cfg = Config()
+    cfg.humidity = humidity
+    share = humidity if gas == 'H2O' else 1.0
+    with np.errstate(invalid='ignore'):  # no limit at a humidity of 0 has no meaning
+        result = op.at_saturation(cfg, atm, gas, y)
+        assert result.shape == (1,)
+        if density > 0.9901 * limit * share:
+            assert result[0]
+        if not density >= 0.9899 * limit * share:
+            assert not result[0]
