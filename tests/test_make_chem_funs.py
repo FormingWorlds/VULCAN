@@ -546,31 +546,32 @@ SHOCK_TUBE = {
     [(reaction, name) for reaction in SHOCK_TUBE for name in _networks_with(reaction)],
 )
 def test_a_break_up_follows_the_shock_tube_rate(reaction, network, tmp_path, request):
-    """HNCO + M -> H + NCO + M and CH + M -> C + H + M have the measured second-order rates.
+    """The break-ups of HNCO and CH have the fits of `SHOCK_TUBE`, with the same rate at 3 densities.
 
     References: Wu et al. (1990), J. Phys. Chem. 94, 3344, https://doi.org/10.1021/j100371a028,
-    k = 10^17.0 exp(-56400 / T) cm3 mol-1 s-1 for HNCO + Ar -> H + NCO + Ar at 2120 to 2570 K;
-    Dean and Hanson (1992), Int. J. Chem. Kinet. 24, 517, https://doi.org/10.1002/kin.550240602,
-    k_7 = 1.9 10^14 exp(-33700 / T) cm3 mol-1 s-1 at 2500 to 3800 K and 0.5 to 1.3 atm.
-    A second-order rate coefficient does not depend on the total density.
+    reaction 2 in argon; Dean and Hanson (1992), Int. J. Chem. Kinet. 24, 517,
+    https://doi.org/10.1002/kin.550240602, abstract and Table I, reaction 7, in argon at 0.5 to
+    1.3 atm. The file extends both fits to 500 K, and no limit at high density stops them.
     """
     prefactor, barrier, (coldest, hottest), source, short = SHOCK_TUBE[reaction]
-    tco = np.linspace(coldest, hottest, 7)
+    tco = np.r_[500.0, 1000.0, np.linspace(coldest, hottest, 7)]
     fit = prefactor / N_A * np.exp(-barrier / tco)
     rates = []
     for density in (1e12, 1e18, 1e22):  # [M] in cm-3
-        _, var, _ = _read_rates(network, tco, np.full(7, density), tmp_path)
+        _, var, _ = _read_rates(network, tco, np.full_like(tco, density), tmp_path)
         rates.append(_forward_rate(reaction, var))
     rate = rates[-1]
     np.testing.assert_allclose(rate, fit, rtol=5e-3)
-    np.testing.assert_allclose(rates[:-1], [rate, rate], rtol=1e-12)  # at every density
+    np.testing.assert_allclose(rates[:-1], [rate, rate], rtol=1e-12)
+    limited = rate[2:] / (1 + rate[2:] * 1e22 / 1e-12)  # with a limit of 1e-12 s-1
+    assert np.all(limited < 1e-3 * fit[2:])
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6.4, 4.2))
-        ax.semilogy(tco, rate, '-', label='VULCAN network file')
-        ax.semilogy(tco, fit, 'o', mfc='none', label=f'{source}, fit')
+        ax.semilogy(tco[2:], rate[2:], '-', label='VULCAN network file')
+        ax.semilogy(tco[2:], fit[2:], 'o', mfc='none', label=f'{source}, fit')
         ax.set_xlabel('Temperature [K]')
         ax.set_ylabel(r'Rate coefficient [cm$^3$ s$^{-1}$]')
         ax.legend(loc='upper left')
