@@ -95,7 +95,7 @@ def _law_of_the_mean_mass(col):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_mixing_brings_the_split_hydrogen_down_by_the_exact_law(run, validation_plot):
+def test_mixing_brings_the_split_hydrogen_down_by_the_exact_law(run, plot_of_run):
     """H2 splits at the top and forms at the bottom; between them the mean mass is linear in 1/p.
 
     Reference: zero net mass flux through a pressure surface with the eddy flux
@@ -141,7 +141,7 @@ def test_mixing_brings_the_split_hydrogen_down_by_the_exact_law(run, validation_
         ax.legend(fontsize='small', loc='lower left', bbox_to_anchor=(0, 1), ncols=2)
         return fig
 
-    validation_plot(figure, 'mixing_split_at_the_top')
+    plot_of_run(figure, 'mixing_split_at_the_top')
 
 
 @pytest.mark.physics_invariant
