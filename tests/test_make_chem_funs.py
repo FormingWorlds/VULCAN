@@ -557,10 +557,13 @@ def test_a_break_up_follows_the_shock_tube_rate(reaction, network, tmp_path, req
     prefactor, barrier, (coldest, hottest), source, short = SHOCK_TUBE[reaction]
     tco = np.linspace(coldest, hottest, 7)
     fit = prefactor / N_A * np.exp(-barrier / tco)
+    rates = []
     for density in (1e12, 1e18, 1e22):  # [M] in cm-3
         _, var, _ = _read_rates(network, tco, np.full(7, density), tmp_path)
-        rate = _forward_rate(reaction, var)
-        np.testing.assert_allclose(rate, fit, rtol=5e-3)
+        rates.append(_forward_rate(reaction, var))
+    rate = rates[-1]
+    np.testing.assert_allclose(rate, fit, rtol=5e-3)
+    np.testing.assert_allclose(rates[:-1], [rate, rate], rtol=1e-12)  # at every density
 
     def figure():
         import matplotlib.pyplot as plt
