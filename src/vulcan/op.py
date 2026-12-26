@@ -5173,9 +5173,7 @@ class Ros2(ODESolver):
                     top = (
                         atm.conden_min_lev[sp] if self.cfg.fix_species_from_coldtrap_lev else nz
                     )
-                    # in the lowest layer a fixed ratio holds
-                    held = slice(int(i in bottom), top)
-                    sol[held, i] = var.fix_y[sp][held]
+                    sol[:top, i] = var.fix_y[sp][:top]
                     delta[:, i] = 0
 
         # use charge balance to obtain the number density of electrons (such that [ions] = [e])

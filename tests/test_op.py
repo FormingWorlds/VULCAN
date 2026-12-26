@@ -989,7 +989,9 @@ def test_the_matrix_holds_the_flow_of_the_gas(mixed_state, monkeypatch):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('case', ['deposit', 'reservoir', 'held', 'condensate'])
+@pytest.mark.parametrize(
+    'case', ['deposit', 'reservoir', 'held', 'held-and-fixed', 'condensate']
+)
 def test_the_matrix_follows_the_gas_that_enters_the_lowest_layer(
     mixed_state, monkeypatch, case
 ):
@@ -998,6 +1000,7 @@ def test_the_matrix_follows_the_gas_that_enters_the_lowest_layer(
     The gas that goes to the ground draws gas through the bottom, more when there is more of it.
     With a fixed ratio of H2O the other gases flow out when the chemistry makes more of them.
     Where `fix_species` holds H2O, or H2O is a condensate, the mass that it gives to them leaves.
+    If the fixed ratios are those of all main gases, the reactions keep the mass of the layer.
     """
     cfg, var, atm, para = mixed_state
     cfg.use_moldiff, cfg.use_botflux = False, True
@@ -1008,7 +1011,9 @@ def test_the_matrix_follows_the_gas_that_enters_the_lowest_layer(
         var.k = {i: np.full(NZ, 1e-24 * (1 + i % 7)) for i in range(1, nr + 1)}
     if case == 'reservoir':
         cfg.use_fix_sp_bot = {'H2O': 0.3}
-    if case == 'held':
+    if case == 'held-and-fixed':
+        cfg.use_fix_sp_bot = {'H2O': 0.6, 'H2': 0.4}
+    if 'held' in case:
         cfg.use_condense, cfg.fix_species, para.fix_species_start = True, ['H2O'], True
         cfg.condense_sp, cfg.fix_species_from_coldtrap_lev = [], False
         atm.fix_sp_indx = {'H2O': np.arange(NZ) * ni + spec_list.index('H2O')}
