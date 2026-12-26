@@ -78,7 +78,6 @@ def mass_flow(change, y, atm, mass, hold=None) -> tuple[np.ndarray, np.ndarray, 
     """
     heights, i = layer_heights(atm), np.arange(len(y) - 1)
     n, rho = y[:, atm.gas_indx].sum(axis=1), (y * mass).sum(axis=1)
-    rho[rho == 0] = np.inf  # a layer that has no balance takes no flow of its own
     # molecules and mass of the gas that flows, below and above each face [cm-3], [g mol-1 cm-3]
     low = np.array([n[:-1], (y[:-1] * mass[1:]).sum(axis=1)])
     high = np.array([n[1:], rho[1:]])
@@ -86,12 +85,14 @@ def mass_flow(change, y, atm, mass, hold=None) -> tuple[np.ndarray, np.ndarray, 
         water = np.outer([1.0, atm.ms[hold.water]], y[:, hold.water])
         low[:, hold.interfaces] -= water[:, hold.interfaces]
         high[:, hold.interfaces] -= water[:, hold.interfaces + 1]
+    for density in (rho, low[1], high[1]):  # without a gas that changes there is no flow
+        density[density == 0] = 1.0
     # Largest mass flux that the mean of 2 layers carries, twice the mixing [g mol-1 cm-2 s-1]
     limit = (atm.Kzz + atm.Dzz.min(axis=1)) / atm.dzi * (low[0] + high[0])
     limit *= np.minimum(low[1] / low[0], high[1] / high[0])
 
     wind = np.maximum(atm.vz, 0)[:, None] * y[:-1] + np.minimum(atm.vz, 0)[:, None] * y[1:]
-    brought = np.diff(wind, axis=0, prepend=0 * y[:1], append=0 * y[:1])
+    brought = np.diff(wind, axis=0, prepend=0, append=0)
     matrix = np.diag((brought * mass).sum(axis=1) / rho / heights)
     change, through, faces = change + matrix @ y, 0.0, np.zeros((len(y) + 1, len(y)))
 
@@ -111,7 +112,7 @@ def mass_flow(change, y, atm, mass, hold=None) -> tuple[np.ndarray, np.ndarray, 
         lift, matrix = carried @ y, matrix + carried
         if hold is not None:
             hold.give_back(lift[:, hold.water], heights)
-        change = change + lift
+        change, moved = change + lift, moved + carries(np.abs(lift))
     net = np.abs(carries(change))
     j = np.argmax(net - MAX_NET_MASS * moved)
     if np.all(y >= 0) and net[j] > MAX_NET_MASS * moved[j]:

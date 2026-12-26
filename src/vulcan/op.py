@@ -2206,6 +2206,11 @@ class ODESolver(object):
         self.fix_sp_bot_mix = np.array(
             [self.cfg.use_fix_sp_bot[sp] for sp in self.cfg.use_fix_sp_bot.keys()]
         )
+        total = sum(x for sp, x in self.cfg.use_fix_sp_bot.items() if sp not in self.non_gas_sp)
+        if not (np.all(self.fix_sp_bot_mix >= 0) and total <= 1 + MIN_ROOM):
+            raise ValueError(
+                f'use_fix_sp_bot has ratios no gas can have: {self.cfg.use_fix_sp_bot}'
+            )
         # atoms of each element of `atom_list` in each species
         rows = compo[[compo_row.index(sp) for sp in species]]
         self.atoms = np.column_stack([rows[a] for a in self.cfg.atom_list]).astype(float)
@@ -4923,31 +4928,72 @@ class Ros2(ODESolver):
         -------
         tuple
             The indices layer * ni + species of the held densities, sorted; the molar masses that
-            `mass_flow` takes, shape (nz, ni) [g mol-1]; the gases with a free ratio in the lowest
-            layer; the densities of the gases of `Config.use_fix_sp_bot`, relative to that of the
-            free gases if the lowest layer is a reservoir and to the rest of the layer if not
-            [dimensionless]; and if it is one.
+            `mass_flow` takes, shape (nz, ni) [g mol-1]; those of the condensates and of the gases
+            of `fix_species` in the layers that hold them, else 0, shape (nz, ni), whose reactions
+            give mass to the other gases or take it; the gases without a fixed ratio in the
+            lowest layer; their mixing ratio in total; and those of them that enter or leave
+            through the bottom, none if the ratios of all main gases or of no gas are fixed.
         """
         nz, bottom, gas = len(y), self.fix_sp_bot_index, atm.gas_indx
-        kept = set(bottom)
+        kept, mass, reacting = set(bottom), np.zeros((nz, ni)), np.zeros((nz, ni))
+        mass[:, gas], solid = atm.ms[gas], np.setdiff1d(np.arange(ni), gas)
+        reacting[:, solid] = atm.ms[solid]
         if self.cfg.use_condense and para.fix_species_start:
             for sp in self.cfg.fix_species:
                 if self.cfg.fix_species_from_coldtrap_lev:  # only below the cold trap
                     below = np.arange(atm.conden_min_lev[sp])
                     atm.fix_sp_indx[sp] = species.index(sp) + ni * below
-                kept.update(atm.fix_sp_indx[sp])
+                held = [j for j in atm.fix_sp_indx[sp] if j not in bottom]
+                reacting.flat[held] += mass.flat[held]
+                kept.update(held)
         if self.cfg.use_ion:
             kept.update(atm.fix_e_indx)
 
         others = np.setdiff1d(gas, bottom)
-        room = 1.0 - self.fix_sp_bot_mix[np.isin(bottom, gas)].sum()  # share of the free gases
-        reservoir = bool(bottom) and room > MIN_ROOM and y[0, others].sum() > 0
-        mass = np.zeros((nz, ni))
-        mass[:, gas] = atm.ms[gas]
-        mass.reshape(-1)[[j for j in kept if j not in bottom]] = 0
-        mass[0] *= not reservoir
-        ratios = self.fix_sp_bot_mix / (room if reservoir else 1.0 - room)
-        return sorted(kept), mass, others, ratios, reservoir
+        room = 1.0 - self.fix_sp_bot_mix[np.isin(bottom, gas)].sum()
+        mass.flat[[j for j in kept if j not in bottom]] = 0
+        reservoir = MIN_ROOM < room < 1.0
+        if reservoir:
+            mass[0] = 0
+        entering = [i for i in others if reservoir and i not in kept]
+        if y[0, entering].sum() == 0:
+            entering = []
+        return sorted(kept), mass, reacting, others, room, entering
+
+    @staticmethod
+    def _source_slope(blocks, y, atm, source, mass, reacting):
+        """
+        Derivative of the gas that enters each layer from outside, for the matrix of the step.
+
+        Parameters
+        ----------
+        blocks : np.ndarray
+            Matrix c0 I - J without this derivative, shape (nz, ni, nz, ni) [s-1].
+        y : np.ndarray
+            Number densities, shape (nz, ni) [cm-3].
+        atm : store.AtmData
+            Reads `bot_vdep` [cm s-1] and `dzi` [cm].
+        source : np.ndarray
+            Share of each layer that enters in 1 s with the mixture of the layer [s-1].
+        mass, reacting : np.ndarray
+            Molar masses from `_held`, shape (nz, ni) [g mol-1].
+
+        Returns
+        -------
+        np.ndarray
+            Derivative of -source by the densities of the same layer, shape (nz, ni) [cm3 s-1].
+        """
+        layers, rho = np.arange(len(y)), (y * mass).sum(axis=1)[:, None]
+        slope = source[:, None] * mass
+        slope[0] -= (
+            mass[0] * atm.bot_vdep / layer_heights(atm)[0]
+        )  # gas that goes to the ground
+        if reacting.any():
+            # reactions keep the mass: the rows of the 2 groups give the same, with other signs
+            inner = blocks[layers, :, layers]
+            taken, given = (np.einsum('ji,jik->jk', m, inner) for m in (reacting, mass))
+            slope += np.where(reacting == 0, taken, -given)
+        return slope / np.where(rho == 0, np.inf, rho)
 
     def solver(self, var, atm, para):
         """
@@ -4958,8 +5004,9 @@ class Ros2(ODESolver):
         update. The species in `use_fix_sp_bot` do not change in the bottom layer during the
         step, and are then set to their mixing ratios among the gases of this layer.
         `mass_flow` closes the mass of each layer in both stages, for the gases that change. A
-        bottom layer with some fixed ratios is a reservoir, which gives or takes the fixed gases.
-        With `use_ion`, the electron density is then set by charge balance.
+        bottom layer with some fixed ratios is a reservoir: it gives or takes the fixed gases, and
+        the other gases enter or leave with their own mixture, so that their number stays.
+        With `use_ion`, the electron density is set by charge balance.
 
         With `use_fix_H2He`, once t > 1e6 s, it adds H2 and He to `Config.use_fix_sp_bot`,
         which changes the shared Config for the rest of the run.
@@ -5008,68 +5055,6 @@ class Ros2(ODESolver):
 
         r = 1.0 + 1.0 / 2.0**0.5
 
-        hold, heights = self.water_hold, layer_heights(atm)
-        bottom = self.fix_sp_bot_index
-        kept, mass, others, ratios, reservoir = self._held(y, atm, para)
-
-        def rate(q):
-            """Change of the densities q [cm-3 s-1], and what `mass_flow` says of its flow."""
-            chem, moved = chemdf(q, M, k), diffdf(q, atm)
-            if hold is not None:  # its rules also move the water that the chemistry makes
-                free = chem + moved
-                moved = moved + (hold.tendency(q, atm, free.ravel()).reshape(q.shape) - free)
-            moved, flow_matrix, renewed = mass_flow(moved, q, atm, mass, hold)
-            return (chem + moved).ravel(), flow_matrix, renewed
-
-        df, flow_matrix, renewed = rate(y)
-        lhs = jac_tot(var, atm)
-        to, of = flow_matrix.nonzero()
-        blocks, same = lhs.reshape(nz, ni, nz, ni), np.arange(ni)
-        blocks[to[:, None], same, of[:, None], same] -= flow_matrix[to, of][:, None]
-        # derivative of the flow through the bottom, which replaces the mass that goes to the ground
-        follows = mass[0] * (renewed - atm.bot_vdep / heights[0]) / (y[0] @ mass[0] or np.inf)
-        if self.cfg.use_topflux or self.cfg.use_botflux:  # else it is round-off
-            lhs[:ni, :ni] += np.outer(y[0], follows)
-        if hold is not None:
-            hold.matrix(y, atm, lhs, 1.0 / (r * h))
-
-        rows, supply = lhs[kept], df[kept]
-        if hold is not None and hold.pay[0] in kept:  # the water row, partly outside the band
-            rows[kept.index(hold.pay[0])] += hold.far[0]
-            hold.far[0] = 0.0
-        df[kept], lhs[kept] = 0, 0
-        lhs[kept, kept] = 1.0 / (r * h)
-
-        solve = LinearSolve(
-            lhs,
-            ni,
-            self.atol / (r * h),
-            lambda b: self.band_solve(self.band_lu(lhs, ni), b),
-            None if hold is None else (hold.pay, hold.far),
-        )
-        k1_flat = solve(df)
-        k1 = k1_flat.reshape(y.shape)
-
-        yk2 = y + k1 / r
-        df, flow_matrix_2, _ = rate(yk2)
-        supply = supply + df[kept]
-        df[kept] = 0
-
-        rhs = df - 2.0 / (r * h) * k1_flat
-        k2 = solve(rhs)
-        k2 = k2.reshape(y.shape)
-        para.repeat_count += solve.repeats
-
-        sol = y + 3.0 / (2.0 * r) * k1 + 1 / (2.0 * r) * k2
-        gain = self.boundary_gain(y, k1, k2, atm, h)
-        # sol - y = h / 2 (f(y) + f(yk2) + J (k1 + k2)): the part of the mass flow and of the kept rows
-        carried, both = flow_matrix @ (y + k1 + k2) + flow_matrix_2 @ yk2, k1 + k2
-        carried[0] -= y[0] * (follows @ both[0])
-        carried.reshape(-1)[kept] += rows @ both.ravel() - supply
-        gain += 0.5 * h * heights @ carried
-        if hold is not None:
-            hold.restore(sol, y, atm, gain, h)
-
         ### for Hycean ###
         if (
             getattr(self.cfg, 'use_fix_H2He', False)
@@ -5089,15 +5074,90 @@ class Ros2(ODESolver):
             )
         ### for Hycean ###
 
-        # setting particles on the surace = 0
-        if bottom:
-            free = sol[0, others].sum()
-            fixed = ratios * (free if reservoir else atm.n_0[0] - free)
-            gain[bottom] += heights[0] * (fixed - sol[0, bottom])
-            sol[0, bottom] = fixed
-        var.column_atoms = (heights @ y + gain) @ self.atoms
+        hold, heights = self.water_hold, layer_heights(atm)
+        bottom = self.fix_sp_bot_index
+        kept, mass, reacting, others, room, entering = self._held(y, atm, para)
 
-        delta = np.abs(sol - yk2)
+        def rate(q):
+            """Change of the densities q [cm-3 s-1], matrix of the gas flow [s-1] and its sources.
+
+            A source is the gas that enters a layer from outside with the mixture of the layer, as
+            a share of the layer [s-1]. It replaces the mass that condenses and takes out the mass
+            that a held gas gives to the others by reactions. In the lowest layer it also has the
+            flow through the bottom.
+            """
+            chem, transport = chemdf(q, M, k), diffdf(q, atm)
+            if hold is not None:  # its rules also move the water that the chemistry makes
+                free = chem + transport
+                transport = hold.tendency(q, atm, free.ravel()).reshape(q.shape) - chem
+            transport, flow_matrix, inflow = mass_flow(transport, q, atm, mass, hold)
+            total, source = chem + transport, np.zeros(nz)
+            if reacting.any():  # else it is round-off
+                rho = (q * mass).sum(axis=1)
+                source = -(chem * mass).sum(axis=1) / np.where(rho == 0, np.inf, rho)
+            if entering:  # these gases keep their number
+                source[0] = -total[0, entering].sum() / q[0, entering].sum()
+            total, flow_matrix = total + source[:, None] * q, flow_matrix + np.diag(source)
+            source[0] += inflow
+            return total.ravel(), flow_matrix, source
+
+        df, flow_matrix, source = rate(y)
+        lhs = jac_tot(var, atm)
+        to, of = flow_matrix.nonzero()
+        blocks, same, layers = lhs.reshape(nz, ni, nz, ni), np.arange(ni), np.arange(nz)
+        blocks[to[:, None], same, of[:, None], same] -= flow_matrix[to, of][:, None]
+        slope = self._source_slope(blocks, y, atm, source, mass, reacting)
+        # the matrix is lhs + left @ right; the product has the entries outside the band
+        cells, above = np.arange(nz * ni), np.zeros(nz * ni)
+        left, right = np.zeros((nz * ni, 0)), np.zeros((0, nz * ni))
+        if hold is not None:
+            hold.matrix(y, atm, lhs, 1.0 / (r * h))
+            left, right = np.equal.outer(cells, hold.pay).astype(float), hold.far
+        if entering:  # derivative of -source[0], in the lowest layer and above it [cm3 s-1]
+            above[entering] = 1.0 / (r * h)
+            above -= lhs[entering].sum(axis=0) + left[entering].sum(axis=0) @ right
+            above /= y[0, entering].sum()
+            slope[0], above[:ni] = above[:ni], 0
+            left = np.c_[left, np.where(cells < ni, y.ravel(), 0.0)]
+            right = np.r_[right, [above]]
+        blocks[layers, :, layers] += y[:, :, None] * slope[:, None]
+
+        rows, supply = lhs[kept] + left[kept] @ right, df[kept]
+        df[kept], lhs[kept], left[kept] = 0, 0, 0
+        lhs[kept, kept] = 1.0 / (r * h)
+
+        solve = LinearSolve(
+            lhs,
+            ni,
+            self.atol / (r * h),
+            lambda b: self.band_solve(self.band_lu(lhs, ni), b),
+            (left, right) if len(right) else None,
+        )
+        k1_flat = solve(df)
+        k1 = k1_flat.reshape(y.shape)
+
+        yk2 = y + k1 / r
+        df, flow_matrix_2, _ = rate(yk2)
+        supply = supply + df[kept]
+        df[kept] = 0
+
+        rhs = df - 2.0 / (r * h) * k1_flat
+        k2 = solve(rhs)
+        k2 = k2.reshape(y.shape)
+        para.repeat_count += solve.repeats
+
+        sol = y + 3.0 / (2.0 * r) * k1 + 1 / (2.0 * r) * k2
+        gain = self.boundary_gain(y, k1, k2, atm, h)
+        # sol - y = h / 2 (f(y) + f(yk2) + J (k1 + k2)): the part of the mass flow and of the kept rows
+        carried, both = flow_matrix @ (y + k1 + k2) + flow_matrix_2 @ yk2, k1 + k2
+        carried -= y * (slope * both).sum(axis=1)[:, None]
+        carried[0] -= y[0] * (above @ both.ravel())
+        carried.reshape(-1)[kept] += rows @ both.ravel() - supply
+        gain += 0.5 * h * heights @ carried
+        if hold is not None:
+            hold.restore(sol, y, atm, gain, h)
+
+        delta, before = np.abs(sol - yk2), sol.copy()
         delta[ymix < self.mtol] = 0
         delta[sol < self.atol] = 0
 
@@ -5110,16 +5170,33 @@ class Ros2(ODESolver):
 
             if para.fix_species_start:
                 for sp in self.cfg.fix_species:
-                    if (
-                        not self.cfg.fix_species_from_coldtrap_lev
-                    ):  # if Ptop is not specified, fix the whole column # TEST2022
-                        sol[:, species.index(sp)] = var.fix_y[sp].copy()
-                    else:
-                        # pfix_indx = min( range(len(atm.pco)), key=lambda i: abs(atm.pco[i]- self.cfg.fix_species_Ptop[0] ))
-                        pfix_indx = atm.conden_min_lev[sp]
-                        sol[:pfix_indx, species.index(sp)] = var.fix_y[sp].copy()[:pfix_indx]
+                    i = species.index(sp)
+                    top = (
+                        atm.conden_min_lev[sp] if self.cfg.fix_species_from_coldtrap_lev else nz
+                    )
+                    held = slice(
+                        int(i in bottom), top
+                    )  # a fixed ratio holds in the lowest layer
+                    sol[held, i] = var.fix_y[sp][held]
+                    delta[:, i] = 0
 
-                    delta[:, species.index(sp)] = 0
+        # use charge balance to obtain the number density of electrons (such that [ions] = [e])
+        if self.cfg.use_ion:
+            # clear e
+            sol[:, species.index('e')] = 0
+            # set e such that the net chare is zero
+            for sp in var.charge_list:
+                sol[:, species.index('e')] -= (
+                    compo[compo_row.index(sp)]['e'] * sol[:, species.index(sp)]
+                )
+
+        if bottom:  # the fixed ratios hold among all gases of the lowest layer
+            free = sol[0, others].sum()
+            whole = free / room
+            if room <= MIN_ROOM or free <= 0:  # the fixed gases take what the others leave
+                whole = (atm.n_0[0] - free) / (1.0 - room or 1.0)
+            sol[0, bottom] = self.fix_sp_bot_mix * whole
+        var.column_atoms = (heights @ (y + sol - before) + gain) @ self.atoms
 
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
             max_indx = np.nanargmax(delta / sol, axis=1)
@@ -5145,16 +5222,6 @@ class Ros2(ODESolver):
                 delta = np.inf  # repeat the step
 
         var.y = sol
-
-        # use charge balance to obtain the number density of electrons (such that [ions] = [e])
-        if self.cfg.use_ion:
-            # clear e
-            var.y[:, species.index('e')] = 0
-            # set e such that the net chare is zero
-            for sp in var.charge_list:
-                var.y[:, species.index('e')] -= (
-                    compo[compo_row.index(sp)]['e'] * var.y[:, species.index(sp)]
-                )
 
         # # TEST condensation excluding non-gaseous species
         if self.cfg.non_gas_sp:

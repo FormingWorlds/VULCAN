@@ -24,20 +24,20 @@ def _band_entries(n, nb):
     return row[inside], column[inside]
 
 
-def _bordered(solve, rows, far):
+def _bordered(solve, left, right):
     """
-    Solver of a band matrix B with more entries F in a few rows, by the Woodbury formula.
+    Solver of B + L R with a band matrix B and few columns L and rows R, by the Woodbury formula.
 
-    x = z - C (1 + F C)^-1 F z, with B z = b; the columns C solve B for a 1 in each of the rows.
+    x = z - C (1 + R C)^-1 R z, with B z = b and B C = L.
 
     Parameters
     ----------
     solve : callable
         Solves the band matrix for one or more right-hand sides.
-    rows : np.ndarray
-        The rows with entries outside the band, shape (m,).
-    far : np.ndarray
-        These entries F, shape (m, n) [s-1].
+    left : np.ndarray
+        The columns L, shape (n, m).
+    right : np.ndarray
+        The rows R, shape (m, n); the product with L is in s-1.
 
     Returns
     -------
@@ -49,14 +49,12 @@ def _bordered(solve, rows, far):
     np.linalg.LinAlgError
         If the whole matrix is singular.
     """
-    unit = np.zeros(far.T.shape)
-    unit[rows, np.arange(rows.size)] = 1.0
-    columns = solve(unit)
-    small = np.linalg.inv(np.eye(rows.size) + far @ columns)
+    columns = solve(left)
+    small = np.linalg.inv(np.eye(len(right)) + right @ columns)
 
     def solve_whole(b):
         x = solve(b)
-        return x - columns @ (small @ (far @ x))
+        return x - columns @ (small @ (right @ x))
 
     return solve_whole
 
@@ -98,8 +96,8 @@ class LinearSolve:
             Solves the system of `a` with row exchange: takes b and returns x, or raises
             `np.linalg.LinAlgError`.
         border : tuple of np.ndarray, optional
-            Rows with entries outside the band and these entries, as in `_bordered`. The
-            correction and the check use the whole matrix.
+            Columns and rows whose product adds entries outside the band, as in `_bordered`.
+            The correction and the check use the whole matrix.
 
         Raises
         ------
@@ -122,10 +120,8 @@ class LinearSolve:
             lu = splu(self._a, permc_spec='NATURAL', diag_pivot_thresh=0.0)
             self._solve = lu.solve if border is None else _bordered(lu.solve, *border)
         if border is not None:
-            rows, far = border
-            i, j = np.nonzero(far)
-            self._a = self._a + csc_matrix((far[i, j], (rows[i], j)), shape=(n, n))
-            self._exchanged = lambda b: _bordered(exchanged, rows, far)(b)
+            self._a = self._a + csc_matrix(border[0]) @ csc_matrix(border[1])
+            self._exchanged = lambda b: _bordered(exchanged, *border)(b)
         self._abs_a = abs(self._a)
 
     def residual(self, x, b) -> float:
