@@ -506,6 +506,7 @@ def test_collisions_leave_the_thermal_share_of_excited_nitrogen(tmp_path, monkey
     weight, energy = np.array(ATOMS['N_2D'][1]).T
     mean = 100 * h * c / k * np.average(energy, weights=weight)  # [K]
     share = 10 / 4 * np.exp(-mean / t)
+    assert np.all(np.isfinite(var.k[j]) & (var.k[j] > 0))
     np.testing.assert_allclose(var.k[j + 1] / var.k[j], share, rtol=1e-3)
 
 
@@ -518,7 +519,7 @@ def test_fastchem_has_the_heat_data_of_excited_nitrogen(table):
     values = np.array(lines[row + 1].split(), dtype=float)
     stored = np.loadtxt(THERMO / 'NASA9' / 'N_2D.txt').ravel()
     np.testing.assert_array_equal(values, stored)
-    assert values[2] == 2.5  # cp / R of an atom
+    np.testing.assert_allclose(values[2], 5 / 2, rtol=1e-12)  # cp / R of an atom
 
 
 @pytest.mark.physics_invariant
