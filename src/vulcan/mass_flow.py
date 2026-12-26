@@ -25,11 +25,11 @@ import numpy as np
 
 from vulcan.water_hold import layer_heights
 
-# Largest net mass flux into a layer, relative to the mass that moves in it and above it
+# Largest net mass flux through a face, relative to the mass that moves in the layers above it
 MAX_NET_MASS = 1e-12
 
 
-def mass_flow(change, y, atm, hold=None, made=0.0) -> tuple[np.ndarray, np.ndarray]:
+def mass_flow(change, y, atm, mass, hold=None) -> tuple[np.ndarray, np.ndarray, float]:
     """
     Add the gas flow that keeps the mass of each layer.
 
@@ -41,65 +41,79 @@ def mass_flow(change, y, atm, hold=None, made=0.0) -> tuple[np.ndarray, np.ndarr
     Through a held cloud flows dry gas only. The rain takes back the water that the flow lifts,
     and a second pass balances the mass of this rain. Gas that condenses elsewhere is not part of
     the law: `op.Integration` then sets the layer back to its density with its own mixture.
+    A density that a step holds has no mass in its layer, so the other gases balance each other.
 
     Parameters
     ----------
     change : np.ndarray
-        Change of the densities by chemistry and transport, with the rules of `hold`, shape
-        (nz, ni) [cm-3 s-1].
+        Change of the densities by the transport, with the rules of `hold`, shape (nz, ni)
+        [cm-3 s-1].
     y : np.ndarray
         Number densities, shape (nz, ni) [cm-3].
     atm : store.AtmData
         Reads `ms` [g mol-1], `gas_indx`, `dzi` [cm], `vz` [cm s-1], `Kzz` and `Dzz` [cm2 s-1].
+    mass : np.ndarray
+        Molar mass of each gas that a step changes, shape (nz, ni) [g mol-1]. It is 0 for
+        condensates, for a gas whose density is held in the layer, and for all gases of a lowest
+        layer that is a reservoir.
     hold : water_hold.WaterHold or None
         Held water of the run.
-    made : np.ndarray or float
-        Mass of gas that the chemistry makes in each layer [g mol-1 cm-3 s-1]: below 0 where gas
-        condenses, above 0 where a condensate evaporates. The flow does not balance it.
 
     Returns
     -------
     tuple
-        The change with the flow, shape (nz, ni) [cm-3 s-1], and the matrix of the flow, shape
-        (nz, nz) [s-1]: its product with the densities of a gas is their change by the flow.
+        The change with the flow, shape (nz, ni) [cm-3 s-1]; the matrix of the flow, shape
+        (nz, nz) [s-1]: its product with the densities of a gas is their change by the flow; and
+        the share of the lowest layer that enters through the bottom in 1 s [s-1].
 
     Raises
     ------
     RuntimeError
-        If the transport changes the mass of a layer by more than `MAX_NET_MASS` of the mass that
-        moves in this layer and in those above it.
+        If the gas brings more mass through the lower face of a layer than leaves at the top, by
+        more than `MAX_NET_MASS` of the mass that moves in this layer and in those above it.
         Negative densities, which only a step too long gives, are left to the error control.
     """
-    gas, heights, i = atm.gas_indx, layer_heights(atm), np.arange(len(y) - 1)
-    ms = np.zeros(y.shape[1])
-    ms[gas] = atm.ms[gas]
-    n, rho = y[:, gas].sum(axis=1), y @ ms
-    # Largest mass flux that the mean of 2 layers carries, twice the mixing [g mol-1 cm-2 s-1]
-    limit = (atm.Kzz + atm.Dzz[:, gas].min(axis=1)) / atm.dzi * (n[1:] + n[:-1])
-    limit *= np.minimum(rho[1:] / n[1:], rho[:-1] / n[:-1])
-    below, above = rho[:-1].copy(), rho[1:].copy()
+    heights, i = layer_heights(atm), np.arange(len(y) - 1)
+    n, rho = y[:, atm.gas_indx].sum(axis=1), (y * mass).sum(axis=1)
+    rho[rho == 0] = np.inf  # a layer that has no balance takes no flow of its own
+    # molecules and mass of the gas that flows, below and above each face [cm-3], [g mol-1 cm-3]
+    # A face counts the gases that change in the layer above it
+    low = np.array([n[:-1], (y[:-1] * mass[1:]).sum(axis=1)])
+    high = np.array([n[1:], rho[1:]])
     if hold is not None:
-        below[hold.interfaces] -= (y * ms)[hold.interfaces, hold.water]
-        above[hold.interfaces] -= (y * ms)[hold.interfaces + 1, hold.water]
+        water = np.outer([1.0, atm.ms[hold.water]], y[:, hold.water])
+        low[:, hold.interfaces] -= water[:, hold.interfaces]
+        high[:, hold.interfaces] -= water[:, hold.interfaces + 1]
+    # Largest mass flux that the mean of 2 layers carries, twice the mixing [g mol-1 cm-2 s-1]
+    limit = (atm.Kzz + atm.Dzz.min(axis=1)) / atm.dzi * (low[0] + high[0])
+    limit *= np.minimum(low[1] / low[0], high[1] / high[0])
 
-    wind = np.maximum(atm.vz, 0) * rho[:-1] + np.minimum(atm.vz, 0) * rho[1:]
-    matrix = np.diag(np.diff(wind, prepend=0, append=0) / rho / heights)
-    change, faces = change + matrix @ y, np.zeros((len(y) + 1, len(y)))
-    moved = np.cumsum((heights * (np.abs(change) @ ms + np.abs(made)))[::-1])[::-1]
+    wind = np.maximum(atm.vz, 0)[:, None] * y[:-1] + np.minimum(atm.vz, 0)[:, None] * y[1:]
+    brought = np.diff(wind, axis=0, prepend=0 * y[:1], append=0 * y[:1])
+    matrix = np.diag((brought * mass).sum(axis=1) / rho / heights)
+    change, through, faces = change + matrix @ y, 0.0, np.zeros((len(y) + 1, len(y)))
+
+    def carries(change):
+        """Mass that the transport takes up through the lower face of each layer, less the loss."""
+        return (np.cumsum((heights[:, None] * change)[::-1], axis=0)[::-1] * mass).sum(axis=1)
+
+    moved = carries(np.abs(change))
     for _ in range(1 if hold is None else 2):
-        # upward mass flux through the lower face of each layer [g mol-1 cm-2 s-1]
-        flow = -np.cumsum((heights * (change @ ms - made))[::-1])[::-1]
-        mean = 0.5 * np.clip(flow[1:], -limit, limit)
-        fast = flow[1:] - 2.0 * mean
-        faces[0, 0] = flow[0] / rho[0]
-        faces[i + 1, i] = (mean + np.maximum(fast, 0)) / below
-        faces[i + 1, i + 1] = (mean + np.minimum(fast, 0)) / above
-        carried = -np.diff(faces, axis=0) / heights[:, None]
-        change, matrix = change + carried @ y, matrix + carried
+        through = through - carries(change)  # mass flux of the flow, up [g mol-1 cm-2 s-1]
+        mean, before = 0.5 * np.clip(through[1:], -limit, limit), faces.copy()
+        fast = through[1:] - 2.0 * mean
+        faces[0, 0] = through[0] / rho[0]
+        faces[i + 1, i] = (mean + np.maximum(fast, 0)) / low[1]
+        faces[i + 1, i + 1] = (mean + np.minimum(fast, 0)) / high[1]
+        carried = -np.diff(faces - before, axis=0) / heights[:, None]
+        lift, matrix = carried @ y, matrix + carried
         if hold is not None:
-            hold.give_back(change[:, hold.water], heights)
-    net = np.abs(heights * (change @ ms - made))
+            hold.give_back(lift[:, hold.water], heights)
+        change = change + lift
+    net = np.abs(carries(change))
     j = np.argmax(net - MAX_NET_MASS * moved)
     if np.all(y >= 0) and net[j] > MAX_NET_MASS * moved[j]:
-        raise RuntimeError(f'Transport gives layer {j} a mass of {net[j]:.1e} g/mol cm-2 s-1')
-    return change, matrix
+        raise RuntimeError(
+            f'Transport brings {net[j]:.1e} g/mol cm-2 s-1 of gas into layer {j}'
+        )
+    return change, matrix, faces[0, 0] / heights[0]
