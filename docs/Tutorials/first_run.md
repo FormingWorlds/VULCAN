@@ -52,13 +52,18 @@ import netCDF4
 
 with netCDF4.Dataset('output/example.nc') as ds:
     print(ds.termination, 'after', ds.steps, 'steps')
+    print(f'last window: the gases changed by at most {ds.longdy:.1%}')
+    print(f'it has {ds.longdy / ds.longdydt / ds.model_time_s:.0%} of the model time')
     print('solves repeated:', ds.linear_solve_repeats, 'steps refused:', ds.steps_refused_by_solve)
     for atom, loss in zip(ds['atom'][:], ds['atom_loss'][:]):
         print(f'{atom}: {loss:.0e}')
 ```
 
 The default run converges to its steady state after about 400 steps, with no repeated solve and no
-refused step. `atom_loss` is the fraction of the atoms of each element that all steps together
+refused step. Over its last window no gas changed by more than 4.8 %, and the window has 51 % of the
+model time. A window has at least the last half of the time, see
+[when a run counts as steady](../Explanations/basic_equations.md#when-a-run-counts-as-steady).
+`atom_loss` is the fraction of the atoms of each element that all steps together
 lost or made: at most about $10^{-10}$ here. A result with more than $10^{-4}$, or a run that ended at a
 limit, needs a closer look, see
 [when to distrust a result](../Explanations/time_steps.md#when-to-distrust-a-result).
