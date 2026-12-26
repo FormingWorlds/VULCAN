@@ -566,7 +566,7 @@ class InitialAbun(object):
         Record the initial element totals for the conservation check.
 
         Sets `atom_ini[atom]`, the sum over species and layers of the number of atoms times
-        the number density [cm-3], and resets `atom_loss` and `atom_conden` to 0.
+        the number density [cm-3], and sets `atom_loss` and `atom_conden` (not calculated) to 0.
 
         Parameters
         ----------

@@ -16,17 +16,13 @@ The source code for this coupling lives in the
 of the broader PROTEUS architecture can be found
 [here](https://proteus-framework.org/PROTEUS/Explanations/code_architecture.html).
 
-!!! info "Scheduling modes"
-    VULCAN is called according to `config.atmos_chem.when`:
+!!! info "When the chemistry runs"
+    PROTEUS runs VULCAN after the evolution, or later with the command `proteus offchem`.
+    `config.atmos_chem.times` names the snapshots of the atmosphere for which it runs, and PROTEUS
+    goes through them in the order of time. A snapshot without an atmosphere is left out.
+    A run that fails stops the sequence, and the results before it stay.
 
-    - **`'offline'`**: runs once as a post-processing step after the main PROTEUS loop,
-      using the final atmospheric state.
-    - **`'online'`**: runs at every data-write snapshot during the main simulation loop,
-      producing one output file per snapshot.
-    - **`'manually'`**: chemistry is skipped entirely; the user manages when to run it.
-
-    The flowchart below describes `run_vulcan` directly and applies to both offline and
-    online modes; differences are noted where they arise.
+    The flowchart below describes `run_vulcan`, which runs 1 snapshot.
 
 !!! warning "AGNI-only support"
     VULCAN chemistry is only supported when `atmos_clim.module = "agni"`. Using any
@@ -55,16 +51,16 @@ flowchart TD
     BuildConfig["<b>Build VULCAN config:</b>\nSet network, species, boundary\nconditions, transport, convergence\nand time-stepping parameters"]
 
     MakeFuns{"<code>make_funs = true</code> <b>and</b> not already compiled?"}
-    Compile["<b>vulcan.make_chem_funs.make_all</b>\n(skipped in online mode\nafter first snapshot)"]
+    Compile["<b>vulcan.make_chem_funs.make_all</b>\n(for the first snapshot only)"]
 
     RunVULCAN["<b>vulcan.run_vulcan</b>\nIntegrate chemical kinetics to steady state"]
 
-    CheckOutput{"Output pickle\nexists?"}
+    CheckOutput{"Output file\nexists?"}
     Fail["<b>Fail</b> with warning"]
 
-    ParseOutput["<b>Load pickle:</b>\nExtract <em>T</em>, <em>p</em>, <em>z</em>, <em>Kzz</em> and per-species <em>VMR</em> arrays"]
+    ParseOutput["<b>Read NetCDF file:</b>\nExtract <em>T</em>, <em>p</em>, <em>z</em>, <em>Kzz</em> and per-species <em>VMR</em> arrays"]
 
-    WriteCSV["<b>Write human-readable CSV</b>\n<code>vulcan.csv</code> (offline)\n<code>vulcan_{year}.csv</code> (online)"]
+    WriteCSV["<b>Write human-readable CSV</b>\n<code>vulcan_{time}.csv</code>"]
 
     Done([<b>Success</b>])
 
@@ -93,7 +89,7 @@ flowchart TD
 !!! warning "Unit conventions"
     VULCAN uses CGS units internally. The dispatcher converts pressures (Pa → dyne cm$^{-2}$,
     $\times$10), altitudes (m → cm, $\times$ 100), and eddy diffusivities (m$^{2}$ s$^{-1}$ → cm$^{2}$ s$^{-1}$, $\times$ 10$^{4}$)
-    on the way in, and reverses those conversions when parsing the output pickle.
+    on the way in, and reverses those conversions when reading the output file.
 
 At each call, the dispatcher reads the current atmospheric state produced by AGNI via
 `read_atmosphere_data`, requesting the following keys:
@@ -155,41 +151,27 @@ H$_2$, N$_2$, O$_2$, and CO$_2$ in the current atmosphere.
 
 ## Output files
 
-All files are written to `output/offchem/`.
+`{time}` is the time of the snapshot in years. The folder `output/offchem/` is cleared at the start of each sequence.
 
-| File | Mode | Contents |
-|---|---|---|
-| `vulcan.pkl` | offline | Full VULCAN result object (binary pickle) |
-| `vulcan.csv` | offline | T, p, z, Kzz, and per-species VMRs (human-readable) |
-| `vulcan_{year}.pkl` | online | Per-snapshot pickle (year = integer simulation year) |
-| `vulcan_{year}.csv` | online | Per-snapshot CSV |
+| File | Contents |
+|---|---|
+| `data/{time}_chem.nc` | Full VULCAN result, see [Output](../Reference/output.md) |
+| `offchem/vulcan_{time}.csv` | Table of T, p, z, K$_{zz}$ and the mixing ratios |
+| `offchem/vulcan.csv` | Copy of the latest table |
+| `offchem/mix.*`, `offchem/evo.*` | Plots of the latest run |
 
 ### CSV column order
 
-Columns appear in this order: `tmp`, `p`, `z`, `Kzz`, then one column per chemical
-species (excluding any species whose name contains `_`, i.e. condensates). Arrays are
-flipped to surface-first ordering to match AGNI's convention.
+The columns are `tmp`, `p`, `z` and `Kzz`, then 1 column per gas. Species with `_` in the name (condensates and
+excited states) are left out. The first row is the top of the column, as in AGNI.
 
-| Column | Units | Source in pickle |
+| Column | Units | Source in the NetCDF file |
 |---|---|---|
-| `tmp` | K | `result['atm']['Tco']` |
-| `p` | Pa | `result['atm']['pco']` ÷ 10 |
-| `z` | m | `result['atm']['zco'][:-1]` ÷ 100 |
-| `Kzz` | cm$^{2}$ s$^{-1}$ | `result['atm']['Kzz']`, prepended with surface value |
-| `{species}` | VMR | `result['variable']['ymix'][:, i]` for each gas |
-
----
-
-## Online vs offline: key differences
-
-| | Offline (`when = "offline"`) | Online (`when = "online"`) |
-|---|---|---|
-| When called | Once, after the main loop exits | At every data-write snapshot |
-| Output directory | Wiped and recreated each call | Created once; reused across snapshots |
-| Output filenames | `vulcan.pkl`, `vulcan.csv` | `vulcan_{year}.pkl`, `vulcan_{year}.csv` |
-| Network compilation | Runs if `make_funs = True` | Runs on first snapshot only (tracked via function attribute `_made`) |
-
-
+| `tmp` | K | `tmp` |
+| `p` | Pa | `p` ÷ 10 |
+| `z` | m | `zl` ÷ 100, the lower edge of each layer |
+| `Kzz` | cm$^{2}$ s$^{-1}$ | `Kzz` at the lower edge of each layer; the lowest layer repeats the first value |
+| `{species}` | VMR | `x_gas` |
 
 ---
 

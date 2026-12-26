@@ -133,7 +133,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `use_topflux` | `False` | Apply constant top-boundary fluxes from `top_BC_flux_file`. |
 | `use_botflux` | `False` | Apply bottom fluxes and deposition velocities from `bot_BC_flux_file`. |
 | `use_fix_sp_bot` | `{}` | Mixing ratios of the listed species in the bottom layer, e.g. `{'H2O': 0.00894}`. |
-| `diff_esc` | `['H']` | Species given diffusion-limited escape at the top boundary. Needs `use_topflux = True`. |
+| `diff_esc` | `['H']` | Species given diffusion-limited escape at the top boundary. Has no effect with `use_topflux = False`; the log then says so. |
 | `max_flux` | `1e13` | Cap on the diffusion-limited escape flux (molecules cm$^{-2}$ s$^{-1}$). |
 
 ---

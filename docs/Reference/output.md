@@ -95,10 +95,10 @@ source term that VULCAN integrates.
 | Variable | Dimensions | Units | Description |
 |---|---|---|---|
 | `wavelength` | wavelength | nm | Spectral grid (non-uniform: `dbin1` below `dbin_12trans`, `dbin2` above). |
-| `ba_actinic` | layer, wavelength | photons cm-2 s-1 nm-1 | Actinic flux at layer centres. |
-| `ba_D_SW` | level, wavelength | erg cm-2 s-1 nm-1 | Attenuated direct stellar beam, not multiplied by cos(zenith angle). |
-| `ba_U_LW` | level, wavelength | erg cm-2 s-1 nm-1 | Upward diffuse (scattered) flux. |
-| `ba_D_LW` | level, wavelength | erg cm-2 s-1 nm-1 | Downward diffuse (scattered) flux. |
+| `ba_ACTINIC` | layer, wavelength | photons cm-2 s-1 nm-1 | Actinic flux at layer centres. |
+| `ba_D_DIRECT` | level, wavelength | erg cm-2 s-1 nm-1 | Attenuated direct stellar beam, not multiplied by cos(zenith angle). |
+| `ba_U_DIFFUSE` | level, wavelength | erg cm-2 s-1 nm-1 | Upward diffuse (scattered) flux. |
+| `ba_D_DIFFUSE` | level, wavelength | erg cm-2 s-1 nm-1 | Downward diffuse (scattered) flux. |
 | `optdepth` | level, wavelength | 1 | Vertical optical depth from the top of the atmosphere. |
 
 ### Element conservation
@@ -109,7 +109,7 @@ source term that VULCAN integrates.
 | `atom_initial` | atom | cm-3 | Initial element number density, summed over layers. |
 | `atom_sum` | atom | cm-3 | Final element number density, summed over layers. |
 | `atom_loss` | atom | 1 | Fraction of the atoms in the column that the steps of the run lost or made in total, with the layer heights as weights; positive when atoms were made. Fluxes through the ends of the column do not count. See [time steps](../Explanations/time_steps.md#how-the-atoms-are-counted). |
-| `atom_conden` | atom | cm-3 | Element number density in condensates. |
+| `atom_conden` | atom | cm-3 | Not calculated, always 0. The amount in condensates follows from the densities of the condensed species. |
 
 ### Global attributes
 

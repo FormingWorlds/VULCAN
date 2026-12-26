@@ -129,7 +129,7 @@ where $K_\mathrm{eq}$ is the dimensional equilibrium constant, expressed via the
 
 $$K_\mathrm{eq} = \exp\!\left(-\frac{\Delta G^0}{\mathcal{R}T}\right) = \exp\!\left(-\frac{\Delta H^0 - T\Delta s^0}{\mathcal{R}T}\right) \tag{12}$$
 
-with $\Delta G^0 = \Delta G[\text{products}] - \Delta G[\text{reactants}]$, so the reverse rate coefficient is
+with $\Delta G^0 = \Delta G[\text{products}] - \Delta G[\text{reactants}]$, and $\Delta\mu$ the number of reactant molecules minus the number of product molecules. The reverse rate coefficient is
 
 $$k_\text{r} = \frac{k_\text{f}}{\exp\!\left[-(\Delta H^0 - T\Delta s^0)/\mathcal{R}T\right]} \left(\frac{k_\text{B} T}{P_0}\right)^{-\Delta\mu} \tag{13}$$
 

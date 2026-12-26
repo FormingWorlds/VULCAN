@@ -48,12 +48,13 @@ give, and the transport operator and Jacobian apply them. A fixed mixing ratio c
 | Constant top flux | `use_topflux` | `top_BC_flux_file`: species, flux | `diff[-1] += top_flux/dzi[-1]` |
 | Constant bottom flux | `use_botflux` | `bot_BC_flux_file`: species, flux, $v_\mathrm{dep}$ | `diff[0] += (bot_flux - y[0]·bot_vdep)/dzi[0]` |
 | Deposition velocity | `use_botflux` | `bot_BC_flux_file` (3rd column) | `lhs_jac_*` diagonal term `+bot_vdep/dzi[0]` |
-| Diffusion-limited escape | `diff_esc` (e.g. `['H']`) | none | `op.Integration.update_phi_esc` |
+| Diffusion-limited escape | `use_topflux` and `diff_esc` (e.g. `['H']`) | none | `op.Integration.update_phi_esc` |
 | Fixed bottom mixing ratio | `use_fix_sp_bot` (e.g. `{'H2O': 0.00894}`) | none | `op.Ros2.solver` sets the listed species in the bottom layer, `sol[0]`, to the mixing ratio times `atm.n_0[0]` |
 
 The diffusion-limited flux in `update_phi_esc` is computed as
 `-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·T[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative; its magnitude is
-capped at `max_flux` to keep the escape rate bounded.
+capped at `max_flux` to keep the escape rate bounded. The transport adds `top_flux` only with `use_topflux = True`. With the
+defaults (`diff_esc = ['H']`, `use_topflux = False`) no gas escapes, and the log says so.
 
 The solver sets the fixed values after each step and then divides each mixing ratio in the bottom layer by their sum. Take a layer
 of pure H$_2$ in which only H$_2$O is fixed, at 0.00894. After the first step the sum is 1.00894, so the ratio is 0.00886. After 3 steps

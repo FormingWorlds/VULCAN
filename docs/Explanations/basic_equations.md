@@ -140,7 +140,8 @@ densities below `atol` are excluded from the maximum so that negligible trace sp
 trigger it spuriously. Convergence requires both $\Delta\hat{n}$ and its rate
 $\Delta\hat{n}/\Delta t$ to fall below either the primary thresholds (`yconv_cri`, `slope_cri`)
 or the relaxed thresholds (`yconv_min`, `slope_min`), where the relaxed slope adapts to the
-local vertical-diffusion timescale, $\sim \min_{\text{j}} K_{zz,\text{j}}/(0.1\,H_{p,\text{j}})^2$. With photochemistry
+local vertical-diffusion timescale, $\sim \min_{\text{j}} K_{zz,\text{j}}/(0.1\,H_{p,\text{j}})^2$, within the limits
+10$^{-10}$ and 10$^{-8}$ s$^{-1}$. With photochemistry
 enabled, both conditions additionally require the actinic-flux change to fall below `flux_cri`.
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
