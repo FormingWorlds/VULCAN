@@ -66,8 +66,9 @@ of H and O to round-off. The run adds up the sizes of the errors that the rules 
 column. C, N and S are not checked.
 
 Chemistry and transport have a round-off error of their own, with and without a cloud. In a hot column it is larger than that of the rules:
-in 600 steps of a column of HD 189733 b, the error of the O column adds up to 2e-6 in both cases. The run does not stop for this error. It
-gives a warning at the end when the sum for H or O is larger than 1e-4 of the column.
+in the 339 steps to the steady state of a column of HD 189733 b, the error of the O column adds up to 2e-7 in both cases. A step that changes
+the atoms of an element by more than 1e-6 is repeated, see [time steps](time_steps.md#how-many-atoms-a-step-can-lose). The run also gives a
+warning at the end when the sum for H or O is larger than 1e-4 of the column.
 
 At the end the run also writes the mean water below the lowest held cloud at the start and at the end to the log, as a warning when it
 changed by more than 10 %.

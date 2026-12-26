@@ -57,11 +57,12 @@ After each step VULCAN sets negative densities to 0, except those of the electro
 - **The linear solve** was refused.
 - **The error of the time step** is above `rtol`.
 - **The atoms** of an element changed by `loss_eps` or more. This includes the atoms that appear when a negative density becomes 0.
+- **The layer below a held cloud** (`hold_water_clouds`) has less water than it must pay, see [the budget](held_water.md#the-budget).
 - **The electrons** (`use_ion`) got a density below `nega_cut`, -1 cm$^{-3}$, because the step made too few positive ions.
 
 The repeated step starts again from the densities and mixing ratios before it.
 
-A step of the length `dt_min` cannot become shorter. VULCAN then keeps the step if only its error is above `rtol`, and writes a warning. If the solve was refused, if atoms were lost or if a density is still negative, the run stops with a message, because the result would be wrong. A density can only stay negative in a layer where the sum of the gas densities is negative.
+A step of the length `dt_min` cannot become shorter. VULCAN then keeps the step if only its error is above `rtol`, and writes a warning. If the solve was refused, if atoms were lost, if a density is still negative or if the layer below a held cloud lacks water, the run stops with a message, because the result would be wrong. A density can only stay negative in a layer where the sum of the gas densities is negative.
 
 ## Light and layer heights
 
