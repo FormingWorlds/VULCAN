@@ -66,21 +66,26 @@ def test_set_composition_maps_vulcan_profiles_onto_agni_layers():
     np.testing.assert_array_equal(atmos.gas_ovmr['H2O'], atmos.gas_vmr['H2O'])
 
 
+@pytest.mark.physics_invariant
 def test_set_composition_keeps_the_full_inventory_of_a_gas_vulcan_lacks():
-    """NH3, which VULCAN lacks here, keeps its profile from before condensation (gas_ovmr,
-    0.1), not the rained-out gas_vmr (0), so condensation does not remove it for good."""
+    """NH3, which VULCAN lacks here, keeps its 0.1 from before condensation (gas_ovmr).
+
+    AGNI rains NH3 out of the gas (gas_vmr) after each of 3 updates. H2O and H2 share the 0.9
+    that is left in the ratio of VULCAN; a division of all 3 by their sum would lower NH3 to
+    0.091, 0.083 and 0.077.
+    """
     atmos = _fake_atmos()
     atmos.gas_names = ['H2O', 'H2', 'NH3']
-    atmos.gas_vmr['NH3'] = np.zeros(4)
     atmos.gas_ovmr['NH3'] = np.full(4, 0.1)
-    pco = np.array([1e5, 1e4, 1e3, 1e2])
-    ymix = np.array([[0.5, 0.4], [0.5, 0.4], [0.5, 0.4], [0.5, 0.4]])
+    pco, ymix = np.array([1e5, 1e4, 1e3, 1e2]), np.tile([0.6, 0.4], (4, 1))
 
-    agni.set_composition(atmos, pco, ['H2O', 'H2'], ymix)
+    for _ in range(3):
+        atmos.gas_vmr['NH3'] = np.zeros(4)
+        agni.set_composition(atmos, pco, ['H2O', 'H2'], ymix)
 
-    # each level: (0.5, 0.4, 0.1) over their sum of 1
-    np.testing.assert_allclose(atmos.gas_vmr['NH3'], 0.1, rtol=1e-12)
-    np.testing.assert_allclose(atmos.gas_ovmr['H2O'], 0.5, rtol=1e-12)
+    for inventory in (atmos.gas_vmr, atmos.gas_ovmr):
+        np.testing.assert_allclose(inventory['NH3'], 0.1, rtol=1e-12)
+        np.testing.assert_allclose(inventory['H2O'], 0.54, rtol=1e-12)
 
 
 def test_prescribed_climate_returns_vulcan_temperature_on_vulcan_grid():
