@@ -243,3 +243,15 @@ def test_a_column_with_hardly_any_light_does_not_stop_the_run(star):
     assert var.aflux_change == 0
     assert np.all(var.aflux >= 0) and var.aflux.max() < cfg.flux_atol
     assert (var.aflux[-1] > 0).all() == (star > 0)
+
+
+@pytest.mark.physics_invariant
+def test_a_missing_value_in_the_star_light_is_never_steady():
+    """A NaN in 1 wavelength bin gives a change that is below no limit."""
+    cfg = Config()
+    cfg.nz, cfg.scat_sp, cfg.T_cross_sp = 30, [], []
+    y, dz, _ = _column(cfg.nz)
+    star = np.where(BINS == BINS[5], np.nan, STAR)
+    var = _light(cfg, y, dz, 2, star, photo_sp=['H2O'], cross={'H2O': np.zeros(BINS.size)})
+    assert np.isfinite(np.delete(var.aflux, 5, axis=1)).all()
+    assert not var.aflux_change < np.inf

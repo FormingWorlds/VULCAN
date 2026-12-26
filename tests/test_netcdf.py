@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import getpass
+import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -198,6 +200,17 @@ def test_write_netcdf_roundtrip(tmp_path):
         assert ds.atom_list == 'H,O'
         assert ds.username == getpass.getuser()
         assert ds.hostname
+
+
+def test_the_output_page_names_each_variable_and_its_dimensions(tmp_path):
+    fpath = tmp_path / 'out.nc'
+    write_netcdf(str(fpath), *_state(use_photo=True), SPECIES, NR, RE_WM_DICT)
+    page = (Path(__file__).parents[1] / 'docs/Reference/output.md').read_text()
+    rows = dict(re.findall(r'^\| `(\w+)` \| ([^|]*?) \|', page, re.MULTILINE))
+
+    with nc.Dataset(fpath) as ds:
+        written = {name: ', '.join(v.dimensions) for name, v in ds.variables.items()}
+    assert {name: rows.get(name) for name in written} == written
 
 
 def test_write_netcdf_without_photo(tmp_path):
