@@ -135,12 +135,13 @@ set by `st_factor`):
 $$\Delta\hat{n} \equiv \max_{\text{i},\text{j}} \frac{|n_{\text{i},\text{j},\text{k}} - n_{\text{i},\text{j},\text{k}'}|}{n_{\text{i},\text{j},\text{k}}},
 \qquad \Delta t \equiv t_{\text{k}} - t_{\text{k}'} \tag{8}$$
  
-where $\text{k}'$ is the timestep at $f\tau$. Species with mixing ratios below `mtol_conv` or number
+where $\text{k}'$ is the stored step nearest to $f\tau$, but at most `conv_step` steps back and not before the last
+climate update that restarted the step size. Species with mixing ratios below `mtol_conv` or number
 densities below `atol` are excluded from the maximum so that negligible trace species do not
 trigger it spuriously. Convergence requires both $\Delta\hat{n}$ and its rate
 $\Delta\hat{n}/\Delta t$ to fall below either the primary thresholds (`yconv_cri`, `slope_cri`)
-or the relaxed thresholds (`yconv_min`, `slope_min`), where the relaxed slope adapts to the
-local vertical-diffusion timescale, $\sim \min_{\text{j}} K_{zz,\text{j}}/(0.1\,H_{p,\text{j}})^2$, within the limits
+or the relaxed thresholds (`yconv_min`, `slope_min`), where `slope_min` is the smallest
+rate of vertical mixing in the column, $\min_{\text{j}} K_{zz,\text{j}}/(0.1\,H_{p,\text{j}})^2$, held between
 10$^{-10}$ and 10$^{-8}$ s$^{-1}$. With photochemistry
 enabled, both conditions additionally require the actinic-flux change to fall below `flux_cri`.
 

@@ -348,7 +348,7 @@ def write_netcdf(fpath, var, atm, para, cfg, species, nr, re_wM_dict, compress=T
                 ('atom',),
                 [var.atom_conden.get(a, FILL) for a in atoms],
                 'cm-3',
-                'not calculated, always 0',
+                'number density of the element in condensates; not calculated, VULCAN leaves it at 0',
             )
 
         # ---------------- Radiation ----------------

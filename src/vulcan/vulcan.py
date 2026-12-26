@@ -149,8 +149,9 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     check_climate_config(vulcan_cfg, climate)
     check_condensation_config(vulcan_cfg)
     check_hold_config(vulcan_cfg, coupled=climate is not None or vulcan_cfg.agni_call_frq > 0)
-    if vulcan_cfg.diff_esc and not vulcan_cfg.use_topflux:
-        log.warning(f'diff_esc = {vulcan_cfg.diff_esc} has no effect with use_topflux = False')
+    if not vulcan_cfg.use_topflux and len(vulcan_cfg.diff_esc) > 0:
+        named = ', '.join(vulcan_cfg.diff_esc)
+        log.warning(f'No diffusion-limited escape of {named}: it needs use_topflux = True')
 
     # make network?
     if make_network:

@@ -31,8 +31,8 @@ ds.x_gas.sel(species='CH4')
 
 or with `netCDF4.Dataset('output/example.nc')`.
 
-All quantities are in the **CGS units** used inside VULCAN, and every variable carries
-`units` and `long_name` attributes. Along the vertical dimensions, **index 0 is the bottom of
+All quantities are in the **CGS units** used inside VULCAN unless the tables below say otherwise. Every variable
+has a `long_name`, and every number with a physical meaning has `units`. Along the vertical dimensions, **index 0 is the bottom of
 the atmosphere** (highest pressure).
 
 ### Dimensions
@@ -109,7 +109,7 @@ source term that VULCAN integrates.
 | `atom_initial` | atom | cm-3 | Initial element number density, summed over layers. |
 | `atom_sum` | atom | cm-3 | Final element number density, summed over layers. |
 | `atom_loss` | atom | 1 | Fraction of the atoms in the column that the steps of the run lost or made in total, with the layer heights as weights; positive when atoms were made. Fluxes through the ends of the column do not count. See [time steps](../Explanations/time_steps.md#how-the-atoms-are-counted). |
-| `atom_conden` | atom | cm-3 | Not calculated, always 0. The amount in condensates follows from the densities of the condensed species. |
+| `atom_conden` | atom | cm-3 | VULCAN does not calculate it and leaves it at 0. Take the amount in condensates from the number densities of the condensed species. |
 
 ### Global attributes
 

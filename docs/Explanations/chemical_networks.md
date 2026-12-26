@@ -125,11 +125,11 @@ NASA polynomials. The forward/reverse reaction rate coefficients follow the foll
 
 $$\frac{k_\text{f}}{k_\text{r}} = K_\mathrm{eq} \left(\frac{k_\text{B} T}{P_0}\right)^{\Delta\mu} \tag{11}$$
 
-where $K_\mathrm{eq}$ is the dimensional equilibrium constant, expressed via the standard Gibbs free energy as
+where $K_\mathrm{eq}$ is the equilibrium constant at the standard pressure $P_0$ = 1 bar, a number without a unit, given by the standard Gibbs free energy as
 
 $$K_\mathrm{eq} = \exp\!\left(-\frac{\Delta G^0}{\mathcal{R}T}\right) = \exp\!\left(-\frac{\Delta H^0 - T\Delta s^0}{\mathcal{R}T}\right) \tag{12}$$
 
-with $\Delta G^0 = \Delta G[\text{products}] - \Delta G[\text{reactants}]$, and $\Delta\mu$ the number of reactant molecules minus the number of product molecules. The reverse rate coefficient is
+with $\Delta G^0 = \Delta G[\text{products}] - \Delta G[\text{reactants}]$, and $\Delta\mu$ the number of reactant molecules minus the number of product molecules, without M. The reverse rate coefficient is
 
 $$k_\text{r} = \frac{k_\text{f}}{\exp\!\left[-(\Delta H^0 - T\Delta s^0)/\mathcal{R}T\right]} \left(\frac{k_\text{B} T}{P_0}\right)^{-\Delta\mu} \tag{13}$$
 
@@ -140,7 +140,7 @@ $$\frac{H^0}{\mathcal{R}T} = -a_1 T^{-2} + a_2 \frac{\ln T}{T} + a_3 + \frac{a_4
 ### Reverse rates in VULCAN
 
 [`make_chem_funs.make_Gibbs`](../Reference/api/make_chem_funs.md#vulcan.make_chem_funs.make_Gibbs) writes a `Gibbs(i, T)` function into `chem_funs.py` that
-evaluates $K_\mathrm{eq}$ from the per-species Gibbs free energy. NASA-9 polynomials are loaded
+evaluates the right side of Eq. (11), $K_\mathrm{eq}\,(k_\text{B} T/P_0)^{\Delta\mu}$, from the Gibbs free energy of each species. NASA-9 polynomials are loaded
 from `thermo/NASA9/`. [`op.ReadRate.rev_rate`](../Reference/api/op.md#vulcan.op.ReadRate.rev_rate) then sets `k[i] = k[i-1] / Gibbs(i-1, Tco)` for
 every reversible reaction up to the `# reverse stops` marker. Reactions in
 `config.remove_list` are zeroed by `remove_rate`.
@@ -186,7 +186,7 @@ care is needed to keep important trace intermediates in the subset.
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
 [^cite-blitz2012]: M. A. Blitz, D. Talbi, P. W. Seakins, I. W. M. Smith, *[Rate Constants and Branching Ratios for the Reaction of CH Radicals with NH3: A Combined Experimental and Theoretical Study](https://doi.org/10.1021/jp209383t)*, The Journal of Physical Chemistry A, 116, 5877-5885, 2012.
-[^cite-yang2026]: J. Yang, V. Nagpal, M. Zhang, et al., *[Photochemical Production of CS2 in Temperate-to-Warm Gas Giant Exoplanet Atmospheres](https://arxiv.org/abs/2606.23820)*, arXiv:2606.23820, 2026.
+[^cite-yang2026]: J. Yang, V. Nagpal, M. Zhang, Q. Xue, E. M.-R. Kempton, J. L. Bean, M. R. Line, J. J. Fortney, P. Gao, M. C. Nixon, C. Piaulet-Ghorayeb, K. B. Stevenson, M. Brady, J. P. Wardenier, L. Welbanks, J.-M. Désert, G. Fu, V. Parmentier, D. Powell, *[Photochemical Production of CS2 in Temperate-to-warm Gas Giant Exoplanet Atmospheres](https://doi.org/10.3847/2041-8213/aea4af)*, The Astrophysical Journal Letters, 1009, L29, 2026. [arXiv](https://arxiv.org/abs/2606.23820).
 [^cite-zeng2016]: Z. Zeng, M. Altarawneh, I. Oluwoye, P. Glarborg, B. Z. Dlugogorski, *[Inhibition and Promotion of Pyrolysis by Hydrogen Sulfide (H2S) and Sulfanyl Radical (SH)](https://doi.org/10.1021/acs.jpca.6b09357)*, The Journal of Physical Chemistry A, 120, 8941-8948, 2016.
 [^cite-alzueta2019]: M. U. Alzueta, R. Pernía, M. Abián, Á. Millera, R. Bilbao, *[CH3SH conversion in a tubular flow reactor. Experiments and kinetic modelling](https://doi.org/10.1016/j.combustflame.2019.01.017)*, Combustion and Flame, 203, 23-30, 2019.
 [^cite-millar2024]: T. J. Millar, C. Walsh, M. Van de Sande, A. J. Markwick, *[The UMIST Database for Astrochemistry 2022](https://doi.org/10.1051/0004-6361/202346908)*, Astronomy & Astrophysics, 682, A109, 2024. [SciX](https://scixplorer.org/abs/2024A%26A...682A.109M/abstract).
