@@ -34,7 +34,7 @@ Here k numbers the equations, $|A|$ holds the absolute values of the entries, an
 
 With a [held cloud](held_water.md), the equation of the layer below the cloud has terms from all held layers. They are part of the check.
 
-The output file counts the last 2 cases as `linear_solve_repeats` and `steps_refused_by_solve`. Both are 0 in all columns of the [validation page](../Validation/rare_gases.md).
+The output file counts the last 2 cases as `linear_solve_repeats` and `steps_refused_by_solve`. Both are 0 in the columns of the [validation page](../Validation/rare_gases.md). In the run of [HD 189733 b](../Validation/hd189733b.md) with free steps, the first refused solves appear at the steady state, when the steps are longer than 10$^{11}$ s.
 
 ## How the atoms are counted
 

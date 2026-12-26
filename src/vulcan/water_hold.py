@@ -35,7 +35,7 @@ log = logging.getLogger('fwl.' + __name__)
 # Upper limit of a pressure [dyn cm-2]: an integer above 1e308 has no value as a float
 MAX_PRESSURE = 1e30
 # Largest water mixing ratio of a held layer or of the layer below the cloud. The rain carries
-# 1 / (1 - x) times the water that eddies mix up: 10 times at this limit.
+# 1 / (1 - w) times the water that eddies mix up, w by mass: 5 times in CO2, 80 times in H2.
 MAX_WATER = 0.9
 # Largest sum of the errors that the rules make, relative to the H and O columns at the start
 MAX_ERROR = 1e-6

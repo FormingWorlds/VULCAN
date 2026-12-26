@@ -483,13 +483,18 @@ def test_the_columns_keep_every_element_with_chemistry(tmp_path):
 
     The held layers have their start ratios after every step, although chemistry changes the
     number of molecules.
-    The solver steps close the budget to round-off. The larger limit is for the step to a fixed
-    total density, which has no budget: rain changes the total of the layers that it leaves.
+    The solver steps close the budget to round-off. The larger limit is for the water that restores
+    the ratios after a step: it changes the mass of 2 layers, which has no budget.
     """
     settings = dict(chemistry=True, nz=12, Tiso=1000.0, dttry=1e-3, rtol=0.3)
     column = _start(tmp_path, dry={'CO': 0.9, 'H2': 0.1}, **settings)
     _, solver, var, atm, _, _ = column
-    before, hold, step, moved = _columns(var.y, atm), solver.water_hold, solver.one_step, []
+    before, hold, step, moved = (
+        _columns_by_weight(var.y, atm),
+        solver.water_hold,
+        solver.one_step,
+        [],
+    )
     cloud, x0 = hold.clouds[0], var.ymix[hold.clouds[0], H2O].copy()
 
     def checked(*args):
@@ -499,9 +504,9 @@ def test_the_columns_keep_every_element_with_chemistry(tmp_path):
 
     solver.one_step = checked
     _run(column, 1e4)
-    after = _columns(var.y, atm)
+    after = _columns_by_weight(var.y, atm)
     assert max(moved) < 1e-12
-    np.testing.assert_allclose(after @ ATOMS, before @ ATOMS, rtol=1e-4)
+    np.testing.assert_allclose(after @ ATOMS, before @ ATOMS, rtol=1e-5)
     assert after[H2O] < 0.9 * before[H2O]
     assert np.all(np.abs(hold.drift) < 1e-12 * hold.start_column)
     assert np.any(hold.drift != 0.0)

@@ -133,16 +133,16 @@ The same check for a hot planet with strong ultraviolet light is on the page [HD
 
 **Why this check exists.** Chemistry and mixing move atoms, but they make and destroy none. A solver with round-off does, a little in each step, and more in long steps. If this adds up, the ratio of carbon to oxygen drifts, and with it all gases.
 
-**What it tests.** The test counts the atoms of H, O, C, N and S in 9 runs: all runs of this page with different settings, and [HD 189733 b](hd189733b.md). In each run, no element may change by more than 10$^{-4}$ of its atoms.
+**What it tests.** The test counts the atoms of H, O, C, N and S in 10 runs: all runs of this page with different settings, and [HD 189733 b](hd189733b.md) with free and with short steps. In each run, no element may change by more than 10$^{-4}$ of its atoms.
 
 **How we know the right answer.** The columns are closed, so the number of atoms stays the same. The test counts them in 2 ways. The first count is `atom_loss`, which VULCAN adds up during the run with the layer heights of its transport equations. The second count uses only the first and the last state in the output file: it takes the mass of each layer from the pressure difference across it, and gives the atoms per gram of the column. It shares no code with the first count.
 
 **Why it matters.** PROTEUS takes the elements of the atmosphere from its own mass balance. The chemistry must not change them.
 
-![Largest change of the atoms of an element in 9 runs, in the count of the code and in a count from the output file](../assets/validation/atoms_of_the_column.svg#only-light){ width="80%" }
-![Largest change of the atoms of an element in 9 runs, in the count of the code and in a count from the output file](../assets/validation/atoms_of_the_column_dark.svg#only-dark){ width="80%" }
+![Largest change of the atoms of an element in 10 runs, in the count of the code and in a count from the output file](../assets/validation/atoms_of_the_column.svg#only-light){ width="80%" }
+![Largest change of the atoms of an element in 10 runs, in the count of the code and in a count from the output file](../assets/validation/atoms_of_the_column_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each row is one run: 0.065 Myr and 0.22 Myr are the 2 ages of the default run of PROTEUS, `rtol` is 0.1 at 0.065 Myr if the row gives no other value, and short steps last at most 3×10$^3$ s. The horizontal axis is the change of the atoms in the whole run, as a fraction, for the element that changes most. Circles show the count of the code, squares the count from the output file. A pass means that all marks lie left of the dashed line. The second count is coarser, because the pressure difference across a layer is not exactly its mass in the transport equations.
+**How to read the plot.** Each row is one run: 0.065 Myr and 0.22 Myr are the 2 ages of the default run of PROTEUS, `rtol` is 0.1 at 0.065 Myr if the row gives no other value, and short steps last at most 3×10$^3$ s (3×10$^5$ s for HD 189733 b). The horizontal axis is the change of the atoms in the whole run, as a fraction, for the element that changes most. Circles show the count of the code, squares the count from the output file. A pass means that all marks lie left of the dashed line. The second count is coarser, because the pressure difference across a layer is not exactly its mass in the transport equations.
 
 ??? info "Test details"
     - Reference: conservation of the atoms of a closed column
