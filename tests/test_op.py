@@ -2130,7 +2130,7 @@ def _relaxed_gas(state, monkeypatch, *gases):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('gas, mass', [('H2O', 18.0), ('NH3', 17.0)])
+@pytest.mark.parametrize('gas, mass', [('H2O', 18.016), ('NH3', 17.031)])
 @pytest.mark.parametrize('total', [0.98, 1.02])
 def test_relaxation_follows_the_mixing_ratio_out_of_hydrostatic_balance(
     state, monkeypatch, gas, mass, total

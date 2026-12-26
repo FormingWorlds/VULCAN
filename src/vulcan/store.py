@@ -337,10 +337,11 @@ class AtmData(object):
         Deposition velocity at the bottom boundary, shape (ni,) [cm s-1]; the surface loss
         is `bot_vdep * y[0]`.
     sat_p : dict
-        Saturation vapour pressure per condensing species, shape (nz,) [dyn cm-2].
+        Saturation vapour pressure per condensing species, shape (nz,) [dyn cm-2]; infinite
+        where the gas has no condensate.
     sat_mix : dict
-        Saturation mixing ratio `sat_p / pco` per condensing species, capped at 1 and
-        scaled by `Config.humidity` for H2O, shape (nz,) [dimensionless].
+        Saturation mixing ratio `sat_p / pco` per condensing species, scaled by
+        `Config.humidity` for H2O, shape (nz,) [dimensionless].
     conden_min_lev : dict
         Cold trap per condensing species, the index of the saturated layer with the smallest
         saturation mixing ratio. Once `fix_species` acts with `fix_species_from_coldtrap_lev`,

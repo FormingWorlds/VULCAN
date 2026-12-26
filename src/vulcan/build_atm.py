@@ -29,6 +29,7 @@ from vulcan import plot
 from vulcan.config import Config
 from vulcan.paths import COM_FILE, FASTCHEM_DIR
 from vulcan.phy_const import Navo, au, kb, r_sun
+from vulcan.saturation import LAWS, TABLES, saturation_pressure
 
 from .chem_funs import ni  # number of species and reactions in the network
 from .chem_funs import spec_list as species
@@ -85,8 +86,8 @@ def saturation_mixing_ratio(cfg: Config, atm, sp: str) -> np.ndarray:
     """
     Saturation mixing ratio of a condensing species on each layer.
 
-    The saturation pressure `atm.sat_p[sp]` over the layer pressure, capped at 1; for H2O
-    it is scaled by the relative humidity `cfg.humidity`.
+    The saturation pressure `atm.sat_p[sp]` over the layer pressure; for H2O it is scaled by the
+    relative humidity `cfg.humidity`. Above 1 the gas cannot condense.
 
     Parameters
     ----------
@@ -102,10 +103,8 @@ def saturation_mixing_ratio(cfg: Config, atm, sp: str) -> np.ndarray:
     np.ndarray
         Saturation mixing ratio, shape (nz,) [dimensionless].
     """
-    sat_mix = np.minimum(1.0, atm.sat_p[sp] / atm.pco)
-    if sp == 'H2O':
-        sat_mix = sat_mix * cfg.humidity
-    return sat_mix
+    sat_mix = atm.sat_p[sp] / atm.pco
+    return sat_mix * cfg.humidity if sp == 'H2O' else sat_mix
 
 
 def cold_trap_level(sat_mix: np.ndarray, saturated: np.ndarray) -> int:
@@ -1364,130 +1363,22 @@ class Atm(object):
                         atm.bot_flux[species.index(sp)] = flux
                         atm.bot_vdep[species.index(sp)] = velocity
 
-    # TEST condensation
     def sp_sat(self, atm):
         """
-        Set the saturation vapour pressure of each species in `Config.condense_sp`.
-
-        Fits by species: H2O over ice and water (Ackerman & Marley 2001), NH3 (Weast 1971),
-        H2SO4 (Ayers et al. 1980), S2 and S8 (Zahnle 2017, refitted from Lyons 2008), C (NIST) and
-        H2S over ice and liquid (Giauque & Blue 1936).
+        Set the saturation pressure of each species in `Config.condense_sp`.
 
         Parameters
         ----------
         atm : store.AtmData
-            Reads `Tco` [K]; sets `sat_p[sp]`, shape (nz,) [dyn cm-2].
+            Reads `Tco` [K]; sets `sat_p[sp]`, shape (nz,) [dyn cm-2], infinite where the gas has
+            no condensate, see `saturation.saturation_pressure`.
 
         Raises
         ------
         IOError
             If a species has no saturation data.
         """
-        # the list that the data has been coded
-        sat_sp_list = ['H2O', 'NH3', 'H2SO4', 'S2', 'S8', 'C', 'H2S']
-
-        nz = self.cfg.nz
-
         for sp in self.cfg.condense_sp:
-            if sp not in sat_sp_list:
-                raise IOError(
-                    'No saturation vapor data for '
-                    + sp
-                    + '. Check the sp_sat function in build_atm.py'
-                )
-
-            T = np.copy(atm.Tco)
-
-            if sp == 'H2O':
-                # T is in C
-                T = T - 273.0
-                # from Seinfeld & Pandis 2006, P in mbar in the book
-                # a_water = (
-                #     6.107799961,
-                #     4.436518521e-1,
-                #     1.428945805e-2,
-                #     2.650648471e-4,
-                #     3.031240396e-6,
-                #     2.034080948e-8,
-                #     6.136820929e-11,
-                # )
-                # a_ice = (
-                #     6.109177956,
-                #     5.034698970e-1,
-                #     1.886013408e-2,
-                #     4.176223716e-4,
-                #     5.824720280e-6,
-                #     4.838803174e-8,
-                #     1.838826904e-10,
-                # )
-
-                # saturate_p_1 = (T<0)*( a_ice[0] + a_ice[1]*T + a_ice[2]*T**2 + a_ice[3]*T**3 + a_ice[4]*T**4 + a_ice[5]*T**5 + a_ice[6]*T**6 ) +\
-                #  (T>0)*(a_water[0] + a_water[1]*T + a_water[2]*T**2 + a_water[3]*T**3 + a_water[4]*T**4 + a_water[5]*T**5 + a_water[6]*T**6)
-
-                # ice from Ackerman&Marley (2001)
-                c0 = 6111.5
-                c1 = 23.036
-                c2 = -333.7
-                c3 = 279.82
-                # water from Ackerman&Marley (2001)
-                w0 = 6112.1
-                w1 = 18.729
-                w2 = -227.3
-                w3 = 257.87
-
-                saturate_p = (T < 0) * (c0 * np.exp((c1 * T + T**2 / c2) / (T + c3))) + (
-                    T >= 0
-                ) * (w0 * np.exp((w1 * T + T**2 / w2) / (T + w3)))
-
-                atm.sat_p[sp] = saturate_p
-                # atm.sat_p[sp] = c0 * np.exp( (c1*T + T**2/c2)/(T + c3) )
-                # atm.sat_p[sp] = moses_ice
-
-            elif sp == 'NH3':
-                # from Weast (1971) in bar
-                c0 = 10.53
-                c1 = -2161.0
-                c2 = -86596.0
-                saturate_p = np.exp(c0 + c1 / T + c2 / T**2)
-                atm.sat_p[sp] = saturate_p * 1.0e6
-
-            elif sp == 'H2SO4':
-                p_ayers = np.e ** (-10156.0 / T + 16.259)  # atm, Eq. 5
-                atm.sat_p[sp] = p_ayers * 1.01325 * 1e6  # atm to cgs
-
-            elif sp == 'S2':
-                atm.sat_p[sp] = np.zeros(nz)
-                # from Zahnle 2017 (refitted from Lyons 2008)
-                atm.sat_p[sp][T < 413] = (
-                    np.exp(27.0 - 18500.0 / T[T < 413]) * 1e6
-                )  # in bar => cgs
-                atm.sat_p[sp][T >= 413] = np.exp(16.1 - 14000.0 / T[T >= 413]) * 1e6
-
-            elif sp == 'S4':
-                atm.sat_p[sp] = np.zeros(nz)
-                # from Lyons 2008
-                atm.sat_p[sp] = 10 ** (6.0028 - 6047.5 / T) * 1.01325e6  # atm to vgs
-
-            elif sp == 'S8':
-                atm.sat_p[sp] = np.zeros(nz)
-                # from Zahnle 2017 (refitted from Lyons 2008)
-                atm.sat_p[sp][T < 413] = (
-                    np.exp(20.0 - 11800.0 / T[T < 413]) * 1e6
-                )  # in bar => cgs
-                atm.sat_p[sp][T >= 413] = np.exp(9.6 - 7510.0 / T[T >= 413]) * 1e6
-
-            elif sp == 'C':
-                atm.sat_p[sp] = np.zeros(nz)
-                # from NIST (dyna cm^-2)
-                a = 3.27860e01
-                b = -8.65139e04
-                c = 4.80395e-01
-                atm.sat_p[sp] = np.exp(a + b / (atm.Tco + c))
-
-            elif sp == 'H2S':
-                # from Giauque and Blue (1936) in cm Hg (adopted in Atreya's book)
-                h2s_ice_log10 = -1329.0 / T + 9.28588 - 0.0051263 * T  # 164.9 <= T <= 187.6
-                h2s_l_log10 = -1145.0 / T + 7.94746 - 0.00322 * T  # 187.6 < T <= 213.2
-
-                saturate_p = 10 ** ((T <= 187.6) * h2s_ice_log10 + (T > 187.6) * h2s_l_log10)
-                atm.sat_p[sp] = saturate_p * 1.01325e6 / 76.0  # 76 cm Hg are 1 atm
+            if sp not in (*TABLES, *LAWS):
+                raise IOError(f'No saturation data for {sp}, see vulcan.saturation')
+            atm.sat_p[sp] = saturation_pressure(sp, atm.Tco)

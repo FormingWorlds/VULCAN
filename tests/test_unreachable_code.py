@@ -26,7 +26,6 @@ EXCLUDED = {
     'build_atm.py': ['def abun_highT(self, x):'],
     'make_chem_funs.py': ["if __name__ == '__main__':"],
     'op.py': [
-        'def h2o_conden_relax(self, var, atm):',
         'def diffdf_settling_vm(self, y, atm):',
         'def lhs_jac_tot_vm(self, var, atm):',
         'def lhs_jac_fix_all_bot(self, var, atm):',

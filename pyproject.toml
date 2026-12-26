@@ -156,8 +156,8 @@ exclude_lines = [
     "else:  # vulcan_cfg.use_vm_mol",
     # Solver with every species fixed at the bottom: `naming_solver` always selects `Ros2.solver`
     "def (solver_fix_all_bot|lhs_jac_fix_all_bot|lhs_jac_no_mol_fix_all_bot)\\(",
-    # Older forms of the water condensation and of the hot start abundances: nothing calls them
-    "def (h2o_conden_relax|abun_highT)\\(",
+    # An older form of the hot start abundances: nothing calls it
+    "def abun_highT\\(",
 ]
 
 [tool.vulcan.coverage_fast]

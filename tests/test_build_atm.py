@@ -50,14 +50,14 @@ def test_h2s_saturates_at_its_triple_and_boiling_points(validation_plot):
     """H2S has 0.232 bar at 187.66 K (triple point) and 1 atm at 212.87 K (boiling point).
 
     Reference: Goodwin (1983) and, for 190 to 210 K, the equation of state of the NIST Chemistry
-    WebBook, https://doi.org/10.18434/T4D303. The law in VULCAN is the fit of Giauque and Blue
-    (1936), https://doi.org/10.1021/ja01296a045, whose pressures are in cm Hg. The ice follows
-    Wu et al. (2026), https://doi.org/10.1063/5.0352650, within their uncertainty of 3.2 %.
+    WebBook, https://doi.org/10.18434/T4D303. VULCAN has the curve of AGNI. The ice follows Wu et
+    al. (2026), https://doi.org/10.1063/5.0352650, within their uncertainty of 3.2 %. The curve of
+    the liquid, continued to the ice, lies 7 to 24 % above it.
     """
     temperature = np.array([187.66, 190.0, 195.0, 200.0, 205.0, 210.0, 212.87])
     known = np.array([0.232, 0.27105, 0.37274, 0.50340, 0.66867, 0.87473, 1.01325])  # [bar]
     np.testing.assert_allclose(_h2s_pressure(temperature), known, rtol=0.01)
-    # ice: Eq. (31) of Wu et al. (2026); the law of the liquid lies 7 to 24 % above it
+    # ice: Eq. (31) of Wu et al. (2026)
     cold = np.array([165.0, 170.0, 175.0, 180.0])
     ice = np.array([0.03226, 0.05231, 0.08235, 0.12622])  # [bar]
     np.testing.assert_allclose(_h2s_pressure(cold), ice, rtol=0.032)
@@ -89,15 +89,15 @@ def test_h2s_saturates_at_its_triple_and_boiling_points(validation_plot):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_h2s_melts_where_the_law_changes_from_ice_to_liquid():
-    """At 187.6 K the pressure is continuous and the heat from its slope drops by the heat of fusion.
+def test_h2s_melts_where_the_curve_changes_from_ice_to_liquid():
+    """At 187.7 K the pressure is continuous and the heat from its slope drops by the heat of fusion.
 
     R T^2 dln(p)/dT is the heat of sublimation below the triple point and the heat of
     vaporisation above it, so their difference is the heat of fusion, 2381.4 J mol-1 in Wu et al.
-    (2026), https://doi.org/10.1063/5.0352650. It is below 4 J mol-1 if both sides use the same
-    law, which happens when the change of the law moves by more than 0.1 K.
+    (2026), https://doi.org/10.1063/5.0352650. It is below 30 J mol-1 if both sides lie on the same
+    curve, which happens when the melting point moves by more than 0.1 K.
     """
-    below, above = np.array([187.5, 187.6]), np.array([187.601, 187.701])
+    below, above = np.array([187.6, 187.7]), np.array([187.701, 187.801])
     heat = [
         scipy.constants.R
         * np.mean(t) ** 2
@@ -106,7 +106,7 @@ def test_h2s_melts_where_the_law_changes_from_ice_to_liquid():
         for t in (below, above)
     ]
     assert heat[0] - heat[1] == pytest.approx(2381.4, rel=0.1)  # [J mol-1]
-    ice, liquid = _h2s_pressure([187.6, 187.601])
+    ice, liquid = _h2s_pressure([187.7, 187.701])
     assert ice == pytest.approx(liquid, rel=0.005)
 
 
@@ -178,15 +178,15 @@ def test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al():
 
 @pytest.mark.physics_invariant
 def test_water_has_a_saturation_pressure_at_every_temperature_around_melting():
-    """The laws of ice and liquid meet at 273.0 K, where the pressure is 6.11 mbar."""
-    make_atm, atm = _layers([272.9, 273.0, 273.1], condense_sp=['H2O'])
+    """The curves of ice and liquid meet at the triple point, 273.16 K and 6.117 mbar."""
+    make_atm, atm = _layers([273.1, 273.16, 273.2], condense_sp=['H2O'])
     make_atm.sp_sat(atm)
     pressure = atm.sat_p['H2O']
-    assert pressure[1] == pytest.approx(6112.1, rel=1e-3)  # [dyn cm-2]
+    assert pressure[1] == pytest.approx(6116.57, rel=1e-3)  # [dyn cm-2]
     assert np.all(np.diff(pressure) > 0)
     atm.Tco = np.array([273, 280, 290])  # a temperature given without a decimal point
     make_atm.sp_sat(atm)
-    assert atm.sat_p['H2O'][0] == pressure[1]
+    assert atm.sat_p['H2O'][0] == pytest.approx(6036.47, rel=1e-3)
 
 
 def _started(**settings):

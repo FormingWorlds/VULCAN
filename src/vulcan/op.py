@@ -56,6 +56,7 @@ from vulcan.phy_const import (  # hc is used to convert to the actinic flux
     kb,
     spacer,
 )
+from vulcan.saturation import supersaturation
 from vulcan.water_hold import NO_WATER, WaterHold, cloud_layers, layer_heights
 
 from .chem_funs import (  # number of species and reactions in the network
@@ -1716,18 +1717,15 @@ class Integration(object):
 
         return var, para
 
-    # TESTing condensation
     def conden(self, var, atm):
         """
         Update the rate coefficients of the condensation reactions.
 
         For a reaction 'X -> X_condensate' the rate is D m / (rho_p r_p^2) (n_X - n_sat), the
-        growth rate of a particle in the continuum regime, with D the molecular diffusion
-        coefficient of X, m its molecular mass, and rho_p and r_p the particle density and
-        radius. The positive part is the condensation coefficient and the magnitude of the
-        negative part the evaporation coefficient of the reverse reaction [s-1]. Handles
-        H2O (with `Config.humidity`), NH3, H2SO4, S2, S4, S8 and C. The rate of H2O or NH3 is
-        zero if `Config.use_relax` lists the species.
+        growth rate of a particle in the continuum regime, see `_growth` and `_excess`. The
+        positive part is the condensation coefficient and the magnitude of the negative part the
+        evaporation coefficient of the reverse reaction [s-1]. Both are zero for a species in
+        `Config.use_relax`, and keep their values for one that is not in `Config.condense_sp`.
 
         Parameters
         ----------
@@ -1742,297 +1740,30 @@ class Integration(object):
         store.Variables
             `var`.
         """
-
-        nz = self.cfg.nz
-
         for re in var.conden_re_list:
-            if var.Rf[re] == 'H2O -> H2O_l_s' and 'H2O' in self.cfg.condense_sp:
-                # using realxation for water condensation
-                if 'H2O' in self.cfg.use_relax:
-                    var.k[re] = np.repeat(0.0, nz)
-                    var.k[re + 1] = np.repeat(0.0, nz)
-                else:
-                    m = 18.0 / Navo
-                    rho_p = atm.rho_p['H2O_l_s']
-                    r_p = atm.r_p['H2O_l_s']
-                    # relative humidity
-                    sat_humidity = atm.sat_p['H2O'] / kb / atm.Tco * self.cfg.humidity
-
-                    # this is based on the kinetic regime
-                    rate_c = (
-                        m
-                        / (4 * rho_p)
-                        * (8 * kb * atm.Tco / np.pi / m) ** 0.5
-                        * (var.y[:, species.index('H2O')] - sat_humidity)
-                        / r_p
-                    )
-
-                    # new approach: contiuum regime DM/rho c
-                    Dg = np.insert(
-                        atm.Dzz[:, species.index('H2O')], 0, atm.Dzz[0, species.index('H2O')]
-                    )
-                    rate = (
-                        Dg
-                        * m
-                        / rho_p
-                        / r_p**2
-                        * (var.y[:, species.index('H2O')] - sat_humidity)
-                    )
-
-                    # how many gas molecules are contained in one particle with the assumed size r_p
-                    n_mol = 4.0 / 3 * np.pi * r_p**3 * rho_p / m
-
-                    var.k[re] = rate
-                    var.k[re + 1] = rate  # /n_mol
-
-                    # positive: condensation
-                    var.k[re] = np.maximum(var.k[re], 0)
-                    # negative: evaporation
-                    var.k[re + 1] = np.minimum(var.k[re + 1], 0)
-                    var.k[re + 1] = np.abs(var.k[re + 1])
-
-            elif var.Rf[re] == 'NH3 -> NH3_l' and 'NH3' in self.cfg.condense_sp:
-                if 'NH3' in self.cfg.use_relax:
-                    var.k[re] = np.repeat(0.0, nz)
-                    var.k[re + 1] = np.repeat(0.0, nz)
-                else:
-                    m = 17.0 / Navo
-                    rho_p = atm.rho_p['NH3_l_s']
-                    r_p = atm.r_p['NH3_l_s']  # assuming 1 micron
-
-                    # rate_c = m/(4*rho_p)*(8*kb*atm.Tco/np.pi/m)**0.5 *(var.y[:,species.index('NH3')]-atm.sat_p['NH3']/kb/atm.Tco)/r_p
-
-                    # new approach: contiuum regime DM/rho c
-                    Dg = np.insert(
-                        atm.Dzz[:, species.index('NH3')], 0, atm.Dzz[0, species.index('NH3')]
-                    )
-                    rate = (
-                        Dg
-                        * m
-                        / rho_p
-                        / r_p**2
-                        * (var.y[:, species.index('NH3')] - atm.sat_p['NH3'] / kb / atm.Tco)
-                    )
-
-                    # how many gas molecules are contained in one particle with the assumed size r_p
-                    n_mol = 4.0 / 3 * np.pi * r_p**3 * rho_p / m
-
-                    var.k[re] = rate
-                    var.k[re + 1] = rate  # /n_mol
-
-                    # positive: condensation
-                    var.k[re] = np.maximum(var.k[re], 0)
-                    # negative: evaporation
-                    var.k[re + 1] = np.minimum(var.k[re + 1], 0)
-                    var.k[re + 1] = np.abs(var.k[re + 1])
-
-            elif var.Rf[re] == 'H2SO4 -> H2SO4_l' and 'H2SO4' in self.cfg.condense_sp:
-                m = 98.022 / Navo
-                rho_p = atm.rho_p['H2SO4_l']
-                r_p = atm.r_p['H2SO4_l']
-
-                # new approach: contiuum regime DM/rho c
-                Dg = np.insert(
-                    atm.Dzz[:, species.index('H2SO4')], 0, atm.Dzz[0, species.index('H2SO4')]
-                )
-                rate = (
-                    Dg
-                    * m
-                    / rho_p
-                    / r_p**2
-                    * (var.y[:, species.index('H2SO4')] - atm.sat_p['H2SO4'] / kb / atm.Tco)
-                )
-
-                # rate_c = m/(4*rho_p)*(8*kb*atm.Tco/np.pi/m)**0.5 *(var.y[:,species.index('H2SO4')]-atm.sat_p['H2SO4']/kb/atm.Tco)/r_p
-
-                # how many gas molecules are contained in one particle with the assumed size r_p
-                n_mol = 4.0 / 3 * np.pi * r_p**3 * rho_p / m
-
-                var.k[re] = rate
-                var.k[re + 1] = rate  # /n_mol
-
-                # positive: condensation
-                var.k[re] = np.maximum(var.k[re], 0)
-                # negative: evaporation
-                var.k[re + 1] = np.minimum(var.k[re + 1], 0)
-                var.k[re + 1] = np.abs(var.k[re + 1])
-
-            elif var.Rf[re] == 'S2 -> S2_l_s' and 'S2' in self.cfg.condense_sp:
-                m = 45.019 / Navo
-                rho_p = atm.rho_p['S2_l_s']
-                r_p = atm.r_p['S2_l_s']
-
-                # new approach: contiuum regime DM/rho c
-                Dg = np.insert(
-                    atm.Dzz[:, species.index('S2')], 0, atm.Dzz[0, species.index('S2')]
-                )
-                rate = (
-                    Dg
-                    * m
-                    / rho_p
-                    / r_p**2
-                    * (var.y[:, species.index('S2')] - atm.sat_p['S2'] / kb / atm.Tco)
-                )
-
-                # how many gas molecules are contained in one particle with the assumed size r_p
-                n_mol = 4.0 / 3 * np.pi * r_p**3 * rho_p / m
-
-                var.k[re] = rate
-                var.k[re + 1] = rate  # /n_mol
-
-                # positive: condensation
-                var.k[re] = np.maximum(var.k[re], 0)
-                # negative: evaporation
-                var.k[re + 1] = np.minimum(var.k[re + 1], 0)
-                var.k[re + 1] = np.abs(var.k[re + 1])
-
-            elif var.Rf[re] == 'S4 -> S4_l_s' and 'S4' in self.cfg.condense_sp:
-                m = 32.06 * 4 / Navo
-                rho_p = atm.rho_p['S4_l_s']
-                r_p = atm.r_p['S4_l_s']
-
-                # new approach: contiuum regime DM/rho c
-                Dg = np.insert(
-                    atm.Dzz[:, species.index('S4')], 0, atm.Dzz[0, species.index('S4')]
-                )
-                rate = (
-                    Dg
-                    * m
-                    / rho_p
-                    / r_p**2
-                    * (var.y[:, species.index('S4')] - atm.sat_p['S4'] / kb / atm.Tco)
-                )
-
-                # how many gas molecules are contained in one particle with the assumed size r_p
-                n_mol = 4.0 / 3 * np.pi * r_p**3 * rho_p / m
-
-                # acc_ratio = var.y[:,species.index('S4_l_s')]/n_mol /self.cfg.n_ccn # accomdation ratio: 0 all ccn available 1=no more free ccn
-                # lim_factor = 1-acc_ratio
-                # lim_factor[lim_factor<0] = 0
-
-                var.k[re] = rate  # *lim_factor
-                var.k[re + 1] = rate  # /n_mol
-
-                # positive: condensation
-                var.k[re] = np.maximum(var.k[re], 0)
-                # negative: evaporation
-                var.k[re + 1] = np.minimum(var.k[re + 1], 0)
-                var.k[re + 1] = np.abs(var.k[re + 1])
-
-            elif var.Rf[re] == 'S8 -> S8_l_s' and 'S8' in self.cfg.condense_sp:
-                m = 360.152 / Navo
-                rho_p = atm.rho_p['S8_l_s']
-                r_p = atm.r_p['S8_l_s']
-
-                # new approach: contiuum regime DM/rho c
-                Dg = np.insert(
-                    atm.Dzz[:, species.index('S8')], 0, atm.Dzz[0, species.index('S8')]
-                )
-                rate = (
-                    Dg
-                    * m
-                    / rho_p
-                    / r_p**2
-                    * (var.y[:, species.index('S8')] - atm.sat_p['S8'] / kb / atm.Tco)
-                )
-
-                # how many gas molecules are contained in one particle with the assumed size r_p
-                n_mol = 4.0 / 3 * np.pi * r_p**3 * rho_p / m
-
-                var.k[re] = rate
-                var.k[re + 1] = rate  # /n_mol
-
-                # positive: condensation
-                var.k[re] = np.maximum(var.k[re], 0)
-                # negative: evaporation
-                var.k[re + 1] = np.minimum(var.k[re + 1], 0)
-                var.k[re + 1] = np.abs(var.k[re + 1])
-
-            elif var.Rf[re] == 'C -> C_s' and 'C' in self.cfg.condense_sp:
-                m = 12.011 / Navo
-                rho_p = atm.rho_p['C_s']
-                r_p = atm.r_p['C_s']
-
-                # new approach: contiuum regime DM/rho c
-                Dg = np.insert(
-                    atm.Dzz[:, species.index('C')], 0, atm.Dzz[0, species.index('C')]
-                )
-                rate = (
-                    Dg
-                    * m
-                    / rho_p
-                    / r_p**2
-                    * (var.y[:, species.index('C')] - atm.sat_p['C'] / kb / atm.Tco)
-                )
-
-                # how many gas molecules are contained in one particle with the assumed size r_p
-                n_mol = 4.0 / 3 * np.pi * r_p**3 * rho_p / m
-
-                var.k[re] = rate
-                var.k[re + 1] = rate  # /n_mol
-
-                # positive: condensation
-                var.k[re] = np.maximum(var.k[re], 0)
-                # negative: evaporation
-                var.k[re + 1] = np.minimum(var.k[re + 1], 0)
-                var.k[re + 1] = np.abs(var.k[re + 1])
-
+            gas, condensate = var.Rf[re].split(' -> ')
+            if gas not in self.cfg.condense_sp:
+                continue
+            if gas in self.cfg.use_relax:
+                rate = np.zeros(self.cfg.nz)
+            else:
+                density = var.y[:, species.index(gas)]
+                rate = self._growth(atm, gas, condensate) * self._excess(atm, gas, density)
+            var.k[re], var.k[re + 1] = np.maximum(rate, 0), np.maximum(-rate, 0)
         return var
 
-    def h2o_conden_relax(self, var, atm):
-        """
-        Relax supersaturated H2O towards saturation and move the excess to H2O_l_s.
+    @staticmethod
+    def _growth(atm, gas, condensate):
+        """Factor D m / (rho_p r_p^2) [cm3 s-1] of the growth rate of a particle in each layer."""
+        diffusion = atm.Dzz[:, species.index(gas)]
+        mass = compo['mass'][compo_row.index(gas)] / Navo  # [g]
+        size = atm.rho_p[condensate] * atm.r_p[condensate] ** 2
+        return np.insert(diffusion, 0, diffusion[0]) * mass / size
 
-        Not called by the current code; `h2o_conden_evap_relax` is used instead.
-
-        An implicit Euler step with the timescale 1 / |D m / (rho_p r_p^2) (n - n_sat)|, with
-        a fixed particle density of 0.95 g cm-3.
-
-        Parameters
-        ----------
-        var : store.Variables
-            Updates `ymix` and `y` [cm-3].
-        atm : store.AtmData
-            Reads `sat_p` [dyn cm-2], `Tco` [K], `n_0` [cm-3], `Dzz` [cm2 s-1] and `r_p` [cm].
-
-        Returns
-        -------
-        store.Variables
-            `var`.
-        """
-        m = 18.0 / Navo
-        rho_p = 0.95  # mix of water and ice
-        r_p = atm.r_p['H2O_l_s']
-        # relative humidity
-        sat_humidity = atm.sat_p['H2O'] / kb / atm.Tco * self.cfg.humidity
-
-        # new approach: contiuum regime DM/rho c
-        Dg = np.insert(atm.Dzz[:, species.index('H2O')], 0, atm.Dzz[0, species.index('H2O')])
-        tau = np.abs(
-            1.0 / (Dg * m / rho_p / r_p**2 * (var.y[:, species.index('H2O')] - sat_humidity))
-        )
-        sat_mix = sat_humidity / atm.n_0
-
-        # implicit-Euler to remove water
-        y_conden = (var.ymix[:, species.index('H2O')] + var.dt / tau * sat_mix) / (
-            1.0 + var.dt / tau
-        )
-        conden_indx = np.where(var.ymix[:, species.index('H2O')] > sat_mix)
-
-        # how many gas molecules are contained in one particle with the assumed size r_p
-        n_mol = 4.0 / 3 * np.pi * r_p**3 * rho_p / m
-        # and converting the mixing ratio of molecules /cm3 to droplets/cm3
-        # "move" the condensed water to H2O_l_s
-        var.ymix[conden_indx, species.index('H2O_l_s')] += (
-            var.ymix[conden_indx, species.index('H2O')] - y_conden[conden_indx]
-        )  # /n_mol
-
-        var.ymix[conden_indx, species.index('H2O')] = y_conden[conden_indx]
-        # restore the unsaturated parts (only relax where ymix > ysat)
-
-        var.y = var.ymix * np.vstack(np.sum(var.y[:, atm.gas_indx], axis=1))
-
-        return var
+    def _excess(self, atm, gas, density):
+        """Density of a gas above its saturation density [cm-3], with `humidity` for H2O."""
+        sat_p = atm.sat_p[gas] * (self.cfg.humidity if gas == 'H2O' else 1.0)
+        return supersaturation(gas, density, sat_p, atm.Tco)
 
     def h2o_conden_evap_relax(self, var, atm):
         """
@@ -2056,9 +1787,7 @@ class Integration(object):
         store.Variables
             `var`.
         """
-        # relative humidity
-        sat_humidity = atm.sat_p['H2O'] / kb / atm.Tco * self.cfg.humidity
-        return self._relax(var, atm, 'H2O', 18.0, sat_humidity / atm.n_0, self.cfg.nz - 1)
+        return self._relax(var, atm, 'H2O', self.cfg.nz - 1)
 
     def nh3_conden_evap_relax(self, var, atm):
         """
@@ -2081,10 +1810,9 @@ class Integration(object):
         store.Variables
             `var`.
         """
-        sat_mix = atm.sat_p['NH3'] / kb / atm.Tco / atm.n_0
-        return self._relax(var, atm, 'NH3', 17.0, sat_mix, np.argmin(sat_mix))
+        return self._relax(var, atm, 'NH3', np.argmin(atm.sat_p['NH3'] / atm.pco))
 
-    def _relax(self, var, atm, gas, mass, sat_mix, top):
+    def _relax(self, var, atm, gas, top):
         """
         Move `gas` towards its saturation mixing ratio s, to or from its condensate.
 
@@ -2100,10 +1828,6 @@ class Integration(object):
             Reads `n_0` [cm-3], `Dzz` [cm2 s-1], `r_p` [cm] and `rho_p` [g cm-3].
         gas : str
             Name of the gas; its condensate is `<gas>_l_s`.
-        mass : float
-            Molar mass of the gas [g mol-1].
-        sat_mix : np.ndarray
-            Saturation mixing ratio of each layer.
         top : int
             Highest layer in which the gas condenses; the condensate evaporates in all layers.
 
@@ -2115,9 +1839,8 @@ class Integration(object):
         vapour, solid = species.index(gas), species.index(f'{gas}_l_s')
         # a gas relaxed before this one has left the gas phase
         var.ymix /= np.sum(var.ymix[:, atm.gas_indx], axis=1)[:, None]
-        excess = var.ymix[:, vapour] - sat_mix
-        diffusion = np.insert(atm.Dzz[:, vapour], 0, atm.Dzz[0, vapour])
-        growth = diffusion * mass / Navo / atm.rho_p[f'{gas}_l_s'] / atm.r_p[f'{gas}_l_s'] ** 2
+        excess = self._excess(atm, gas, var.ymix[:, vapour] * atm.n_0) / atm.n_0
+        growth = self._growth(atm, gas, f'{gas}_l_s')
         steps = var.dt * growth * atm.n_0 * np.abs(excess)
 
         condensed = excess * steps / (1.0 + steps)  # below 0 where the condensate evaporates

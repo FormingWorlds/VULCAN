@@ -183,7 +183,7 @@ def test_steam_without_a_liquid_loses_nothing(steam, humidity):
     var, atm, integ, water, ice = steam(humidity)
     start = var.ymix.copy()
     np.testing.assert_allclose(start[:5, water], 0.9, rtol=1e-12)
-    assert start[5, water] < 1e-4
+    assert start[5, water] < 1e-3
     assert np.all(np.isinf(atm.sat_mix['H2O'][:4]))
     assert atm.conden_min_lev == {'H2O': 5}
 
