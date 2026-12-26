@@ -15,6 +15,7 @@ src/vulcan
 ├── make_chem_funs.py   # parses the network file and generates chem_funs.py
 ├── chem_funs.py         # generated: chemdf, Gibbs, symjac/neg_symjac, spec_list, ni, nr
 ├── op.py                # ReadRate, Integration, ODESolver, Ros2, Output: the numerical core
+├── mass_flow.py         # mass_flow: the flow of the gas that keeps the mass of each layer
 ├── water_hold.py        # WaterHold: the water of clouds that a climate model rained out
 ├── climate.py           # climate-hook interface: ClimateUpdate, regridding, composition map
 ├── agni.py              # AgniClimate: the climate hook for the AGNI radiative-convective model
@@ -53,6 +54,7 @@ src/vulcan
 |---|---|---|
 | `op` | `ReadRate`, `Integration`, `ODESolver`, `Ros2`, `Output` | [API](op.md) |
 | `linear_solve` | `LinearSolve` | [API](linear_solve.md) |
+| `mass_flow` | `mass_flow` | [API](mass_flow.md) |
 | `water_hold` | `WaterHold`, `cloud_layers`, `check_hold_config` | [API](water_hold.md) |
 | `climate` | `ClimateUpdate`, `regrid_temperature`, `regrid_kzz`, `map_composition` | [API](climate.md) |
 | `agni` | `AgniClimate` (optional, used when `agni_call_frq > 0` and no hook is given) | [API](agni.md) |

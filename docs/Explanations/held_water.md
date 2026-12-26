@@ -38,9 +38,9 @@ until its mixing ratio is the start value again. The layer below pays this diffe
 
 ## Rule 2: dry gas mixes by its ratio to the dry gas
 
-VULCAN keeps the total density of each layer fixed. Its eddies mix each gas by its ratio to the total density. In a cloud this law moves
-dry gas: there is less water above, so there is more dry gas, and the eddies carry dry gas down while water goes up. Real rain takes
-the water back and the dry gas stays where it is.
+Eddies make the mass fraction of each gas uniform ([mixing on a pressure grid](mixing.md)). In a cloud this law moves dry gas: there is
+less water above, so there is more dry gas, and the eddies carry dry gas down while water goes up. Real rain takes the water back and the
+dry gas stays where it is.
 
 In the held layers, eddies and molecular diffusion therefore mix each gas $i$ other than water by its ratio to the gas without water:
 
@@ -52,9 +52,11 @@ height in cm. $S_i$ is the part of the molecular flux that gravity and the tempe
 ([Equation 2](basic_equations.md#transport-flux)). The rule does not change it, and it is zero without molecular diffusion. The eddy fluxes
 of all dry gases add up to zero, so eddies move no dry gas as a whole through an interface of the cloud.
 
-The law follows from two conditions: the total dry gas does not move, and the total density stays constant. The rising vapour then
+The law follows from two conditions: the total dry gas does not move, and each layer keeps its mass. The rising vapour then
 carries the gas with it, at a speed that exactly balances the dry gas that eddies bring down. The upward flux of vapour, which the rain
-brings back, is $1/(1 - x_w)$ times the eddy flux of water, where $x_w = n_w/n$. With 10 % of water this factor is 1.1, with 57 % it is 2.3.
+brings back, is $1/(1 - w)$ times the eddy flux of water, where $w$ is the mass fraction of water. With 10 % of water by number this
+factor is 1.05 in CO$_2$ and 2.0 in H$_2$. When the mean mass of the dry gas changes with height, a flow of dry gas through the cloud
+keeps the mass of each layer.
 
 Particles follow the same law, because gas that rises loses water as rain and keeps its dry gas and its particles. Their fall comes
 on top. Rain washes out no particles in VULCAN.
@@ -78,10 +80,10 @@ run stops when the shortest step still needs more, or when a layer without water
 
 Two parts of a VULCAN run lie outside this budget:
 
-- **The fixed density:** after each solver step, VULCAN scales each layer back to its fixed density. Rule 1 takes water from the layer below the
-  cloud, while the products of the chemistry stay in the cloud. The scaling then replaces some gas of one layer with gas of the other. The error
-  is small when chemistry changes little water in the cloud. In the chemistry test of the
-  [validation page](../Validation/held_water.md#dry-gas-stays-where-it-is), the columns of H, O and C stay within 1e-4 of their start values.
+- **The refill after a step:** when chemistry changes the number of molecules in a held layer, water from the layer below restores the mixing
+  ratio at the end of the step. This water changes the mass of the 2 layers, and VULCAN then sets each layer back to its density with its own
+  mixture. The error is small: in the chemistry test of the
+  [validation page](../Validation/held_water.md#dry-gas-stays-where-it-is), the columns of H, O and C stay within 1e-5 of their start values.
 - **A fixed bottom ratio:** a gas in `use_fix_sp_bot` has an outside supply, as from an ocean. If H$_2$O is such a gas and the cloud starts just
   above the lowest layer, this supply pays for the cloud.
 
@@ -91,7 +93,7 @@ Two parts of a VULCAN run lie outside this budget:
 - **Refused input:** the run stops when a cloud covers no layer, when a pressure is not between 0 and 1e30 dyn cm$^{-2}$, when the pressure
   of the base is below that of the trap, or when the network has no H$_2$O.
 - **Much water:** a cloud with more than 90 % of water in one of its layers, or in the layer below it, stops the run, also when the layer below
-  passes this limit during the run. The rain then carries more than 10 times the eddy flux. In almost pure steam the dry gas $n - n_w$ goes to zero, and the flow of steam sets the profile, not mixing.
+  passes this limit during the run. In almost pure steam the dry gas $n - n_w$ goes to zero, and the flow of steam sets the profile, not mixing.
 - **Lowest layer:** a cloud that reaches the lowest layer has no layer below it that can pay. The run warns and does not hold this cloud.
 - **Several clouds:** each cloud pays from the layer below it. At least 1 free layer must lie between 2 clouds, else the run stops.
 - **Transport:** molecular diffusion and falling particles work with both rules. The run stops with `use_vm_mol` and with

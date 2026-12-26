@@ -121,7 +121,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 **How to read the plot.** Each mark is one gas in one column. The axes are those of the plot above. A pass means that all marks lie below the dashed line.
 
-**Known limit.** On hot planets with strong ultraviolet light the end state of the upper atmosphere still depends on the steps, see [HD 189733 b](hd189733b.md#the-main-gases-have-the-published-abundances).
+The same check for a hot planet with strong ultraviolet light is on the page [HD 189733 b](hd189733b.md#the-upper-atmosphere-does-not-depend-on-the-longest-time-step).
 
 ??? info "Test details"
     - Reference: the end state of the same column with steps of at most 3e3 s

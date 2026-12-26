@@ -136,6 +136,8 @@ sinks, the gas above then takes the ratio of the highest held layer, one layer b
 
 Non-gaseous (condensate) species are excluded when forming mixing ratios from number
 densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas phase only.
+Gas that condenses leaves a gap in the mass of its layer. VULCAN fills it after each step with the mixture of the layer. This is right for a trace
+gas only, see the [limits of the mixing law](mixing.md#limits).
 
 ### Relevant parameters
 

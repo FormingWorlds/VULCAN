@@ -39,6 +39,17 @@ water is held, eddy and molecular mixing act on the ratio to the gas without wat
     atmospheric (mean) scale height. The two forms are related by the hydrostatic identity
     $\,n_\mathrm{tot}^{-1}\,\partial n_\mathrm{tot}/\partial z = -1/H_0 - T^{-1}\,\mathrm{d}T/\mathrm{d}z\,$.
 
+### The flow that keeps the mass of each layer
+
+The layers of VULCAN lie between fixed pressures, so each one holds a fixed mass of gas. Where the mean molar mass changes with height, the
+fluxes of Eq. (2) add up to a mass flux $M = \sum_{\text{i}} m_{\text{i}} \Phi_{\text{i}}$. The gas then flows as a whole and brings this mass back. The flux
+through a pressure surface is
+
+$$J_{\text{i}} = \Phi_{\text{i}} - \frac{n_{\text{i}}}{\rho}\left(M - M_\mathrm{top}\right)$$
+
+with the mass density $\rho$ and the mass flux $M_\mathrm{top}$ that leaves at the top. Eddies then make the mass fraction of each gas uniform. The
+page [mixing on a pressure grid](mixing.md) explains this law and its limits. A wind that you set with `use_vz` is not part of $M$.
+
 ## Spatial discretization
 
 The diffusive terms use a **second-order central difference** and the advective term a
@@ -83,7 +94,7 @@ Here $m_{\text{i}}$ is the mass of one molecule, as in $H_{\text{i}}$ above (the
 
 For transport alone and with no flux through the top and the bottom, the sum of $w_{\text{j}}\,\mathrm{d}n_{\text{i},\text{j}}/\mathrm{d}t$ over all layers is then zero for every species. Here $w_{\text{j}}$ is the width that the transport equations give layer $\text{j}$. It is the mean distance from its centre to the centres of its 2 neighbours. At either end it is the distance to the only neighbouring centre. These widths differ from the layer thicknesses of the grid, most near the ends of the column, so this sum is not the column over the layer thicknesses.
 
-**Where this is checked.** [Atoms in a closed column](../Validation/molecular_diffusion.md).
+**Where this is checked.** [Atoms in a closed column](../Validation/molecular_diffusion.md) and [mixing where the mean molar mass changes](../Validation/mixing.md).
 
 ## Time integration
 
@@ -108,7 +119,8 @@ $$\mathrm{LHS} = \frac{1}{\gamma\,\Delta t}\,I - J \tag{6}$$
 
 so it is factored only once per step. The chemical part of $J$ is **analytic** (generated
 symbolically by [`make_chem_funs.make_jac`/`make_neg_jac`](../Reference/api/make_chem_funs.md#vulcan.make_chem_funs.make_jac)
-into `chem_funs.symjac`/`neg_symjac`); the transport part is added in the `lhs_jac_*` methods.
+into `chem_funs.symjac`/`neg_symjac`); the transport part is added in the `lhs_jac_*` methods and by
+[`mass_flow`](../Reference/api/mass_flow.md). The matrix takes the flow of the gas and the mass density at the start of the step.
 The combined block-tridiagonal matrix is solved with the diagonal as pivots, and each solution is
 checked in [`linear_solve.LinearSolve`](../Reference/api/linear_solve.md), see
 [time steps and the linear solve](time_steps.md).

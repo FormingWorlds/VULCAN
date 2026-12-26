@@ -17,11 +17,13 @@ nav:
 
   - Tutorials:
       - First run: Tutorials/first_run.md
+      - "Light gas on top: a column that splits hydrogen": Tutorials/mixing.md
 
   - Explanations:
       - Model overview:
         - Overview: Explanations/model_overview.md
         - Basic equations: Explanations/basic_equations.md
+        - Mixing on a pressure grid: Explanations/mixing.md
         - Time steps and the linear solve: Explanations/time_steps.md
         - Boundary conditions: Explanations/boundary_conditions.md
         - Chemical networks: Explanations/chemical_networks.md
@@ -39,6 +41,7 @@ nav:
       - Stellar irradiation: Validation/stellar_irradiation.md
       - Chemical rates: Validation/chemical_rates.md
       - Atoms in a closed column: Validation/molecular_diffusion.md
+      - Mixing where the mean molar mass changes: Validation/mixing.md
       - H2S saturation pressure: Validation/saturation.md
       - Falling particles and escaping gas: Validation/settling_and_escape.md
       - Held water in a cloud: Validation/held_water.md
@@ -55,6 +58,7 @@ nav:
           - vulcan.vulcan: Reference/api/vulcan.md
           - vulcan.op: Reference/api/op.md
           - vulcan.linear_solve: Reference/api/linear_solve.md
+          - vulcan.mass_flow: Reference/api/mass_flow.md
           - vulcan.make_chem_funs: Reference/api/make_chem_funs.md
           - vulcan.build_atm: Reference/api/build_atm.md
           - vulcan.agni: Reference/api/agni.md

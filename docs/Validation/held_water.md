@@ -50,8 +50,8 @@ more than 10 %.
 
 ## Dry gas stays where it is
 
-**Why this check exists.** Without a special mixing law, eddies carry dry gas down out of the cloud, because the gas below it has more water. The
-step back to a fixed density then removes water from the layers below the cloud. A user would see the deep atmosphere dry out for no physical reason.
+**Why this check exists.** Without a special mixing law, eddies carry dry gas down out of the cloud, because the gas below it has more water. This
+gas replaces water in the layers below the cloud. A user would see the deep atmosphere dry out for no physical reason.
 
 **What it tests.** The column has the same ratio of CO to C$_2$H$_4$ in each layer, and nothing enters or leaves. After 1e8 s it must be the same as at
 the start. The test runs with steps of up to 3e6 s and up to 3e7 s, because an error of this kind depends on the time step.
@@ -67,11 +67,11 @@ alone gives the answer.
 **How to read the plot.** The horizontal axis is the mixing ratio of water after 1e8 s divided by its start value, the vertical axis the pressure in bar.
 The thin grey lines are the base and the trap of the cloud. The 2 lines at 1, one solid with circles and one dashed with squares, are the runs with
 the 2 step limits. They lie on each other, as they must. The dash-dot line is a run that holds the water but mixes the dry gas by its ratio to
-all gas. It loses water below the cloud.
+all gas, without a flow that keeps the mass of each layer. It loses water below the cloud.
 
-**Known limit.** VULCAN scales each layer back to its fixed density after each solver step, and the budget of the held water does not cover this.
-With chemistry in the cloud, `test_the_columns_keep_every_element_with_chemistry` therefore asks for 1e-4 in the columns of H, O and C, not for
-round-off. The H column changes by 4e-5 there.
+**Known limit.** With chemistry in the cloud, the water that restores the mixing ratio of a held layer changes the mass of 2 layers a little
+([the budget](../Explanations/held_water.md#the-budget)). So `test_the_columns_keep_every_element_with_chemistry` asks for 1e-5 in the columns
+of H, O and C, not for round-off. The H column changes by 7e-7 there.
 
 ??? info "Test details"
     - Reference: mass balance in a closed column whose dry gas is already mixed
@@ -81,6 +81,6 @@ round-off. The H column changes by 4e-5 there.
     - Related tests in the same file:
         - `test_held_water_moves_no_atom_out_of_the_column`: H, O and C in 1 step, to 1e-12, for each form of the transport
         - `test_the_matrix_is_the_derivative_of_the_tendency`: the solver matrix against central differences
-        - `test_the_columns_keep_every_element_with_chemistry`: H, O and C in a run where chemistry destroys more than 10 % of the water, to 1e-4; the held ratios after each step, to 1e-12
+        - `test_the_columns_keep_every_element_with_chemistry`: H, O and C in a run where chemistry destroys more than 10 % of the water, to 1e-5; the held ratios after each step, to 1e-12
         - `test_a_step_that_overdraws_the_layer_below_is_repeated`: the layer below pays no more water than it has
         - `test_a_particle_in_the_cloud_mixes_like_a_dry_gas_and_falls`: the flux of a particle in the cloud is its fall alone when its ratio to the dry gas is the same in all layers

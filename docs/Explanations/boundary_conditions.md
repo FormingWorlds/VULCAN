@@ -55,21 +55,24 @@ The diffusion-limited flux in `update_phi_esc` is computed as
 `-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·T[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative; its magnitude is
 capped at `max_flux` to keep the escape rate bounded.
 
-The solver sets the fixed values after each step and then divides each mixing ratio in the bottom layer by their sum. Take a layer
+A species with a fixed ratio does not change in the bottom layer during a step. After the step the solver sets it to its value and divides each
+mixing ratio in the bottom layer by their sum. Take a layer
 of pure H$_2$ in which only H$_2$O is fixed, at 0.00894. After the first step the sum is 1.00894, so the ratio is 0.00886. After 3 steps
-it is 0.00894. A larger target takes more steps, about 10 for a target of 0.5. The chemistry and the transport also change the number of molecules
-in the layer during a step, so a small error remains. It grows with the time step. In a column of H$_2$ with 1 % of CO at 1500 K, with the
-bottom at 100 bar, the ratio 0.00894 ends 0.1 % too high. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
-low by the share of the other gases that the chemistry forms, 0.2 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
+it is 0.00894. A larger target takes more steps, about 10 for a target of 0.5. From then on the ratio holds, also when the chemistry changes
+the number of molecules in the layer. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
+low by the share of the other gases that the chemistry forms, 1.4 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
+
+The surface pressure is fixed, so the lowest layer keeps its mass. The mass of a flux or a deposition at the bottom therefore leaves or enters
+through the bottom with the mixture of the lowest layer, see [mixing on a pressure grid](mixing.md#in-a-time-step). A loss at the top draws the same
+mass up through the bottom.
 
 The file `atm/BC_bot_Earth.txt` lists H$_2$SO$_4$ twice, as the original VULCAN does. The second row
 replaces the first: H$_2$SO$_4$ gets no prescribed flux, and it leaves the bottom layer with a deposition velocity of 1 cm s$^{-1}$.
 
 A constant-flux term contributes nothing to the Jacobian, but the deposition term **does**
 and is therefore included on the diagonal of the left-hand-side matrix in every `lhs_jac_*`
-variant that lets the bottom layer change. When all bottom-layer species are held fixed (`solver_fix_all_bot`,
-`lhs_jac_*_fix_all_bot`), the entire bottom column of the Jacobian is zeroed and the layer
-is reset to its initial (equilibrium) composition each step.
+variant. The row of a species with a fixed bottom ratio has only the entry $1/(\gamma\,\Delta t)$ on the diagonal. What the
+species would gain or lose there counts as a flux through the bottom in the [budget of the atoms](time_steps.md#how-the-atoms-are-counted).
 
 [^cite-hu2012]: R. Hu, S. Seager, W. Bains, *[Photochemistry in Terrestrial Exoplanet Atmospheres. I. Photochemistry Model and Benchmark Cases](https://doi.org/10.1088/0004-637x/761/2/166)*, The Astrophysical Journal, 761, 166, 2012. [SciX](https://scixplorer.org/abs/2012ApJ...761..166H/abstract).
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
