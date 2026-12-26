@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -220,3 +221,13 @@ def test_replay_rejects_changed_value_and_checksum(tmp_path):
     (tmp_path / META).write_text(json.dumps(prov))
     with pytest.raises(AssertionError, match='run provenance changed'):
         _checked(name, tmp_path)
+
+
+def test_no_plot_of_the_docs_names_a_folder_of_a_computer():
+    """`--validation-plots=FOLDER` puts the folder into the description of the plot; the plots of
+    the docs are written without it."""
+    plots = sorted((DATA.parents[2] / 'docs/assets/validation').glob('*.svg'))
+    commands = [re.search(r'; command: (.*?); summary: ', p.read_text(), re.S) for p in plots]
+    assert len(plots) > 0 and all(commands)
+    named = [c[1] for c in commands if not c[1].endswith(' --validation-plots')]
+    assert named == []
