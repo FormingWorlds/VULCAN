@@ -4777,7 +4777,7 @@ class ODESolver(object):
         no upward diffuse flux at the bottom. In a layer the direct beam counts with its mean
         over the layer, F_top (1 - exp(-s)) / s for the optical depth s along the beam, so the
         gas uses the photons that the beam loses; the diffuse flux counts with the mean of the
-        2 edges. Each call adds 1 order of scattering to the diffuse flux.
+        2 edges. Each call follows the diffuse flux 1 time down and 1 time up through the column.
 
         Parameters
         ----------
@@ -4814,17 +4814,14 @@ class ODESolver(object):
         tot_abs, tot_scat = np.zeros((nz, nbins)), np.zeros((nz, nbins))
         for sp in dict.fromkeys(var.photo_sp + var.ion_sp):  # the absorbers of compute_tau
             cross = var.cross_T[sp] if sp in self.cfg.T_cross_sp else var.cross[sp]
-            tot_abs += np.vstack(var.ymix[:, species.index(sp)]) * cross  # nz * nbins
+            tot_abs += var.ymix[:, [species.index(sp)]] * cross  # nz * nbins
         for sp in self.cfg.scat_sp:
             tot_scat += np.vstack(var.ymix[:, species.index(sp)]) * var.cross_scat[sp]
 
         total = tot_abs + tot_scat
 
-        w0 = tot_scat / (tot_abs + tot_scat)  # 2D: nz * nbins
-        # tot_abs + tot_scat can be zero when certain gas (e.g. H2) does not exist
-
-        # Replace nan with zero and inf with very large numbers
-        w0 = np.nan_to_num(w0)
+        # a layer without any of these gases scatters nothing; 2D: nz * nbins
+        w0 = np.divide(tot_scat, total, out=np.zeros_like(total), where=total > 0)
 
         # to avoit w0=1
         w0 = np.minimum(w0, 1.0 - 1.0e-8)
@@ -4910,7 +4907,7 @@ class ODESolver(object):
         # the average flux from the direct beam
         # !!! WITHOUT multiplied by the cos zenith angle (flux per unit area perpendicular to the direction of propagationat) !!!
         # its mean over a layer: the light that the layer takes out, divided by the depth s
-        s = delta_tau / np.cos(self.cfg.sl_angle)
+        s = delta_tau / -mu_ang
         ave_dir_flux = var.sflux[1:] * np.divide(
             -np.expm1(-s), s, out=np.ones_like(s), where=s != 0
         )
@@ -4926,11 +4923,10 @@ class ODESolver(object):
         var.prev_aflux = np.copy(var.aflux)
         # converting to the actinic flux and storing the current flux
         var.aflux = tot_flux / (hc / var.bins)
-        # the change of the actinic flux
-        var.aflux_change = np.nanmax(
-            np.abs(var.aflux - var.prev_aflux)[var.aflux > self.cfg.flux_atol]
-            / var.aflux[var.aflux > self.cfg.flux_atol]
-        )
+        # the change of the actinic flux: 0 without a value above flux_atol, NaN with a NaN
+        bright = ~(var.aflux <= self.cfg.flux_atol)
+        change = np.abs(var.aflux - var.prev_aflux)[bright] / var.aflux[bright]
+        var.aflux_change = np.max(change, initial=0.0)
 
     def compute_J(self, var, atm):
         """
