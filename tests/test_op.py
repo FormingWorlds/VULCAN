@@ -2242,8 +2242,9 @@ def test_the_cold_trap_comes_from_the_mixing_ratio_of_the_step(
 
     Layer 5 has the least saturation ratio but is 1 % below it. Layer 6 has the next one and is
     1 % above it. A fast relaxation puts all layers at saturation to round-off, which must not
-    decide. Then the gas gets its hydrostatic density back: the dry gas shows the factor, the
-    ice keeps its molecules, and the held water and the mean molar mass belong to the result.
+    decide. Then the layer shrinks until its gas has the hydrostatic density: the dry gas shows
+    the factor, and all water molecules follow it, those in the ice too. The held water and the
+    mean molar mass belong to the result.
     """
     _, _, _, (water, ice) = _relaxed_gas(state, monkeypatch, 'H2O')
     monkeypatch.setattr(build_atm, 'species', op.species)
@@ -2275,10 +2276,11 @@ def test_the_cold_trap_comes_from_the_mixing_ratio_of_the_step(
     np.testing.assert_allclose(var.y[:, atm.gas_indx].sum(axis=1), atm.n_0, rtol=1e-12)
     np.testing.assert_allclose(var.ymix, var.y / atm.n_0[:, None], rtol=1e-12)
     dry = spec_list.index('H2')
-    refill = var.y[:, dry] / solver.after_step[:, dry]
-    molecules = var.y[:, water] / refill + var.y[:, ice]
-    start = solver.after_step[:, [water, ice]].sum(axis=1)
-    np.testing.assert_allclose(molecules, start, rtol=1e-10)
+    shrinks = var.y[:, dry] / solver.after_step[:, dry]
+    molecules = solver.after_step[:, [water, ice]].sum(axis=1)
+    np.testing.assert_allclose(
+        var.y[:, [water, ice]].sum(axis=1), shrinks * molecules, rtol=1e-10
+    )
     np.testing.assert_array_equal(var.fix_y['H2O'], var.y[:, water])
     # the gas also carries the weight of the ice
     molar_mass = var.ymix[:, [water, ice, dry]] @ [18.016, 18.016, 2.016]  # [g/mol]

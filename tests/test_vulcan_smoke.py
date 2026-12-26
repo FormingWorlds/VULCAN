@@ -94,6 +94,11 @@ def test_a_run_holds_the_water_of_a_cloud(tmp_path, caplog):
     [
         (dict(hold_water_clouds=[(1e14, 1e13)]), 'covers no layer'),
         (dict(use_condense=True, condense_sp=['S8']), "condense_sp has 'S8'"),
+        (
+            dict(use_condense=True, use_ini_cold_trap=True, condense_sp=['S8']),
+            "condense_sp has 'S8'",
+        ),
+        (dict(use_settling=True, non_gas_sp=['H2O'], r_p={}), "r_p of 'H2O'"),
     ],
 )
 def test_an_impossible_cloud_or_condensate_keeps_the_old_results(tmp_path, settings, match):

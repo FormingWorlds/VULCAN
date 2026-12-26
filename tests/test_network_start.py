@@ -172,7 +172,8 @@ def test_a_column_of_steam_can_hold_its_water(package, first_run):
 
     Held densities from before the hydrostatic balance would bring back another amount of water:
     the second step then loses 24 % of an element and the run stops. The mean molar mass is the
-    mass of gas and ice for each molecule of gas.
+    mass of gas and ice for each molecule of gas. No particle falls, so each layer keeps its 0.45
+    atoms of O for 1 of H; a balance of the gas alone leaves 0.25.
     """
     result = package[1](
         'held',
@@ -206,4 +207,7 @@ def test_a_column_of_steam_can_hold_its_water(package, first_run):
     gas = pressure / kb / temperature
     np.testing.assert_allclose(density.sum(axis=1) - density[:, ice], gas, rtol=1e-10)
     np.testing.assert_allclose(mean_mass, density @ mass / gas, rtol=1e-6)
+    atoms = np.array([[compo[compo_row.index(sp)][el] for el in 'HO'] for sp in species], float)
+    hydrogen, oxygen = (density @ atoms).T
+    np.testing.assert_allclose(oxygen / hydrogen, 0.45, rtol=1e-6)
     assert np.all((density[:, water] < 0.5 * gas) & (density[:, ice] > 0.1 * gas))
