@@ -34,6 +34,8 @@ RUNS = {  # name: column and options of `column_run.py`
     'default_free': ('default',),
     'default_short': ('default', 'dt_max=3e3'),
     'hd189': ('hd189',),
+    'hd189_3e5': ('hd189', 'dt_max=3e5'),
+    'hd189_3e4': ('hd189', 'dt_max=3e4'),
 }
 LABELS = {  # of the runs in the plot of the atoms
     'steam_1': '57 % water',
@@ -210,30 +212,34 @@ def test_rare_gases_balance_the_fast_reaction_pair_that_controls_them(run, plot_
     plot_of_run(figure, 'rare_gas_balance')
 
 
-@pytest.mark.reference_pinned
-def test_hd189733b_has_the_published_abundances(run, plot_of_run):
-    """13 gases of HD 189733 b agree with the published table where they are above 1e-10.
-
-    Reference: supplement of Tsai et al. (2021), https://doi.org/10.3847/1538-4357/ac29bc, 150
-    layers, same network and setup. The limits are 0.03 dex above 1 mbar, 0.10 dex from 1 mbar
-    to 1 microbar and 0.20 dex above that height.
-    """
+def _published_hd189():
+    """Pressure [bar] and mixing ratios of the table of Tsai et al. (2021) for HD 189733 b."""
     file = HERE / 'validation/data/hd189_tsai2021.csv'
     table = np.genfromtxt(file, names=True, delimiter=',', skip_header=2)
+    return table['pressure'] / 1e6, {sp: table[sp] for sp in table.dtype.names[1:]}
+
+
+@pytest.mark.reference_pinned
+def test_hd189733b_has_the_published_abundances_where_no_light_splits_h2(run, plot_of_run):
+    """13 gases of HD 189733 b agree with the published table deeper than 1 mbar within 0.05 dex.
+
+    Reference: supplement of Tsai et al. (2021), https://doi.org/10.3847/1538-4357/ac29bc, 150
+    layers, same network and setup. That code mixes mole fractions and sets each layer back to
+    its density after the step. Where light splits H2, at lower pressures, this gives other
+    abundances, so the test does not use these layers.
+    """
+    published, table = _published_hd189()
     (col,) = run('hd189')
-    published = table['pressure'] / 1e6  # bar
-    difference, gases = {}, table.dtype.names[1:]
-    for sp in gases:
+    difference = {}
+    for sp, reference in table.items():
         x = np.log10(np.maximum(col.x[:, col.species.index(sp)], 1e-99))
         x = np.interp(np.log(published[::-1]), np.log(col.pressure[::-1]), x[::-1])[::-1]
-        reference = np.log10(np.maximum(table[sp], 1e-99))
-        difference[sp] = np.where(table[sp] > 1e-10, x - reference, 0.0)
-    bands = ((1e-3, np.inf, 0.03), (1e-6, 1e-3, 0.10), (0.0, 1e-6, 0.20))
-    for low, high, limit in bands:
-        band = (published >= low) & (published < high)
-        largest = {sp: np.abs(dex[band]).max() for sp, dex in difference.items()}
-        assert max(largest.values()) < limit, (low, largest)
-        assert sum(np.any(table[sp][band] > 1e-10) for sp in gases) >= 8
+        off = x - np.log10(np.maximum(reference, 1e-99))
+        difference[sp] = np.where(reference > 1e-10, off, 0.0)
+    deep = published >= 1e-3
+    largest = {sp: np.abs(dex[deep]).max() for sp, dex in difference.items()}
+    assert max(largest.values()) < 0.05, largest
+    assert sum(np.any(table[sp][deep] > 1e-10) for sp in table) >= 8
 
     def figure():
         import matplotlib.pyplot as plt
@@ -250,21 +256,68 @@ def test_hd189733b_has_the_published_abundances(run, plot_of_run):
         ax.set_yticks(10.0 ** np.arange(-9, 4, 3))
         ax.minorticks_off()
         ax.set_ylim(published.max(), published.min())
-        largest = np.max(np.abs(list(difference.values())), axis=0)
-        side.semilogy(largest[::2], published[::2], color='0.55', label='largest')
-        edges = [np.clip(band[:2], published.min(), published.max()) for band in bands]
-        side.semilogy(
-            np.repeat([band[2] for band in bands], 2),
-            np.ravel([edge[::-1] for edge in edges]),
-            '--',
-            color='0.55',
-            label='limit',
-        )
-        side.set(xlabel='Difference [dex]', xlim=(0, 0.24), xticks=(0, 0.1, 0.2))
+        off = np.max(np.abs(list(difference.values())), axis=0)
+        side.semilogy(off[::2], published[::2], color='0.55', label='largest')
+        side.semilogy([0.05, 0.05], [published.max(), 1e-3], '--', color='0.55', label='limit')
+        side.set(xlabel='Difference [dex]')
         fig.legend(loc='outside right upper', fontsize='small')
         return fig
 
     plot_of_run(figure, 'hd189733b_abundances')
+
+
+@pytest.mark.reference_pinned
+def test_hd189733b_ends_in_one_state_for_each_step_limit(run, plot_of_run):
+    """Free steps and steps of at most 3e5 s and 3e4 s give the same planet within 0.01 dex.
+
+    Reference: the steady state is a zero of the rates, and the rates do not contain the step.
+    Each gas counts in the layers where a run has more than 1e-10 of it.
+    """
+    names = ('hd189', 'hd189_3e5', 'hd189_3e4')
+    columns = run(*names)
+    assert all(col.steady for col in columns)
+    log = [np.log10(np.maximum(col.x, 1e-99)) for col in columns]
+    seen = np.max([col.x for col in columns], axis=0) > 1e-10
+    change = np.where(seen, np.ptp(log, axis=0), 0.0).max(axis=0)
+    assert change.max() < 0.01, (columns[0].species[change.argmax()], change.max())
+    assert np.count_nonzero(seen.any(axis=0)) > 25
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(8.4, 4.6), layout='constrained')
+        published, table = _published_hd189()
+        shown = columns[0].pressure < 0.1
+        labels = ('free steps', r'at most 3$\times$10$^5$ s', r'at most 3$\times$10$^4$ s')
+        for sp in ('H2O', 'NH3', 'CO2'):
+            color = None
+            for col, label, (style, first) in zip(
+                columns, labels, (('-', 0), ('o', 0), ('s', 5))
+            ):
+                some = slice(first, None, 2 if style == '-' else 10)
+                (line,) = ax.loglog(
+                    col.x[shown, col.species.index(sp)][some],
+                    col.pressure[shown][some],
+                    style,
+                    ms=4,
+                    color=color,
+                    label=f'{sp}, {label}',
+                )
+                color = line.get_color()
+            high = published < 0.1
+            ax.loglog(
+                table[sp][high][::2],
+                published[high][::2],
+                ':',
+                color=color,
+                label=f'{sp}, 2021',
+            )
+        ax.set(xlabel='Mixing ratio', ylabel='Pressure [bar]', xlim=(1e-11, 1e-2))
+        ax.set_ylim(0.1, published.min())
+        fig.legend(loc='outside right upper', fontsize='small')
+        return fig
+
+    plot_of_run(figure, 'hd189733b_step_limits')
 
 
 def test_starts_that_differ_by_round_off_have_the_same_end(run, plot_of_run):

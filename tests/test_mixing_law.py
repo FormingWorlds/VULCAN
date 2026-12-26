@@ -1,0 +1,325 @@
+"""Mixing on a pressure grid: columns of H2, H and He against exact answers and another code.
+
+A layer between 2 fixed pressures holds a fixed mass of gas. So the fluxes through its faces must
+carry no net mass, apart from the mass that leaves the column at the top.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+import vulcan
+from vulcan.paths import VULCAN_DIR
+from vulcan.phy_const import Navo
+
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(300)]
+
+HERE = Path(__file__).parent
+RUNS = {  # name: column of `small_column.py` and its options
+    **{f'layers_{nz}': f'split_at_the_top:nz={nz}' for nz in (20, 40, 80, 160)},
+    'steps_1e5': 'split_at_the_top:dt_max=1e5:runtime=5e8:count_max=10000',
+    'steps_1e4': 'split_at_the_top:dt_max=1e4:runtime=2.6e8:count_max=100000',
+    'photochem_eddy': 'photochem',
+    'photochem_molecular': 'photochem:use_moldiff=True',
+    'loss': 'loss_at_the_top',
+    'strong_loss': 'strong_loss',
+    'uneven': 'uneven_helium',
+    # steps of up to 60 mixing times: in longer ones the round-off of the rates adds up
+    'end_split': 'split_at_the_top:dt_max=1e10:runtime=2e11',
+    'end_molecular': 'photochem:use_moldiff=True:dt_max=1e10:runtime=1e11',
+    'end_uneven': 'uneven_helium:dt_max=1e10:runtime=2e11',
+}
+WONG = {'H2': '#0072B2', 'H': '#D55E00', 'He': '#009E73'}
+
+
+@pytest.fixture(scope='module')
+def run(tmp_path_factory):
+    """Function `run(name)` with the end state of a run of `RUNS`; each one runs once."""
+    folder = tmp_path_factory.mktemp('small_columns')
+    skip = shutil.ignore_patterns('chem_funs.py', '__pycache__')
+    package = folder / 'package'
+    shutil.copytree(Path(vulcan.__file__).parent, package / 'src' / 'vulcan', ignore=skip)
+    for data in ('thermo', 'atm'):
+        (package / data).symlink_to(Path(VULCAN_DIR) / data)
+    env = {'PYTHONPATH': str(package / 'src'), 'OMP_NUM_THREADS': '1'}
+
+    def result(name):
+        file = folder / f'{name}.npz'
+        if not file.exists():
+            done = subprocess.run(
+                [sys.executable, HERE / 'small_column.py', folder, f'{name}:{RUNS[name]}'],
+                env=os.environ | env,
+                capture_output=True,
+                text=True,
+            )
+            assert done.returncode == 0, f'{name}: {done.stderr[-2000:]}'
+        col = SimpleNamespace(**np.load(file))
+        col.species = list(col.species)
+        col.mean_mass = col.x @ col.mass  # g/mol
+        return col
+
+    return result
+
+
+def _gas(col, sp, values=None):
+    """Column of the array `values` (the mixing ratios) that belongs to a gas."""
+    return (col.x if values is None else values)[:, col.species.index(sp)]
+
+
+def _law_of_the_mean_mass(col):
+    """Mean molar mass [g/mol] that brings the split H2 down, and the one of mixed mole fractions.
+
+    F molecules of H2 per cm2 and s split in the top layer. Between the 2 reacting layers the mass
+    fractions carry F down when mean mass(p) = mean mass(p0) - F (k T)^2 / (K g) (1/p - 1/p0). If
+    the mole fractions mix and each layer is set back to its density, the square of the mean mass
+    is linear in 1/p; that profile has the same slope at p0, the layer in the middle.
+    """
+    middle = col.pressure.size // 2
+    split = col.split[-1] * _gas(col, 'H2', col.y)[-1] * col.heights[-1]  # cm-2 s-1
+    fall = split * Navo * col.kt**2 / (col.kzz[0] * col.g)  # g/mol times dyn cm-2
+    fall = fall * (1 / col.pressure - 1 / col.pressure[middle])
+    start = col.mean_mass[middle]
+    return start - fall, np.sqrt(np.maximum(start**2 - 2 * start * fall, 0))
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_mixing_brings_the_split_hydrogen_down_by_the_exact_law(run, validation_plot):
+    """H2 splits at the top and forms at the bottom; between them the mean mass is linear in 1/p.
+
+    Reference: zero net mass flux through a pressure surface with the eddy flux
+    -K rho d(n_i / rho)/dz, in closed form for an isothermal column with constant K and gravity.
+    The limit is 0.5 % with 40 layers. With twice the layers the error falls by a factor of 3 or
+    more.
+    """
+    columns = {nz: run(f'layers_{nz}') for nz in (20, 40, 80, 160)}
+    between, error = slice(1, -1), {}
+    for nz, col in columns.items():
+        law, _ = _law_of_the_mean_mass(col)
+        error[nz] = np.abs(col.mean_mass / law - 1)[between].max()
+        helium = _gas(col, 'He') / col.mean_mass
+        assert np.ptp(helium) < 1e-10 * helium.max()  # nothing moves He, so it is mixed
+    assert error[40] < 5e-3
+    assert all(error[nz] / error[2 * nz] >= 3 for nz in (20, 40, 80)), error
+    col = columns[40]
+    law, wrong = _law_of_the_mean_mass(col)
+    assert np.abs(wrong / law - 1)[between].max() > 0.05
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (ax, side) = plt.subplots(
+            1, 2, figsize=(8.4, 4.4), sharey=True, width_ratios=(1.6, 1), layout='constrained'
+        )
+        bar = col.pressure / 1e6
+        ax.semilogy(law[between][::2], bar[between][::2], label='exact')
+        ax.semilogy(wrong[between][::2], bar[between][::2], '--', label='mixed mole fractions')
+        ax.semilogy(col.mean_mass[::2], bar[::2], 'o', ms=4, label='VULCAN')
+        ax.set(xlabel='Mean molar mass [g/mol]', ylabel='Pressure [bar]')
+        ax.set_ylim(bar.max(), bar.min())
+        for nz, marker in ((40, 'o'), (80, 's'), (160, '^')):
+            other = columns[nz]
+            off = 100 * np.abs(other.mean_mass / _law_of_the_mean_mass(other)[0] - 1)
+            some = slice(1, -1, nz // 10)
+            side.loglog(off[some], other.pressure[some] / 1e6, marker, ms=4, label=f'{nz}')
+        side.axvline(0.5, color='0.55', ls='--')
+        side.set(xlabel='Difference [%]', xlim=(1e-4, 2), xticks=(1e-3, 1e-1))
+        for panel in (ax, side):
+            panel.minorticks_off()
+        side.legend(title='layers', fontsize='small', loc='lower left', bbox_to_anchor=(0, 1))
+        ax.legend(fontsize='small', loc='lower left', bbox_to_anchor=(0, 1), ncols=2)
+        return fig
+
+    validation_plot(figure, 'mixing_split_at_the_top')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_the_end_state_does_not_depend_on_the_longest_step(run, validation_plot):
+    """Free steps and steps of at most 1e5 s and 1e4 s end in the same state, within 1e-6.
+
+    Reference: the end state is a zero of the rates, and the rates do not contain the step.
+    """
+    free, *limited = (run(name) for name in ('layers_40', 'steps_1e5', 'steps_1e4'))
+    for col in limited:
+        assert np.abs(col.x / free.x - 1).max() < 1e-6
+    assert free.steps < limited[0].steps < limited[1].steps
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(8.4, 4.4), layout='constrained')
+        labels = ('free steps', r'at most 10$^5$ s', r'at most 10$^4$ s')
+        styles = (('-', 1, 0), ('o', 6, 0), ('s', 6, 3))
+        for sp in ('H2', 'H'):
+            for col, label, (style, every, first) in zip((free, *limited), labels, styles):
+                ax.loglog(
+                    _gas(col, sp)[first::every],
+                    col.pressure[first::every] / 1e6,
+                    style,
+                    ms=4,
+                    color=WONG[sp],
+                    label=f'{sp}, {label}',
+                )
+        ax.set(xlabel='Mixing ratio', ylabel='Pressure [bar]')
+        ax.set_ylim(free.pressure.max() / 1e6, free.pressure.min() / 1e6)
+        fig.legend(loc='outside right upper', fontsize='small')
+        return fig
+
+    validation_plot(figure, 'mixing_longest_step')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_hot_column_agrees_with_the_code_photochem(run, validation_plot):
+    """H2, H and He at 2000 K agree with Photochem 0.9.3 within 0.5 %, with each kind of mixing.
+
+    Reference: Wogan et al. (2023), https://doi.org/10.3847/PSJ/aced83, a code that solves for
+    densities at fixed heights. `validation/data/photochem_h2_h_he.md` gives the input. Both codes
+    use the same heights, density profile, mixing and rate constants.
+    """
+    results = {}
+    for kind in ('eddy', 'molecular'):
+        col = run(f'photochem_{kind}')
+        file = HERE / f'validation/data/photochem_h2_h_he_{kind}.csv'
+        table = np.genfromtxt(file, delimiter=',', names=True)
+        other = {sp: table[f'n_{sp}'] / table['n_total_cm3'] for sp in WONG}
+        for sp, x in other.items():
+            assert np.abs(_gas(col, sp) / x - 1).max() < 5e-3, (kind, sp)
+        results[kind] = col, table['pressure_ideal_dyn_cm2'] / 1e6, other
+    # molecular diffusion matters: without it He is off by far more than the limit
+    he = [_gas(results[kind][0], 'He')[-1] for kind in results]
+    assert abs(he[1] / he[0] - 1) > 0.2
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, axes = plt.subplots(1, 2, figsize=(8.4, 4.4), sharey=True, layout='constrained')
+        for ax, (kind, (col, bar, other)) in zip(axes, results.items()):
+            for sp, x in other.items():
+                label = {'label': f'{sp}, VULCAN'}, {'label': f'{sp}, Photochem'}
+                ax.loglog(_gas(col, sp)[::9], bar[::9], color=WONG[sp], **label[0])
+                ax.loglog(x[::18], bar[::18], 'o', ms=4, color=WONG[sp], **label[1])
+            ax.set(xlabel='Mixing ratio')
+            ax.set(xlim=(0.03, 1.5), xticks=(0.1, 1))
+            ax.minorticks_off()
+        axes[0].set_title('eddy mixing')
+        axes[1].set_title('eddy and molecular mixing')
+        axes[0].set_ylabel('Pressure [bar]')
+        axes[0].set_ylim(bar.max(), bar.min())
+        handles, labels = axes[0].get_legend_handles_labels()
+        fig.legend(handles, labels, loc='outside lower center', ncols=3, fontsize='small')
+        return fig
+
+    validation_plot(figure, 'mixing_photochem')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_loss_at_the_top_enriches_the_gas_that_stays(run, validation_plot):
+    """H escapes and the bottom is held: the mass fraction of He grows upward by the exact law.
+
+    Reference: the lost mass M per cm2 and s flows up through each pressure surface, and the eddies
+    carry back what it brings of a gas that does not leave: w(z) = w(0) exp(M / K * integral of
+    dz / rho). The limit is 5e-4.
+    """
+    col = run('loss')
+    fraction = col.y * col.mass / (col.y @ col.mass)[:, None]
+    density = col.y @ col.mass / Navo  # g cm-3
+    lost = 1e14 * _gas(col, 'H', col.mass[None, :])[0] / Navo  # g cm-2 s-1
+    depth = np.r_[0, np.cumsum(col.dzi / (density[1:] + density[:-1]) * 2)]  # cm4 g-1
+    helium = _gas(col, 'He', fraction)
+    law = helium[0] * np.exp(lost / col.kzz[0] * depth)
+    np.testing.assert_allclose(helium, law, rtol=5e-4)
+    assert law[-1] / law[0] > 1.02  # without the flow of the lost mass He stays uniform
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(8.4, 4.2), layout='constrained')
+        bar = col.pressure / 1e6
+        ax.semilogy(law, bar, label='exact')
+        ax.semilogy(helium[::2], bar[::2], 'o', ms=4, label='VULCAN')
+        ax.axvline(law[0], color='0.55', ls=':', label='without the flow')
+        ax.set(xlabel='Mass fraction of He', ylabel='Pressure [bar]')
+        ax.set_ylim(bar.max(), bar.min())
+        fig.legend(loc='outside right upper', fontsize='small')
+        return fig
+
+    validation_plot(figure, 'mixing_loss_at_the_top')
+
+
+def test_a_strong_loss_leaves_no_gas_negative(run):
+    """1 ppm of He in 1 layer rises with the gas and stays positive in every layer.
+
+    The mean composition of 2 layers holds at their face while the flow is at most twice as fast as
+    the mixing, M dz / (K rho) < 2. Here this ratio is 22 below the top layer. There the mean gives
+    layers without any He next to a layer of pure He.
+    """
+    col = run('strong_loss')
+    density = col.y @ col.mass / Navo
+    lost = 2e17 * _gas(col, 'H2', col.mass[None, :])[0] / Navo
+    ratio = lost * col.dzi / (col.kzz * 0.5 * (density[1:] + density[:-1]))
+    assert ratio[-1] > 20 and ratio[0] < 0.01
+    helium = _gas(col, 'He')
+    assert col.negative == 0 and helium.min() > 1e-10
+    assert np.all(np.diff(helium) > 0) and helium[-1] < 1e-3
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_closed_column_keeps_its_hydrogen_and_helium(run, validation_plot):
+    """From an uneven start the H and He above 1 cm2 change by less than 1e-5.
+
+    Reference: conservation of the elements. Each layer weighs (difference of pressure) / g, which
+    does not use the heights of the solver.
+    """
+    col = run('uneven')
+    atoms = {
+        'H': 2 * np.equal(col.species, 'H2') + np.equal(col.species, 'H'),
+        'He': np.equal(col.species, 'He').astype(int),
+    }
+    weight = -np.diff(col.edges) / col.g  # g cm-2
+    totals = []
+    for y in (col.y_start, col.y):
+        per_gram = y / (y @ col.mass)[:, None]
+        totals.append({el: weight @ per_gram @ n for el, n in atoms.items()})
+    change = {el: totals[1][el] / totals[0][el] - 1 for el in atoms}
+    assert all(abs(value) < 1e-5 for value in change.values()), change
+    moved = _gas(col, 'He') / (_gas(col, 'He', col.y_start) / col.y_start.sum(axis=1))
+    assert moved.min() < 0.6 and moved.max() > 1.5  # the column did mix
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(8.4, 4.2), layout='constrained')
+        bar = col.pressure / 1e6
+        start = _gas(col, 'He', col.y_start) / col.y_start.sum(axis=1)
+        ax.loglog(start, bar, '--', label='start')
+        ax.loglog(_gas(col, 'He'), bar, label='end')
+        ax.set(xlabel='Mixing ratio of He', ylabel='Pressure [bar]')
+        ax.set_ylim(bar.max(), bar.min())
+        fig.legend(loc='outside right upper', fontsize='small')
+        return fig
+
+    validation_plot(figure, 'mixing_uneven_start')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('name', ['end_split', 'end_molecular', 'loss', 'end_uneven'])
+def test_no_layer_is_set_back_at_the_end_state(run, name):
+    """The step itself keeps the density of each layer, so the scaling after it changes nothing.
+
+    During the run the density changes while H2 splits, because the layer then grows.
+    """
+    scaled = run(name).scaled
+    assert scaled[-1] < 1e-10
+    assert scaled.max() > 1e-4
