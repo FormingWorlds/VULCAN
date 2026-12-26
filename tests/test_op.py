@@ -1070,21 +1070,27 @@ def test_the_net_charge_is_not_counted(mixed_state):
     assert var.atom_loss['C'] == pytest.approx(0, abs=1e-10)
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('cloud', [False, True])
-def test_electrons_never_get_a_negative_density(mixed_state, monkeypatch, cloud):
-    """A layer with more negative than positive ions gets no electrons, and the step counts."""
+@pytest.mark.parametrize('excess, accepted', [(0.9, True), (1.1, False), (1e10, False)])
+def test_a_step_with_too_few_positive_ions_is_refused(
+    mixed_state, monkeypatch, cloud, excess, accepted
+):
+    """Electrons balance the charges; a deficit beyond `nega_cut`, 1 cm-3, refuses the step."""
     cfg, var, atm, para = mixed_state
     if cloud:
         cfg.non_gas_sp = ['H2O']
         atm.gas_indx = np.delete(np.arange(ni), spec_list.index('H2O'))
     names = [{'C6H6': 'O_m', 'He': 'e'}.get(sp, sp) for sp in spec_list]
     monkeypatch.setattr(op, 'species', names)
-    cfg.use_ion, var.charge_list = True, ['O_m']
+    cfg.use_ion, var.charge_list, cfg.use_moldiff = True, ['O_m'], False
+    atm.Kzz, atm.vz = 0.0 * atm.Kzz, 0.0 * atm.vz  # the ions stay as they are
     atm.fix_e_indx = np.arange(names.index('e'), NZ * ni, ni)
+    var.y[:, names.index('O_m')] = excess
     solver = _step_and_clip(cfg, var, atm, para, 1e-3)
-    assert np.all(var.y[:, names.index('O_m')] > 1)
-    assert not var.y[:, names.index('e')].any()
-    assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=np.inf)
+    electrons = var.y[:, names.index('e')]
+    assert electrons == pytest.approx(0.0 if accepted else -excess, rel=1e-9)
+    assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=np.inf) == accepted
 
 
 def test_mixing_ratios_are_fractions_of_the_gas_without_the_condensate(mixed_state):
@@ -1151,6 +1157,25 @@ def test_new_atoms_of_an_absent_element_count_against_atol(mixed_state):
     solver.loss(var, atm, para)
     assert var.atom_loss['C'] == pytest.approx(0.01 * heights[1] / heights.sum(), rel=1e-9)
     assert abs(var.atom_loss['O']) < 1e-12  # the same atoms are nothing next to those of H2O
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('taken', [0.5, 1.0, 21.0])
+def test_a_flux_that_takes_more_than_the_column_holds_is_refused(mixed_state, taken):
+    """Escape takes the carbon of the column and `taken` times `atol`: the atoms made count > 0."""
+    cfg, var, atm, para = mixed_state
+    _set_heights(atm)
+    monoxide, heights = spec_list.index('CO'), _column_weights(atm)
+    var.y[:, ['C' in sp for sp in spec_list]] = 0.0
+    var.y[:, monoxide] = cfg.atol
+    cfg.use_topflux = True
+    atm.top_flux[monoxide] = -(1 + taken) * cfg.atol * heights.sum() / 1e-3  # [cm-2 s-1]
+    with np.errstate(all='raise'):
+        solver = _step_and_clip(cfg, var, atm, para, 1e-3)
+    made = var.y[:, monoxide] @ heights / (cfg.atol * heights.sum()) + taken
+    assert made > taken  # the layers below the top one keep their carbon
+    assert var.atom_loss['C'] == pytest.approx(made / (1 + taken), rel=1e-6)
+    assert not solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=np.inf)
 
 
 def test_an_element_in_loss_ex_keeps_its_loss(mixed_state):
@@ -1397,6 +1422,33 @@ def test_a_step_without_an_accurate_solve_is_halved_and_stops_at_dt_min(
         solver.one_step(var, atm, para)
     assert var.dt == pytest.approx(200)  # 1000, 500, 250 and 200 s were refused
     assert (para.refused_count, para.repeat_count, para.delta_count) == (4, 4, 0)
+
+
+def test_a_refused_second_stage_halves_the_step_whatever_its_densities(
+    smallest_step, monkeypatch
+):
+    """Without a positive density there is no truncation error, and the solve still refuses."""
+    cfg, var, atm, para, solver = smallest_step
+    cfg.dt_min, r = 0.4 * var.dt, 1.0 + 0.5**0.5
+    start = var.y.copy()
+
+    class SecondStageFails:
+        repeats, refused = 1, False
+
+        def __init__(self, *_):
+            pass
+
+        def __call__(self, b):
+            if self.refused:
+                return np.zeros_like(b)
+            type(self).refused = True
+            return -2.0 * r * start.ravel()  # the densities of the step are -2 times the start
+
+    monkeypatch.setattr(op, 'LinearSolve', SecondStageFails)
+    solver.solver(var, atm, para)
+    assert (para.delta, var.y.max() < 0) == (np.inf, True)
+    assert not solver.step_reject(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
+    assert (var.dt, para.refused_count, para.nega_count) == (500, 1, 0)
 
 
 # ---------------------------------------------------------------------------
