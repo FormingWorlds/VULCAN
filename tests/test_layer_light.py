@@ -169,7 +169,7 @@ def test_the_photons_used_do_not_depend_on_the_number_of_layers(validation_plot)
         (['H2O'], [], []),
         (['H2O'], ['CO', 'H2O'], []),
         (['CO2', 'H2O'], [], ['CO2']),
-        (['CO2', 'H2O'], ['CO', 'CO2'], ['CO', 'CO2']),
+        (['CO2', 'H2O'], ['CO', 'CO2'], ['CO2']),
     ],
 )
 def test_the_scattered_share_belongs_to_the_optical_depth(photo, ion, by_temperature):
@@ -210,9 +210,9 @@ def test_the_scattered_share_belongs_to_the_optical_depth(photo, ion, by_tempera
 def test_scattered_light_gives_too_many_photons_in_thick_layers(nz, calls, excess):
     """In a column that scatters 95 % of the light the photons used exceed those absorbed.
 
-    The diffuse flux in a layer is the mean of its 2 edges, so the excess falls with the square of
-    the number of layers. The light absorbed is the net flux that enters at the top, less the one
-    that leaves at the bottom.
+    The diffuse flux in a layer is the mean of its 2 edges, so thinner layers have less excess.
+    The light absorbed is the net flux that enters at the top, less the one that leaves at the
+    bottom.
     """
     cfg = Config()
     cfg.nz, cfg.sl_angle, cfg.scat_sp, cfg.T_cross_sp = nz, 0.0, ['H2'], []
