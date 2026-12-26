@@ -18,7 +18,7 @@ The page [time steps and the linear solve](../Explanations/time_steps.md) explai
 
 **Why this check exists.** Each time step solves a system of linear equations with one equation for each gas. If the solver mixes the round-off of water into the equation of a rare gas, the rare gas gets a random density.
 
-**What it tests.** The test takes the chemistry of one layer of the steam column, at 65 bar, and a step $\Delta t$ of 100 s. The matrix and the right-hand side are stored in a file. The solver must give the change of each of the 93 gases with an error below 10$^{-9}$ of the density of that gas. The test looks at the gases above 0.1 molecules per cm$^3$, the density below which VULCAN does not control the error.
+**What it tests.** The test takes the chemistry of one layer of the steam column, at 65 bar, and a step $\Delta t$ of 100 s. The test replays a stored matrix and right-hand side. It does not construct them from the current network. The solver must give the change of each of the 93 gases with an error below 10$^{-9}$ of the density of that gas. The test looks at the gases above 0.1 molecules per cm$^3$, the density below which VULCAN does not control the error.
 
 **How we know the right answer.** The same system is solved with 50 digits instead of 16. A second test takes 3 equations in which the first pivots nearly cancel, and compares the result with exact fractions.
 
@@ -33,7 +33,7 @@ The page [time steps and the linear solve](../Explanations/time_steps.md) explai
 
 ??? info "Test details"
     - Reference: the same system solved with 50 digits (mpmath); for the 3 equations, exact fractions
-    - Tolerance: 1e-9 of the density for each gas above 0.1 cm-3 (measured: 1.2e-10); 1e-14 relative for the 3 equations
+    - Tolerance: 1e-9 of the density for each gas above 0.1 cm-3 (measured on the stored matrix: 1.24e-10); 1e-14 relative for the 3 equations
     - Test id: `tests/test_linear_solve.py::test_rare_gases_of_a_steam_layer_have_the_exact_solution`
     - Command: `pytest tests/test_linear_solve.py::test_rare_gases_of_a_steam_layer_have_the_exact_solution` (add `--validation-plots` to write the plot pair)
     - Related tests in the same file: `test_three_gases_with_a_pivot_of_zero_have_the_exact_solution` (the 3 equations) and the tests of the repeated and the refused solve. In `tests/test_time_step_properties.py`: `test_a_random_network_is_solved_or_refused` (random networks with densities from 1e-20 to 1e22 cm-3)
@@ -49,7 +49,7 @@ The page [time steps and the linear solve](../Explanations/time_steps.md) explai
 
 At the end of the run, the backward rate of each pair must equal its forward rate within 0.1 %.
 
-**How we know the right answer.** This is detailed balance: a pair that is much faster than everything else runs equally fast in both directions. The net rate of all other reactions of the 2 gases, and the vertical mixing, are at most 3×10$^{-5}$ of the rate of the pair in these layers. So the law holds far better than the limit asks for.
+**How we know the right answer.** This is detailed balance: a pair that is much faster than everything else runs equally fast in both directions. For each gas, the net rate of the other reactions is below 3.1×10$^{-5}$ of the forward rate of the pair. Vertical mixing contributes less than 10$^{-5}$ of that rate.
 
 **Why it matters.** The deep, hot layers are the source of the gas that mixing carries upward.
 
@@ -60,7 +60,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 ??? info "Test details"
     - Reference: detailed balance of the fastest pair of reactions of each gas
-    - Tolerance: 1e-3 on the ratio of the rates in the 4 deepest layers, for 3 runs (measured: at most 1.1e-5); the densities of the layer above give a ratio that is off by more than 0.1
+    - Tolerance: 1e-3 on the ratio of the rates in the 4 deepest layers, for 3 runs (largest deviation from 1 in these runs: 1.03e-5); the densities of the layer above give a ratio that is off by more than 0.1
     - Test id: `tests/test_column_runs.py::test_rare_gases_balance_the_fast_reaction_pair_that_controls_them`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_rare_gases_balance_the_fast_reaction_pair_that_controls_them` (about 3 minutes per run; `VULCAN_TEST_JOBS=3` makes the 3 runs at the same time)
 
@@ -81,7 +81,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 ??? info "Test details"
     - Reference: the end state of the same column from another start, or with short steps
-    - Tolerance: 2 % for each gas above a mixing ratio of 1e-15 in each layer (measured: at most 0.86 % for the 3 pairs and 0.57 % for the column with 5 % water, which needs about 950 steps)
+    - Tolerance: 2 % for each gas above a mixing ratio of 1e-15 in each layer (largest differences: 0.82 % for the 3 pairs and 0.60 % for the column with 5 % water, which takes 943 steps without the cap and 1174 with it)
     - Test ids: `tests/test_column_runs.py::test_starts_that_differ_by_round_off_have_the_same_end` and `tests/test_column_runs.py::test_a_column_with_5_percent_water_reaches_its_steady_state`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py -k "round_off or 5_percent"`
 
@@ -125,7 +125,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 ??? info "Test details"
     - Reference: the end state of the same column with steps of at most 3e3 s
-    - Tolerance: 1 % for each gas above a mixing ratio of 1e-15 in each layer (measured: 0.06 %)
+    - Tolerance: 1 % for each gas above a mixing ratio of 1e-15 in each layer (measured: 0.080 %)
     - Test id: `tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_length_of_the_steps`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_length_of_the_steps`
 
@@ -146,7 +146,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 ??? info "Test details"
     - Reference: conservation of the atoms of a closed column
-    - Tolerance: 1e-4 of the atoms of each element per run in both counts (measured: at most 2.6e-5 in the count of the code and 5.2e-5 in the second one); VULCAN itself refuses a step that changes them by 1e-6 or more
+    - Tolerance: 1e-4 of the atoms of each element per run in both counts (largest changes: 6.44e-6 in the count of the code and 5.22e-5 in the second one); VULCAN itself refuses a step that changes them by 1e-6 or more
     - Test id: `tests/test_column_runs.py::test_the_solve_keeps_the_atoms_of_each_column`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_the_solve_keeps_the_atoms_of_each_column`
     - Related tests in `tests/test_op.py`: `test_mixing_between_layers_of_different_height_loses_no_atoms`, `test_atoms_that_cross_the_ends_of_the_column_are_no_loss` and `test_the_loss_adds_up_the_atoms_that_a_step_removes` follow single steps
