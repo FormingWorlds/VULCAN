@@ -14,6 +14,7 @@ import pytest
 from vulcan import Config, build_atm, op, run_vulcan, store
 from vulcan.build_atm import compo, compo_row
 from vulcan.chem_funs import chemdf, ni, nr, spec_list
+from vulcan.linear_solve import LinearSolve
 from vulcan.phy_const import Navo, kb
 from vulcan.water_hold import check_hold_config, cloud_layers, layer_heights
 
@@ -193,7 +194,7 @@ def test_the_matrix_is_the_derivative_of_the_tendency(tmp_path, form):
     var.dt = 1.0 / (c0 * (1.0 + 1.0 / np.sqrt(2.0)))
     lhs = getattr(solver, TRANSPORT[form][0])(var, atm)
     hold.matrix(var.y, atm, lhs, c0)
-    solve = hold.bordered(lambda b: np.linalg.solve(lhs, b))
+    solve = LinearSolve(lhs, ni, 0.0, None, border=(hold.pay, hold.far))
     full = lhs.copy()
     full[hold.pay] += hold.far
     assert np.abs(hold.far).max() > 0
@@ -729,9 +730,10 @@ def test_a_step_that_overdraws_the_layer_below_is_repeated(tmp_path):
     assert var.y[low, H2O] * layer_heights(atm)[low] == pytest.approx(0.2 * supply, rel=1e-9)
 
 
-def test_a_refused_solve_does_not_count_as_a_layer_without_water(tmp_path, monkeypatch):
+@pytest.mark.parametrize('rtol', [0.25, np.inf])
+def test_a_refused_solve_does_not_count_as_a_layer_without_water(tmp_path, monkeypatch, rtol):
     """The densities of a refused solve say nothing about the water that the layer below has."""
-    column = _start(tmp_path, **DRY_CLOUD, dt_min=1e6)
+    column = _start(tmp_path, **DRY_CLOUD, dt_min=1e6, rtol=rtol)
     _, solver, var, atm, para, _ = column
     low = solver.water_hold.below[0]
     atm.top_flux[H2O] = -2.0 * layer_heights(atm)[low] * var.y[low, H2O] / 1e6  # [cm-2 s-1]
@@ -740,13 +742,13 @@ def test_a_refused_solve_does_not_count_as_a_layer_without_water(tmp_path, monke
 
     def second_stage_fails(self, b):
         answers.append(solve(self, b))
-        self.refused = len(answers) > 1  # the matrix of the cloud, then the 2 stages
-        return answers[-1] if len(answers) < 3 else np.zeros_like(b)
+        self.refused = len(answers) > 1
+        return np.zeros_like(b) if self.refused else answers[-1]
 
     monkeypatch.setattr(op.LinearSolve, '__call__', second_stage_fails)
     with pytest.raises(RuntimeError, match='no accurate linear solve'):
         _one_step(column, 1e6)
-    assert (len(answers), para.refused_count, para.delta_count) == (3, 1, 0)
+    assert (len(answers), para.refused_count, para.delta_count) == (2, 1, 0)
 
 
 def test_a_run_stops_when_the_layer_below_has_no_water_left(tmp_path):

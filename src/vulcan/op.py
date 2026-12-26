@@ -5263,10 +5263,13 @@ class Ros2(ODESolver):
             lhs[atm.fix_e_indx, :] = 0
             lhs[atm.fix_e_indx, atm.fix_e_indx] = 1.0 / (r * h)
 
-        linear = LinearSolve(
-            lhs, ni, self.atol / (r * h), lambda b: self.band_solve(self.band_lu(lhs, ni), b)
+        solve = LinearSolve(
+            lhs,
+            ni,
+            self.atol / (r * h),
+            lambda b: self.band_solve(self.band_lu(lhs, ni), b),
+            None if hold is None else (hold.pay, hold.far),
         )
-        solve = linear if hold is None else hold.bordered(linear)
         k1_flat = solve(df)
         k1 = k1_flat.reshape(y.shape)
 
@@ -5286,7 +5289,7 @@ class Ros2(ODESolver):
         rhs = df - 2.0 / (r * h) * k1_flat
         k2 = solve(rhs)
         k2 = k2.reshape(y.shape)
-        para.repeat_count += linear.repeats
+        para.repeat_count += solve.repeats
 
         sol = y + 3.0 / (2.0 * r) * k1 + 1 / (2.0 * r) * k2
         gain = self.boundary_gain(y, k1, k2, atm, h)
@@ -5361,10 +5364,11 @@ class Ros2(ODESolver):
             )
 
         # `step_reject` counts an infinite error as a refused solve and shortens the step
-        delta = np.inf if linear.refused else np.max(delta[sol > 0] / sol[sol > 0], initial=0.0)
-        if hold is not None:
+        delta = np.inf if solve.refused else np.max(delta[sol > 0] / sol[sol > 0], initial=0.0)
+        if hold is not None and solve.refused:
+            hold.short = False  # the densities of a refused solve mean nothing
+        elif hold is not None:
             hold.check_payment(sol, y, atm, accurate=delta <= self.cfg.rtol)
-            hold.short = hold.short and not linear.refused  # those densities mean nothing
             if hold.short:
                 delta = np.inf  # repeat the step
 

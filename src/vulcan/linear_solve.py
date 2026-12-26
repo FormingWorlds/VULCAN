@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from functools import lru_cache
 
@@ -21,6 +22,43 @@ def _band_entries(n, nb):
     row = column + offset - nb
     inside = (row >= 0) & (row < n)
     return row[inside], column[inside]
+
+
+def _bordered(solve, rows, far):
+    """
+    Solver of a band matrix B with more entries F in a few rows, by the Woodbury formula.
+
+    x = z - C (1 + F C)^-1 F z, with B z = b; the columns C solve B for a 1 in each of the rows.
+
+    Parameters
+    ----------
+    solve : callable
+        Solves the band matrix for one or more right-hand sides.
+    rows : np.ndarray
+        The rows with entries outside the band, shape (m,).
+    far : np.ndarray
+        These entries F, shape (m, n) [s-1].
+
+    Returns
+    -------
+    callable
+        Solves the whole matrix for one right-hand side, shape (n,).
+
+    Raises
+    ------
+    np.linalg.LinAlgError
+        If the whole matrix is singular.
+    """
+    unit = np.zeros(far.T.shape)
+    unit[rows, np.arange(rows.size)] = 1.0
+    columns = solve(unit)
+    small = np.linalg.inv(np.eye(rows.size) + far @ columns)
+
+    def solve_whole(b):
+        x = solve(b)
+        return x - columns @ (small @ (far @ x))
+
+    return solve_whole
 
 
 class LinearSolve:
@@ -46,7 +84,7 @@ class LinearSolve:
         True when a right-hand side has no accurate solution; it and all later ones give zeros.
     """
 
-    def __init__(self, a, nb, floor, exchanged):
+    def __init__(self, a, nb, floor, exchanged, border=None):
         """
         Parameters
         ----------
@@ -57,8 +95,11 @@ class LinearSolve:
         floor : float
             Terms of an equation that count as zero [cm-3 s-1].
         exchanged : callable
-            Solves the same system with row exchange: takes b and returns x, or raises
+            Solves the system of `a` with row exchange: takes b and returns x, or raises
             `np.linalg.LinAlgError`.
+        border : tuple of np.ndarray, optional
+            Rows with entries outside the band and these entries, as in `_bordered`. The
+            correction and the check use the whole matrix.
 
         Raises
         ------
@@ -73,14 +114,19 @@ class LinearSolve:
         used = value != 0
         start = np.concatenate([[0], np.cumsum(np.bincount(column[used], minlength=n))])
         self._a = csc_matrix((value[used], row[used], start), shape=(n, n))
-        self._abs_a = abs(self._a)
         self._floor = floor
         self._exchanged = exchanged
         self.repeats, self.refused = 0, False
-        try:
-            self._lu = splu(self._a, permc_spec='NATURAL', diag_pivot_thresh=0.0)
-        except RuntimeError:  # exactly singular
-            self._lu = None
+        self._solve = None
+        with contextlib.suppress(RuntimeError, np.linalg.LinAlgError):  # exactly singular
+            lu = splu(self._a, permc_spec='NATURAL', diag_pivot_thresh=0.0)
+            self._solve = lu.solve if border is None else _bordered(lu.solve, *border)
+        if border is not None:
+            rows, far = border
+            i, j = np.nonzero(far)
+            self._a = self._a + csc_matrix((far[i, j], (rows[i], j)), shape=(n, n))
+            self._exchanged = lambda b: _bordered(exchanged, rows, far)(b)
+        self._abs_a = abs(self._a)
 
     def residual(self, x, b) -> float:
         """Largest residual of an equation, relative to its terms; inf if x or a term is not finite."""
@@ -113,9 +159,9 @@ class LinearSolve:
         if self.refused:
             return np.zeros_like(b)
         error = error_exchanged = np.inf
-        if self._lu is not None:
-            x = self._lu.solve(b)
-            x += self._lu.solve(b - self._a @ x)
+        if self._solve is not None:
+            x = self._solve(b)
+            x += self._solve(b - self._a @ x)
             error = self.residual(x, b)
             if error <= MAX_RESIDUAL:
                 return x

@@ -1422,9 +1422,9 @@ def test_the_floor_of_the_solve_is_a_density_of_atol(mixed_state, monkeypatch):
     floors = []
 
     class Recorded(linear_solve.LinearSolve):
-        def __init__(self, a, nb, floor, exchanged):
+        def __init__(self, a, nb, floor, *rest):
             floors.append(floor)
-            super().__init__(a, nb, floor, exchanged)
+            super().__init__(a, nb, floor, *rest)
 
     monkeypatch.setattr(op, 'LinearSolve', Recorded)
     _step_and_clip(cfg, var, atm, para, 1e3)

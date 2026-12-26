@@ -176,8 +176,8 @@ class WaterHold:
     """
     Held water of one run: the cloud layers, their mixing ratios and the budget.
 
-    The solver calls `tendency`, `matrix` and `bordered` within a step, `restore` and
-    `check_payment` at its end, and `accept` when the run goes on from the step.
+    The solver calls `tendency` and `matrix` within a step, `restore` and `check_payment` at its
+    end, and `accept` when the run goes on from the step.
 
     Attributes
     ----------
@@ -307,8 +307,8 @@ class WaterHold:
         Apply both rules to the matrix c0 I - J of the solver, in place.
 
         The layer below a cloud depends on every held layer. The part of its row that lies
-        outside the band of the matrix goes to `far`, which `bordered` uses. As in the matrix
-        of the solver, the total and the dry density of the mixing law count as constant.
+        outside the band of the matrix goes to `far`, for `LinearSolve`. As in the matrix of the
+        solver, the total and the dry density of the mixing law count as constant.
 
         Parameters
         ----------
@@ -345,31 +345,6 @@ class WaterHold:
         changed = np.concatenate([self.below, held])
         lhs[rows[changed]] = water[changed]
         self.pay = pay
-
-    def bordered(self, solve):
-        """
-        Solver of the full matrix from the solver of its band (Woodbury formula).
-
-        Parameters
-        ----------
-        solve : callable
-            Solves the band part of the matrix for one or more right-hand sides.
-
-        Returns
-        -------
-        callable
-            Solves the matrix for one right-hand side, shape (nz ni,).
-        """
-        unit = np.zeros((self.far.shape[1], self.pay.size))
-        unit[self.pay, np.arange(self.pay.size)] = 1.0
-        columns = solve(unit)
-        small = np.eye(self.pay.size) + self.far @ columns
-
-        def solve_all(b):
-            x = solve(b)
-            return x - columns @ np.linalg.solve(small, self.far @ x)
-
-        return solve_all
 
     def restore(self, sol, y, atm, gain, dt):
         """

@@ -5,14 +5,12 @@ from __future__ import annotations
 import logging
 from fractions import Fraction
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from vulcan import linear_solve
 from vulcan.linear_solve import MAX_RESIDUAL, LinearSolve
-from vulcan.water_hold import WaterHold
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -67,7 +65,7 @@ def test_the_residual_finds_the_error_of_a_small_pivot():
     """Without the correction the solution is wrong by 40 %, and the residual shows it."""
     a, b = _three_gases(BELOW_3)
     solve = LinearSolve(a, 2, 0.0, _lapack(a))
-    raw, exact = solve._lu.solve(b), _exact(a, b)
+    raw, exact = solve._solve(b), _exact(a, b)
     assert np.max(np.abs(raw / exact - 1)) == pytest.approx(0.4, abs=0.25)
     assert solve.residual(raw, b) > 1e10 * MAX_RESIDUAL
     assert solve.residual(exact, b) < 1e-15
@@ -262,9 +260,8 @@ def _with_border(end, corner):
     """
     band = np.array([[1.0, 0.0, 0.0], [-1.0, 1.0, 0.0], [0.0, -1.0, end]])
     full = band + corner * np.outer([1.0, 0.0, 0.0], [0.0, 0.0, 1.0])
-    border = SimpleNamespace(pay=np.array([0]), far=np.array([[0.0, 0.0, corner]]))
-    linear = LinearSolve(band, 1, 0.0, _lapack(band))
-    return full, WaterHold.bordered(border, linear), linear
+    border = np.array([0]), np.array([[0.0, 0.0, corner]])
+    return full, LinearSolve(band, 1, 0.0, _lapack(band), border)
 
 
 @pytest.mark.physics_invariant
@@ -275,18 +272,26 @@ def test_a_row_outside_the_band_is_solved_exactly_or_refused(end):
 
     Reference: exact arithmetic with fractions; the condition number is below 10 for each `end`.
     """
-    full, solve, linear = _with_border(end, 1.0)
+    full, solve = _with_border(end, 1.0)
     b = np.array([1.0, 0.3, -0.1])
     x = solve(b)
     assert np.linalg.cond(full) < 10
-    assert linear.refused or np.allclose(x, _exact(full, b), rtol=1e-11, atol=0.0)
-    assert end < 1e-8 or not linear.refused
+    assert solve.refused or np.allclose(x, _exact(full, b), rtol=1e-11, atol=0.0)
+    assert end < 1e-8 or not solve.refused
 
 
 @pytest.mark.parametrize('end', [1.0, 0.5])
 def test_a_singular_system_with_a_regular_band_is_refused(end):
     """The band has a solution and the whole system has none: the step must be repeated."""
-    full, solve, linear = _with_border(end, -end)
+    full, solve = _with_border(end, -end)
     assert np.linalg.matrix_rank(full) == 2
     np.testing.assert_array_equal(solve(np.array([1.0, 0.3, -0.1])), 0.0)
-    assert linear.refused
+    assert solve.refused
+
+
+def test_the_solve_with_row_exchange_has_the_row_outside_the_band_too(poor_factors):
+    """The second solution belongs to the whole matrix, and only then it counts."""
+    full, solve = _with_border(1.0, 1.0)
+    b = np.array([1.0, 0.3, -0.1])
+    np.testing.assert_allclose(solve(b), _exact(full, b), rtol=1e-14)
+    assert (solve.repeats, solve.refused) == (1, False)
