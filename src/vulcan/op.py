@@ -1066,7 +1066,6 @@ class Integration(object):
 
         if self.cfg.use_condense:
             self.non_gas_sp_index = [species.index(sp) for sp in self.non_gas_sp]
-            self.condense_sp_index = [species.index(sp) for sp in self.cfg.condense_sp]
 
     def __call__(self, var, atm, para, make_atm, climate=None):
         """
@@ -2166,6 +2165,39 @@ def held_clouds(cfg, var, atm):
     return cloud_layers(cfg.hold_water_clouds, atm.pco, x)
 
 
+# Share of the saturation density from which condensation sets a gas back to its limit
+AT_SATURATION = 0.99
+
+
+def at_saturation(cfg, atm, sp, y):
+    """
+    Layers in which a gas has at least `AT_SATURATION` of its saturation density.
+
+    The saturation density is p_sat / (k T), for H2O times `Config.humidity`. It can be larger
+    than the density of the layer: hot steam is a dry gas, also without any other gas.
+
+    Parameters
+    ----------
+    cfg : Config
+        Run configuration.
+    atm : store.AtmData
+        Reads `sat_p` [dyn cm-2] and `Tco` [K].
+    sp : str
+        A gas of `Config.condense_sp`.
+    y : np.ndarray
+        Number densities [cm-3], shape (nz, ni).
+
+    Returns
+    -------
+    np.ndarray
+        Boolean, shape (nz,).
+    """
+    limit = atm.sat_p[sp] / kb / atm.Tco
+    if sp == 'H2O':
+        limit = limit * cfg.humidity
+    return y[:, species.index(sp)] >= AT_SATURATION * limit
+
+
 class ODESolver(object):
     """
     Terms of the continuity equation dn/dt = P - L - dphi/dz and their Jacobians.
@@ -2194,7 +2226,6 @@ class ODESolver(object):
 
         if self.cfg.use_condense:
             self.non_gas_sp_index = [species.index(sp) for sp in self.non_gas_sp]
-            self.condense_sp_index = [species.index(sp) for sp in self.cfg.condense_sp]
 
         self.fix_sp_bot_index = [species.index(sp) for sp in self.cfg.use_fix_sp_bot.keys()]
         self.fix_sp_bot_mix = np.array(
@@ -5369,7 +5400,10 @@ class Ros2(ODESolver):
         # TEST condensation 2022
         if self.cfg.use_condense:
             delta[:, self.non_gas_sp_index] = 0
-            delta[:, self.condense_sp_index] = 0
+            # until the hold starts, condensation resets a saturated layer after the step
+            if not para.fix_species_start:
+                for sp in self.cfg.condense_sp:
+                    delta[at_saturation(self.cfg, atm, sp, sol), species.index(sp)] = 0
 
             if para.fix_species_start:
                 for sp in self.cfg.fix_species:
@@ -5377,12 +5411,15 @@ class Ros2(ODESolver):
                         not self.cfg.fix_species_from_coldtrap_lev
                     ):  # if Ptop is not specified, fix the whole column # TEST2022
                         sol[:, species.index(sp)] = var.fix_y[sp].copy()
+                        delta[:, species.index(sp)] = 0
                     else:
                         # pfix_indx = min( range(len(atm.pco)), key=lambda i: abs(atm.pco[i]- self.cfg.fix_species_Ptop[0] ))
                         pfix_indx = atm.conden_min_lev[sp]
                         sol[:pfix_indx, species.index(sp)] = var.fix_y[sp].copy()[:pfix_indx]
-
-                    delta[:, species.index(sp)] = 0
+                        delta[:pfix_indx, species.index(sp)] = 0
+            else:  # condensation gives a saturated layer its limit after the step
+                for sp in self.cfg.condense_sp:
+                    delta[at_saturation(self.cfg, atm, sp, sol), species.index(sp)] = 0
 
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
             max_indx = np.nanargmax(delta / sol, axis=1)
