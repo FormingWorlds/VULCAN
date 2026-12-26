@@ -22,8 +22,9 @@ const T_FIRST = 100.0
 # largest step of the table [K] per gas
 const STEPS = ("H2O" => 0.5, "NH3" => 0.5, "H2S" => 0.5, "S2" => 1.0, "S8" => 0.5)
 const TOLERANCE = 2e-4  # largest error of ln p between 2 rows
-# bends [K] beside the triple point, where the sampled temperatures of the tests are close together
-const BENDS = Dict("S2" => [218.7, 717.2, 1263.0], "S8" => [152.1])
+# bends of the curves [K], where the sampled temperatures of the tests are close together
+const BENDS = Dict("H2O" => [273.16], "NH3" => [195.495], "H2S" => [126.2, 187.7],
+                   "S2" => [218.7, 413.1, 717.2, 1263.0], "S8" => [152.1, 413.1])
 
 """
 Temperatures of a table [K]: every `step`, the triple point, and every 0.1 K in the last 12 K,
@@ -38,7 +39,7 @@ function knots(gas, step)
         a, b = rows[i], rows[i+1]
         wrong = any(range(a, b, 11)) do t
             linear = ln_p(a) + (ln_p(b) - ln_p(a)) * (1/a - 1/t) / (1/a - 1/b)
-            abs(linear - ln_p(t)) > TOLERANCE
+            !(abs(linear - ln_p(t)) <= TOLERANCE)  # NaN is wrong too
         end
         if !wrong
             i += 1
@@ -58,14 +59,14 @@ which gives more of them to the bends, and 10 from 0.45 K below to 0.45 K above 
 function between(rows, bends, rng)
     i = rand(rng, 1:length(rows)-1, 100)
     spread = rows[1] .+ (rows[end] - rows[1]) .* rand(rng, 100)
-    near = [bend + step for bend in bends if bend > rows[1] + 1 for step in range(-0.45, 0.45, 10)]
+    near = [bend + step for bend in bends for step in range(-0.45, 0.45, 10)]
     return round.([spread; rows[i] .+ rand(rng, 100) .* (rows[i.+1] .- rows[i]); near], digits=5)
 end
 
 commit = readchomp(`git -C $AGNI_DIR rev-parse HEAD`)
 isempty(readchomp(`git -C $AGNI_DIR status --porcelain -- src`)) || error("AGNI has changed files")
 data = joinpath(AGNI_DIR, "res", "thermodynamics")
-samples = IOBuffer()
+samples, tables = IOBuffer(), Dict{String,String}()  # written once all gases are done
 println(samples, "# get_Psat of AGNI, commit $commit, between the rows of thermo/saturation/")
 println(samples, "gas,T [K],p [Pa]")
 rng = MersenneTwister(2026)
@@ -75,10 +76,10 @@ for (name, step) in STEPS
     temperatures = knots(gas, step)
     rows = join((@sprintf("%.8g,%.8g,%.8g\n", t, log10(species.get_Psat(gas, t)),
                           species.get_Lv(gas, t)) for t in temperatures))
-    for t in between(temperatures, [gas.T_trip; get(BENDS, name, Float64[])], rng)
+    for t in between(temperatures, BENDS[name], rng)
         @printf(samples, "%s,%.8g,%.8g\n", name, t, species.get_Psat(gas, t))
     end
-    open(joinpath(OUT_DIR, "$name.csv"), "w") do io
+    tables["$name.csv"] = sprint() do io
         println(io, "# Saturation pressure and heat of evaporation of $name over its liquid and its ice")
         println(io, "# Source: get_Psat and get_Lv of AGNI, https://github.com/nichollsh/AGNI, commit $commit")
         println(io, "# Data of AGNI: $name.nc, SHA-256 $(bytes2hex(open(sha256, joinpath(data, "$name.nc"))))")
@@ -88,4 +89,5 @@ for (name, step) in STEPS
         print(io, rows)
     end
 end
-write(joinpath(OUT_DIR, "agni_saturation.csv"), take!(samples))
+tables["agni_saturation.csv"] = String(take!(samples))
+foreach(((file, text),) -> write(joinpath(OUT_DIR, file), text), tables)

@@ -367,7 +367,8 @@ class InitialAbun(object):
 
         With `Config.use_condense` and `use_ini_cold_trap` (not for `ini_mix = 'table'` or 'vulcan_ini'),
         each condensing species is capped at saturation and held at its cold-trap value
-        above the cold trap.
+        above the cold trap, and the other gases fill the layer. The mixing ratios are relative
+        to the gas, without the species in `Config.non_gas_sp`.
 
         Parameters
         ----------
@@ -535,14 +536,17 @@ class InitialAbun(object):
                                 * data_atm.n_0[conden_min_lev:]
                             )
 
-        # re-normalisation
-        # TEST
-        # Excluding the non-gaseous species
-        if self.cfg.use_condense:
-            exc_conden = [_ for _ in range(ni) if species[_] not in self.cfg.non_gas_sp]
-            ysum = np.sum(y_ini[:, exc_conden], axis=1).reshape((-1, 1))
-        else:
-            ysum = np.sum(y_ini, axis=1).reshape((-1, 1))
+                        # the other gases fill the layer up to n_0; pure steam has none
+                        gas = data_var.y[:, species.index(sp)]
+                        others = [i for i in data_atm.gas_indx if species[i] != sp]
+                        rest = data_var.y[:, others].sum(axis=1)
+                        filled = np.divide(
+                            data_atm.n_0 - gas, rest, out=np.ones_like(rest), where=rest > 0
+                        )
+                        data_var.y[:, others] *= filled[:, None]
+
+        # re-normalisation, without the particles
+        ysum = y_ini[:, data_atm.gas_indx].sum(axis=1).reshape((-1, 1))
 
         data_var.y_ini = np.copy(y_ini)
         data_var.ymix = y_ini / ysum

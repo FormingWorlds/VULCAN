@@ -1145,17 +1145,15 @@ class Integration(object):
             #
             # # TEST 2025
 
-            ymix_unrelaxed = np.copy(var.ymix)
             if condensing:
+                ymix_unrelaxed = np.copy(var.ymix)
                 if 'H2O' in self.cfg.use_relax:
                     var = self.h2o_conden_evap_relax(var, atm)
                 if 'NH3' in self.cfg.use_relax:
                     var = self.nh3_conden_evap_relax(var, atm)
 
             if self.cfg.use_condense:
-                # hydrostatic balance: the layer shrinks, with its particles, until the gas has n_0
-                var.ymix = var.y / var.y[:, atm.gas_indx].sum(axis=1)[:, None]
-                var.y = var.ymix * atm.n_0[:, None]
+                var = self.balance_gas(var, atm)
 
             if condensing:
                 if self.cfg.fix_species and var.t > self.cfg.stop_conden_time:
@@ -1169,7 +1167,10 @@ class Integration(object):
                         )
                         atm.vs *= 0
                         log.debug('Turn off the settling velocity of all species')
-                        # updated 2023
+                        for (
+                            re
+                        ) in var.conden_re_list:  # nothing condenses or evaporates any more
+                            var.k[re], var.k[re + 1] = np.zeros(nz), np.zeros(nz)
 
                         var.fix_y = {}
                         for sp in self.cfg.fix_species:
@@ -1207,9 +1208,8 @@ class Integration(object):
                     else:
                         pass  # do nothing after fix_species has started
 
-            if (
-                para.count % self.cfg.update_frq == 0
-            ):  # updating mu and dz (dzi) due to diffusion
+            if condensing or para.count % self.cfg.update_frq == 0:
+                # updating mu and dz (dzi) due to diffusion
                 atm = self.update_mu_dz(var, atm, make_atm)
                 atm = self.update_phi_esc(var, atm)  # updating the diffusion-limited flux
 
@@ -1322,6 +1322,8 @@ class Integration(object):
         self._refresh_densities(var, atm)
         self._refresh_rates(var, atm)
         self._refresh_transport(var, atm, make_atm)
+        if self._condensing(var, para):
+            self.conden(var, atm)
         if self.cfg.use_photo:
             self.odesolver.compute_tau(var, atm)
             self.odesolver.compute_flux(var, atm)
@@ -1355,7 +1357,7 @@ class Integration(object):
     def _refresh_rates(self, var, atm):
         """Recompute the rate coefficients at the new temperature, as at the start of a run.
 
-        The condensation rates keep their values: `conden` sets them before the next step.
+        The condensation rates keep their values: `conden` sets them where gas condenses.
         """
         conden = {i: var.k[i] for re in var.conden_re_list for i in (re, re + 1)}
         var.conden_re_list = []
@@ -1772,12 +1774,46 @@ class Integration(object):
         humidity = self.cfg.humidity if gas == 'H2O' else 1.0
         return supersaturation(gas, density, atm.sat_p[gas], atm.Tco, humidity)
 
+    @staticmethod
+    def balance_gas(var, atm):
+        """
+        Restore the hydrostatic balance of layers in which gas condensed or evaporated.
+
+        A layer shrinks or swells, with its particles, until its gas has the density n_0 again.
+
+        Parameters
+        ----------
+        var : store.Variables
+            Updates `y` [cm-3] and `ymix`.
+        atm : store.AtmData
+            Reads `n_0` [cm-3] and `gas_indx`.
+
+        Returns
+        -------
+        store.Variables
+            `var`.
+
+        Raises
+        ------
+        ValueError
+            If the particles of a layer hold more than `MAX_PARTICLES` times the molecules of its gas.
+        """
+        gas = var.y[:, atm.gas_indx].sum(axis=1)
+        empty = np.flatnonzero(var.y.sum(axis=1) > MAX_PARTICLES * gas)
+        if empty.size:
+            raise ValueError(
+                f'layer {empty[0]} has no gas left: its gas is nearly pure and all of it condensed'
+            )
+        var.ymix = var.y / gas[:, None]
+        var.y = var.ymix * atm.n_0[:, None]
+        return var
+
     def h2o_conden_evap_relax(self, var, atm):
         """
         Relax H2O towards saturation by condensation and evaporation.
 
         Where H2O is supersaturated, an implicit Euler step with the timescale
-        1 / (D m / (rho_p r_p^2) |n - n_sat|) moves the excess to H2O_l_s; where it is
+        1 / (D m / (rho_p r_p^2) |n - n_sat|) moves the excess to H2O_l_s, see `_relax`; where it is
         undersaturated, the same step evaporates H2O_l_s, up to saturation or to the amount present.
         Used when 'H2O' is in `Config.use_relax`.
 
@@ -1823,8 +1859,10 @@ class Integration(object):
         """
         Move `gas` towards its saturation mixing ratio s, to or from its condensate.
 
-        With x the mixing ratio, the rate is 1 / tau = D m / (rho_p r_p^2) n_0 |x - s|. The
-        implicit Euler step of dx/dt = (s - x) / tau is (s - x) a / (1 + a), with a = dt / tau.
+        With x the mixing ratio, the rate is 1 / tau = D m / (rho_p r_p^2) n_0 |x - s|. The part c
+        of the gas that condenses leaves the mixing ratio X = (x - c) / (1 - c). An implicit Euler
+        step takes c = a (X - s) with a = dt / tau, thus c^2 - (1 + a (1 - s)) c + a (x - s) = 0. A
+        long step ends at X = s.
 
         Parameters
         ----------
@@ -1846,11 +1884,17 @@ class Integration(object):
         vapour, solid = species.index(gas), species.index(f'{gas}_l_s')
         # a gas relaxed before this one has left the gas phase
         var.ymix /= np.sum(var.ymix[:, atm.gas_indx], axis=1)[:, None]
-        excess = self._excess(atm, gas, var.ymix[:, vapour] * atm.n_0) / atm.n_0
-        growth = self._growth(atm, gas, f'{gas}_l_s')
-        steps = var.dt * growth * atm.n_0 * np.abs(excess)
+        x = var.ymix[:, vapour]
+        excess = self._excess(atm, gas, x * atm.n_0) / atm.n_0  # x - s
+        a = var.dt * self._growth(atm, gas, f'{gas}_l_s') * atm.n_0 * np.abs(excess)
 
-        condensed = excess * steps / (1.0 + steps)  # below 0 where the condensate evaporates
+        # the root of the equation for c with the sign of the excess, without cancellation
+        b = 1.0 + a * (1.0 - x + excess)
+        root = np.sqrt(np.maximum(b**2 - 4.0 * a * excess, 0.0))
+        q = (b + np.copysign(root, b)) / 2.0
+        condensed = np.where(
+            b > 0, a * excess / q, q
+        )  # below 0 where the condensate evaporates
         condensed[top + 1 :] = np.minimum(condensed[top + 1 :], 0.0)
         condensed = np.maximum(condensed, -var.ymix[:, solid])  # no more than there is
         var.ymix[:, vapour] -= condensed
@@ -1858,6 +1902,9 @@ class Integration(object):
         var.y = var.ymix * np.sum(var.y[:, atm.gas_indx], axis=1)[:, None]
         return var
 
+
+# Molecules in particles for each molecule of gas above which a layer has no atmosphere left
+MAX_PARTICLES = 1e6
 
 # Fraction of an element in the column from which its change in a step with held gases is an error
 MAX_HELD_SUPPLY = 0.1
@@ -1877,10 +1924,13 @@ def check_condensates(cfg, var):
     Raises
     ------
     ValueError
-        If `condense_sp` or `non_gas_sp` has a species that is not in the network, if a particle
-        that forms is not in `non_gas_sp`, or if `r_p` or `rho_p` has no positive number for
-        a particle that forms or, with `use_settling`, for a species in `non_gas_sp`.
+        With `use_condense` or `use_settling`: if `non_gas_sp` or, with `use_condense`, `condense_sp`
+        has a species that is not in the network, if a particle that forms is not in `non_gas_sp`, if
+        a gas is in both lists, or if `r_p` or `rho_p` has no positive number for a particle that
+        forms or, with `use_settling`, for a species in `non_gas_sp`.
     """
+    if not (cfg.use_condense or cfg.use_settling):
+        return
     particles = set(cfg.non_gas_sp) if cfg.use_settling else set()
     if cfg.use_condense:
         reactions = [var.Rf[re].split() for re in var.conden_re_list]
@@ -1888,9 +1938,11 @@ def check_condensates(cfg, var):
         formed |= {f'{gas}_l_s' for gas in cfg.use_relax}
         for sp in sorted(formed - set(cfg.non_gas_sp)):
             raise ValueError(f'{sp!r} forms but is not in non_gas_sp')
+        for sp in sorted(set(cfg.condense_sp) & set(cfg.non_gas_sp)):
+            raise ValueError(f'{sp!r} is in both condense_sp and non_gas_sp')
         particles |= formed
-    for name in ('condense_sp', 'non_gas_sp'):
-        for sp in getattr(cfg, name) if cfg.use_condense or cfg.use_settling else ():
+    for name in ('condense_sp', 'non_gas_sp') if cfg.use_condense else ('non_gas_sp',):
+        for sp in getattr(cfg, name):
             if sp not in species:
                 raise ValueError(f'{name} has {sp!r}, which is not in the network')
     for sp in sorted(particles):
