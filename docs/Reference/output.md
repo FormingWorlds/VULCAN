@@ -14,6 +14,10 @@ with `save_type` in `config.py`, and the file name with `out_name`:
 `vulcan_cfg.txt` as well. The time evolution saved with `save_evolution = True` is only
 written to the pickle and plain-text outputs.
 
+A script that calls `run_vulcan` also gets the final state as the return value. Its `t_time` [s] and
+`y_time` [cm$^{-3}$] (step, layer, species) hold every step, or every `save_evo_frq`-th step with
+`save_evolution = True`.
+
 ## NetCDF file
 
 The file can be read with any NetCDF library, for example:

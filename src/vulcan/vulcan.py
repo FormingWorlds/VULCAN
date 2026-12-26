@@ -137,6 +137,13 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
         `Kzz_prof = 'climate'` the eddy diffusion, before the integration, every
         `agni_call_frq` steps and at each steady state. Without one, `agni_call_frq > 0`
         couples to AGNI through `vulcan.agni.AgniClimate`.
+
+    Returns
+    -------
+    store.Variables
+        Final state with its history: the time `t_time` [s] and the number densities `y_time`
+        [cm-3] (step, layer, species) after each step, or after every `save_evo_frq`-th step
+        with `save_evolution`.
     """
 
     check_climate_config(vulcan_cfg, climate)
@@ -274,6 +281,8 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
 
     # Save result to disk
     output.save_out(data_var, data_atm, data_para)
+
+    return data_var
 
 
 def run_cli():
