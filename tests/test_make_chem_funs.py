@@ -14,7 +14,7 @@ from scipy.constants import N_A, R, atomic_mass, c, h, k
 
 from vulcan import Config, op, store
 from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
-from vulcan.paths import THERMO_DIR
+from vulcan.paths import FASTCHEM_DIR, THERMO_DIR
 from vulcan.phy_const import kb
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
@@ -36,14 +36,25 @@ CH2CN_ADDITION = 'CH2CN + H + M -> CH3CN + M'
 P_STANDARD = 1e6  # standard pressure of the Gibbs energies, 1 bar in dyn cm-2
 # mass [u] and levels (2 J + 1, energy [cm-1]) of the atoms, from the NIST Atomic Spectra Database
 # (https://physics.nist.gov/asd); an excited atom has only the levels that its file covers
+_C = [(1, 0.0), (3, 16.417), (5, 43.413), (5, 10192.657), (1, 21648.030), (5, 33735.121)]
+_N_2D = [(6, 19224.464), (4, 19233.177)]
+_O_1 = [(5, 15867.862), (1, 33792.583)]  # 1D and 1S
 ATOMS = {
     'H': (1.008, [(2, 0.0)]),
-    'C': (12.011, [(1, 0.0), (3, 16.417), (5, 43.413), (5, 10192.657), (1, 21648.030)]),
-    'N': (14.007, [(4, 0.0), (6, 19224.464), (4, 19233.177), (2, 28838.920), (4, 28839.306)]),
-    'N_2D': (14.007, [(6, 19224.464), (4, 19233.177)]),
-    'O': (15.999, [(5, 0.0), (3, 158.265), (1, 226.977), (5, 15867.862), (1, 33792.583)]),
-    'O_1': (15.999, [(5, 15867.862), (1, 33792.583)]),
+    'C': (12.011, _C),
+    'N': (14.007, [(4, 0.0), *_N_2D, (2, 28838.920), (4, 28839.306)]),
+    'N_2D': (14.007, _N_2D),
+    'O': (15.999, [(5, 0.0), (3, 158.265), (1, 226.977), *_O_1]),
+    'O_1': (15.999, _O_1),
     'S': (32.06, [(5, 0.0), (3, 396.056), (1, 573.596), (5, 9238.609), (1, 22179.954)]),
+}
+# heat of formation at 298.15 K and its uncertainty [kJ mol-1]: CODATA key values, Cox et al. (1989)
+FORMATION = {
+    'H': (217.998, 0.006),
+    'C': (716.68, 0.45),
+    'N': (472.68, 0.40),
+    'O': (249.18, 0.10),
+    'S': (277.17, 0.15),
 }
 
 
@@ -412,7 +423,9 @@ def test_atoms_have_the_heat_data_of_their_energy_levels(tmp_path, validation_pl
     An ideal gas of atoms has cp / R = 5/2 plus the part of the electronic levels, and the
     entropy of Sackur and Tetrode for its mass and statistical weight. The levels are those of
     the NIST Atomic Spectra Database. For N(2D), cp / R = 5/2 leaves out the 12.5 K between its
-    2 levels: 1.7e-4 at 298 K. A molecule has at least 7/2.
+    2 levels: 1.7e-4 at 298 K. A molecule has at least 7/2. The heats of formation at 298.15 K
+    are the CODATA key values, https://www.codata.info/resources/databases/key1.html; those of
+    N(2D) and O(1D) follow from the levels.
     """
     chem = _compile(_reactions('SNCHO_photo_network_2025.txt', tmp_path)[0], tmp_path)
     t = np.array([298.15, 999.9, 1000.0, 3000.0])  # K; the 2 ranges of a file meet at 1000 K
@@ -428,23 +441,27 @@ def test_atoms_have_the_heat_data_of_their_energy_levels(tmp_path, validation_pl
     for atom in ATOMS:
         cp, s, heat = of_file(atom, t)
         cp_levels, s_levels, heat_levels = _level_sums(atom, t)
-        warmed, warmed_levels = np.diff(heat[[0, 3]]), np.diff(heat_levels[[0, 3]])
+        warmed, warmed_levels = heat[-1] - heat[0], heat_levels[-1] - heat_levels[0]
         deviation[atom] = [
             np.max(np.abs(cp / cp_levels - 1)),
             np.max(np.abs(s / s_levels - 1)),
-            np.abs(warmed / warmed_levels - 1)[0],
+            np.abs(warmed / warmed_levels - 1),
         ]
-    excitation = of_file('N_2D', t)[2] - of_file('N', t)[2]
-    expected = _level_sums('N_2D', t)[2] - _level_sums('N', t)[2]
-    np.testing.assert_allclose(excitation, expected, rtol=1e-4)
-    assert not {a: d for a, d in deviation.items() if np.any(d > np.array([2e-4, 1e-4, 1e-4]))}
+        assert np.all(deviation[atom] < np.array([2e-4, 1e-4, 1e-4])), (atom, deviation[atom])
+    for atom, (formation, uncertainty) in FORMATION.items():
+        of_atom = R * of_file(atom, t)[2][0] / 1e3
+        assert of_atom == pytest.approx(formation, abs=uncertainty), atom
+    for excited, atom, rtol in (('N_2D', 'N', 1e-4), ('O_1', 'O', 5e-4)):
+        excitation = of_file(excited, t)[2] - of_file(atom, t)[2]
+        expected = _level_sums(excited, t)[2] - _level_sums(atom, t)[2]
+        np.testing.assert_allclose(excitation, expected, rtol=rtol, err_msg=excited)
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, (left, right) = plt.subplots(1, 2, figsize=(8.4, 4.0), layout='constrained')
         grid = np.linspace(200, 3000, 29)
-        for atom, name, color in (('N_2D', 'N($^2$D)', 'C1'), ('N', 'N($^4$S)', 'C0')):
+        for atom, name, color in (('N_2D', 'N($^2$D)', 'C1'), ('N', 'N', 'C0')):
             left.plot(grid, R * _level_sums(atom, grid)[1], color=color, label=name)
             left.plot(grid[::4], R * of_file(atom, grid[::4])[1], 'o', mfc='none', color=color)
         left.set_xticks([1000, 2000, 3000])
@@ -471,11 +488,12 @@ def test_atoms_have_the_heat_data_of_their_energy_levels(tmp_path, validation_pl
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_collisions_leave_the_thermal_share_of_excited_nitrogen(tmp_path, monkeypatch):
     """N(2D) + M -> N + M and its reverse balance at n(2D) / n(4S) = 10/4 exp(-E / kT).
 
-    E is the mean energy of the 2 levels of N(2D). The data of a molecule give a share that is
-    1.6e3 times larger at 300 K and 8.5e3 times at 2000 K.
+    E is the mean energy of the 2 levels of N(2D) in the NIST Atomic Spectra Database. The data of
+    a molecule give a share that is 1.6e3 times larger at 300 K and 8.5e3 times at 2000 K.
     """
     network = 'SNCHO_photo_network_2025.txt'
     chem = _compile(_reactions(network, tmp_path)[0], tmp_path)
@@ -489,6 +507,18 @@ def test_collisions_leave_the_thermal_share_of_excited_nitrogen(tmp_path, monkey
     mean = 100 * h * c / k * np.average(energy, weights=weight)  # [K]
     share = 10 / 4 * np.exp(-mean / t)
     np.testing.assert_allclose(var.k[j + 1] / var.k[j], share, rtol=1e-3)
+
+
+@pytest.mark.parametrize('table', ['SNCHOPTi', 'SNCHOTi', 'SNCHOTi_ion'])
+def test_fastchem_has_the_heat_data_of_excited_nitrogen(table):
+    """The equilibrium at the start of a run and the reverse rates use the same N(2D)."""
+    path = Path(FASTCHEM_DIR) / 'input' / f'nasa9_logK_{table}.dat'
+    lines = path.read_text().splitlines()
+    (row,) = [i for i, line in enumerate(lines) if line.startswith('N_2D ')]
+    values = np.array(lines[row + 1].split(), dtype=float)
+    stored = np.loadtxt(THERMO / 'NASA9' / 'N_2D.txt').ravel()
+    np.testing.assert_array_equal(values, stored)
+    assert values[2] == 2.5  # cp / R of an atom
 
 
 @pytest.mark.physics_invariant
