@@ -4906,6 +4906,49 @@ class Ros2(ODESolver):
             raise ValueError('illegal value in %d-th argument of internal gbtrs' % -info)
         return x
 
+    def _held(self, y, atm, para):
+        """
+        Find the densities that a step holds, and the gases that balance the mass of each layer.
+
+        Parameters
+        ----------
+        y : np.ndarray
+            Number densities, shape (nz, ni) [cm-3].
+        atm : store.AtmData
+            Reads `ms`, `gas_indx` and `conden_min_lev`; sets `fix_sp_indx` below a cold trap.
+        para : store.Parameters
+            Reads `fix_species_start`.
+
+        Returns
+        -------
+        tuple
+            The indices layer * ni + species of the held densities, sorted; the molar masses that
+            `mass_flow` takes, shape (nz, ni) [g mol-1]; the gases with a free ratio in the lowest
+            layer; the densities of the gases of `Config.use_fix_sp_bot`, relative to that of the
+            free gases if the lowest layer is a reservoir and to the rest of the layer if not
+            [dimensionless]; and if it is one.
+        """
+        nz, bottom, gas = len(y), self.fix_sp_bot_index, atm.gas_indx
+        kept = set(bottom)
+        if self.cfg.use_condense and para.fix_species_start:
+            for sp in self.cfg.fix_species:
+                if self.cfg.fix_species_from_coldtrap_lev:  # only below the cold trap
+                    below = np.arange(atm.conden_min_lev[sp])
+                    atm.fix_sp_indx[sp] = species.index(sp) + ni * below
+                kept.update(atm.fix_sp_indx[sp])
+        if self.cfg.use_ion:
+            kept.update(atm.fix_e_indx)
+
+        others = np.setdiff1d(gas, bottom)
+        room = 1.0 - self.fix_sp_bot_mix[np.isin(bottom, gas)].sum()  # share of the free gases
+        reservoir = bool(bottom) and room > MIN_ROOM and y[0, others].sum() > 0
+        mass = np.zeros((nz, ni))
+        mass[:, gas] = atm.ms[gas]
+        mass.reshape(-1)[[j for j in kept if j not in bottom]] = 0
+        mass[0] *= not reservoir
+        ratios = self.fix_sp_bot_mix / (room if reservoir else 1.0 - room)
+        return sorted(kept), mass, others, ratios, reservoir
+
     def solver(self, var, atm, para):
         """
         Take one Rosenbrock step of chemistry and transport.
@@ -4966,26 +5009,8 @@ class Ros2(ODESolver):
         r = 1.0 + 1.0 / 2.0**0.5
 
         hold, heights = self.water_hold, layer_heights(atm)
-        bottom, ratios, gas = self.fix_sp_bot_index, self.fix_sp_bot_mix, atm.gas_indx
-        kept = set(bottom)  # flat indices of the densities that do not change in the step
-        if self.cfg.use_condense and para.fix_species_start:
-            for sp in self.cfg.fix_species:
-                if self.cfg.fix_species_from_coldtrap_lev:  # only below the cold trap
-                    atm.fix_sp_indx[sp] = species.index(sp) + ni * np.arange(
-                        atm.conden_min_lev[sp]
-                    )
-                kept.update(atm.fix_sp_indx[sp])
-        if self.cfg.use_ion:
-            kept.update(atm.fix_e_indx)
-        kept = sorted(kept)
-
-        others = np.setdiff1d(gas, bottom)  # gases whose ratio is free at the bottom
-        room = 1.0 - ratios[np.isin(bottom, gas)].sum()  # their share there
-        reservoir = bool(bottom) and room > MIN_ROOM and y[0, others].sum() > 0
-        mass = np.zeros((nz, ni))  # g mol-1, of the gases that a layer balances
-        mass[:, gas] = atm.ms[gas]
-        mass.reshape(-1)[[j for j in kept if j not in bottom]] = 0
-        mass[0] *= not reservoir
+        bottom = self.fix_sp_bot_index
+        kept, mass, others, ratios, reservoir = self._held(y, atm, para)
 
         def rate(q):
             """Change of the densities q [cm-3 s-1], and what `mass_flow` says of its flow."""
@@ -5067,8 +5092,7 @@ class Ros2(ODESolver):
         # setting particles on the surace = 0
         if bottom:
             free = sol[0, others].sum()
-            total = free / room if reservoir else (atm.n_0[0] - free) / (1.0 - room)
-            fixed = ratios * total
+            fixed = ratios * (free if reservoir else atm.n_0[0] - free)
             gain[bottom] += heights[0] * (fixed - sol[0, bottom])
             sol[0, bottom] = fixed
         var.column_atoms = (heights @ y + gain) @ self.atoms
