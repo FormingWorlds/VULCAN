@@ -213,7 +213,6 @@ def test_repeated_run_in_one_process_is_bitwise_identical(equilibrium_runs, tmp_
     np.testing.assert_array_equal(second['variable']['y'], first['variable']['y'])
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(('save_evolution', 'every'), [(False, 1), (True, 10)])
 def test_run_vulcan_returns_the_final_state_with_its_history(tmp_path, save_evolution, every):
     """The returned state is the one in the output file, and its history holds the time [s]
