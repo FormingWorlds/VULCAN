@@ -286,7 +286,12 @@ def _listed_twice(text):
 def test_no_network_lists_a_reversible_reaction_twice(network):
     """VULCAN computes the reverse of each reaction, so a second entry counts its rate twice."""
     text = (THERMO / network).read_text()
-    assert sorted(_listed_twice(text)) == LISTED_TWICE.get(network, [])
+    known = LISTED_TWICE.get(network, [])
+    assert sorted(_listed_twice(text)) == known
+    # the first reaction once more, just above the last marker: every line between them is read
+    first, end = LISTED.search(text), text.rindex('\n# reverse stops')
+    added = f'{text[:end]}\n{first.group()}{text[end:]}'
+    assert sorted(_listed_twice(added)) == sorted([*known, ' '.join(first[1].split())])
 
 
 @pytest.mark.parametrize(
@@ -304,6 +309,7 @@ def test_only_the_last_marker_ends_the_reversible_reactions():
     """A repeated reaction between 2 `# reverse stops` lines counts, one below the last does not."""
     text = '[ A -> B ]\n# reverse stops\n[ B -> A ]\n# reverse stops\n[ A -> B ]\n'
     assert _listed_twice(text) == ['B -> A']
+    assert _listed_twice(text + '# reverse stops\n') == ['B -> A', 'A -> B']
 
 
 @pytest.mark.physics_invariant
