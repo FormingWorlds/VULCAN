@@ -151,20 +151,23 @@ only on the side that lists M.
 
 **Where this is checked.** [Reactions balance at chemical equilibrium](../Validation/chemical_rates.md#reactions-balance-at-chemical-equilibrium).
 
-### The excited nitrogen atom N(2D)
-
-What are the heat data of an excited atom? N($^2$D), `N_2D` in the networks, is a nitrogen atom with 2.38 eV of extra energy. It is a species of its own, with its own file `thermo/NASA9/N_2D.txt`. An atom does not rotate or vibrate. Only its motion and its energy levels hold heat, and the 2 levels of N($^2$D) lie so close together that its heat capacity is 5/2 $R$, with $R$ the gas constant. Its entropy follows from its mass and its 10 quantum states: 160.9 J mol$^{-1}$ K$^{-1}$ at 298 K and 1 bar. Its enthalpy is 230.0 kJ mol$^{-1}$ above that of the normal atom. FastChem, which computes the equilibrium at the start of a run, has the same numbers in its tables.
-
-**Known limits.** Above 1000 K the data of the normal atom, `N.txt`, include its excited states, so N($^2$D) counts twice there. The share of N($^2$D) is therefore 0.02 % too small at 3000 K and 2.6 % at 6000 K. Light that splits N$_2$ gives 2 normal atoms in every network here, N$_2$ → N + N. The networks of PROTEUS make N($^2$D) only in reverse reactions, for example NH + H → N($^2$D) + H$_2$. The N($^2$D) that light makes in a real upper atmosphere is missing.
-
-No other module of PROTEUS has N($^2$D). AGNI, the climate model, has the normal nitrogen atom, and its heat capacity agrees with that of VULCAN within 0.04 % from 300 to 3000 K.
-
-**Where this is checked.** [Atoms have the heat data of their energy levels](../Validation/chemical_rates.md#atoms-have-the-heat-data-of-their-energy-levels).
-
 !!! warning "CH$_2$NH discrepancy"
     There is a significant discrepancy in the newer NASA-9 polynomial for CH$_2$NH
     relative to the NASA-7 fit, which can cause errors of several orders of magnitude; the
     NASA-7 fit is used for that species instead.
+
+### The excited nitrogen atom N(2D)
+
+What are the heat capacity, the entropy and the enthalpy of an excited atom? N($^2$D), `N_2D` in the networks, is a nitrogen atom with 2.38 eV of extra energy. It is a species of its own, with its own file `thermo/NASA9/N_2D.txt`. An atom does not rotate or vibrate. Only its motion and its energy levels hold heat, and the 2 levels of N($^2$D) lie so close together that its heat capacity is 5/2 $R$, with $R$ the gas constant. Its entropy follows from its mass and its 10 quantum states: 160.9 J mol$^{-1}$ K$^{-1}$ at 298 K and 1 bar. Its enthalpy is 230.0 kJ mol$^{-1}$ above that of the normal atom. FastChem, which computes the equilibrium at the start of a run, has the same numbers in its tables.
+
+No other module of PROTEUS has N($^2$D). AGNI, the climate model, has the normal nitrogen atom, and its heat capacity agrees with that of VULCAN within 0.04 % from 300 to 3000 K.
+
+Known limits:
+
+- Above 1000 K the data of the normal atom, `N.txt`, include its excited states, so N($^2$D) counts twice there. The ratio of N($^2$D) to the normal atom at equilibrium is therefore 0.02 % too small at 3000 K and 2.6 % at 6000 K.
+- Light that splits N$_2$ gives 2 normal atoms in every network here, N$_2$ → N + N. The networks of PROTEUS make N($^2$D) only in reverse reactions, for example NH + H → N($^2$D) + H$_2$. The N($^2$D) that light makes in a real upper atmosphere is missing.
+
+**Where this is checked.** [Atoms have the heat data of their energy levels](../Validation/chemical_rates.md#atoms-have-the-heat-data-of-their-energy-levels).
 
 ## Code generation
 
