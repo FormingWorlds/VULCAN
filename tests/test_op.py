@@ -2250,6 +2250,30 @@ def test_a_main_gas_relaxes_to_saturation(state, monkeypatch, gas, mass, saturat
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('top', [NZ, 4, 0])
+def test_a_held_gas_keeps_its_density_in_the_balance(state, monkeypatch, top):
+    """The other gases and the free particles fill the layer up to n_0, and keep their ratios."""
+    var, atm, integ, (water, ice) = _relaxed_gas(state, monkeypatch, 'H2O')
+    integ.cfg.fix_species, para = ['H2O'], store.Parameters(integ.cfg)
+    para.fix_species_start = True
+    dry = [spec_list.index(sp) for sp in ('H2', 'CO2')]
+    var.y = np.zeros_like(var.y)
+    var.y[:, [water, ice, *dry]] = np.array([0.6, 2.0, 0.5, 0.1]) * atm.n_0[:, None]
+    before, held = var.y.copy(), np.arange(NZ) < top
+    atm.fix_sp_indx['H2O'] = np.arange(water, water + len(spec_list) * top, len(spec_list))
+    integ.balance_gas(var, atm, para)
+    np.testing.assert_allclose(var.y[:, atm.gas_indx].sum(axis=1), atm.n_0, rtol=1e-12)
+    np.testing.assert_allclose(var.ymix, var.y / atm.n_0[:, None], rtol=1e-12)
+    np.testing.assert_allclose(
+        var.y[:, water] / before[:, water], np.where(held, 1.0, 1.0 / 1.2), rtol=1e-12
+    )
+    for i in (ice, *dry):
+        np.testing.assert_allclose(
+            var.y[:, i] / before[:, i], np.where(held, 0.4 / 0.6, 1.0 / 1.2), rtol=1e-12
+        )
+
+
+@pytest.mark.physics_invariant
 def test_pure_steam_condenses_at_a_finite_rate_and_then_stops_the_run(state, monkeypatch):
     """The mixing ratio stays 1, so the rate stays a (1 - s) until no gas is left.
 
@@ -2265,7 +2289,7 @@ def test_pure_steam_condenses_at_a_finite_rate_and_then_stops_the_run(state, mon
         integ.h2o_conden_evap_relax(var, atm)
         assert var.ymix[0, solid] == pytest.approx(condensed, rel=1e-7)
     with pytest.raises(ValueError, match='layer 0 has no gas left'):
-        integ.balance_gas(var, atm)
+        integ.balance_gas(var, atm, store.Parameters(integ.cfg))
 
 
 @pytest.mark.physics_invariant
@@ -2456,6 +2480,7 @@ def test_each_step_has_the_condensation_rates_of_its_start(
     var.k[1], var.k[2] = np.zeros(NZ), np.zeros(NZ)
     cfg.use_condense, cfg.condense_sp, cfg.fix_species = True, ['H2O'], ['H2O']
     cfg.start_conden_time, cfg.stop_conden_time, cfg.count_max = start, stop, 3
+    atm.fix_sp_indx['H2O'] = np.arange(water, var.y.size, len(spec_list))
     cfg.agni_call_frq = 1 if heating else 0
     atm.rho_p, atm.r_p = {ice: 1.0}, {ice: 1e-3}
     var.ymix[:, water] = 0.3

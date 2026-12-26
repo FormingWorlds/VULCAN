@@ -170,9 +170,11 @@ def test_compiled_chemistry_gives_each_photolysis_reaction_its_own_rate(package,
 def test_a_column_of_steam_can_hold_its_water(package, first_run):
     """90 % steam at 300 K condenses in part for 1 step, and the next 3 steps hold its water.
 
-    The step of 0.3 s is near the relaxation time. A run that holds nothing goes on to saturation.
+    The step of 0.3 s is near the relaxation time, and mixing is fast enough to even out the water of
+    the layers. A run that holds nothing goes on to saturation.
     The mean molar mass is the mass of gas and ice for each molecule of gas. No particle falls, so
-    each layer keeps its 0.45 atoms of O for 1 of H; a balance of the gas alone leaves 0.25.
+    each layer keeps its 0.45 atoms of O for 1 of H, but for the 0.2 % that mixing moves; a balance
+    of the gas alone leaves 0.25.
     """
     settings = dict(
         nz=6,
@@ -180,6 +182,8 @@ def test_a_column_of_steam_can_hold_its_water(package, first_run):
         P_t=5e5,
         atm_type='isothermal',
         Tiso=300.0,
+        Kzz_prof='const',
+        const_Kzz=1e12,
         ini_mix='const_mix',
         const_mix={'H2': 0.1, 'H2O': 0.9},
         atom_list=['H', 'O'],
@@ -214,7 +218,7 @@ def test_a_column_of_steam_can_hold_its_water(package, first_run):
         np.testing.assert_allclose(mean_mass, density @ mass / gas, rtol=1e-6)
         atoms = [[compo[compo_row.index(sp)][el] for el in 'HO'] for sp in species]
         hydrogen, oxygen = (density @ np.array(atoms, float)).T
-        np.testing.assert_allclose(oxygen / hydrogen, 0.45, rtol=1e-6)
+        np.testing.assert_allclose(oxygen / hydrogen, 0.45, rtol=1e-2)
         assert np.all(density[:, ice] > 0.1 * gas)
-    np.testing.assert_allclose(state['held'], state['start'], rtol=1e-5)
+    np.testing.assert_allclose(state['held'], state['start'], rtol=1e-12)
     assert np.all(state['free'] < 0.5 * state['start'])
