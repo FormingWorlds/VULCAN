@@ -159,6 +159,8 @@ def test_cold_steam_without_particles_is_accepted():
         make_atm.settling_velocity(atm)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al():
     """ln(p / atm) = dS / R - dH / (R T), with dH and dS of vaporization from the paper.
 
