@@ -153,32 +153,23 @@ def test_climate_updates_do_not_use_up_a_gas_that_vulcan_lacks(share):
     assert share / (1 + 10 * share) < 0.51 * share
 
 
-@pytest.mark.physics_invariant
-def test_a_negative_share_of_vulcan_counts_as_zero_before_the_interpolation():
-    """H2 falls from 0.4 to -0.4 in 2 levels: halfway between them the climate model gets 0.2."""
-    p, ymix = np.array([1e6, 1e2]), np.array([[0.6, 0.4], [0.6, -0.4]])
-    current = {gas: np.full(2, 0.5) for gas in ('H2O', 'H2')}
-    out = map_composition(p, ['H2O', 'H2'], ymix, np.array([1e4, 1e2]), current)
-    np.testing.assert_allclose(out['H2'], [0.2 / 0.8, 0.0], rtol=1e-14)
-    np.testing.assert_allclose(out['H2O'], [0.6 / 0.8, 1.0], rtol=1e-14)
-
-
 @pytest.mark.parametrize(
     ('ymix', 'argon', 'match'),
     [
-        (0.0, 0.2, 'no gas'),
-        (0.5, 1.1, 'sum to 1.1 at 0.0001 bar'),
-        (0.5, 1.000002, 'sum to 1.000002 at 0.0001 bar'),
-        *((0.5, bad, 'Ar .* at 0.0001 bar') for bad in (np.nan, -0.1, -np.inf)),
+        *((trace, 0.2, 'no gas') for trace in (0.0, 5e-324, 1e-310)),
+        (0.0, 1 - 1.1e-6, 'no gas'),
+        (0.5, 1.1, 'sum to 1.1 at'),
+        (0.5, 1 + 1.1e-6, 'sum to 1.0000011 at'),
+        *((0.5, bad, 'Ar .* climate model') for bad in (np.nan, -1e-300, np.inf, -np.inf)),
         *(
-            (bad, ar, 'H2O .* at 0.0001 bar')
-            for bad in (np.nan, np.inf, -np.inf)
+            (bad, ar, 'H2O .* VULCAN')
+            for bad in (np.nan, -1e-300, np.inf, -np.inf)
             for ar in (0.2, 1)
         ),
     ],
 )
 def test_map_composition_refuses_a_level_without_a_composition(ymix, argon, match):
-    """An empty level, a sum above 1 or a share that is not a number >= 0 stops the run."""
+    """An empty level, a sum above 1 or a share that is no finite number >= 0 stops the run."""
     current = {'H2O': np.array([0.5, 0.5]), 'Ar': np.array([0.2, argon])}
     p = np.array([1e6, 1e2])
     with pytest.raises(ValueError, match=match) as error:
@@ -195,26 +186,39 @@ def test_map_composition_refuses_a_profile_of_another_grid(argon):
     assert str(np.shape(argon)) in str(error.value)
 
 
+@pytest.mark.parametrize(
+    ('p_tgt', 'water', 'hydrogen'),
+    [(np.nan, 0.8, 0.2), (-1e2, 0.8, 0.2), (1e2, 1e308, 1e308)],
+)
+def test_map_composition_refuses_shares_without_a_finite_sum(p_tgt, water, hydrogen):
+    """A pressure without a logarithm, or shares that overflow, give no composition."""
+    current = {gas: np.array([0.5]) for gas in ('H2O', 'H2')}
+    ymix = np.array([[0.8, 0.2], [water, hydrogen]])
+    with pytest.raises(ValueError, match='no finite sum'), np.errstate(all='ignore'):
+        map_composition(np.array([1e6, 1e2]), ['H2O', 'H2'], ymix, np.array([p_tgt]), current)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('water', [0.0, 0.7])
 @pytest.mark.parametrize(
-    'lacking', [(1.0,), (0.7, 0.2, 0.1), (0.6, 0.4 + 5e-7), (0.6, 0.4 - 5e-7)]
+    'lacking', [(1.0,), (0.7, 0.2, 0.1), (0.6, 0.4 + 9e-7), (0.6, 0.4 - 9e-7)]
 )
-def test_a_level_can_consist_of_lacking_gases_alone(lacking, water):
-    """Gases that fill a level within 1e-6 stay, sum to 1 and leave nothing for H2O."""
+def test_gases_that_vulcan_lacks_can_fill_a_level(lacking, water):
+    """H2O fills what is left below 1. Without H2O, or above 1, the others are scaled to 1."""
     p = np.array([1e6])
     current = {f'lacking{i}': np.array([x]) for i, x in enumerate(lacking)}
     out = map_composition(
         p, ['H2O'], np.array([[water]]), p, current | {'H2O': np.array([0.5])}
     )
     assert sum(out.values())[0] == pytest.approx(1.0, abs=1e-15)
-    assert out['H2O'][0] == pytest.approx(0.0, abs=5.1e-7)
+    left = max(1 - sum(lacking), 0.0) if water else 0.0
+    assert out['H2O'][0] == pytest.approx(left, abs=1e-15)
     for i, x in enumerate(lacking):
-        assert out[f'lacking{i}'][0] == pytest.approx(x, rel=5.1e-7)
+        assert out[f'lacking{i}'][0] == pytest.approx(x * (1 - left) / sum(lacking), rel=1e-15)
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('tiny', [1e-300, 1e-310, 5e-324])
+@pytest.mark.parametrize('tiny', [1e-10, 1e-300])
 def test_the_smallest_shares_of_vulcan_fill_the_rest(tiny):
     """A level with 0.2 argon and only a trace of H2O in VULCAN has 0.8 H2O and no H2."""
     p = np.array([1e6])
