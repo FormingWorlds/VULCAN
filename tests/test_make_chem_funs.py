@@ -445,3 +445,62 @@ def test_ch2cn_hydrogen_addition_follows_kinetics(network, tmp_path, request):
 
     if network == 'SNCHO_photo_network.txt':
         request.getfixturevalue('validation_plot')(figure, 'chemical_rates_ch2cn_addition')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_cs2_loss_follows_the_shock_tube_rate(tmp_path, validation_plot, monkeypatch):
+    """The 2025 network destroys CS2 with H within a factor of 2 of the measured rate.
+
+    The ratio of the 2 rates also changes by at most 20 %, the uncertainty of the measurement,
+    over its temperature range.
+
+    Reference: Woiki and Roth (1996), Israel J. Chem. 36, 279, Eq. 4 on p. 283,
+    https://doi.org/10.1002/ijch.199600039, k = 1.4 10^15 exp(-9250 / T) cm3 mol-1 s-1 for
+    CS2 + H -> SH + CS at 1170 to 1810 K, with an uncertainty of about 20 %. The 2025 file lists
+    SH + CS -> CS2 + H, so its rate of the measured direction is the reverse rate, from the Gibbs
+    energies. The older file lists the measured direction, 44 to 62 times too slow.
+    """
+    tco = np.linspace(1170.0, 1810.0, 7)
+    fit = 1.4e15 / N_A * np.exp(-9250 / tco)  # [cm3 s-1]
+    density = np.full(7, 1e18)  # [M] in cm-3
+
+    table, reactions = _reactions('SNCHO_photo_network_2025.txt', tmp_path)
+    chem = _compile(table, tmp_path)
+    monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
+    monkeypatch.setattr(op, 'nr', chem.nr)
+    reader, var, atm = _read_rates('SNCHO_photo_network_2025.txt', tco, density, tmp_path)
+    (number,) = [j for j, r in reactions.items() if r == _sides('SH + CS -> CS2 + H')]
+    rate = reader.rev_rate(var, atm).k[number + 1]
+    _, var, _ = _read_rates('SNCHO_photo_network.txt', tco, density, tmp_path)
+    older = _forward_rate('CS2 + H -> SH + CS', var)
+    ratio = rate / fit
+    assert np.all((ratio > 0.5) & (ratio < 2))
+    assert ratio.max() < 1.2 * ratio.min()
+    assert np.all((older > fit / 65) & (older < fit / 40))
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2), layout='constrained')
+        ax.fill_between(tco, fit / 2, fit * 2, alpha=0.2, color='C1', label='factor of 2')
+        ax.errorbar(
+            tco,
+            fit,
+            0.2 * fit,
+            fmt='o',
+            ms=2.5,
+            capsize=4,
+            color='C1',
+            label='Woiki & Roth (1996), fit',
+        )
+        ax.semilogy(tco, rate, '-', color='C0', label='2025 network')
+        ax.semilogy(tco, older, '--', color='C3', label='older network')
+        ax.set_xlabel('Temperature [K]')
+        ax.set_ylabel(r'Rate coefficient [cm$^3$ s$^{-1}$]')
+        legend = fig.legend(loc='outside upper center', ncols=2)
+        fig.canvas.draw()
+        assert not legend.get_window_extent().overlaps(ax.get_window_extent())
+        return fig
+
+    validation_plot(figure, 'chemical_rates_cs2_loss')
