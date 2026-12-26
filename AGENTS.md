@@ -92,4 +92,4 @@ Module roles: `config.py` holds every runtime setting; `paths.py` the absolute p
 
 ## Agent files
 
-This repository keeps `AGENTS.md` and `tests/AGENTS.md`. `CLAUDE.md` stays local and untracked (`.gitignore`), and `.github/copilot-instructions.md` is a link to it, as the maintainer set it up.
+This repository keeps the instructions in `AGENTS.md` and `tests/AGENTS.md`. `CLAUDE.md` and `tests/CLAUDE.md` are tracked too; each only imports the `AGENTS.md` in its folder. `.github/copilot-instructions.md` is a link to `CLAUDE.md`.

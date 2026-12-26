@@ -12,6 +12,7 @@ on:
       - reopened
       - synchronize
       - ready_for_review
+      - edited
   workflow_dispatch:
 
 # Unit and smoke tiers, and the quick model runs on 1 version of Python; nightly.yml runs every tier.
@@ -20,7 +21,8 @@ permissions:
 
 jobs:
   test:
-    if: github.event.pull_request.draft == false
+    # An edited pull request runs the tests only when its base branch changes
+    if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.base != null)
     name: Unit and smoke tests
     timeout-minutes: 10
     strategy:
@@ -61,14 +63,19 @@ jobs:
         if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' }}
         run: python tools/agents/check_agents_md.py
 
-      # The checkout of a pull request is a merge commit; its first parent is the base branch
+      # The checkout of a pull request is a merge commit; its first parent is the base branch.
+      # A push can bring several commits: compare with the commit before it, if that still exists.
       - name: Find the commit to compare with
         if: ${{ matrix.python-version == '3.13' }}
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
           base=HEAD^1
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             git fetch --depth=1 origin main
             base=FETCH_HEAD
+          elif [ "$GITHUB_EVENT_NAME" = push ] && git fetch --depth=1 origin "$BEFORE"; then
+            base=$BEFORE
           fi
           sha=$(git rev-parse --verify "$base^{commit}")
           echo "BASE=$sha" >> $GITHUB_ENV
