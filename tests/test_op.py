@@ -324,8 +324,8 @@ def test_a_particle_falls_at_the_stokes_velocity(state):
 
     Reference: the law of Stokes with rho = 1 g cm-3, g = 1000 cm s-2 and the viscosity of H2 at
     300 K and 1 bar, 8.938e-5 g cm-1 s-1 (Lemmon et al., Thermophysical Properties of Fluid
-    Systems, NIST Chemistry WebBook, https://doi.org/10.18434/T4D303). The fit in VULCAN gives
-    8.779e-5, 1.8 % less, which sets the tolerance of 2 %.
+    Systems, NIST Chemistry WebBook, https://doi.org/10.18434/T4D303). The fit of Cloutman (2000),
+    https://doi.org/10.2172/793685, Table 1, gives 8.901e-5, 0.4 % less; the tolerance is 1 %.
     """
     cfg, _, atm, _ = state
     cfg.non_gas_sp = ['H2O']  # stands for the condensate, which the CHO network lacks
@@ -334,7 +334,7 @@ def test_a_particle_falls_at_the_stokes_velocity(state):
     atm.g = 1000.0 + 20.0 * (np.arange(NZ) % 2 - 0.5)  # each pair of layers has a mean of 1000
     build_atm.Atm(cfg).settling_velocity(atm)
     water = spec_list.index('H2O')
-    np.testing.assert_allclose(atm.vs[:, water], -2.0 / 9.0 * 1e-6 * 1000 / 8.938e-5, rtol=0.02)
+    np.testing.assert_allclose(atm.vs[:, water], -2.0 / 9.0 * 1e-6 * 1000 / 8.938e-5, rtol=0.01)
     assert not np.any(np.delete(atm.vs, water, axis=1))
 
 
@@ -867,6 +867,25 @@ def test_ros2_is_second_order_against_matrix_exponential(mixed_state):
     assert errors[0] < 1e-8
 
 
+def test_a_fixed_bottom_ratio_is_reached_after_a_few_steps(state):
+    """The bottom layer is divided by its sum after the fixed value is set, so step 1 misses it.
+
+    From a layer of pure H2, 0.00894 of H2O becomes 0.00894 / 1.00894; the next steps close the gap.
+    """
+    cfg, var, atm, para = state
+    cfg.use_fix_sp_bot = {'H2O': 0.00894}
+    var.k = {i: np.zeros(NZ) for i in range(1, nr + 1)}  # transport only
+    var.ymix[:] = 0.0
+    var.ymix[:, spec_list.index('H2')] = 1.0
+    solver, ratios = op.Ros2(cfg), []
+    for _ in range(3):
+        var.y, var.dt = atm.n_0[:, None] * var.ymix, 1e-8
+        solver.solver(var, atm, para)
+        ratios.append(var.ymix[0, spec_list.index('H2O')])
+    assert ratios[0] == pytest.approx(0.00894 / 1.00894, rel=1e-6)
+    assert ratios[2] == pytest.approx(0.00894, rel=1e-5)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('settling', [False, True])
 def test_ros2_molecular_step_conserves_column(mixed_state, settling):
@@ -1163,11 +1182,132 @@ def test_warm_cross_sections_are_found_from_any_folder(state, tmp_path, monkeypa
     monkeypatch.chdir(tmp_path)
     op.ReadRate(cfg).make_bins_read_cross(var, atm)
     data = np.genfromtxt(f'{CROSS_DIR}CO2/CO2_cross_195K.csv', delimiter=',')
-    inside = (var.bins > 115) & (var.bins < 195)  # covered by this file and the next one
+    inside = (var.bins > 115) & (var.bins < 195)
     expected = np.interp(var.bins[inside], data[:, 0], data[:, 1])
     assert expected.min() > 0
     np.testing.assert_allclose(var.cross_T['CO2'][0, inside], expected, rtol=1e-9)
     assert np.abs(var.cross['CO2'][inside] / expected - 1).max() > 0.5  # the file for 300 K
+
+
+def _cross_sections_at(state, sp, temperature, step=1.0):
+    """Grid [nm], and absorption and photolysis cross sections [cm2] at each temperature [K].
+
+    The grid has steps of `step` [nm], and twice that above `Config.dbin_12trans`.
+    """
+    cfg, var, atm, _ = state
+    cfg.T_cross_sp, cfg.dbin1, cfg.dbin2 = [sp], step, 2.0 * step
+    atm.Tco[:] = 300.0
+    atm.Tco[: len(temperature)] = temperature
+    op.ReadRate(cfg).make_bins_read_cross(var, atm)
+    return var.bins, var.cross_T[sp][: len(temperature)], var.cross_J_T
+
+
+def _file_at(sp, temperature):
+    """Rows (wavelength [nm], absorption, photolysis [cm2]) of the file of one temperature [K]."""
+    name = f'{sp}_cross.csv' if temperature == 300 else f'{sp}_cross_{temperature}K.csv'
+    return np.genfromtxt(f'{CROSS_DIR}{sp}/{name}', delimiter=',', skip_header=1)
+
+
+@pytest.mark.parametrize(
+    'sp, measured', [('CO2', (150, 170, 420, 800, 1160)), ('H2O', (573, 1540, 1630))]
+)
+def test_a_measured_temperature_takes_its_whole_file(state, sp, measured):
+    """At the temperature of a file, every wavelength of the file has the value of the file.
+
+    The files of one gas start and end at different wavelengths, so the file of the next warmer
+    temperature must not limit the range.
+    """
+    bins, cross, photolysis = _cross_sections_at(state, sp, measured)
+    for layer, temperature in enumerate(measured):
+        data = _file_at(sp, temperature)
+        inside = (bins >= data[0, 0]) & (bins <= data[-1, 0])
+        assert np.count_nonzero(inside) > 15
+        products = sum(branch[layer] for branch in photolysis.values())
+        for column, values in ((1, cross[layer]), (2, products)):
+            expected = np.interp(bins[inside], data[:, 0], data[:, column])
+            np.testing.assert_allclose(values[inside], expected, rtol=1e-6)
+
+
+@pytest.mark.parametrize('sp', ['CO2', 'H2O'])
+def test_a_layer_at_300_k_keeps_the_photolysis_of_the_room_temperature_file(state, sp):
+    """At 300 K each photolysis branch has the cross section it has without `T_cross_sp`."""
+    _, cross, photolysis = _cross_sections_at(state, sp, (300.0,), step=0.1)
+    var = state[1]
+    np.testing.assert_allclose(cross[0], var.cross[sp], rtol=1e-12)
+    assert np.any(sum(branch[0] for branch in photolysis.values()) < 0.9 * cross[0])
+    for branch, values in photolysis.items():
+        assert np.any(values[0] > 0)
+        np.testing.assert_allclose(values[0], var.cross_J[branch], rtol=1e-12)
+
+
+def _measured(wavelength, cross):
+    """Table of one temperature, as `make_bins_read_cross` reads it."""
+    return np.array(list(zip(wavelength, cross)), dtype=[('lambda', float), ('cross', float)])
+
+
+def test_a_gas_absorbs_nothing_beyond_its_files():
+    """Cold gas has no absorption where only hot gas was measured, not a small number."""
+    raw = {
+        300: _measured([100, 200], [1e-20, 1e-20]),
+        800: _measured([116.9, 230], [2e-22, 2e-22]),
+    }
+    cross = op.cross_at_temperature(
+        raw, 'cross', np.array([220.0, 240.0]), np.array([300.0, 800.0])
+    )
+    assert cross[1, 0] == pytest.approx(2e-22, rel=1e-9, abs=0)
+    np.testing.assert_array_equal([cross[0, 0], *cross[:, 1]], 0.0)
+
+
+@pytest.mark.parametrize('wrong', [np.nan, -1e-22, np.inf])
+def test_a_cross_section_that_is_missing_or_negative_is_refused(wrong):
+    """A gap in a file must not turn into a gas that lets all light through."""
+    raw = {
+        300: _measured([100, 200], [1e-20, 1e-20]),
+        500: _measured([100, 200], [1e-20, wrong]),
+    }
+    with pytest.raises(ValueError, match='500 K'):
+        op.cross_at_temperature(raw, 'cross', np.array([150.0]), np.array([400.0]))
+
+
+@pytest.mark.parametrize(
+    'sp, wavelength, temperature, cold, warm',
+    [
+        ('CO2', 114.0, 180.0, 170, 300),  # the files for 195 and 230 K start above 114 nm
+        ('CO2', 114.0, 195.0, 170, 300),
+        ('CO2', 180.0, 182.5, 170, 195),  # both neighbours have data
+        ('H2O', 150.0, 1540.0, 573, 1630),  # the file for 1540 K starts at 190 nm
+    ],
+)
+def test_a_gap_in_one_file_is_bridged_by_the_nearest_files(
+    state, sp, wavelength, temperature, cold, warm
+):
+    """Between the nearest temperatures with data, log(cross section) is linear in temperature."""
+    bins, cross, _ = _cross_sections_at(state, sp, (temperature,))
+    n = np.argmin(np.abs(bins - wavelength))
+    low, high = (
+        np.interp(bins[n], *_file_at(sp, measured)[:, :2].T) for measured in (cold, warm)
+    )
+    weight = (temperature - cold) / (warm - cold)
+    assert cross[0, n] == pytest.approx(low ** (1 - weight) * high**weight, rel=1e-9, abs=0)
+    assert abs(high / low - 1) > 0.05
+
+
+def test_absorption_of_hot_gas_is_not_given_to_cold_gas(state):
+    """At 228 nm CO2 has a value at 800 K and none at 300 K, where it does not absorb."""
+    bins, cross, _ = _cross_sections_at(state, 'CO2', (200.0, 300.0, 750.0, 800.0))
+    n = np.argmin(np.abs(bins - 228.0))
+    assert np.all(cross[:3, n] < 1e-28)
+    expected = np.interp(bins[n], *_file_at('CO2', 800)[:, :2].T)
+    assert cross[3, n] == pytest.approx(expected, rel=1e-9, abs=0)
+    assert cross[3, n] > 1e-23
+
+
+def test_a_gas_without_warm_cross_sections_is_refused_by_name(state):
+    """`T_cross_sp` needs files for other temperatures; CH4 has none."""
+    cfg, var, atm, _ = state
+    cfg.T_cross_sp = ['CH4']
+    with pytest.raises(ValueError, match='CH4'):
+        op.ReadRate(cfg).make_bins_read_cross(var, atm)
 
 
 # ---------------------------------------------------------------------------
@@ -1349,7 +1489,7 @@ def test_climate_update_recomputes_densities_and_rates_at_the_new_temperature(st
 def test_a_climate_update_too_cold_for_the_viscosity_of_steam_changes_nothing(state):
     """The law for steam starts at 250 K: a colder climate is refused before any state changes."""
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
-    cfg.atm_base, cfg.use_moldiff, cfg.use_settling = 'H2O', False, True
+    cfg.atm_base, cfg.use_settling = 'H2O', True
     cfg.non_gas_sp = ['H2O']  # stands for the condensate, which the CHO network lacks
     atm.rho_p, atm.r_p = {'H2O': 1.0}, {'H2O': 1e-3}
     before = copy.deepcopy((vars(atm), var.y, var.k, var.atom_ini, var.atom_sum))
@@ -1361,6 +1501,340 @@ def test_a_climate_update_too_cold_for_the_viscosity_of_steam_changes_nothing(st
         integ.update_climate(cold, var, atm, para, make_atm)
     np.testing.assert_equal((vars(atm), var.y, var.k, var.atom_ini, var.atom_sum), before)
     assert para.climate_dT == []
+    cfg.non_gas_sp, cfg.use_moldiff = [], False  # no particle falls, so the cold is accepted
+    integ.update_climate(cold, var, atm, para, make_atm)
+    np.testing.assert_allclose(atm.Tco, 249.0, rtol=1e-12)
+
+
+def _held_after_one_step(mixed_state, sat_mix=None, **settings):
+    """Density of H2O before and after the second step, which holds the fixed layers.
+
+    H2O is a gas with the saturation mixing ratio `sat_mix`, or it stands for a condensate, which
+    the CHO network lacks, if `sat_mix` is None. Its mixing ratio rises from 1e-3 to 2e-3.
+    """
+    cfg, var, atm, para, _, make_atm = _climate_setup(mixed_state)
+    water, hydrogen = spec_list.index('H2O'), spec_list.index('H2')
+    if sat_mix is None:
+        cfg.non_gas_sp = ['H2O']
+        atm.gas_indx.remove(water)
+    else:
+        cfg.condense_sp, atm.sat_mix['H2O'] = ['H2O'], sat_mix
+    cfg.use_condense, cfg.fix_species = True, ['H2O']
+    cfg.fix_species_from_coldtrap_lev = True
+    cfg.stop_conden_time, cfg.count_max = -1.0, 1
+    cfg.atom_list = ['H', 'O']
+    for name, value in settings.items():
+        setattr(cfg, name, value)
+    var.ymix[:] = 0.0
+    var.ymix[:, water] = 1e-3 * np.linspace(1.0, 2.0, NZ)
+    var.ymix[:, hydrogen] = 1.0 - var.ymix[:, water]
+    var.y = atm.n_0[:, None] * var.ymix
+    build_atm.InitialAbun(cfg).ele_sum(var)
+    steps = []
+
+    class Recorded(op.Ros2):
+        def one_step(self, var, atm, para):
+            before = var.y[:, water].copy()
+            result = super().one_step(var, atm, para)
+            steps.append((before, var.y[:, water].copy()))
+            return result
+
+    solver = Recorded(cfg)
+    solver.naming_solver(para)
+    para.start_time = 0.0
+    op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, make_atm)
+    return atm, *steps[1]
+
+
+@pytest.mark.parametrize(
+    'sat_mix, held',
+    [
+        (1e-9 * (2.0 + np.abs(np.arange(NZ) - 5)), 5),  # least in layer 5
+        (np.full(NZ, 1.5e-3), 5),  # the same everywhere, saturated from layer 5 up
+        (np.full(NZ, 1.0), 0),  # nowhere saturated
+        (None, NZ),  # a condensate
+    ],
+    ids=['minimum', 'plateau', 'unsaturated', 'condensate'],
+)
+def test_a_species_is_held_fixed_only_below_its_cold_trap(mixed_state, sat_mix, held):
+    """`fix_species_from_coldtrap_lev` holds a gas below the trap and a condensate everywhere."""
+    atm, before, after = _held_after_one_step(mixed_state, sat_mix)
+    assert atm.conden_min_lev == {'H2O': held}
+    np.testing.assert_allclose(after[:held], before[:held], rtol=1e-9)
+    assert np.all(np.abs(after[held:] / before[held:] - 1) > 1e-6)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gas', ['H2O', 'NH3'])
+@pytest.mark.parametrize('dt', [1e5, 1e8])
+def test_relaxation_does_not_move_the_cold_trap(state, monkeypatch, gas, dt):
+    """A gas that relaxes to saturation is held below the layer with its least saturation ratio.
+
+    Eddy mixing brings gas into that layer from both sides, so it is far above saturation before
+    the relaxation. The fast relaxation puts every cloud layer at saturation, and a slow descent
+    removes less than 0.01 % of the total density. Neither moves the trap. The recorded state is
+    the relaxed one: gas at saturation, and the condensate with the excess.
+    """
+    cfg, var, atm, para, _, make_atm = _climate_setup(state)
+    trap, vapour, solid = 5, spec_list.index('H2O'), spec_list.index('He')
+    # H2O stands for NH3 too, and helium for the condensate, which the CHO network lacks
+    names = {vapour: gas, solid: f'{gas}_l_s'}
+    for module in (op, build_atm):
+        renamed = [names.get(n, x) for n, x in enumerate(spec_list)]
+        monkeypatch.setattr(module, 'species', renamed)
+    atm.gas_indx.remove(solid)
+    cfg.condense_sp, cfg.non_gas_sp, cfg.use_relax = [gas], [f'{gas}_l_s'], [gas]
+    cfg.use_condense, cfg.fix_species = True, [gas, f'{gas}_l_s']
+    cfg.fix_species_from_coldtrap_lev = True
+    cfg.stop_conden_time, cfg.count_max = -1.0, 0
+    cfg.atom_list = ['H']
+    saturation = 1e-5 * (1.0 + (np.arange(NZ) - trap) ** 2.0)
+    atm.sat_mix[gas], atm.sat_p[gas] = saturation, saturation * atm.pco
+    atm.r_p, atm.rho_p = {f'{gas}_l_s': 1e-6}, {f'{gas}_l_s': 1.0}
+    atm.vz[:] = -5e3 / dt  # [cm s-1], 50 m in the step
+    var.k = {i: np.zeros(NZ) for i in range(1, nr + 1)}
+    var.ymix[:] = 0.0
+    var.ymix[:, vapour], var.ymix[:, spec_list.index('H2')] = saturation, 1.0 - saturation
+    var.ymix[trap, vapour] *= 0.99  # the state before the step is not the one that counts
+    var.y, var.dt = atm.n_0[:, None] * var.ymix, dt
+    build_atm.InitialAbun(cfg).ele_sum(var)
+    solver, para.start_time = op.Ros2(cfg), 0.0
+    solver.naming_solver(para)
+    op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, make_atm)
+    assert var.t == dt
+    assert atm.conden_min_lev == {gas: trap, f'{gas}_l_s': NZ}
+    recorded = var.fix_y[gas][1 : trap + 1] / atm.n_0[1 : trap + 1]
+    np.testing.assert_allclose(recorded, saturation[1 : trap + 1], rtol=1e-3)
+    assert var.fix_y[f'{gas}_l_s'][trap] > saturation[trap] * atm.n_0[trap]
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gas', ['H2O', 'NH3'])
+def test_a_condensate_evaporates_no_further_than_saturation(state, monkeypatch, gas):
+    """A layer just below saturation reaches it in a long step, and not a multiple of it.
+
+    With D m / (rho r^2) (n_sat - n) as the rate, an explicit step of 1e7 s gives far more gas. The
+    condensate that is there sets the other limit, and gas and condensate together stay constant.
+    """
+    cfg, var, atm, _, integ, _ = _climate_setup(state)
+    vapour, solid = spec_list.index('H2O'), spec_list.index('He')  # stand-ins, as above
+    names = {vapour: gas, solid: f'{gas}_l_s'}
+    monkeypatch.setattr(op, 'species', [names.get(n, x) for n, x in enumerate(spec_list)])
+    atm.gas_indx.remove(solid)
+    atm.r_p, atm.rho_p = {f'{gas}_l_s': 1e-4}, {f'{gas}_l_s': 1.0}
+    saturation, cfg.humidity = 1e-5, 0.5
+    atm.sat_p[gas] = saturation * atm.pco / {'H2O': cfg.humidity, 'NH3': 1.0}[gas]
+    before = np.zeros_like(var.ymix)
+    before[:, vapour] = 0.95 * saturation
+    before[:, spec_list.index('H2')] = 1.0 - before[:, vapour]
+    before[:, solid] = np.where(np.arange(NZ) < 5, 1e-2, 1e-7)  # much ice, or too little
+    relax = getattr(integ, f'{gas.lower()}_conden_evap_relax')
+    rate = atm.Dzz[0, vapour] * {'H2O': 18.0, 'NH3': 17.0}[gas] / Navo / 1e-4**2
+    rate *= 0.05 * saturation * atm.n_0[0]  # [s-1] in the lowest layer
+    missing = 0.05 * saturation
+    for dt, gained in [
+        (1e7, missing),
+        (1.0 / rate, missing / 2.0),
+        (1e-6 / rate, 1e-6 * missing),
+    ]:
+        var.ymix, var.y, var.dt = before.copy(), before * atm.n_0[:, None], dt
+        relax(var, atm)
+        change = var.ymix - before
+        assert change[0, vapour] == pytest.approx(gained, rel=1e-3)
+        assert np.all(var.ymix[:, vapour] <= saturation * (1.0 + 1e-12))
+        np.testing.assert_allclose(change[:, solid], -change[:, vapour], atol=1e-17)
+        assert np.all(var.ymix[:, solid] >= 0.0)
+    var.ymix, var.y, var.dt = before.copy(), before * atm.n_0[:, None], 1e12
+    relax(var, atm)
+    np.testing.assert_allclose(var.ymix[5:, vapour], 0.96 * saturation, rtol=1e-6)
+
+
+def _relaxed_gas(state, monkeypatch, *gases):
+    """Atmosphere, state and Integration with stand-ins for each gas and its condensate.
+
+    The CHO network lacks NH3 and the condensates: H2O stands for the first gas and helium for
+    its condensate, CO2 and CO for those of a second one. The condensates are not in the gas.
+    """
+    _, var, atm, _, integ, _ = _climate_setup(state)
+    pairs = [('H2O', 'He'), ('CO2', 'CO')][: len(gases)]
+    names = {gas: new for (gas, _), new in zip(pairs, gases)}
+    names |= {solid: f'{new}_l_s' for (_, solid), new in zip(pairs, gases)}
+    monkeypatch.setattr(op, 'species', [names.get(x, x) for x in spec_list])
+    for _, solid in pairs:
+        atm.gas_indx.remove(spec_list.index(solid))
+    atm.r_p = {f'{gas}_l_s': 1e-4 for gas in gases}
+    atm.rho_p = {f'{gas}_l_s': 1.0 for gas in gases}
+    var.ymix[:] = 0.0
+    return var, atm, integ, [spec_list.index(x) for pair in pairs for x in pair]
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gas, mass', [('H2O', 18.0), ('NH3', 17.0)])
+@pytest.mark.parametrize('total', [0.98, 1.02])
+def test_relaxation_follows_the_mixing_ratio_out_of_hydrostatic_balance(
+    state, monkeypatch, gas, mass, total
+):
+    """The gas nears its saturation mixing ratio when the densities sum to 2 % more or less.
+
+    The solver step changes the total density, and the balance is restored after the relaxation.
+    A layer within 2 % of saturation then has a density on the other side of the saturation
+    density. The implicit step with a = dt D m / (rho r^2) n_0 |x - s| changes x by
+    (s - x) a / (1 + a), and by no more than the condensate that is there.
+    """
+    var, atm, integ, (vapour, solid) = _relaxed_gas(state, monkeypatch, gas)
+    # least at the top: NH3 can condense in all layers
+    saturation = 1e-5 * (1.0 - 1e-3 * np.arange(NZ))
+    atm.sat_p[gas] = saturation * atm.pco
+    before = var.ymix.copy()
+    before[:, vapour] = saturation * np.tile([0.5, 0.99, 1.0, 1.01, 2.0], 2)
+    before[:, spec_list.index('H2')] = 1.0 - before[:, vapour]
+    before[:5, solid] = 1e-3  # much ice; above it too little, or none
+    before[5, solid] = 0.1 * saturation[5]
+    missing = saturation - before[:, vapour]
+    diffusion = np.insert(atm.Dzz[:, vapour], 0, atm.Dzz[0, vapour])
+    rate = diffusion * mass / Navo / 1e-4**2 * atm.n_0 * np.abs(missing)  # [s-1]
+    for dt in (1.0 / rate[0], 1e15):
+        var.ymix, var.y, var.dt = before.copy(), before * total * atm.n_0[:, None], dt
+        with np.errstate(divide='raise', invalid='raise'):
+            getattr(integ, f'{gas.lower()}_conden_evap_relax')(var, atm)
+        gain = np.minimum(missing * dt * rate / (1.0 + dt * rate), before[:, solid])
+        np.testing.assert_allclose(var.ymix[:, vapour] - before[:, vapour], gain, atol=1e-15)
+        np.testing.assert_allclose(var.ymix[:, solid] - before[:, solid], -gain, atol=1e-15)
+        assert np.all(var.ymix[:, solid] >= 0.0)
+    np.testing.assert_allclose(
+        var.ymix[[0, 1, 3, 4], vapour], saturation[[0, 1, 3, 4]], rtol=1e-4
+    )
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gas', ['H2O', 'NH3'])
+def test_relaxation_next_to_saturation_moves_no_gas_the_wrong_way(state, monkeypatch, gas):
+    """Round-off of a gas a few 1e-16 above saturation makes no negative condensate."""
+    var, atm, integ, (vapour, solid) = _relaxed_gas(state, monkeypatch, gas)
+    atm.sat_p[gas] = 1e-5 * atm.pco
+    x = atm.sat_p[gas] / kb / atm.Tco / atm.n_0 * (1.0 + 2.3e-16 * np.arange(1, NZ + 1))
+    for dt in np.geomspace(1.0, 1e15, 40):
+        var.ymix[:, vapour], var.ymix[:, solid] = x, 0.0
+        var.ymix[:, spec_list.index('H2')] = 1.0 - x
+        var.y, var.dt = var.ymix * atm.n_0[:, None], dt
+        getattr(integ, f'{gas.lower()}_conden_evap_relax')(var, atm)
+        assert np.all(var.ymix[:, solid] >= 0.0)
+        assert np.all(var.ymix[:, vapour] <= x)
+
+
+@pytest.mark.physics_invariant
+def test_two_relaxed_gases_keep_the_molecules_of_each_other(state, monkeypatch):
+    """Water that condenses raises the mixing ratio of NH3, and no molecule gets lost.
+
+    H2O falls from 0.5 to 0.1, so NH3 rises from 0.06 to 0.1, above its saturation of 0.08.
+    """
+    var, atm, integ, (water, ice, ammonia, frost) = _relaxed_gas(
+        state, monkeypatch, 'H2O', 'NH3'
+    )
+    atm.sat_p.update(H2O=0.1 * atm.pco, NH3=0.08 * atm.pco * (1.0 - 1e-6 * np.arange(NZ)))
+    hydrogen = spec_list.index('H2')
+    var.ymix[:, [water, ammonia, frost, hydrogen]] = 0.5, 0.06, 0.02, 0.44
+    var.y, var.dt = var.ymix * atm.n_0[:, None], 1e15
+    before = var.y.copy()
+    integ.h2o_conden_evap_relax(var, atm)
+    gas = var.y[:, atm.gas_indx].sum(axis=1)
+    integ.nh3_conden_evap_relax(var, atm)
+    np.testing.assert_allclose(var.y[:, hydrogen], before[:, hydrogen], rtol=1e-12)
+    for group in ([water, ice], [ammonia, frost]):
+        np.testing.assert_allclose(
+            var.y[:, group].sum(axis=1), before[:, group].sum(axis=1), rtol=1e-12
+        )
+    np.testing.assert_allclose(var.y[:, ammonia] / gas, 0.08, rtol=1e-4)
+    assert np.all(var.y[:, frost] > before[:, frost])
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gas, highest', [('H2O', NZ - 1), ('NH3', 4)])
+def test_ammonia_condenses_only_up_to_its_least_saturation_ratio(
+    state, monkeypatch, gas, highest
+):
+    """Above layer 4, where the ratio is least, NH3 keeps its excess; H2O condenses in all layers.
+
+    The condensate evaporates in all layers.
+    """
+    var, atm, integ, (vapour, solid) = _relaxed_gas(state, monkeypatch, gas)
+    saturation = 1e-5 * (1.0 + (np.arange(NZ) - 4.0) ** 2)
+    atm.sat_p[gas] = saturation * atm.pco
+    condenses = np.arange(NZ) <= highest
+    for start, expected in ((2.0, np.where(condenses, 1.0, 2.0)), (0.5, np.ones(NZ))):
+        var.ymix[:, vapour], var.ymix[:, solid] = start * saturation, 1e-2
+        var.ymix[:, spec_list.index('H2')] = 1.0 - start * saturation
+        var.y, var.dt = var.ymix * atm.n_0[:, None], 1e15
+        getattr(integ, f'{gas.lower()}_conden_evap_relax')(var, atm)
+        np.testing.assert_allclose(var.ymix[:, vapour] / saturation, expected, rtol=1e-4)
+        both = var.ymix[:, vapour] + var.ymix[:, solid]
+        np.testing.assert_allclose(both, start * saturation + 1e-2, rtol=1e-12)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('relaxed', [[], ['H2O']])
+@pytest.mark.parametrize('total', [0.98, 1.0, 1.02])
+def test_the_cold_trap_comes_from_the_mixing_ratio_of_the_step(
+    state, monkeypatch, total, relaxed
+):
+    """The trap is the saturated layer with the least ratio, also when the densities sum to 2 % off.
+
+    Layer 5 has the least saturation ratio but is 1 % below it. Layer 6 has the next one and is
+    1 % above it. A fast relaxation puts all layers at saturation to round-off, which must not
+    decide.
+    """
+    _, _, _, (water, ice) = _relaxed_gas(state, monkeypatch, 'H2O')
+    monkeypatch.setattr(build_atm, 'species', op.species)
+    cfg, var, atm, para = state
+    saturation = 1e-5 * (1.0 + (np.arange(NZ) - 5.4) ** 2)
+    atm.sat_mix['H2O'], atm.sat_p['H2O'] = saturation, saturation * atm.pco
+    cfg.use_condense, cfg.condense_sp, cfg.fix_species = True, ['H2O'], ['H2O']
+    cfg.fix_species_from_coldtrap_lev, cfg.use_relax = True, relaxed
+    cfg.non_gas_sp, cfg.atom_list = ['H2O_l_s'], ['H']
+    cfg.stop_conden_time, cfg.count_max = -1.0, 0
+
+    class Shifted(op.Ros2):
+        def one_step(self, var, atm, para):
+            """Give a state whose densities sum to `total` times n_0."""
+            var.ymix[:, water] = saturation * np.where(np.arange(NZ) == 5, 0.99, 1.01)
+            var.ymix[:, spec_list.index('H2')] = 1.0 - var.ymix[:, water]
+            var.ymix[:, ice] = 1e-3
+            var.y, var.dt = total * atm.n_0[:, None] * var.ymix, 1e15
+            return var, para
+
+    var.ymix[:, spec_list.index('H2')] = 1.0
+    var.y = atm.n_0[:, None] * var.ymix
+    build_atm.InitialAbun(cfg).ele_sum(var)
+    solver, para.start_time = Shifted(cfg), 0.0
+    op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, build_atm.Atm(cfg))
+    assert atm.conden_min_lev == {'H2O': 6}
+    np.testing.assert_array_equal(np.flatnonzero(~atm.conden_status), [5])
+
+
+@pytest.mark.parametrize('relaxed', [[], ['H2O'], ['NH3'], ['H2O', 'NH3']])
+@pytest.mark.parametrize(
+    'sp, reaction, mass', [('H2O', 'H2O -> H2O_l_s', 18.0), ('NH3', 'NH3 -> NH3_l', 17.0)]
+)
+def test_relaxation_replaces_the_growth_rate_of_the_listed_species_only(
+    state, monkeypatch, sp, reaction, mass, relaxed
+):
+    """Particles grow at D m / (rho r^2) (n - n_sat) unless their own gas is in `use_relax`."""
+    cfg, var, atm, _, integ, _ = _climate_setup(state)
+    gas = spec_list.index('H2O')  # stands for NH3 too, which the CHO network lacks
+    monkeypatch.setattr(op, 'species', [sp if n == gas else x for n, x in enumerate(spec_list)])
+    cfg.condense_sp, cfg.use_relax = [sp], relaxed
+    var.conden_re_list, var.Rf[1] = [1], reaction
+    atm.rho_p, atm.r_p = {f'{sp}_l_s': 1.0}, {f'{sp}_l_s': 1e-3}
+    var.y[:, gas] = 1e-3 * atm.n_0
+    saturated = 1e-3 * atm.n_0 * np.where(np.arange(NZ) < 4, 0.5, 2.0)  # [cm-3]
+    atm.sat_p[sp] = saturated * kb * atm.Tco
+    integ.conden(var, atm)
+    diffusion = np.append(atm.Dzz[0, gas], atm.Dzz[:, gas])
+    growth = diffusion * mass / Navo / 1e-3**2 * (var.y[:, gas] - saturated)
+    if sp in relaxed:
+        growth[:] = 0.0
+    np.testing.assert_allclose(var.k[1], np.maximum(growth, 0.0), rtol=1e-9)
+    np.testing.assert_allclose(var.k[2], np.maximum(-growth, 0.0), rtol=1e-9)
 
 
 @pytest.mark.physics_invariant

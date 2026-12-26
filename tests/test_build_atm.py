@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pickle
+
 import numpy as np
 import pytest
 import scipy.constants
@@ -9,6 +11,7 @@ import scipy.constants
 from vulcan import Config, build_atm, store
 from vulcan.chem_funs import spec_list
 from vulcan.paths import VULCAN_DIR
+from vulcan.phy_const import kb
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -87,13 +90,14 @@ def test_h2s_saturates_at_its_triple_and_boiling_points(validation_plot):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_h2s_melts_where_the_law_changes_from_ice_to_liquid():
-    """At 187.6 K the pressure is continuous and its slope changes by the heat of fusion.
+    """At 187.6 K the pressure is continuous and the heat from its slope drops by the heat of fusion.
 
     R T^2 dln(p)/dT is the heat of sublimation below the triple point and the heat of
     vaporisation above it, so their difference is the heat of fusion, 2381.4 J mol-1 in Wu et al.
-    (2026), https://doi.org/10.1063/5.0352650. It is zero where both sides use the same law.
+    (2026), https://doi.org/10.1063/5.0352650. It is below 4 J mol-1 if both sides use the same
+    law, which happens when the change of the law moves by more than 0.1 K.
     """
-    below, above = np.array([187.1, 187.6]), np.array([187.601, 188.1])
+    below, above = np.array([187.5, 187.6]), np.array([187.601, 187.701])
     heat = [
         scipy.constants.R
         * np.mean(t) ** 2
@@ -153,6 +157,90 @@ def test_cold_steam_without_particles_is_accepted():
     atm.rho_p, atm.r_p, atm.g[:] = {'H2O': 1.0}, {'H2O': 1e-3}, 1000.0
     with pytest.raises(ValueError, match='250 K'):  # the same steam with a particle
         make_atm.settling_velocity(atm)
+
+
+def test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al():
+    """ln(p / atm) = dS / R - dH / (R T), with dH and dS of vaporization from the paper.
+
+    Ayers et al. (1980, doi:10.1029/GL007i006p00433) give 84.4 kJ/mol and 135.2 J/K/mol from 338
+    to 445 K. Their last digits move the pressure by up to 2.5 %.
+    """
+    temperature = np.array([338.0, 445.0])
+    make_atm, atm = _layers(temperature, condense_sp=['H2SO4'])
+    make_atm.sp_sat(atm)
+    ln_p = np.log(atm.sat_p['H2SO4'] / 1.01325e6)  # p from [dyn cm-2] to [atm]
+    gas_constant = scipy.constants.R
+    expected = 135.2 / gas_constant - 84.4e3 / (gas_constant * temperature)
+    np.testing.assert_allclose(ln_p, expected, atol=0.025)
+    heat = gas_constant * np.diff(ln_p) / np.diff(-1.0 / temperature)
+    np.testing.assert_allclose(heat, 84.4e3, rtol=1e-3)
+
+
+@pytest.mark.physics_invariant
+def test_water_has_a_saturation_pressure_at_every_temperature_around_melting():
+    """The laws of ice and liquid meet at 273.0 K, where the pressure is 6.11 mbar."""
+    make_atm, atm = _layers([272.9, 273.0, 273.1], condense_sp=['H2O'])
+    make_atm.sp_sat(atm)
+    pressure = atm.sat_p['H2O']
+    assert pressure[1] == pytest.approx(6112.1, rel=1e-3)  # [dyn cm-2]
+    assert np.all(np.diff(pressure) > 0)
+    atm.Tco = np.array([273, 280, 290])  # a temperature given without a decimal point
+    make_atm.sp_sat(atm)
+    assert atm.sat_p['H2O'][0] == pressure[1]
+
+
+def _started(**settings):
+    """Mixing ratios of H2O at the start of a run with 3 layers, and their saturation values."""
+    make_atm, atm = _layers(
+        [1000.0, 190.0, 1000.0],
+        use_condense=True,
+        condense_sp=['H2O'],
+        atom_list=['H', 'O', 'C', 'He'],
+        **settings,
+    )
+    cfg = make_atm.cfg
+    atm.M = atm.n_0 = atm.pco / (kb * atm.Tco)
+    make_atm.sp_sat(atm)
+    var = build_atm.InitialAbun(cfg).ini_y(store.Variables(cfg), atm)
+    return var.ymix[:, spec_list.index('H2O')], atm
+
+
+def test_the_cold_trap_at_the_start_is_off_by_default():
+    """Switched on, it dries the layer of the trap and the layers above it."""
+    mix = {'const_mix': {'H2': 0.999, 'H2O': 0.001}, 'ini_mix': 'const_mix'}
+    x, _ = _started(**mix)
+    np.testing.assert_allclose(x, 0.001, rtol=1e-12)
+    x, atm = _started(use_ini_cold_trap=True, **mix)
+    assert atm.sat_mix['H2O'][1] < 1e-3 / 2
+    np.testing.assert_allclose(x[1:], atm.sat_mix['H2O'][1], rtol=1e-3)
+    assert x[0] == pytest.approx(0.001, rel=1e-12)
+    assert atm.conden_min_lev == {'H2O': 1}
+
+
+@pytest.mark.parametrize('ini_mix', ['vulcan_ini', 'table'])
+def test_a_start_from_a_file_keeps_its_composition(tmp_path, ini_mix):
+    """The cold trap leaves the composition of an earlier run and of a table as it is."""
+    path = tmp_path / 'start'
+    if ini_mix == 'table':
+        path.write_text('# mixing ratios\nPressure H2 H2O\n' + '1e6 0.999 0.001\n' * 3)
+    else:
+        n = Config().P_b / (kb * 190.0)  # [cm-3], so that H2O is far above saturation
+        y = np.zeros((3, len(spec_list)))
+        y[:, spec_list.index('H2')], y[:, spec_list.index('H2O')] = 0.999 * n, 0.001 * n
+        path.write_bytes(pickle.dumps({'variable': {'species': spec_list, 'y': y}}))
+    x, atm = _started(use_ini_cold_trap=True, ini_mix=ini_mix, vul_ini=str(path))
+    assert atm.sat_mix['H2O'][1] < 1e-3 / 2  # a cold trap would act in the middle layer
+    np.testing.assert_allclose(x, 0.001, rtol=1e-12)
+
+
+def test_a_fourth_column_of_the_boundary_file_is_ignored(tmp_path):
+    """PROTEUS writes the fixed mixing ratio as a fourth column; the configuration holds it."""
+    path = tmp_path / 'BC_bot.txt'
+    path.write_text('H2O 2e9 0.3 5e-4\n')
+    make_atm, atm = _layers([288.0], use_botflux=True, bot_BC_flux_file=str(path))
+    make_atm.BC_flux(atm)
+    assert atm.bot_flux[spec_list.index('H2O')] == pytest.approx(2e9, rel=1e-12)
+    assert atm.bot_vdep[spec_list.index('H2O')] == pytest.approx(0.3, rel=1e-12)
 
 
 def test_a_boundary_row_without_deposition_velocity_is_refused(tmp_path):

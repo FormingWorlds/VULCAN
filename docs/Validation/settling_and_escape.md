@@ -14,7 +14,7 @@ Two processes carry matter in one direction only. Particles that condense in the
 
 $$v = \frac{2\,\rho\,g\,r^2}{9\,\mu}.$$
 
-The viscosity $\mu$ of H$_2$ at 300 K and 1 bar is $8.938\times10^{-5}$ g/(cm s) in the NIST Chemistry WebBook[^cite-nist]. VULCAN uses its own fit, which gives a value 1.8 % lower.
+The viscosity $\mu$ of H$_2$ at 300 K and 1 bar is $8.938\times10^{-5}$ g/(cm s) in the NIST Chemistry WebBook[^cite-nist]. VULCAN uses the fit of Cloutman (2000)[^cite-cloutman2000], which gives a value 0.4 % lower.
 
 **Why it matters.** The fall velocity against the vertical mixing sets how high a cloud reaches. See [particle settling](../Explanations/condensation.md#particle-settling).
 
@@ -24,7 +24,7 @@ This case compares one number, so it has no plot.
 
 ??? info "Test details"
     - Reference: the law of Stokes with the viscosity of H$_2$ from the NIST Chemistry WebBook[^cite-nist]
-    - Tolerance: `rtol=0.02`, set by the 1.8 % between the 2 viscosities
+    - Tolerance: `rtol=0.01`; the 2 viscosities differ by 0.4 %
     - Test id: `tests/test_op.py::test_a_particle_falls_at_the_stokes_velocity`
     - Command: `pytest tests/test_op.py::test_a_particle_falls_at_the_stokes_velocity`
 

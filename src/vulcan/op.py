@@ -38,7 +38,13 @@ import scipy
 from scipy import interpolate
 
 from vulcan import plot
-from vulcan.build_atm import compo, compo_row, saturation_mixing_ratio, steam_viscosity
+from vulcan.build_atm import (
+    cold_trap_level,
+    compo,
+    compo_row,
+    saturation_mixing_ratio,
+    steam_viscosity,
+)
 from vulcan.climate import max_relative_change, regrid_kzz, regrid_temperature
 from vulcan.config import Config
 from vulcan.paths import CROSS_DIR
@@ -107,6 +113,57 @@ def safe_rm(fpath: str) -> bool:
             log.warning("Cannot remove unhandled path '%s'" % fpath)
 
     return False
+
+
+def cross_at_temperature(raw, column, bins, temperature):
+    """
+    Cross section of one gas at the temperature of each layer.
+
+    Each file covers its own range of wavelengths. At each wavelength, log10 of the cross section
+    is linear in temperature between the nearest two temperatures whose files cover it, and
+    constant beyond the coldest and the hottest of them. The file for 300 K counts at every
+    wavelength, with zero (here 1e-100 cm2) outside its range, so that absorption measured only
+    in hot gas is not given to cold gas.
+
+    Parameters
+    ----------
+    raw : dict
+        Per measured temperature [K], 300 K among them, a structured array with the fields
+        `lambda` [nm], in rising order, and `column` [cm2].
+    column : str
+        `cross` for absorption or `disso` for photodissociation.
+    bins : np.ndarray
+        Wavelengths [nm], shape (nbin,).
+    temperature : np.ndarray
+        Temperature of each layer [K], shape (nz,).
+
+    Returns
+    -------
+    np.ndarray
+        Cross section [cm2], shape (nz, nbin).
+
+    Raises
+    ------
+    ValueError
+        If a file has a cross section that is negative or not a finite number.
+    """
+    measured = np.array(sorted(raw), dtype=float)
+    log_cross = np.empty((measured.size, bins.size))
+    covered = np.empty((measured.size, bins.size), dtype=bool)
+    for row, T in enumerate(sorted(raw)):
+        ld = raw[T]['lambda']
+        if not np.all((raw[T][column] >= 0) & np.isfinite(raw[T][column])):
+            raise ValueError(f'the {column} cross section at {T} K is negative or not a number')
+        on_bins = interpolate.interp1d(ld, raw[T][column], bounds_error=False, fill_value=0)(
+            bins
+        )
+        log_cross[row] = np.log10(np.maximum(on_bins, 1e-100))
+        covered[row] = (T == 300) | ((bins >= ld[0]) & (bins <= ld[-1]))
+
+    cross = np.empty((len(temperature), bins.size))
+    for n, has_data in enumerate(covered.T):
+        cross[:, n] = 10 ** np.interp(temperature, measured[has_data], log_cross[has_data, n])
+    return np.where(cross > 1e-99, cross, 0.0)
 
 
 class ReadRate(object):
@@ -598,6 +655,8 @@ class ReadRate(object):
             `thresholds.txt`.
         IOError
             If a cross-section file starts or ends with a zero.
+        ValueError
+            If a species in `Config.T_cross_sp` has no file for another temperature.
         """
         photo_sp, ion_sp = var.photo_sp, var.ion_sp
         absp_sp = photo_sp + ion_sp
@@ -674,15 +733,15 @@ class ReadRate(object):
 
             # reading in temperature dependent cross sections
             if sp in self.cfg.T_cross_sp:
-                T_list = []
-                for temp_file in os.listdir(CROSS_DIR + sp):
-                    if temp_file.startswith(sp) and temp_file.endswith('K.csv'):
-                        temp = temp_file
-                        temp = temp.replace(sp, '')
-                        temp = temp.replace('_cross_', '')
-                        temp = temp.replace('K.csv', '')
-                        T_list.append(int(temp))
-                        var.cross_T_sp_list[sp] = T_list
+                T_list = [
+                    int(name[len(sp + '_cross_') : -len('K.csv')])
+                    for name in os.listdir(CROSS_DIR + sp)
+                    if name.startswith(sp + '_cross_') and name.endswith('K.csv')
+                ]
+                if not T_list:
+                    raise ValueError(
+                        f'T_cross_sp has {sp}, but {CROSS_DIR}{sp} has no {sp}_cross_<T>K.csv'
+                    )
                 for tt in T_list:
                     if self.cfg.use_ion:  # usually the T-dependent cross sections are only measured in the photodissociation-relavent wavelengths so cross_tot = cross_diss
                         cross_T_raw[(sp, tt)] = np.genfromtxt(
@@ -702,7 +761,7 @@ class ReadRate(object):
                         )
                 # room-T cross section
                 cross_T_raw[(sp, 300)] = cross_raw[sp]
-                var.cross_T_sp_list[sp].append(300)
+                var.cross_T_sp_list[sp] = sorted([*T_list, 300])
 
             if cross_raw[sp]['cross'][0] == 0 or cross_raw[sp]['cross'][-1] == 0:
                 raise IOError('Please remove the zeros in the cross file of ' + sp)
@@ -850,191 +909,13 @@ class ReadRate(object):
                 for i in range(1, var.n_branch[sp] + 1):
                     var.cross_J[(sp, i)][n] = inter_cross_J(ld) * inter_ratio[i](ld)
 
-            # make var.cross_T[(sp,i)] and var.cross_J_T[(sp,i)] here in 2D array: nz * bins (same shape as tau)
-            # T-dependent cross sections are usually only measured in the photodissociation-relavent wavelengths so cross_tot = cross_diss
             if sp in self.cfg.T_cross_sp:
-                # T list of species sp that have T-depedent cross sections (inclduing 300 K for inter_cross)
-                T_list = np.array(var.cross_T_sp_list[sp])
-                max_T_sp = np.amax(T_list)
-                min_T_sp = np.amin(T_list)
-
-                for lev, Tz in enumerate(atm.Tco):  # looping z
-                    Tz_between = False  # flag for Tz in between any two elements in T_list
-                    # define the interpolating T range
-                    if list(T_list[T_list <= Tz]) and list(T_list[T_list > Tz]):
-                        Tlow = T_list[T_list <= Tz].max()  # closest T in T_list smaller than Tz
-                        Thigh = T_list[T_list > Tz].min()  # closest T in T_list larger than Tz
-                        Tz_between = True
-
-                        # find the wavelength range that are included in both cross_T_raw[(sp,Tlow)] and cross_T_raw[(sp,Thigh)]
-                        ld_min = max(
-                            cross_T_raw[(sp, Tlow)]['lambda'][0],
-                            cross_T_raw[(sp, Thigh)]['lambda'][0],
-                        )
-                        ld_max = min(
-                            cross_T_raw[(sp, Tlow)]['lambda'][-1],
-                            cross_T_raw[(sp, Thigh)]['lambda'][-1],
-                        )
-                        inter_cross_lowT = interpolate.interp1d(
-                            cross_T_raw[(sp, Tlow)]['lambda'],
-                            cross_T_raw[(sp, Tlow)]['cross'],
-                            bounds_error=False,
-                            fill_value=0,
-                        )
-                        inter_cross_highT = interpolate.interp1d(
-                            cross_T_raw[(sp, Thigh)]['lambda'],
-                            cross_T_raw[(sp, Thigh)]['cross'],
-                            bounds_error=False,
-                            fill_value=0,
-                        )
-                        inter_cross_J_lowT = interpolate.interp1d(
-                            cross_T_raw[(sp, Tlow)]['lambda'],
-                            cross_T_raw[(sp, Tlow)]['disso'],
-                            bounds_error=False,
-                            fill_value=0,
-                        )
-                        inter_cross_J_highT = interpolate.interp1d(
-                            cross_T_raw[(sp, Thigh)]['lambda'],
-                            cross_T_raw[(sp, Thigh)]['disso'],
-                            bounds_error=False,
-                            fill_value=0,
-                        )
-
-                        for n, ld in enumerate(bins):  # looping bins
-                            # not within the T-cross wavelength range
-                            if ld < ld_min or ld > ld_max:
-                                var.cross_T[sp][lev, n] = var.cross[sp][n]
-                                # don't forget the cross_J_T branches
-                                for i in range(1, var.n_branch[sp] + 1):
-                                    var.cross_J_T[(sp, i)][lev, n] = var.cross_J[(sp, i)][n]
-
-                            else:
-                                # update: inerpolation in log10 for cross sections and linearly between Tlow and Thigh
-                                log_lowT = np.log10(inter_cross_lowT(ld))
-                                log_highT = np.log10(inter_cross_highT(ld))
-                                if np.isinf(log_lowT):
-                                    log_lowT = -100.0  # replacing -inf with -100
-                                if np.isinf(log_highT):
-                                    log_highT = -100.0
-
-                                inter_T = interpolate.interp1d(
-                                    [Tlow, Thigh], [log_lowT, log_highT], axis=0
-                                )  # at wavelength ld, interpolating between Tlow and Thigh in log10
-                                if inter_T(Tz) == -100:
-                                    var.cross_T[sp][lev, n] = 0.0
-                                else:
-                                    var.cross_T[sp][lev, n] = 10 ** (inter_T(Tz))
-
-                                # update: inerpolation in log10 for cross sections and linearly between Tlow and Thigh
-                                # using the branching ratio (from the files) to construct the individual cross section of each branch
-                                for i in range(1, var.n_branch[sp] + 1):
-                                    J_log_lowT = np.log10(inter_cross_J_lowT(ld))
-                                    J_log_highT = np.log10(inter_cross_J_highT(ld))
-                                    if np.isinf(J_log_lowT):
-                                        J_log_lowT = -100.0  # replacing -inf with -100
-                                    if np.isinf(J_log_highT):
-                                        J_log_highT = -100.0
-
-                                    inter_cross_J_T = interpolate.interp1d(
-                                        [Tlow, Thigh], [J_log_lowT, J_log_highT], axis=0
-                                    )
-
-                                    if inter_cross_J_T(Tz) == -100:
-                                        var.cross_J_T[(sp, i)][lev, n] = 0.0
-                                    else:
-                                        var.cross_J_T[(sp, i)][lev, n] = 10 ** (
-                                            inter_cross_J_T(Tz)
-                                        ) * inter_ratio[i](
-                                            ld
-                                        )  # same inter_ratio[i](ld) as the standard one above
-
-                    elif not list(
-                        T_list[T_list < Tz]
-                    ):  # Tz equal or smaller than all T in T_list including 300K (empty list)
-                        if min_T_sp == 300:
-                            var.cross_T[sp][lev] = var.cross[
-                                sp
-                            ]  # using the cross section at room T
-                            for i in range(1, var.n_branch[sp] + 1):
-                                var.cross_J_T[(sp, i)][lev] = var.cross_J[(sp, i)]
-                        else:  # min_T_sp != 300; T-cross lower than room temperature
-                            # the wavelength range of cross_T_raw at T = min_T_sp
-                            ld_min, ld_max = (
-                                cross_T_raw[(sp, min_T_sp)]['lambda'][0],
-                                cross_T_raw[(sp, min_T_sp)]['lambda'][-1],
-                            )
-                            inter_cross_lowT = interpolate.interp1d(
-                                cross_T_raw[(sp, min_T_sp)]['lambda'],
-                                cross_T_raw[(sp, min_T_sp)]['cross'],
-                                bounds_error=False,
-                                fill_value=0,
-                            )
-                            inter_cross_J_lowT = interpolate.interp1d(
-                                cross_T_raw[(sp, min_T_sp)]['lambda'],
-                                cross_T_raw[(sp, min_T_sp)]['disso'],
-                                bounds_error=False,
-                                fill_value=0,
-                            )
-                            for n, ld in enumerate(bins):  # looping bins
-                                # not within the T-cross wavelength range
-                                if ld < ld_min or ld > ld_max:
-                                    var.cross_T[sp][lev, n] = var.cross[sp][n]
-                                    # don't forget the cross_J_T branches
-                                    for i in range(1, var.n_branch[sp] + 1):
-                                        var.cross_J_T[(sp, i)][lev, n] = var.cross_J[(sp, i)][n]
-                                else:
-                                    var.cross_T[sp][lev, n] = inter_cross_lowT(ld)
-                                    # using the branching ratio (from the files) to construct the individual cross section of each branch
-                                    for i in range(1, var.n_branch[sp] + 1):
-                                        var.cross_J_T[(sp, i)][lev, n] = inter_cross_J_lowT(
-                                            ld
-                                        ) * inter_ratio[i](
-                                            ld
-                                        )  # same inter_ratio[i](ld) as the standard one above
-
-                    else:  # Tz equal or larger than all T in T_list (empty list)
-                        # the wavelength range of cross_T_raw[(sp,Thigh)]
-
-                        if max_T_sp == 300:
-                            var.cross_T[sp][lev] = var.cross[
-                                sp
-                            ]  # using the cross section at room T
-                            for i in range(1, var.n_branch[sp] + 1):
-                                var.cross_J_T[(sp, i)][lev] = var.cross_J[(sp, i)]
-                        else:  # the wavelength range of cross_T_raw at T = max_T_sp
-                            ld_min, ld_max = (
-                                cross_T_raw[(sp, max_T_sp)]['lambda'][0],
-                                cross_T_raw[(sp, max_T_sp)]['lambda'][-1],
-                            )
-                            inter_cross_highT = interpolate.interp1d(
-                                cross_T_raw[(sp, max_T_sp)]['lambda'],
-                                cross_T_raw[(sp, max_T_sp)]['cross'],
-                                bounds_error=False,
-                                fill_value=0,
-                            )
-                            inter_cross_J_highT = interpolate.interp1d(
-                                cross_T_raw[(sp, max_T_sp)]['lambda'],
-                                cross_T_raw[(sp, max_T_sp)]['disso'],
-                                bounds_error=False,
-                                fill_value=0,
-                            )
-                            for n, ld in enumerate(bins):  # looping bins
-                                # not within the T-cross wavelength range
-                                if ld < ld_min or ld > ld_max:
-                                    var.cross_T[sp][lev, n] = var.cross[sp][n]
-                                    # don't forget the cross_J_T branches
-                                    for i in range(1, var.n_branch[sp] + 1):
-                                        var.cross_J_T[(sp, i)][lev, n] = var.cross_J[(sp, i)][n]
-                                else:
-                                    var.cross_T[sp][lev, n] = inter_cross_highT(ld)
-
-                                    # using the branching ratio (from the files) to construct the individual cross section of each branch
-                                    for i in range(1, var.n_branch[sp] + 1):
-                                        var.cross_J_T[(sp, i)][lev, n] = inter_cross_J_highT(
-                                            ld
-                                        ) * inter_ratio[i](
-                                            ld
-                                        )  # same inter_ratio[i](ld) as the standard one above
+                # T-dependent cross sections are measured where the gas photodissociates
+                raw = {T: cross_T_raw[(sp, T)] for T in var.cross_T_sp_list[sp]}
+                var.cross_T[sp] = cross_at_temperature(raw, 'cross', bins, atm.Tco)
+                disso = cross_at_temperature(raw, 'disso', bins, atm.Tco)
+                for i in range(1, var.n_branch[sp] + 1):
+                    var.cross_J_T[(sp, i)] = disso * inter_ratio[i](bins)
 
         if self.cfg.use_ion:
             for sp in ion_sp:
@@ -1128,6 +1009,14 @@ class Integration(object):
     condensation rates, the height grid and the escape fluxes, restores hydrostatic
     balance, adapts the step size, calls the climate hook every `Config.agni_call_frq`
     steps (`update_climate`), and checks convergence (`stop`).
+
+    Notes
+    -----
+    `Config.fix_species` holds the densities `var.fix_y` [cm-3] of the first condensation step after
+    `stop_conden_time`, recorded after the relaxation (`Config.use_relax`), which moves the excess
+    gas to the condensate, all of it only in a step much longer than the relaxation time, and for
+    NH3 none above the layer with its least saturation mixing ratio. The cold trap comes from the
+    mixing ratios before the relaxation.
     """
 
     def __init__(self, odesolver, output, vulcan_cfg: Config):
@@ -1257,6 +1146,11 @@ class Integration(object):
             ):
                 # updating the condensation rates
                 var = self.conden(var, atm)
+                ymix_unrelaxed = np.copy(var.ymix)
+                if 'H2O' in self.cfg.use_relax:
+                    var = self.h2o_conden_evap_relax(var, atm)
+                if 'NH3' in self.cfg.use_relax:
+                    var = self.nh3_conden_evap_relax(var, atm)
 
                 if self.cfg.fix_species and var.t > self.cfg.stop_conden_time:
                     if not para.fix_species_start:  # switch to run for the first time
@@ -1277,32 +1171,21 @@ class Integration(object):
 
                             # record the cold trap levels
                             if self.cfg.fix_species_from_coldtrap_lev:
-                                if (
-                                    sp == 'H2O_l_s'
-                                    or sp == 'H2SO4_l'
-                                    or sp == 'NH3_l_s'
-                                    or sp == 'S8_l_s'
-                                ):
-                                    atm.conden_min_lev[sp] = (
-                                        nz - 1
-                                    )  # fix condensates through the whole amtosphere
+                                if sp in self.cfg.non_gas_sp:
+                                    # fix condensates through the whole atmosphere
+                                    atm.conden_min_lev[sp] = nz
                                 # updated 2023
                                 else:
-                                    sat_rho = atm.n_0 * atm.sat_mix[sp]
-                                    conden_status = var.y[:, species.index(sp)] >= sat_rho
+                                    # after the relaxation, tiny shifts would decide
+                                    conden_status = (
+                                        ymix_unrelaxed[:, species.index(sp)] >= atm.sat_mix[sp]
+                                    )
                                     atm.conden_status = conden_status
 
-                                    if list(
-                                        var.y[conden_status, species.index(sp)]
-                                    ):  # if it condenses
-                                        min_sat = np.amin(
-                                            atm.sat_mix[sp][conden_status]
-                                        )  # the mininum value of the saturation p within the saturation region
-                                        atm.min_sat = min_sat
-                                        conden_min_lev = np.where(atm.sat_mix[sp] == min_sat)[
-                                            0
-                                        ].item()
-                                        atm.conden_min_lev[sp] = conden_min_lev
+                                    if conden_status.any():  # if it condenses
+                                        atm.conden_min_lev[sp] = cold_trap_level(
+                                            atm.sat_mix[sp], conden_status
+                                        )
                                         log.debug(
                                             sp
                                             + ' is now fixed from '
@@ -1317,13 +1200,6 @@ class Integration(object):
 
                     else:
                         pass  # do nothing after fix_species has started
-
-                # this is inside the fix_species_start == False loop
-                if self.cfg.use_relax:
-                    if 'H2O' in self.cfg.use_relax:
-                        var = self.h2o_conden_evap_relax(var, atm)
-                    if 'NH3' in self.cfg.use_relax:
-                        var = self.nh3_conden_evap_relax(var, atm)
 
             if (
                 para.count % self.cfg.update_frq == 0
@@ -1859,8 +1735,8 @@ class Integration(object):
         coefficient of X, m its molecular mass, and rho_p and r_p the particle density and
         radius. The positive part is the condensation coefficient and the magnitude of the
         negative part the evaporation coefficient of the reverse reaction [s-1]. Handles
-        H2O (with `Config.humidity`), NH3, H2SO4, S2, S4, S8 and C. The H2O and NH3 rates are
-        set to zero whenever `Config.use_relax` is non-empty, whichever species it lists.
+        H2O (with `Config.humidity`), NH3, H2SO4, S2, S4, S8 and C. The rate of H2O or NH3 is
+        zero if `Config.use_relax` lists the species.
 
         Parameters
         ----------
@@ -1881,7 +1757,7 @@ class Integration(object):
         for re in var.conden_re_list:
             if var.Rf[re] == 'H2O -> H2O_l_s' and 'H2O' in self.cfg.condense_sp:
                 # using realxation for water condensation
-                if self.cfg.use_relax:
+                if 'H2O' in self.cfg.use_relax:
                     var.k[re] = np.repeat(0.0, nz)
                     var.k[re + 1] = np.repeat(0.0, nz)
                 else:
@@ -1925,8 +1801,7 @@ class Integration(object):
                     var.k[re + 1] = np.abs(var.k[re + 1])
 
             elif var.Rf[re] == 'NH3 -> NH3_l' and 'NH3' in self.cfg.condense_sp:
-                # using realxation for water condensation
-                if self.cfg.use_relax:
+                if 'NH3' in self.cfg.use_relax:
                     var.k[re] = np.repeat(0.0, nz)
                     var.k[re + 1] = np.repeat(0.0, nz)
                 else:
@@ -2173,8 +2048,8 @@ class Integration(object):
         Relax H2O towards saturation by condensation and evaporation.
 
         Where H2O is supersaturated, an implicit Euler step with the timescale
-        1 / (D m / (rho_p r_p^2) (n - n_sat)) moves the excess to H2O_l_s; where it is
-        undersaturated, H2O_l_s evaporates at the same rate, limited to the amount present.
+        1 / (D m / (rho_p r_p^2) |n - n_sat|) moves the excess to H2O_l_s; where it is
+        undersaturated, the same step evaporates H2O_l_s, up to saturation or to the amount present.
         Used when 'H2O' is in `Config.use_relax`.
 
         Parameters
@@ -2190,50 +2065,9 @@ class Integration(object):
         store.Variables
             `var`.
         """
-        m = 18.0 / Navo
-        rho_p = atm.rho_p['H2O_l_s']  # mix of water and ice
-        r_p = atm.r_p['H2O_l_s']
         # relative humidity
         sat_humidity = atm.sat_p['H2O'] / kb / atm.Tco * self.cfg.humidity
-
-        # new approach: contiuum regime DM/rho c
-        Dg = np.insert(atm.Dzz[:, species.index('H2O')], 0, atm.Dzz[0, species.index('H2O')])
-        tau = 1.0 / (Dg * m / rho_p / r_p**2 * (var.y[:, species.index('H2O')] - sat_humidity))
-        conden_indx = np.where(tau > 0)
-        evap_indx = np.where(tau < 0)
-        sat_mix = sat_humidity / atm.n_0
-        # tau = np.abs(tau)
-
-        # implicit-Euler to remove water
-        y_conden = (var.ymix[:, species.index('H2O')] + var.dt / tau * sat_mix) / (
-            1.0 + var.dt / tau
-        )
-
-        # evaporation to remove ice/water(liquid)
-        ice_loss = (
-            (var.y[:, species.index('H2O')] - sat_humidity) * var.dt / tau
-        )  # both tau < 0 and y_H2O - sat < 0
-        # cannot lose more than it has
-        ice_loss = np.minimum(var.y[:, species.index('H2O_l_s')], ice_loss)
-
-        # how many gas molecules are contained in one particle with the assumed size r_p
-        # n_mol = 4./3*np.pi*r_p**3 *rho_p /m
-        # and converting the mixing ratio of molecules /cm3 to droplets/cm3
-        # "move" the condensed water to H2O_l_s
-        var.ymix[conden_indx, species.index('H2O_l_s')] += (
-            var.ymix[conden_indx, species.index('H2O')] - y_conden[conden_indx]
-        )
-        var.ymix[conden_indx, species.index('H2O')] = y_conden[conden_indx]
-        # store the saturated parts (only relax where ymix > ysat)
-
-        var.ymix[evap_indx, species.index('H2O')] += ice_loss[evap_indx] / atm.n_0[evap_indx]
-        var.ymix[evap_indx, species.index('H2O_l_s')] -= (
-            ice_loss[evap_indx] / atm.n_0[evap_indx]
-        )
-
-        var.y = var.ymix * np.vstack(np.sum(var.y[:, atm.gas_indx], axis=1))
-
-        return var
+        return self._relax(var, atm, 'H2O', 18.0, sat_humidity / atm.n_0, self.cfg.nz - 1)
 
     def nh3_conden_evap_relax(self, var, atm):
         """
@@ -2256,60 +2090,51 @@ class Integration(object):
         store.Variables
             `var`.
         """
-        m = 17.0 / Navo
-        rho_p = atm.rho_p['NH3_l_s']  # mix of water and ice
-        r_p = atm.r_p['NH3_l_s']
-        # relative humidity
-        sat_p = atm.sat_p['NH3'] / kb / atm.Tco
-        sat_mix = sat_p / atm.n_0
+        sat_mix = atm.sat_p['NH3'] / kb / atm.Tco / atm.n_0
+        return self._relax(var, atm, 'NH3', 17.0, sat_mix, np.argmin(sat_mix))
 
-        conden_top = np.argmin(sat_mix)
+    def _relax(self, var, atm, gas, mass, sat_mix, top):
+        """
+        Move `gas` towards its saturation mixing ratio s, to or from its condensate.
 
-        # new approach: contiuum regime DM/rho c
-        Dg = np.insert(atm.Dzz[:, species.index('NH3')], 0, atm.Dzz[0, species.index('NH3')])
-        tau = 1.0 / (Dg * m / rho_p / r_p**2 * (var.y[:, species.index('NH3')] - sat_p))
-        conden_indx = np.where(tau > 0)[0]
-        evap_indx = np.where(tau < 0)[0]
+        With x the mixing ratio, the rate is 1 / tau = D m / (rho_p r_p^2) n_0 |x - s|. The
+        implicit Euler step of dx/dt = (s - x) / tau is (s - x) a / (1 + a), with a = dt / tau.
 
-        # above the top of condensation zone, there should NOT be any condensation when using the relaxiation method
-        conden_indx = [i for i in conden_indx if i <= conden_top]
-        # evap_indx = [i for i in evap_indx if i <= conden_top]
+        Parameters
+        ----------
+        var : store.Variables
+            Updates `ymix` and `y` [cm-3]. `y` does not sum to n_0 before the hydrostatic balance,
+            so the mixing ratio sets the direction, the rate and the amount.
+        atm : store.AtmData
+            Reads `n_0` [cm-3], `Dzz` [cm2 s-1], `r_p` [cm] and `rho_p` [g cm-3].
+        gas : str
+            Name of the gas; its condensate is `<gas>_l_s`.
+        mass : float
+            Molar mass of the gas [g mol-1].
+        sat_mix : np.ndarray
+            Saturation mixing ratio of each layer.
+        top : int
+            Highest layer in which the gas condenses; the condensate evaporates in all layers.
 
-        # implicit-Euler to remove water
-        y_conden = (var.ymix[:, species.index('NH3')] + var.dt / tau * sat_mix) / (
-            1.0 + var.dt / tau
-        )
+        Returns
+        -------
+        store.Variables
+            `var`.
+        """
+        vapour, solid = species.index(gas), species.index(f'{gas}_l_s')
+        # a gas relaxed before this one has left the gas phase
+        var.ymix /= np.sum(var.ymix[:, atm.gas_indx], axis=1)[:, None]
+        excess = var.ymix[:, vapour] - sat_mix
+        diffusion = np.insert(atm.Dzz[:, vapour], 0, atm.Dzz[0, vapour])
+        growth = diffusion * mass / Navo / atm.rho_p[f'{gas}_l_s'] / atm.r_p[f'{gas}_l_s'] ** 2
+        steps = var.dt * growth * atm.n_0 * np.abs(excess)
 
-        # evaporation to remove ice/water(liquid)
-        ice_loss = (
-            (var.y[:, species.index('NH3')] - sat_p) * var.dt / tau
-        )  # both tau < 0 and y_H2O - sat < 0
-        # cannot lose more than it has
-        ice_loss = np.minimum(var.y[:, species.index('NH3_l_s')], ice_loss)
-
-        # how many gas molecules are contained in one particle with the assumed size r_p
-        # n_mol = 4./3*np.pi*r_p**3 *rho_p /m
-        # and converting the mixing ratio of molecules /cm3 to droplets/cm3
-        # "move" the condensed water to H2O_l_s
-        var.ymix[conden_indx, species.index('NH3_l_s')] += (
-            var.ymix[conden_indx, species.index('NH3')] - y_conden[conden_indx]
-        )
-        var.ymix[conden_indx, species.index('NH3')] = y_conden[conden_indx]
-        # store the saturated parts (only relax where ymix > ysat)
-
-        var.ymix[evap_indx, species.index('NH3')] += ice_loss[evap_indx] / atm.n_0[evap_indx]
-        # instaneous evaporation
-        var.ymix[evap_indx, species.index('NH3_l_s')] -= (
-            ice_loss[evap_indx] / atm.n_0[evap_indx]
-        )
-        # var.ymix[evap_indx,species.index('NH3_l_s')] = 0
-
-        var.ymix[:, species.index('NH3_l_s')] = np.maximum(
-            var.ymix[:, species.index('NH3_l_s')], 0
-        )  # cannot lose more than it has
-
-        var.y = var.ymix * np.vstack(np.sum(var.y[:, atm.gas_indx], axis=1))
-
+        condensed = excess * steps / (1.0 + steps)  # below 0 where the condensate evaporates
+        condensed[top + 1 :] = np.minimum(condensed[top + 1 :], 0.0)
+        condensed = np.maximum(condensed, -var.ymix[:, solid])  # no more than there is
+        var.ymix[:, vapour] -= condensed
+        var.ymix[:, solid] += condensed
+        var.y = var.ymix * np.sum(var.y[:, atm.gas_indx], axis=1)[:, None]
         return var
 
 

@@ -371,3 +371,39 @@ def test_a_fixed_bottom_mixing_ratio_holds_after_the_step(tmp_path):
     assert var.y[0, H2O] == pytest.approx(x_fixed * atm.n_0[0], rel=1e-12)
     np.testing.assert_allclose(change[1:, H2O], free_change[1:, H2O], rtol=1e-6)
     assert np.all(change[1:, H2O] != 0)
+
+
+MAIN_GASES = {'H2O': 0.6, 'CO2': 0.2, 'CO': 0.1, 'H2': 0.1}
+
+
+@pytest.mark.parametrize(
+    'temperature, steps, start, fixed, error',
+    [
+        (1500.0, np.logspace(-6, 10, 17), {'H2': 0.99, 'CO': 0.01}, {'H2O': 0.00894}, 1.08e-3),
+        (2500.0, [1e-3] * 6, MAIN_GASES, MAIN_GASES, -2.04e-3),
+    ],
+    ids=['one-gas', 'all-main-gases'],
+)
+def test_fixed_bottom_ratios_end_slightly_off(
+    tmp_path, temperature, steps, start, fixed, error
+):
+    """At 100 bar a fixed ratio ends 0.1 % too high, or 0.2 % too low if all main gases are fixed.
+
+    In the second case each ratio is low by the share of the gases that the chemistry forms.
+    """
+    solver, var, atm, para = _start(
+        tmp_path,
+        ini_mix='const_mix',
+        const_mix=start,
+        atm_type='isothermal',
+        Tiso=temperature,
+        Kzz_prof='const',
+        use_fix_sp_bot=fixed,
+        diff_esc=[],
+    )
+    for var.dt in steps:  # [s]
+        var.y = atm.n_0[:, None] * var.ymix
+        solver.solver(var, atm, para)
+    ratio = var.ymix[0, [spec_list.index(sp) for sp in fixed]]
+    np.testing.assert_allclose(ratio / list(fixed.values()) - 1.0, error, rtol=0.03)
+    assert var.ymix[0].sum() == pytest.approx(1.0, rel=1e-12)

@@ -1,12 +1,14 @@
-"""Unit tests for vulcan.vulcan: the checks on the climate coupling settings."""
+"""Unit tests for vulcan.vulcan: the checks on the settings before a run starts."""
 
 from __future__ import annotations
+
+import copy
 
 import pytest
 
 from vulcan import Config
 from vulcan.climate import ClimateUpdate
-from vulcan.vulcan import check_climate_config
+from vulcan.vulcan import check_climate_config, check_condensation_config, run_vulcan
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -51,3 +53,86 @@ def test_check_climate_config_refuses_settings_that_cannot_work(settings, with_h
     with pytest.raises(ValueError, match=match):
         check_climate_config(cfg, climate=_hook if with_hook else None)
     assert cfg.agni_call_frq == 0  # the check changes no setting
+
+
+FALLING = dict(use_settling=True, use_moldiff=False, non_gas_sp=['H2O_l_s'])
+CONDENSING = dict(use_condense=True, condense_sp=['H2O'], stop_conden_time=-1.0)
+
+
+@pytest.mark.parametrize(
+    'settings, match',
+    [
+        (FALLING, 'use_settling = True needs use_moldiff = True'),
+        (dict(CONDENSING, condense_sp=['S8'], use_relax=['S8']), "use_relax has 'S8'"),
+        (dict(CONDENSING, use_relax=['H2O_l_s']), "use_relax has 'H2O_l_s'"),
+        (dict(CONDENSING, use_relax=['H2O', 'NH3']), "use_relax has 'NH3'"),
+        (
+            dict(CONDENSING, use_relax=['H2O'], use_moldiff=False),
+            'use_relax needs use_moldiff = True',
+        ),
+        (
+            dict(CONDENSING, fix_species=['H2O', 'CO'], fix_species_from_coldtrap_lev=True),
+            "fix_species has 'CO'",
+        ),
+    ],
+    ids=[
+        'settling-without-diffusion',
+        'relaxed-S8',
+        'relaxed-ice',
+        'relaxed-without-saturation',
+        'relaxed-without-diffusion',
+        'fixed-without-saturation',
+    ],
+)
+def test_a_run_with_unusable_condensation_settings_keeps_the_old_output(
+    tmp_path, monkeypatch, settings, match
+):
+    """The refusal names the setting and comes before the network and the old results change."""
+    monkeypatch.setattr('vulcan.vulcan.make_all', lambda cfg: pytest.fail('network was made'))
+    cfg = Config()
+    cfg.output_dir, cfg.plot_dir = f'{tmp_path}/', f'{tmp_path}/plot/'
+    for key, val in settings.items():
+        setattr(cfg, key, val)
+    old = tmp_path / 'old.vul'
+    old.write_text('result')
+    with pytest.raises(ValueError, match=match):
+        run_vulcan(cfg)
+    assert old.read_text() == 'result'
+
+
+@pytest.mark.parametrize(
+    'settings',
+    [
+        {},
+        dict(FALLING, use_moldiff=True),
+        dict(FALLING, use_settling=False),
+        dict(FALLING, non_gas_sp=[]),
+        dict(use_relax=['S8'], fix_species=['CO'], fix_species_from_coldtrap_lev=True),
+        dict(CONDENSING, condense_sp=['H2O', 'NH3'], use_relax=['H2O', 'NH3']),
+        dict(CONDENSING, fix_species=['CO'], use_moldiff=False),
+        dict(
+            CONDENSING,
+            non_gas_sp=['H2O_l_s'],
+            fix_species=['H2O', 'H2O_l_s'],
+            fix_species_from_coldtrap_lev=True,
+        ),
+    ],
+    ids=[
+        'defaults',
+        'settling-with-diffusion',
+        'no-settling',
+        'no-particles',
+        'no-condensation',
+        'relaxed-gases',
+        'whole-column',
+        'gas-and-its-condensate',
+    ],
+)
+def test_condensation_settings_that_can_work_are_accepted(settings):
+    """Only a combination that cannot work is refused, and the check changes no setting."""
+    cfg = Config()
+    for key, val in settings.items():
+        setattr(cfg, key, val)
+    before = copy.deepcopy(vars(cfg))
+    assert check_condensation_config(cfg) is None
+    assert vars(cfg) == before
