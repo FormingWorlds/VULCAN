@@ -15,10 +15,13 @@ of the broader PROTEUS architecture can be found
 
 !!! info "When the chemistry runs"
     With `atmos_chem.mode = 'offline'`, PROTEUS runs VULCAN after the evolution. With the default, `'none'`,
-    run it with the command `proteus offchem`. `atmos_chem.times` selects the snapshots: `'end'` (the default), `'all'`,
-    a list of times in years, or a table of values that a column of the helpfile must reach. PROTEUS finds the
-    rows of the helpfile that reach a time or a value and takes the latest snapshot at or before each row. It runs each snapshot
-    once, in the order of time. It leaves out a snapshot without an atmosphere, and one with a surface pressure below
+    run it with the command `proteus offchem`. Set `atmos_chem.times` to `'end'` (the default), `'all'`,
+    a list of times in years or a table of target values for helpfile columns.
+    For each time in a list, PROTEUS selects the first row at or after that time.
+    For a table, it selects each row where a column reaches or crosses a target in either direction.
+    Add `end = true` to the table to include the final state.
+    PROTEUS takes the latest snapshot at or before each selected row. It runs each snapshot once, in time order.
+    It leaves out a snapshot without an atmosphere, and one with a surface pressure below
     `psurf_thresh` of AGNI.
     A run that fails stops the sequence, and the results before it stay.
 
