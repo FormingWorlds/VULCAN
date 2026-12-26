@@ -2270,8 +2270,12 @@ def test_the_cold_trap_comes_from_the_mixing_ratio_of_the_step(
     op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, build_atm.Atm(cfg))
     assert atm.conden_min_lev == {'H2O': 6}
     np.testing.assert_array_equal(np.flatnonzero(~atm.conden_status), [5])
+    # the mixing ratios belong to the densities of the end, also for the ice
+    np.testing.assert_allclose(var.y[:, atm.gas_indx].sum(axis=1), atm.n_0, rtol=1e-12)
+    np.testing.assert_allclose(var.ymix, var.y / atm.n_0[:, None], rtol=1e-12)
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('relaxed', [[], ['H2O'], ['NH3'], ['H2O', 'NH3']])
 @pytest.mark.parametrize(
     'reaction, mass',
@@ -2293,19 +2297,72 @@ def test_particles_grow_by_the_formula_unless_their_gas_is_relaxed(
     sp, condensate = reaction.split(' -> ')
     monkeypatch.setattr(op, 'species', [sp if n == gas else x for n, x in enumerate(spec_list)])
     cfg.condense_sp, cfg.use_relax = [sp], relaxed
-    var.conden_re_list, var.Rf[1] = [1], reaction
-    atm.rho_p, atm.r_p = {condensate: 1.0}, {condensate: 1e-3}
+    var.conden_re_list, var.Rf[1] = [1], reaction.replace(' -> ', '  ->\t')
+    atm.rho_p, atm.r_p = {condensate: 1.8}, {condensate: 1e-3}
     var.y[:, gas] = 1e-3 * atm.n_0
     saturated = 1e-3 * atm.n_0 * np.where(np.arange(NZ) < 4, 0.5, 2.0)  # [cm-3]
     atm.sat_p[sp] = saturated * kb * atm.Tco
     integ.conden(var, atm)
     diffusion = np.append(atm.Dzz[0, gas], atm.Dzz[:, gas])
-    growth = diffusion * mass / Navo / 1e-3**2 * (var.y[:, gas] - saturated)
+    growth = diffusion * mass / Navo / (1.8 * 1e-3**2) * (var.y[:, gas] - saturated)
     if sp in relaxed:
         growth[:] = 0.0
     np.testing.assert_allclose(var.k[1], np.maximum(growth, 0.0), rtol=1e-9)
     np.testing.assert_allclose(var.k[2], np.maximum(-growth, 0.0), rtol=1e-9)
+    kept = var.k[1].copy()
+    cfg.remove_list = [2]
+    integ.conden(var, atm)
+    assert np.all(var.k[2] == 0) and np.array_equal(var.k[1], kept)
     assert build_atm.compo['mass'][build_atm.compo_row.index(condensate)] == pytest.approx(mass)
+
+
+@pytest.mark.parametrize(
+    'settings, match',
+    [
+        (dict(condense_sp=['H2O', 'NH3']), "condense_sp has 'NH3'"),
+        (dict(r_p={}), "r_p of 'H2O_l_s'"),
+        (dict(rho_p={'H2O_l_s': 0.0}), "rho_p of 'H2O_l_s'"),
+        (dict(r_p={'H2O_l_s': np.nan}), "r_p of 'H2O_l_s'"),
+        (dict(rho_p={'H2O_l_s': True}), "rho_p of 'H2O_l_s'"),
+        (dict(condense_sp=[], use_settling=True, r_p={}), "r_p of 'H2O_l_s'"),
+        (dict(condense_sp=[], r_p={}), None),
+        (dict(use_condense=False, condense_sp=['NH3']), None),
+        ({}, None),
+    ],
+)
+def test_a_condensate_needs_a_size_and_a_density(state, settings, match):
+    """A gas outside the network or a particle without data stops the run with its name."""
+    cfg, var, *_ = _climate_setup(state)
+    cfg.use_condense, cfg.condense_sp, cfg.non_gas_sp = True, ['H2O'], ['H2O_l_s']
+    cfg.r_p, cfg.rho_p = {'H2O_l_s': 1e-3}, {'H2O_l_s': 1.0}
+    var.conden_re_list, var.Rf[1] = [1], 'H2O -> H2O_l_s'
+    for key, value in settings.items():
+        setattr(cfg, key, value)
+    if match is None:
+        assert op.check_condensates(cfg, var) is None
+    else:
+        with pytest.raises(ValueError, match=match):
+            op.check_condensates(cfg, var)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('case', ['condensing', 'not started', 'fixed'])
+def test_the_step_after_a_climate_update_has_its_condensation_rates(state, monkeypatch, case):
+    """In gas heated above the critical temperature of water nothing condenses in the next step."""
+    cfg, var, atm, para, integ, make_atm = _climate_setup(state)
+    monkeypatch.setattr(op.Integration, '_refresh_rates', lambda *_: None)
+    monkeypatch.setattr(build_atm.Atm, 'mol_diff', lambda self, atm: None)
+    cfg.use_condense, cfg.condense_sp, cfg.start_conden_time = True, ['H2O'], 5.0
+    var.t, para.fix_species_start = 4.0 if case == 'not started' else 5.0, case == 'fixed'
+    var.conden_re_list, var.Rf[1] = [1], 'H2O -> H2O_l_s'
+    atm.rho_p, atm.r_p = {'H2O_l_s': 1.0}, {'H2O_l_s': 1e-3}
+    var.k[1], var.k[2] = np.full(NZ, 3.0), np.zeros(NZ)
+    integ.update_climate(_isothermal_scaled(700.0 / atm.Tco.min()), var, atm, para, make_atm)
+    assert np.all(atm.Tco > 647.1)
+    if case == 'condensing':
+        assert np.all(var.k[1] == 0) and np.all(var.k[2] > 0)
+    else:
+        assert np.all(var.k[1] == 3.0) and np.all(var.k[2] == 0)
 
 
 @pytest.mark.physics_invariant

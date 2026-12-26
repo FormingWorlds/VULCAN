@@ -7,19 +7,15 @@ import math
 
 import pytest
 
-pytest.importorskip('hypothesis')
-from hypothesis import given  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
-
-from vulcan import Config, run_vulcan  # noqa: E402
-from vulcan.climate import ClimateUpdate  # noqa: E402
-from vulcan.vulcan import check_climate_config, check_condensation_config  # noqa: E402
+from vulcan import Config, run_vulcan
+from vulcan.climate import ClimateUpdate
+from vulcan.vulcan import check_climate_config, check_condensation_config
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 
-@pytest.mark.parametrize('name', ['rtol', 'loss_eps'])
-def test_step_tolerances_are_checked_before_the_network(name):
+@pytest.mark.parametrize('name', ['rtol', 'loss_eps', 'humidity'])
+def test_step_tolerances_and_the_humidity_are_checked_before_the_network(name):
     """Only finite positive numbers can reach network generation."""
     hypothesis = pytest.importorskip('hypothesis')
     from hypothesis import strategies as st

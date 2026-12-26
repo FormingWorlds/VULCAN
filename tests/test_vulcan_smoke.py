@@ -89,15 +89,23 @@ def test_a_run_holds_the_water_of_a_cloud(tmp_path, caplog):
     assert 'Water held in 2 layers' in caplog.text
 
 
-def test_a_cloud_that_cannot_be_held_keeps_the_old_results(tmp_path):
-    """The run stops for a cloud outside the column before it empties the output folder."""
+@pytest.mark.parametrize(
+    'settings, match',
+    [
+        (dict(hold_water_clouds=[(1e14, 1e13)]), 'covers no layer'),
+        (dict(use_condense=True, condense_sp=['S8']), "condense_sp has 'S8'"),
+    ],
+)
+def test_an_impossible_cloud_or_condensate_keeps_the_old_results(tmp_path, settings, match):
+    """A cloud outside the column or a gas outside the network stops the run before the output."""
     cfg = Config()
     cfg.nz = 10
     cfg.output_dir, cfg.plot_dir = f'{tmp_path}/', f'{tmp_path}/plot/'
     cfg.plot_TP = False
-    cfg.hold_water_clouds = [(1e14, 1e13)]
+    for key, value in settings.items():
+        setattr(cfg, key, value)
     old = tmp_path / 'old.vul'
     old.write_text('result')
-    with pytest.raises(ValueError, match='covers no layer'):
+    with pytest.raises(ValueError, match=match):
         run_vulcan(cfg, make_network=False)
     assert old.read_text() == 'result'

@@ -331,6 +331,20 @@ def test_forward_rate_reaches_both_density_limits(tmp_path):
         np.testing.assert_allclose(stored.k[i], expected, rtol=1e-5)
 
 
+@pytest.mark.physics_invariant
+def test_each_molar_mass_is_the_sum_of_its_atoms():
+    """Masses of the elements [g/mol] from IUPAC; the table rounds O to 16.0 in many rows."""
+    header, *rows = (THERMO / 'all_compose.txt').read_text().splitlines()
+    mass = dict(H=1.008, O=15.999, C=12.011, He=4.0026, N=14.007, S=32.06, P=30.974, Na=22.990)
+    mass |= dict(K=39.098, Si=28.085, Fe=55.845, Ar=39.948, Ti=47.867, V=50.942, Mg=24.305)
+    mass |= dict(Ca=40.078, e=0.0)
+    elements = header.split()[1:-1]
+    assert len(rows) > 200 and set(elements) == set(mass)
+    for name, *atoms, total in (row.split() for row in rows):
+        expected = sum(int(n) * mass[el] for n, el in zip(atoms, elements, strict=True))
+        assert float(total) == pytest.approx(expected, abs=0.02), name
+
+
 def _gibbs_over_rt(species, temperature):
     """G / (R T) of a species from the coefficients of its NASA-9 file, temperature in K."""
     a = np.loadtxt(THERMO / 'NASA9' / f'{species}.txt').ravel()

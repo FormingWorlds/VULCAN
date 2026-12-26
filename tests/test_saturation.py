@@ -8,42 +8,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-pytest.importorskip('hypothesis')
-from hypothesis import given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
-
-from vulcan import Config, build_atm, op, store  # noqa: E402
-from vulcan.chem_funs import spec_list  # noqa: E402
-from vulcan.phy_const import kb  # noqa: E402
+from vulcan import Config, build_atm, op, store
+from vulcan.chem_funs import spec_list
+from vulcan.phy_const import Navo, kb
+from vulcan.saturation import supersaturation
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 LAST = {'H2O': 647.096, 'NH3': 405.56, 'H2S': 373.1, 'S2': 1313.0, 'S8': 717.15}  # [K]
-# `get_Psat` of AGNI, commit a0647c83, at temperatures [K] between those of the tables [Pa]
-AGNI = {
-    'H2O': {
-        101.23: 3.108927e-14,
-        163.37: 1.697006e-04,
-        241.77: 3.290066e01,
-        273.18: 6.124748e02,
-    }
-    | {331.41: 1.839514e04, 412.68: 3.567514e05, 547.29: 5.868255e06, 640.73: 2.044354e07}
-    | {646.97: 2.203037e07},
-    'NH3': {101.23: 8.950389e-05, 163.37: 1.372841e02, 195.53: 6.074430e03, 241.77: 1.115624e05}
-    | {331.41: 2.505175e06, 400.12: 1.032363e07, 405.49: 1.135087e07},
-    'H2S': {101.23: 8.758152e-02, 126.37: 1.792619e01, 163.37: 2.725234e03, 187.84: 2.348214e04}
-    | {241.77: 3.614904e05, 331.41: 4.206435e06, 373.06: 8.993682e06},
-    'S2': {
-        241.77: 3.120096e-17,
-        331.41: 3.038951e-08,
-        412.68: 1.807161e-03,
-        547.29: 7.631904e00,
-    }
-    | {717.33: 3.281641e03, 803.61: 2.382560e04, 1111.70: 1.864312e06, 1262.40: 6.679316e06}
-    | {1288.30: 8.440287e07},
-    'S8': {241.77: 3.086036e-08, 331.41: 1.669713e-02, 412.68: 1.852909e01, 547.29: 1.620949e03}
-    | {640.73: 1.199110e04, 717.08: 4.176842e04},
-}
+DATA = Path(__file__).parent / 'validation' / 'data'
+TABLES = Path(build_atm.__file__).parents[2] / 'thermo' / 'saturation'
 
 
 def _saturation(gas, temperature):
@@ -105,35 +79,112 @@ def test_water_has_the_saturation_pressure_of_the_standard(validation_plot):
     validation_plot(figure, 'saturation_water')
 
 
-@pytest.mark.reference_pinned
-@pytest.mark.parametrize('gas', AGNI)
-def test_the_tables_have_the_pressures_of_agni(gas):
-    """Between the rows of the table the pressure is that of `get_Psat` within 0.1 %."""
-    temperature, known = np.array(list(AGNI[gas].items())).T
-    np.testing.assert_allclose(_saturation(gas, temperature), known, rtol=1e-3)
-    assert _saturation(gas, [LAST[gas], LAST[gas] + 0.01])[0] < np.inf
+def _rows(gas):
+    """Temperature [K] and saturation pressure [Pa] in the rows of a table."""
+    temperature, log10_p, _ = np.loadtxt(TABLES / f'{gas}.csv', delimiter=',', skiprows=6).T
+    return temperature, 10**log10_p
 
 
 @pytest.mark.physics_invariant
-@settings(deadline=None, max_examples=100)
-@given(
-    gas=st.sampled_from(sorted(LAST)),
-    temperature=st.lists(st.floats(20.0, 1e4), min_size=2, max_size=20),
-)
-def test_the_pressure_rises_until_no_condensate_is_left(gas, temperature):
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize('gas', LAST)
+def test_the_tables_have_the_pressures_of_agni(gas):
+    """At 200 temperatures between the rows the pressure is that of `get_Psat` within 0.1 %.
+
+    `tools/saturation_tables.jl` writes them, half of them near the bends of the curve.
+    """
+    lines = [x.split(',') for x in (DATA / 'agni_saturation.csv').read_text().splitlines()[2:]]
+    temperature, known = np.array([x[1:] for x in lines if x[0] == gas], dtype=float).T
+    assert temperature.size == 200
+    np.testing.assert_allclose(_saturation(gas, temperature), known, rtol=1e-3)
+    assert np.isfinite(_saturation(gas, [LAST[gas]]))
+    assert np.isposinf(_saturation(gas, [np.nextafter(LAST[gas], np.inf)]))
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gas', LAST)
+def test_the_heat_of_evaporation_is_constant_between_two_rows(gas):
+    """ln p is linear in 1/T, also in gas colder than the first row."""
+    temperature, pressure = _rows(gas)
+    middle = 2 / (1 / temperature[1:] + 1 / temperature[:-1])
+    expected = np.sqrt(pressure[1:] * pressure[:-1])
+    np.testing.assert_allclose(_saturation(gas, middle), expected, rtol=1e-9)
+    slope = np.log(pressure[1] / pressure[0]) / (1 / temperature[0] - 1 / temperature[1])
+    cold = pressure[0] * np.exp(slope * (1 / 100 - 1 / 80))
+    np.testing.assert_allclose(_saturation(gas, [80.0]), cold, rtol=1e-9)
+    if gas.startswith('S'):
+        assert cold == pytest.approx(1e-20, rel=1e-6)  # the lowest pressure of AGNI [Pa]
+    else:
+        assert cold < 0.01 * pressure[0]
+
+
+def test_the_pressure_rises_until_no_condensate_is_left():
     """It is above 0 and never falls with temperature; without a condensate it is infinite."""
-    temperature = np.sort(temperature)
-    pressure = _saturation(gas, temperature)
-    np.testing.assert_array_equal(np.isinf(pressure), temperature > LAST[gas])
-    finite = pressure[np.isfinite(pressure)]
-    assert np.all(finite > 0) and np.all(np.diff(finite) >= 0)
+    hypothesis = pytest.importorskip('hypothesis')
+    from hypothesis import strategies as st
+
+    @hypothesis.settings(deadline=None, max_examples=100)
+    @hypothesis.given(
+        gas=st.sampled_from(sorted(LAST)),
+        temperature=st.lists(st.floats(20.0, 1e4), min_size=2, max_size=20),
+    )
+    def check(gas, temperature):
+        """Check a list of temperatures [K]."""
+        temperature = np.sort(temperature)
+        pressure = _saturation(gas, temperature)
+        cold = temperature <= LAST[gas]
+        assert np.all(np.isposinf(pressure[~cold])) and np.all(np.isfinite(pressure[cold]))
+        assert np.all(pressure > 0) and np.all(np.diff(pressure[cold]) >= 0)
+
+    check()
+
+
+@pytest.mark.physics_invariant
+def test_graphite_has_the_pressure_of_its_heat_data():
+    """ln p = (G_graphite - G_C) / (R T) from the NASA polynomials, within 9 % up to 3500 K."""
+
+    def gibbs(species, t):
+        """G / (R T), Eqs. 4 and 5 of McBride et al. (2002), NASA/TP-2002-211556."""
+        a = np.loadtxt(TABLES.parent / 'NASA9' / f'{species}.txt').ravel()
+        a, n = a[:10] if t < 1000 else a[10:20], np.arange(1, 5)
+        h = (
+            -a[0] / t**2
+            + (a[1] * np.log(t) + a[8]) / t
+            + a[2]
+            + np.sum(a[3:7] * t**n / (n + 1))
+        )
+        s = -a[0] / t**2 / 2 - a[1] / t + a[2] * np.log(t) + np.sum(a[3:7] * t**n / n) + a[9]
+        return h - s
+
+    temperature = [500.0, 1000.0, 1500.0, 2000.0, 2500.0, 3000.0, 3500.0]
+    known = [1e5 * np.exp(gibbs('C_graphite', t) - gibbs('C', t)) for t in temperature]  # [Pa]
+    np.testing.assert_allclose(_saturation('C', temperature), known, rtol=0.09)
+
+
+def test_a_gas_without_a_curve_is_refused():
+    """The error names the gas, not a file."""
+    with pytest.raises(OSError, match='No saturation data for S4'):
+        _saturation('S4', [300.0])
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('humidity', [1.0, 0.25])
+def test_evaporation_has_no_jump_where_the_curve_ends(humidity):
+    """Into empty gas a particle evaporates as fast just below the last temperature as above it.
+
+    The driving density is humidity * p / (k T), with 220.64 bar at 647.096 K for water.
+    """
+    temperature = np.array([647.096, 647.097, 1294.0])
+    limit = 10 * _saturation('H2O', temperature)  # [dyn cm-2]
+    rate = supersaturation('H2O', np.zeros(3), limit, temperature, humidity)
+    expected = -humidity * 220.64e6 / (kb * temperature)
+    np.testing.assert_allclose(rate, expected, rtol=1e-4)
 
 
 @pytest.mark.parametrize('gas', LAST)
 def test_a_table_names_its_source_and_is_intact(gas):
     """The header has the commit of AGNI, and the checksum of the rows that follow."""
-    folder = Path(build_atm.__file__).parents[2] / 'thermo' / 'saturation'
-    header, rows = (folder / f'{gas}.csv').read_text().split('T [K],log10(p [Pa]),L [J/kg]\n')
+    header, rows = (TABLES / f'{gas}.csv').read_text().split('T [K],log10(p [Pa]),L [J/kg]\n')
     assert 'commit a0647c8319b960175762ccb74e7b608fa03ed71d' in header
     assert hashlib.sha256(rows.encode()).hexdigest() in header
     assert float(rows.split(',')[0]) == 100
@@ -148,7 +199,7 @@ def steam(monkeypatch):
     """Function that starts a column of 90 % steam with its solver; helium stands for the ice."""
 
     def start(humidity, ice=0.0):
-        names = [{'He': 'H2O_l_s'}.get(sp, sp) for sp in spec_list]
+        names = ['H2O_l_s' if sp == 'He' else sp for sp in spec_list]
         for module in (op, build_atm):
             monkeypatch.setattr(module, 'species', names)
         cfg = Config()
@@ -163,7 +214,7 @@ def steam(monkeypatch):
         atm.M = atm.n_0 = atm.pco / (kb * atm.Tco)
         atm.Dzz[:] = 1.0  # [cm2 s-1]
         atm.gas_indx = [i for i, sp in enumerate(names) if sp != 'H2O_l_s']
-        atm.r_p, atm.rho_p = {'H2O_l_s': 1e-3}, {'H2O_l_s': 1.0}
+        atm.r_p, atm.rho_p = {'H2O_l_s': 1e-3}, {'H2O_l_s': 0.8}
         make_atm.sp_sat(atm)
         var = build_atm.InitialAbun(cfg).ini_y(var, atm)
         integ = op.Integration(op.Ros2(cfg), None, cfg)
@@ -181,9 +232,8 @@ def test_steam_without_a_liquid_loses_nothing(steam, humidity):
     saturation too, also when `humidity` halves the limit.
     """
     var, atm, integ, water, ice = steam(humidity)
-    start = var.ymix.copy()
-    np.testing.assert_allclose(start[:5, water], 0.9, rtol=1e-12)
-    assert start[5, water] < 1e-3
+    np.testing.assert_allclose(var.ymix[:5, water], 0.9, rtol=1e-12)
+    assert var.ymix[5, water] < 1e-3
     assert np.all(np.isinf(atm.sat_mix['H2O'][:4]))
     assert atm.conden_min_lev == {'H2O': 5}
 
@@ -193,6 +243,10 @@ def test_steam_without_a_liquid_loses_nothing(steam, humidity):
     integ.conden(var, atm)
     assert np.all(var.k[1][:5] == 0) and var.k[1][5] > 0
     assert np.all(var.k[2][:5] > 0) and var.k[2][5] == 0
+    # D m / (rho r^2) times the density at the critical pressure, 220.64 bar
+    growth = 1.0 * 18.016 / Navo / (0.8 * 1e-3**2)  # [cm3 s-1]
+    critical = humidity * 220.64e6 / (kb * HOT[:4])  # [cm-3]
+    np.testing.assert_allclose(var.k[2][:4], growth * critical, rtol=1e-4)
 
     var.dt = 1e12
     integ.h2o_conden_evap_relax(var, atm)
@@ -204,8 +258,27 @@ def test_steam_without_a_liquid_loses_nothing(steam, humidity):
 def test_a_condensate_evaporates_in_gas_that_is_too_hot_for_it(steam):
     """All of it becomes steam, and each layer keeps its water."""
     var, atm, integ, water, ice = steam(1.0, ice=1e-3)
-    both, var.dt = var.ymix[:, [water, ice]].sum(axis=1), 1e12
+    both, var.dt = var.y[:, [water, ice]].sum(axis=1), 1e12
     assert np.all(var.ymix[:, ice] > 9e-4)
     integ.h2o_conden_evap_relax(var, atm)
     np.testing.assert_allclose(var.ymix[:5, ice], 0, atol=1e-12)
-    np.testing.assert_allclose(var.ymix[:, [water, ice]].sum(axis=1), both, rtol=1e-10)
+    np.testing.assert_allclose(var.y[:, [water, ice]].sum(axis=1), both, rtol=1e-10)
+
+
+@pytest.mark.physics_invariant
+def test_the_evaporation_by_relaxation_takes_its_time(steam):
+    """In 1 step of the time tau = 1 / (D m / (rho r^2) n_c) half of a larger condensate is left.
+
+    n_c is the density at the critical pressure; the step is implicit, x -> x - s a / (1 + a) with
+    a = dt / tau and the mixing ratio s = n_c / n_0.
+    """
+    var, atm, integ, water, ice = steam(1.0, ice=0.05)
+    before = var.ymix[:4, ice].copy()
+    critical = 220.64e6 / (kb * HOT[:4])  # [cm-3]
+    tau = 0.8 * 1e-3**2 * Navo / 18.016 / critical  # [s]
+    var.dt = 0.1 * tau[0]
+    integ.h2o_conden_evap_relax(var, atm)
+    a = var.dt / tau
+    expected = before - critical / atm.n_0[:4] * a / (1 + a)
+    np.testing.assert_allclose(var.ymix[:4, ice], expected, rtol=1e-3)
+    assert np.all(var.ymix[:4, ice] < 0.8 * before) and np.all(var.ymix[:4, ice] > 0)
