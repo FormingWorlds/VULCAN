@@ -1212,6 +1212,16 @@ def test_the_humidity_sets_where_water_is_saturated(mixed_state):
     assert _condensing_step(mixed_state, [], humidity=0.25) < 0.01 * counted
 
 
+def test_the_error_of_a_gas_counts_in_all_layers_before_it_condenses(mixed_state):
+    """Before `start_conden_time` nothing brings a saturated layer back to its limit."""
+    start = mixed_state[1].t
+    every, none = (_condensing_step(mixed_state, c) for c in ([], range(NZ)))
+    for later, expected in ((0.0, none), (1.0, every)):
+        delta = _condensing_step(mixed_state, range(NZ), start_conden_time=start + later)
+        assert delta == pytest.approx(expected, rel=1e-9)
+    assert every > 100 * none
+
+
 @pytest.mark.parametrize('trap', [0, 4, NZ - 1, NZ])
 def test_the_error_of_a_held_gas_counts_where_it_is_free(mixed_state, trap):
     """A gas held below its cold trap has an error in the layers above, saturated or not.
