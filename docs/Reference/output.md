@@ -68,7 +68,7 @@ the atmosphere** (highest pressure).
 | `species` | species | | Species names (strings). |
 | `molecular_mass` | species | g mol-1 | Molar mass of each species. |
 | `N_gas` | layer, species | cm-3 | Final number densities. |
-| `x_gas` | layer, species | 1 | Final volume mixing ratios. |
+| `x_gas` | layer, species | 1 | Final volume mixing ratios. For a particle: the molecules in it relative to the molecules of the gas at the end of the run. |
 | `N_gas_ini` | layer, species | cm-3 | Initial number densities. |
 
 ### Reactions

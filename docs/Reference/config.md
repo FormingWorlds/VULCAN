@@ -142,15 +142,15 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `use_condense` | `False` | Enable condensation/evaporation. |
+| `use_condense` | `False` | Enable condensation and evaporation. Each particle that forms needs `r_p` and `rho_p`. Without `use_moldiff = True` no particle grows or evaporates. |
 | `use_settling` | `False` | Enable gravitational particle settling. With a species in `non_gas_sp`, a run without `use_moldiff = True` is refused. |
 | `use_ini_cold_trap` | `False` | Lower the start composition of each species in `condense_sp` to its saturation mixing ratio, and give the layers above the cold trap the value of the trap. Needs `use_condense = True`. Not used with `ini_mix = 'table'` or `'vulcan_ini'`. |
 | `use_relax` | `[]` | Species that condense by relaxation in place of the growth rate: `'H2O'`, `'NH3'`, each also in `condense_sp`. Any other name is refused. Needs `use_condense = True` and `use_moldiff = True`. |
-| `condense_sp` | `[]` | Species allowed to condense (e.g. `'H2O'`, `'NH3'`, `'S2'`, `'S8'`). |
+| `condense_sp` | `[]` | Species allowed to condense (e.g. `'H2O'`, `'NH3'`, `'S2'`, `'S8'`). Each must be in the network and have a [saturation pressure](../Explanations/condensation.md#saturation-vapor-pressures). |
 | `non_gas_sp` | `[]` | Condensate (non-gaseous) species, excluded from gas-phase mixing ratios. |
-| `r_p` | `{'H2O_l_s': 5e-3}` | Particle radius (cm) per condensate. |
-| `rho_p` | `{'H2O_l_s': 1}` | Particle density (g cm$^{-3}$) per condensate. |
-| `humidity` | `1.0` | Relative-humidity multiplier on the H$_2$O saturation. |
+| `r_p` | `{'H2O_l_s': 5e-3}` | Particle radius (cm) per condensate; finite and positive. |
+| `rho_p` | `{'H2O_l_s': 1}` | Particle density (g cm$^{-3}$) per condensate; finite and positive. |
+| `humidity` | `1.0` | Fraction of the saturation pressure at which H$_2$O condenses; finite and positive. |
 | `hold_water_clouds` | `[]` | Clouds whose water a climate model rained out: one pair of pressures (base, cold trap) for each cloud in dyn cm$^{-2}$, base first. The layers whose centre lies between them keep the water of the start, see the [limits](../Explanations/held_water.md#limits). Not possible with a climate update, with a vertical wind (`use_vz` with `vz_prof = 'file'` or a nonzero `const_vz`), with `use_vm_mol`, with H$_2$O in `non_gas_sp`, or, with `use_condense = True`, with H$_2$O in `condense_sp` or a non-empty `use_relax` or `fix_species`. |
 | `start_conden_time`, `stop_conden_time` | `0.0`, `1e5` | Simulation times (s) bracketing the condensation/fixing phase. |
 | `fix_species` | `[]` | Condensable species to hold fixed once `stop_conden_time` is reached. |

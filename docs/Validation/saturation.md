@@ -10,7 +10,7 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 **What it tests.** The test compares the pressure in VULCAN at 7 temperatures from 200 to 640 K with the standard, and at 400 temperatures from 190 to 647 K the largest difference. It must stay below 0.5 %.
 
-**How we know the right answer.** The reference is the equation of state of water that the steam-table association IAPWS adopted (Wagner & Pruss (2002)[^cite-wagner2002]). Its authors give 2 short equations for the saturation pressure, Eq. 2.5 for the liquid and Eq. 2.21 for ice. The test calculates them, and VULCAN interpolates its table. So the case finds an error of the unit, of the table and of the interpolation.
+**How we know the right answer.** The reference is the equation of state of water that the International Association for the Properties of Water and Steam (IAPWS) adopted (Wagner & Pruss (2002)[^cite-wagner2002]). Its authors give 2 short equations for the saturation pressure, Eq. 2.5 for the liquid and Eq. 2.21 for ice. The test calculates them, and VULCAN interpolates its table. So the case finds an error of the unit, of the table and of the interpolation.
 
 **Why it matters.** The water that stays above a cloud follows the saturation pressure at the cloud. This water absorbs heat and light, and its hydrogen can escape.
 
@@ -25,7 +25,7 @@ A gas condenses where its partial pressure is above its saturation pressure, the
     - Test id: `tests/test_saturation.py::test_water_has_the_saturation_pressure_of_the_standard`
     - Command: `pytest tests/test_saturation.py::test_water_has_the_saturation_pressure_of_the_standard` (add `--validation-plots` to write the plot pair)
     - Related tests:
-        - `tests/test_saturation.py::test_the_tables_have_the_pressures_of_agni`: H$_2$O, NH$_3$, H$_2$S, S$_2$ and S$_8$ between the rows of the tables, to 0.1 %
+        - `tests/test_saturation.py::test_the_tables_have_the_pressures_of_agni`: H$_2$O, NH$_3$, H$_2$S, S$_2$ and S$_8$ against AGNI at 200 temperatures between the rows of the tables, to 0.1 %
         - `tests/test_agni_run.py::test_the_saturation_tables_hold_the_values_of_agni`: the same 5 gases against AGNI itself, each night, to 0.1 %
         - `tests/test_saturation.py::test_steam_without_a_liquid_loses_nothing`: steam at 800, 1,048, 2,000 and 3,000 K keeps all its water
 
@@ -39,8 +39,8 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 **Why it matters.** In a run that starts with a [cold trap](../Explanations/condensation.md#h2s-at-the-start-of-a-run), the saturated layer with the smallest ratio of the saturation pressure to the gas pressure sets how much H$_2$S the atmosphere above it holds.
 
-![Saturation pressure of H2S against the temperature: the law in VULCAN, the values of NIST, the ice values of Wu et al. and the curve without the factor of 10](../assets/validation/saturation_h2s.svg#only-light){ width="80%" }
-![Saturation pressure of H2S against the temperature: the law in VULCAN, the values of NIST, the ice values of Wu et al. and the curve without the factor of 10](../assets/validation/saturation_h2s_dark.svg#only-dark){ width="80%" }
+![Saturation pressure of H2S against the temperature: the curve in VULCAN, the values of NIST, the ice values of Wu et al. and the curve without the factor of 10](../assets/validation/saturation_h2s.svg#only-light){ width="80%" }
+![Saturation pressure of H2S against the temperature: the curve in VULCAN, the values of NIST, the ice values of Wu et al. and the curve without the factor of 10](../assets/validation/saturation_h2s_dark.svg#only-dark){ width="80%" }
 
 **How to read the plot.** The horizontal axis is the temperature in K, the vertical axis the saturation pressure in bar on a logarithmic scale. The solid line is VULCAN. The circles are the values of the NIST Chemistry WebBook, the squares the triple point and the boiling point, and the triangles the ice; the test asserts all of them. A pass means that they lie on the solid line. The dotted line is the same curve without the factor of 10 from Pa to dyn/cm$^2$.
 
@@ -54,20 +54,20 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 ## A cold steam column has the water of AGNI
 
-**Why this check exists.** AGNI and VULCAN both decide how much water a cloud leaves in the gas, but in different ways. AGNI removes all water above saturation at once. VULCAN lets drops grow, fall and evaporate while the gas mixes, step after step. In a PROTEUS run both see the same atmosphere, so they must agree.
+**Why this check exists.** AGNI and VULCAN both decide how much water a cloud leaves in the gas, but in different ways. AGNI removes all water above saturation at once. VULCAN lets drops grow, fall and evaporate while the gas mixes, step by step. In a PROTEUS run both see the same atmosphere, so they must agree.
 
-**What it tests.** A column starts at 200 bar and 600 K with 50 % steam in H$_2$. It cools upwards along an adiabat to 200 K and stays at this temperature up to 0.1 bar. A cloud forms from 133 bar up to 0.8 bar. We run VULCAN with its growth and fall of drops until the column is steady. The water must be equal to that of AGNI within 5 % in each of the 38 layers. Above the cloud the run starts with 2 times this water, so it has to find the value.
+**What it tests.** A column starts at 200 bar and 600 K with 50 % steam in H$_2$. Its temperature is a power law of the pressure: it falls upwards to 200 K and stays there up to 0.1 bar. A cloud forms from 133 bar up to 0.8 bar. We run VULCAN until the column is steady. The drops relax to saturation (`use_relax`) and fall. The water must be equal to that of AGNI within 5 % in each of the 38 layers. Above the cloud the run starts with 2 times this water, so it has to find the value.
 
 **How we know the right answer.** The reference is the output of AGNI itself, commit `a0647c83`. In the cloud its gas is at saturation. Above the cloud nothing condenses, so the gas keeps the smallest value below it.
 
-**Why it matters.** The coldest layer lets through 2.1 ppm of water, from 50 % at the bottom. This small rest sets how much water the light can split above the cloud, and how much hydrogen can escape.
+**Why it matters.** The coldest layer lets through 2.1 ppm of water (2.1 molecules in 10$^6$), from 50 % at the bottom. This small rest sets how much water the light can split above the cloud, and how much hydrogen can escape.
 
 ![Water in a cold steam column in AGNI and in VULCAN, and the difference in each layer](../assets/validation/cold_steam_water.svg#only-light){ width="80%" }
 ![Water in a cold steam column in AGNI and in VULCAN, and the difference in each layer](../assets/validation/cold_steam_water_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The vertical axis is the pressure in bar, with the bottom of the column at the bottom. The left panel shows the mixing ratio of water: the line is AGNI, the circles are VULCAN, and the dotted line is the start of VULCAN above the cloud. The right panel shows the difference in percent. A pass means that the line stays between the dashed lines at 5 %. The largest difference, 4.3 %, is at the base of the cloud, and VULCAN has 3.5 % more water above it.
+**How to read the plot.** The vertical axis is the pressure in bar, with the bottom of the column at the bottom. The left panel shows the mixing ratio of water: the line is AGNI, the circles are VULCAN, and the dotted line is the start of VULCAN above the cloud. The right panel shows the difference in percent. A pass means that the line stays between the dashed lines at 5 %. The largest difference, 4.4 %, is just below the cloud of VULCAN: mixing with the drier gas above lowers the water there. Above the cloud VULCAN has 3.5 % more water, because mixing lifts a few drops over the coldest layer, and they evaporate there.
 
-**Known limit.** The 2 codes agree only when the drops take up the vapour faster than the mixing brings it. The test therefore uses slow mixing ($K_{zz}$ = 10$^5$ cm$^2$ s$^{-1}$) and small drops (10 μm). With fast mixing or large drops the gas in VULCAN stays above saturation, which AGNI cannot show. The test also limits the step, see [when to distrust a result](../Explanations/time_steps.md#when-to-distrust-a-result).
+**Known limit.** The 2 codes agree only when the drops take up the vapour faster than the mixing brings it. The test therefore uses slow mixing (an eddy diffusion coefficient $K_{zz}$ of 10$^5$ cm$^2$ s$^{-1}$) and small drops (10 μm). With fast mixing or large drops the gas in VULCAN stays above saturation, which AGNI cannot show. The test also limits the step, see [when to distrust a result](../Explanations/time_steps.md#when-to-distrust-a-result).
 
 ??? info "Test details"
     - Reference: AGNI, commit `a0647c83`, `tests/validation/data/agni_cold_steam.csv`, written by `tools/cold_steam_agni.jl`

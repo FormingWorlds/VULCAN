@@ -17,6 +17,7 @@ nav:
 
   - Tutorials:
       - First run: Tutorials/first_run.md
+      - A water cloud: Tutorials/water_cloud.md
 
   - Explanations:
       - Model overview:
@@ -60,6 +61,7 @@ nav:
           - vulcan.agni: Reference/api/agni.md
           - vulcan.climate: Reference/api/climate.md
           - vulcan.water_hold: Reference/api/water_hold.md
+          - vulcan.saturation: Reference/api/saturation.md
           - vulcan.config: Reference/api/config.md
           - vulcan.paths: Reference/api/paths.md
           - vulcan.phy_const: Reference/api/phy_const.md

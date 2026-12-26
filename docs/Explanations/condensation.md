@@ -1,8 +1,9 @@
 # Condensation and rainout
 
-VULCAN treats condensation and evaporation through a particle growth rate, and lets the
-resulting particles fall under gravity (Section 2.6 of Tsai et al. (2021)[^cite-tsai2021]). For water that a climate model has
-already rained out, see [held water](held_water.md).
+Where a gas is colder than its saturation point, part of it turns into drops or ice. These particles fall and leave a drier gas above the cloud, and with less gas
+there, less of it is split by light. VULCAN computes the growth and evaporation of particles of a fixed size, and lets them fall (Section 2.6 of Tsai et al. (2021)[^cite-tsai2021]).
+
+The tutorial [a water cloud](../Tutorials/water_cloud.md) runs a column with condensation. For water that a climate model has already rained out, see [held water](held_water.md).
 
 ## Growth rate
 
@@ -18,11 +19,13 @@ $r_\text{p}$ the particle density and radius, and $n_A^\mathrm{sat}$ the saturat
 A negative value (when $n_A > n_A^\mathrm{sat}$) is condensation; a positive value
 (when $n_A < n_A^\mathrm{sat}$) is evaporation.
 
+The rates follow the gas and the temperature. VULCAN renews them after each step and after each update of a [climate model](proteus_coupling.md). They need the
+diffusion coefficient $D_A$: with `use_moldiff = False` it is 0, and no particle grows or evaporates.
+
 !!! note "Difference from earlier models"
     Hu et al. (2012)[^cite-hu2012] and Rimmer & Helling (2016)[^cite-rimmer2016] use the *kinetic*-regime
     growth rate. VULCAN uses the **continuum** form because, for most applications,
-    condensation occurs in the lower atmosphere with micron-size or larger particles. The
-    code does contain a commented-out kinetic-regime expression (`rate_c`) for reference.
+    condensation occurs in the lower atmosphere with micron-size or larger particles.
 
 ## Particle settling
 
@@ -75,11 +78,17 @@ with the heat of evaporation beside the pressure. VULCAN does not use the heat. 
 | H$_2$SO$_4$ | Ayers et al. (1980)[^cite-ayers1980], Eq. 5 for the pure acid | measured from 338 to 445 K |
 | C (graphite) | fit to data of NIST for the pressure of C atoms | 500 to 3500 K |
 
-- **Between 2 rows** VULCAN takes the logarithm of the pressure as linear in $1/T$. In gas colder than 100 K it continues the curve with the heat of the first rows.
+- **Between 2 rows** VULCAN takes the logarithm of the pressure as linear in $1/T$. The rows are closer together where the curve bends, so this adds less than 0.01 % to the pressure.
+  In gas colder than 100 K it continues the curve with the heat of the first rows.
+- **H$_2$O below 190 K:** the ice equation of Wagner & Pruss (2002) holds from 190 K. The standard for colder ice, IAPWS release R14-08[^cite-iapws2011], gives a lower pressure:
+  the curve is 0.9 % above it at 150 K, 11 % at 120 K and 41 % at 100 K.
+- **S$_2$ and S$_8$ in cold gas:** below 219 K for S$_2$ and 152 K for S$_8$ the curve stays at 10$^{-20}$ Pa, the lowest pressure of AGNI.
 - **H$_2$SO$_4$** is an extrapolation outside its range. Eq. 33 of Kulmala & Laaksonen (1990)[^cite-kulmala1990] includes that the heat of vaporization is larger in colder gas.
   It gives 0.59 times the value of the code at 250 K and 0.22 times at 200 K.
 - **Graphite** agrees within 9 % with the NASA polynomials of C and graphite in `thermo/NASA9/` over the range of the table. The fit is 33 % too high at 5000 K.
-- **S$_2$** stands for all sulfur vapour in this curve. The page [saturation pressures](../Validation/saturation.md) compares water and H$_2$S with reference data.
+- **S$_2$:** the curve is the partial pressure of S$_2$ alone above solid or liquid sulfur. The vapour also holds S$_8$ and other molecules.
+
+**Where this is checked.** The page [saturation pressures](../Validation/saturation.md) compares water and H$_2$S with reference data.
 
 ### Gas that is too hot to condense
 
@@ -119,9 +128,9 @@ the layers in which H$_2$S is held fixed.
 
 Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration) and applied within the transport operator:
 
-- `Integration.conden` updates the condensation/evaporation rate coefficients each step
-  using the continuum form of Eq. (20) for each condensation reaction of the network
-  (`H2O → H2O_l_s`, `NH3 → NH3_l_s`, `H2SO4 → H2SO4_l`, `S2/S8 → *_l_s`, `C → C_s`), with the masses of `thermo/all_compose.txt`.
+- `Integration.conden` updates the rate coefficients of condensation and evaporation at each step
+  with Eq. (20), and with the masses of `thermo/all_compose.txt`. It does so for each condensation reaction of the network: `H2O -> H2O_l_s`, `NH3 -> NH3_l_s`,
+  `H2SO4 -> H2SO4_l`, `S2 -> S2_l_s`, `S8 -> S8_l_s` and `C -> C_s`. A reaction in `remove_list` stays off.
 - Settling enters the transport operator and Jacobian through the
   `diffdf_settling` / `lhs_jac_settling` variants when `use_settling` and `use_moldiff` are both `True`; the settling
   velocity is stored in `atm.vs` (computed in `f_mu_dz`).
@@ -177,6 +186,7 @@ densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas ph
 [^cite-fray2009]: N. Fray, B. Schmitt, *[Sublimation of ices of astrophysical interest: A bibliographic review](https://doi.org/10.1016/j.pss.2009.09.011)*, Planetary and Space Science, 57, 2053-2080, 2009. [SciX](https://scixplorer.org/abs/2009P%26SS...57.2053F/abstract).
 [^cite-ayers1980]: G. P. Ayers, R. W. Gillett, J. L. Gras, *[On the vapor pressure of sulfuric acid](https://doi.org/10.1029/GL007i006p00433)*, Geophysical Research Letters, 7, 433-436, 1980. [SciX](https://scixplorer.org/abs/1980GeoRL...7..433A/abstract).
 [^cite-iapws2008]: International Association for the Properties of Water and Steam, *[Release on the IAPWS Formulation 2008 for the Viscosity of Ordinary Water Substance](https://iapws.org/relguide/viscosity.html)*, IAPWS R12-08, 2008.
+[^cite-iapws2011]: International Association for the Properties of Water and Steam, *[Revised Release on the Pressure along the Melting and Sublimation Curves of Ordinary Water Substance](https://iapws.org/relguide/MeltSub.html)*, IAPWS R14-08(2011), 2011.
 [^cite-kulmala1990]: M. Kulmala, A. Laaksonen, *[Binary nucleation of water-sulfuric acid system: Comparison of classical theories with different H2SO4 saturation vapor pressures](https://doi.org/10.1063/1.459519)*, The Journal of Chemical Physics, 93, 696-701, 1990. [SciX](https://scixplorer.org/abs/1990JChPh..93..696K/abstract).
 [^cite-nist]: E. W. Lemmon, I. H. Bell, M. L. Huber, M. O. McLinden, *[Thermophysical Properties of Fluid Systems](https://doi.org/10.18434/T4D303)*, in NIST Chemistry WebBook, NIST Standard Reference Database Number 69, P. J. Linstrom, W. G. Mallard (eds.), National Institute of Standards and Technology, read on 24 December 2026.
 [^cite-cloutman2000]: L. D. Cloutman, *[A Selected Library of Transport Coefficients for Combustion and Plasma Physics Applications](https://doi.org/10.2172/793685)*, Lawrence Livermore National Laboratory report UCRL-ID-139893, 2000.

@@ -190,3 +190,4 @@ dotted lines.
   values and watch the hydrocarbon and oxide abundances respond.
 - **Toggle photochemistry:** set `use_photo = False` for a thermochemistry-only run and
   compare the upper-atmosphere profiles to the full photochemical result.
+- **Add a cloud:** follow the tutorial [a water cloud](water_cloud.md).

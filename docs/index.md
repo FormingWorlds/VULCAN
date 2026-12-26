@@ -30,7 +30,7 @@ long-term evolution of rocky-planet atmospheres and interiors.
   drives photodissociation with temperature-dependent UV cross sections.
 - **Full vertical transport**: advection, eddy diffusion, and molecular plus thermal
   diffusion, with flexible boundary conditions.
-- **Condensation and settling**: saturation-based condensation/evaporation with gravitational particle settling for species such as H$_2$O, NH$_3$, and sulfur.
+- **Condensation and settling**: saturation-based condensation/evaporation with gravitational particle settling for species such as H$_2$O, NH$_3$, and sulfur, see the tutorial [a water cloud](Tutorials/water_cloud.md).
 - **Equilibrium initialization**: compositions are initialized at chemical equilibrium with
   the embedded [FastChem](https://github.com/NewStrangeWorlds/FastChem) code.
 - **Validated across regimes**: benchmarked against hot Jupiters, Jupiter, and modern Earth,
