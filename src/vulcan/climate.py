@@ -21,6 +21,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+# Round-off allowed in the sum of the gases that VULCAN lacks [volume mixing ratio].
+MAX_EXCESS = 1e-6
+
 
 @dataclass
 class ClimateUpdate:
@@ -169,20 +172,20 @@ def map_composition(
 
     A gas of the climate model that VULCAN also has takes VULCAN's profile, interpolated
     linearly in log pressure (end values hold outside VULCAN's grid). A gas that VULCAN does
-    not have keeps its profile from `current`. The mixing ratios are then divided by their
-    sum on each level, so that they sum to 1 again: VULCAN species absent from the climate
-    model, such as radicals and condensates, are left out of that sum.
+    not have keeps its share from `current`, however often this map is used. The shared gases
+    fill the rest of each level in the ratio of VULCAN, so that the sum is 1. VULCAN species
+    absent from the climate model, such as radicals and condensates, are left out.
 
     Parameters
     ----------
     p_src : np.ndarray
-        VULCAN pressures of `ymix` [any unit, the same as `p_tgt`].
+        VULCAN pressures of `ymix` [dyn cm-2].
     species : list of str
         VULCAN species names, the columns of `ymix`.
     ymix : np.ndarray
         VULCAN volume mixing ratios [dimensionless], shape (nz, ni).
     p_tgt : np.ndarray
-        Pressures of the climate model's layers, in the same unit as `p_src`.
+        Pressures of the climate model's layers [dyn cm-2].
     current : dict
         The climate model's present mixing ratio profile of each of its gases, on `p_tgt`.
 
@@ -190,21 +193,33 @@ def map_composition(
     -------
     dict
         The new mixing ratio profile of each gas of the climate model, on `p_tgt`.
+
+    Raises
+    ------
+    ValueError
+        If the gases that VULCAN lacks sum to more than 1 + `MAX_EXCESS` on a level, or do not
+        fill a level where VULCAN has none of the shared gases.
     """
     p_src = np.asarray(p_src, dtype=float)
     p_tgt = np.asarray(p_tgt, dtype=float)
     ymix = np.asarray(ymix, dtype=float)
-    out = {}
+    lacking, shared = {}, {}
     for gas, prof in current.items():
         if gas in species:
-            col = np.clip(ymix[:, species.index(gas)], 0.0, None)
-            out[gas] = interp_logp(p_src, col, p_tgt)
+            shared[gas] = interp_logp(
+                p_src, np.maximum(ymix[:, species.index(gas)], 0.0), p_tgt
+            )
         else:
-            out[gas] = np.asarray(prof, dtype=float).copy()
-    total = np.sum(list(out.values()), axis=0)
-    if not np.all(total > 0):
-        raise ValueError('The mapped composition is empty on at least one level')
-    return {gas: prof / total for gas, prof in out.items()}
+            lacking[gas] = np.array(prof, dtype=float)
+    kept, total = (sum(part.values(), np.zeros(p_tgt.size)) for part in (lacking, shared))
+    rest = np.maximum(1.0 - kept, 0.0)
+    for level, p in enumerate(p_tgt / 1e6):
+        if not kept[level] <= 1.0 + MAX_EXCESS:
+            raise ValueError(f'The gases VULCAN lacks sum to {kept[level]:.7g} at {p:.4g} bar')
+        if rest[level] > 0 and not total[level] > 0:
+            raise ValueError(f'VULCAN has no gas of the climate model at {p:.4g} bar')
+    scale = rest / np.where(total > 0, total, 1.0)
+    return {gas: lacking[gas] if gas in lacking else shared[gas] * scale for gas in current}
 
 
 def max_relative_change(t_old: np.ndarray, t_new: np.ndarray) -> float:
