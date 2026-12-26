@@ -55,9 +55,8 @@ class Variables(object):
         Integration time [s].
     dt : float
         Current time step [s]; starts at `Config.dttry`.
-    dy, dy_prev, dydt : float
-        Largest relative change of y over the last step and the step before
-        [dimensionless], and `dy / dt` [s-1].
+    dy, dydt : float
+        Largest relative change of y over the last step [dimensionless], and `dy / dt` [s-1].
     longdy, longdydt : float
         Largest relative change of the mixing ratios over the convergence window
         [dimensionless], and that change per second [s-1] (eqs. 10 and 11 of Tsai et al.
@@ -150,7 +149,6 @@ class Variables(object):
         self.t = 0  # integration time
         self.dt = vulcan_cfg.dttry  # time step
         self.dy = 1.0  # the max change of y from the previous step to current step
-        self.dy_prev = 1.0  # the max change of y from i-2 step to i-1 step
         self.dydt = 1.0  # the max change of dy/dt
         self.longdy = 1.0  # the max change of y over a period of time
         # for checking the steady state (dn in (10) in Tsai et al 2017)

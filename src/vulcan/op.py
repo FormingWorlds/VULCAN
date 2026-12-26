@@ -1374,12 +1374,12 @@ class Integration(object):
 
     def backup(self, var):
         """
-        Store `y`, `ymix`, `dy` and `atom_loss` as the previous-step values, so a step can be undone.
+        Store `y`, `ymix` and `atom_loss` as the previous-step values, so a step can be undone.
 
         Parameters
         ----------
         var : store.Variables
-            Sets `y_prev` [cm-3], `ymix_prev`, `dy_prev` and `atom_loss_prev`.
+            Sets `y_prev` [cm-3], `ymix_prev` and `atom_loss_prev`.
 
         Returns
         -------
@@ -1388,7 +1388,6 @@ class Integration(object):
         """
         var.y_prev = np.copy(var.y)
         var.ymix_prev = np.copy(var.ymix)
-        var.dy_prev = np.copy(var.dy)
         var.atom_loss_prev = var.atom_loss.copy()
         return var
 
@@ -4518,7 +4517,8 @@ class ODESolver(object):
         Set small and slightly negative densities to zero and update the element totals.
 
         Values in [nega_cut, pos_cut) become zero, as do negative values with mixing ratio below
-        `Config.mtol`. Then calls `loss` and recomputes `ymix`.
+        `Config.mtol`. A negative electron density below `nega_cut` stays, because the charges
+        of the step do not balance. Then calls `loss` and recomputes `ymix`.
 
         Parameters
         ----------
@@ -4545,7 +4545,10 @@ class ODESolver(object):
         y[np.logical_and(y < pos_cut, y >= nega_cut)] = 0.0
 
         # Also setting y=0 when ymix<mtol
-        y[np.logical_and(ymix < self.mtol, y < 0)] = 0.0
+        rare = ymix < self.mtol
+        if self.cfg.use_ion:  # too few positive ions: `step_ok` refuses the step
+            rare[:, species.index('e')] = False
+        y[np.logical_and(rare, y < 0)] = 0.0
 
         var = self.loss(var, atm, para)
 
@@ -4587,7 +4590,7 @@ class ODESolver(object):
         total = np.sum(data_var.y, axis=0) @ self.atoms
         heights = layer_heights(atm)
         change = heights @ data_var.y @ self.atoms - data_var.column_atoms
-        scale = data_var.column_atoms + self.atol * heights.sum()
+        scale = np.abs(data_var.column_atoms) + self.atol * heights.sum()
 
         held = self.cfg.fix_species if self.cfg.use_condense and para.fix_species_start else []
         if self.cfg.fix_species_from_coldtrap_lev:  # held below this layer; 0 is in no layer
@@ -5474,9 +5477,8 @@ class Ros2(ODESolver):
                 + str(int(max_indx / ni))
             )
 
-        delta = np.amax(delta[sol > 0] / sol[sol > 0])
-        if solve.refused:
-            delta = np.inf  # `step_reject` counts it and shortens the step
+        # `step_reject` counts an infinite error as a refused solve and shortens the step
+        delta = np.inf if solve.refused else np.max(delta[sol > 0] / sol[sol > 0], initial=0.0)
 
         var.y = sol
 
