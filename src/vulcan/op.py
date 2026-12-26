@@ -4774,14 +4774,17 @@ class ODESolver(object):
 
         The direct beam follows Beer's law along the zenith angle `Config.sl_angle`; the
         diffuse flux comes from a two-stream solution with isotropic Rayleigh scattering and
-        no upward diffuse flux at the bottom.
+        no upward diffuse flux at the bottom. In a layer the direct beam counts with its mean
+        over the layer, F_top (1 - exp(-s)) / s for the optical depth s along the beam, so the
+        gas uses the photons that the beam loses; the diffuse flux counts with the mean of the
+        2 edges. Each call adds 1 order of scattering to the diffuse flux.
 
         Parameters
         ----------
         var : store.Variables
             Reads `tau`, `sflux_top` [erg cm-2 s-1 nm-1] and the cross sections [cm2]. Sets
             the direct and diffuse fluxes `sflux`, `dflux_u` and `dflux_d` at the interfaces
-            [erg cm-2 s-1 nm-1], the actinic flux `aflux` at the layer centres
+            [erg cm-2 s-1 nm-1], the actinic flux `aflux` in the layers
             [photons cm-2 s-1 nm-1], and its relative change `aflux_change`.
         atm : store.AtmData
             Not used.

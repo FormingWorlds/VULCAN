@@ -361,7 +361,7 @@ def write_netcdf(fpath, var, atm, para, cfg, species, nr, re_wM_dict, compress=T
                 ('layer', 'wavelength'),
                 var.aflux,
                 'photons cm-2 s-1 nm-1',
-                'actinic flux at layer centres',
+                'actinic flux in the layer',
                 compress=compress,
             )
             _put(

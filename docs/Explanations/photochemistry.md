@@ -40,6 +40,24 @@ $$J_\mathrm{diff}(z,\lambda) = \frac{F_\mathrm{diff}(z,\lambda)}{\bar\epsilon}, 
 Multiple scattering is handled iteratively; the converged state is typically reached within
 ~200 iterations for a strongly irradiated hot Jupiter.
 
+The share of the light that a layer scatters (its single-scattering albedo) comes from the same gases and cross sections as its optical depth. Gases that light only ionises count in both, and so does the change of a cross section with temperature (`T_cross_sp`).
+
+### Light inside a layer
+
+How much light does the gas of a layer get, when the light at its top is stronger than at its bottom? VULCAN computes the light at the edges of the layers, and the photolysis rates need 1 value for each layer. For the direct beam this is the mean over the layer. The beam falls by the factor $e^{-s}$ in the layer, so its mean is
+
+$$\bar J = J_\mathrm{top}\,\frac{1 - e^{-s}}{s}, \qquad s = \frac{\Delta\tau}{\mu}$$
+
+Here $J_\mathrm{top}$ is the direct beam at the top of the layer [photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$], $\Delta\tau$ is the optical depth of the layer, and $s$ is the optical depth along the beam. With this mean the gas uses the photons that the beam loses in the layer, whatever the number of layers.
+
+The plain mean of the 2 edges is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. A column of 30 layers in 10 decades of pressure would use 10 % more light than it absorbs.
+
+**Known limit.** The diffuse light in a layer is the plain mean of its 2 edges. In a gas that scatters almost all light, the photons used are then too many by up to 10 % with 30 layers in 10 decades of pressure, and by up to 0.9 % with 100 layers.
+
+In PROTEUS, AGNI computes the heat that a layer gets from the difference of the fluxes at its 2 edges, so the heat is also the light that the layer absorbs. JANUS takes the heating rates that its radiation code SOCRATES returns. The light of VULCAN drives the chemistry only and does not heat the gas.
+
+**Where this is checked.** [A layer uses the light that it absorbs](../Validation/stellar_irradiation.md#a-layer-uses-the-light-that-it-absorbs).
+
 ## Photolysis rates
 
 The photolysis rate coefficient integrates the actinic flux and absorption cross section over
@@ -58,7 +76,7 @@ The radiative-transfer and photolysis routines live in [`op.ODESolver`](../Refer
 | Step | Routine | Notes |
 |---|---|---|
 | Optical depth, Eq. (17) | `compute_tau` | accumulates `y·dz·cross` (and scattering `cross_scat`) downward; uses `cross_T` for T-dependent species |
-| Radiation field, Eqs. (16), (18) | `compute_flux` | two-stream with $\zeta_\pm$, transmission `tran`, Eddington `edd`; direct beam by Beer's law `sflux_top·exp(-tau/cos(sl_angle))` |
+| Radiation field, Eqs. (16), (18) | `compute_flux` | two-stream with $\zeta_\pm$, transmission `tran`, Eddington `edd`; direct beam by Beer's law `sflux_top·exp(-tau/cos(sl_angle))` at the edges, with its [mean over each layer](#light-inside-a-layer) |
 | Photolysis rates, Eq. (19) | `compute_J` | trapezoidal sum over the two-resolution bin grid; writes `k[pho_rate_index]` |
 | Photoionization rates | `compute_Jion` | only when `use_ion = True` |
 

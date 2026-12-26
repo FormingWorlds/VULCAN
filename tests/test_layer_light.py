@@ -17,11 +17,12 @@ BINS = np.linspace(100.0, 200.0, 32)  # [nm]
 STAR = np.linspace(1.0, 50.0, 32)  # light at the top [erg cm-2 s-1 nm-1]
 
 
-def _light(cfg, y, dz, **gases):
+def _light(cfg, y, dz, calls=1, **gases):
     """Optical depth and fluxes of a column with the densities `y` [cm-3] and heights `dz` [cm].
 
     `gases` has the gases that light splits (`photo_sp`) or ionises (`ion_sp`), and the cross
-    sections [cm2] `cross`, `cross_T` (one row per layer) and `cross_scat`.
+    sections [cm2] `cross`, `cross_T` (one row per layer) and `cross_scat`. Each of the `calls`
+    of `compute_flux` adds 1 order of scattering.
     """
     flux = {name: np.zeros((cfg.nz + 1, BINS.size)) for name in ('tau', 'dflux_u', 'dflux_d')}
     var = SimpleNamespace(
@@ -37,7 +38,8 @@ def _light(cfg, y, dz, **gases):
     )
     solver = op.Ros2(cfg)
     solver.compute_tau(var, SimpleNamespace(dz=dz))
-    solver.compute_flux(var, None)
+    for _ in range(calls):
+        solver.compute_flux(var, None)
     return var
 
 
@@ -99,7 +101,7 @@ def test_the_photons_used_do_not_depend_on_the_number_of_layers(validation_plot)
     The mean of the flux at the 2 edges of a layer is too large by (s / 2) coth(s / 2), with s
     the optical depth of the layer along the beam.
     """
-    band, number = 24, np.array([20, 30, 50, 100, 200, 400])  # cross section 4.6e-19 cm2
+    band, number = 24, np.array([20, 30, 50, 100, 200, 400])  # cross section 3.2e-19 cm2
     columns = [_absorber(nz, 60.0) for nz in number]
     entering = np.cos(np.deg2rad(60.0)) * STAR[band] * BINS[band] / hc
     vulcan, mean = (
@@ -171,3 +173,29 @@ def test_the_scattered_share_belongs_to_the_optical_depth(photo, ion, by_tempera
         albedo, scattered / -np.diff(var.tau, axis=0), rtol=0, atol=1e-12
     )
     assert 0 < albedo.min() < 0.05 and 0.3 < albedo.max() < 1
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('nz, calls, excess', [(30, 400, 0.0902), (100, 900, 0.0079)])
+def test_scattered_light_gives_too_many_photons_in_thick_layers(nz, calls, excess):
+    """In a column that scatters 95 % of the light the photons used exceed those absorbed.
+
+    The diffuse flux in a layer is the mean of its 2 edges, so the excess falls with the square of
+    the number of layers. The light absorbed is the net flux that enters at the top, less the one
+    that leaves at the bottom.
+    """
+    cfg = Config()
+    cfg.nz, cfg.sl_angle, cfg.scat_sp, cfg.T_cross_sp = nz, 0.0, ['H2'], []
+    p = np.geomspace(1e8, 1e-2, nz + 1)  # [dyn cm-2]
+    y = np.zeros((nz, ni))
+    y[:, spec_list.index('H2')] = np.sqrt(p[1:] * p[:-1]) / kb / 1000.0
+    y[:, spec_list.index('H2O')] = 1e-3 * y.sum(axis=1)
+    dz = 4e7 * np.log(p[:-1] / p[1:])
+    water, hydrogen = np.full(BINS.size, 1.5e-20), np.full(BINS.size, 2.85e-22)  # [cm2]
+    var = _light(
+        cfg, y, dz, calls, photo_sp=['H2O'], cross={'H2O': water}, cross_scat={'H2': hydrogen}
+    )
+    used = (var.aflux[:, 0] * water[0] * y[:, spec_list.index('H2O')] * dz).sum()
+    net = (var.sflux + var.dflux_d - var.dflux_u)[:, 0] * BINS[0] / hc
+    assert used / (net[-1] - net[0]) == pytest.approx(1 + excess, abs=2e-4)
+    assert net[-1] < 0.6 * var.sflux[-1, 0] * BINS[0] / hc  # a good part leaves at the top

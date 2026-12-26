@@ -95,7 +95,7 @@ source term that VULCAN integrates.
 | Variable | Dimensions | Units | Description |
 |---|---|---|---|
 | `wavelength` | wavelength | nm | Spectral grid (non-uniform: `dbin1` below `dbin_12trans`, `dbin2` above). |
-| `ba_actinic` | layer, wavelength | photons cm-2 s-1 nm-1 | Actinic flux at layer centres. |
+| `ba_actinic` | layer, wavelength | photons cm-2 s-1 nm-1 | Actinic flux in the layer: the direct beam as its [mean over the layer](../Explanations/photochemistry.md#light-inside-a-layer). |
 | `ba_D_SW` | level, wavelength | erg cm-2 s-1 nm-1 | Attenuated direct stellar beam, not multiplied by cos(zenith angle). |
 | `ba_U_LW` | level, wavelength | erg cm-2 s-1 nm-1 | Upward diffuse (scattered) flux. |
 | `ba_D_LW` | level, wavelength | erg cm-2 s-1 nm-1 | Downward diffuse (scattered) flux. |
