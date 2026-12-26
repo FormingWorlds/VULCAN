@@ -1715,12 +1715,11 @@ def _integration(cfg):
 
 
 def _history(var, para, n, last_change=0.0):
-    """Fill the stored history with n steps of a constant state, optionally changing the last."""
+    """Store n steps; the last one changed the densities by `last_change` of their present value."""
     para.count = n
     var.t_time = list(np.logspace(0, 8, n))
     var.t = var.t_time[-1]
-    var.y_time = [var.y.copy() for _ in range(n)]
-    var.y_time[-1] = var.y * (1.0 + last_change)
+    var.y_time = [var.y * (1.0 - last_change)] * (n - 1) + [var.y]
     var.ymix = var.y / var.y.sum(axis=1, keepdims=True)
     var.aflux_change = 0.0
 
@@ -2455,10 +2454,13 @@ def test_oscillating_climate_stops_at_agni_max_calls(state):
     assert min(para.climate_dT) > cfg.agni_T_rtol
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_a_climate_update_restarts_the_window_of_the_steady_state_test(state):
     """Gases that never change count as steady again when the time has doubled since the update.
 
-    The update divides each density by 1.3. A window that starts at the step before it would
+    Reference: the last half of the time lies after an update at 1e4 s from 2e4 s on. The
+    update divides each density by 1.3. A window that starts at the step before it would
     take this for a chemical change of 30 %.
     """
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
@@ -2477,15 +2479,37 @@ def test_a_climate_update_restarts_the_window_of_the_steady_state_test(state):
     assert var.longdy < 1e-12
 
 
-def test_a_climate_update_needs_count_min_steps_before_the_next_steady_state(state):
-    """Fewer than count_min steps after an update do not end a run, however long they are."""
-    cfg, var, atm, para, integ, _ = _climate_setup(state)
+@pytest.mark.physics_invariant
+def test_a_small_climate_update_counts_as_a_change_of_the_gases(state):
+    """At 2 % more temperature each density falls by 1/1.02, a change of 2 % of its new value.
+
+    The update is below agni_T_rtol, so the window stays; the stored steps lie before it.
+    """
+    cfg, var, atm, para, integ, make_atm = _climate_setup(state)
+    cfg.agni_T_rtol, cfg.yconv_min = 0.03, 0.01
     _history(var, para, cfg.count_min + 10)
-    para.climate_dT, para.climate_count = [0.1], 30
-    assert para.count - para.climate_count < cfg.count_min
     assert integ.conv(var, para, atm)
-    assert not integ.stop(var, para, atm)
-    assert para.end_case == 0
+    assert var.longdy == 0
+
+    integ.update_climate(_isothermal_scaled(1.02), var, atm, para, make_atm)
+    assert para.climate_count == 0
+    assert not integ.conv(var, para, atm)
+    assert var.longdy == pytest.approx(0.02, rel=1e-9)
+
+
+@pytest.mark.parametrize('more, steady', [(-1, False), (0, False), (1, True)])
+def test_a_climate_update_needs_count_min_steps_before_the_next_steady_state(
+    state, more, steady
+):
+    """A run ends only after more than count_min steps since the update, however long they are."""
+    cfg, var, atm, para, integ, _ = _climate_setup(state)
+    para.start_time = 0.0
+    _history(var, para, cfg.count_min + 40)
+    para.climate_dT, para.climate_count = [0.1], 40 - more
+    assert para.count - para.climate_count == cfg.count_min + more
+    assert integ.conv(var, para, atm)
+    assert bool(integ.stop(var, para, atm)) == steady
+    assert para.end_case == int(steady)
 
 
 # ---------------------------------------------------------------------------

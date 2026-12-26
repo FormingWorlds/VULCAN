@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import copy
 import math
+from fractions import Fraction
 
 import pytest
 
 pytest.importorskip('hypothesis')
-from hypothesis import given  # noqa: E402
+from hypothesis import example, given  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
 from vulcan import Config, run_vulcan  # noqa: E402
@@ -30,13 +31,15 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
         st.floats(),
         st.floats(0, 1),
         st.sampled_from([0, 1, 1.0, -1, math.nan, math.inf, -math.inf, 1e-300, 1e300]),
+        st.fractions(0, 1),
     )
 )
+@example(value=Fraction(10**18 - 1, 10**18))  # below 1, but 1.0 as a float
 def test_numerical_settings_are_checked_before_the_network(name, top, value):
-    """Only positive numbers below the limit of the setting can reach network generation."""
+    """Only numbers above 0 and below the limit as a float can reach network generation."""
     cfg = Config()
     setattr(cfg, name, value)
-    valid = type(value) in (float, int) and 0 < value < top
+    valid = type(value) in (float, int, Fraction) and 0 < float(value) < top
 
     def network(cfg):
         """Stop before the chemistry files change."""
