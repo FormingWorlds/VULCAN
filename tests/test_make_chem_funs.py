@@ -445,28 +445,28 @@ def test_atoms_have_the_heat_data_of_their_energy_levels(tmp_path, validation_pl
         import matplotlib.pyplot as plt
 
         fig, (left, right) = plt.subplots(1, 2, figsize=(8.4, 4.0), layout='constrained')
-        grid = np.linspace(200, 3000, 57)
+        grid = np.linspace(200, 3000, 29)
         for atom, name, color in (('N_2D', 'N($^2$D)', 'C1'), ('N', 'N($^4$S)', 'C0')):
-            left.plot(
-                grid, R * _level_sums(atom, grid)[1], color=color, label=f'{name}, levels'
-            )
-            entropy = R * of_file(atom, grid[::8])[1]
-            left.plot(grid[::8], entropy, 'o', mfc='none', color=color, label=f'{name}, file')
+            left.plot(grid, R * _level_sums(atom, grid)[1], color=color, label=name)
+            left.plot(grid[::4], R * of_file(atom, grid[::4])[1], 'o', mfc='none', color=color)
+        left.set_xticks([1000, 2000, 3000])
         left.set_xlabel('Temperature [K]')
-        left.set_ylabel(r'Entropy at 1 bar [J mol$^{-1}$ K$^{-1}$]')
+        left.set_ylabel(r'Entropy [J mol$^{-1}$ K$^{-1}$]')
         names = [atom.replace('_2D', '($^2$D)').replace('_1', '($^1$D)') for atom in ATOMS]
-        for marker, part, values in zip(
-            'osx',
-            ('heat capacity', 'entropy', 'enthalpy'),
-            1e4 * np.array([*deviation.values()]).T,
-        ):
-            right.plot(names, values, marker, mfc='none', label=part)
-        right.axhline(1, ls='--', color='0.5')
-        right.axhline(2, ls=':', color='0.5')
-        right.set_ylim(-0.1, 2.3)
-        right.set_ylabel(r'Largest deviation from the levels [$10^{-4}$]')
+        parts = ('heat capacity', 'entropy', 'enthalpy')
+        for marker, part, values in zip('osx', parts, np.transpose([*deviation.values()])):
+            right.plot(1e4 * values, names, marker, mfc='none', label=part)
+        right.invert_yaxis()
+        right.set_xlim(-0.1, 3.6)
+        right.set_xticks([0, 1, 2, 3])
+        right.set_xlabel(r'Deviation [$10^{-4}$]')
+        left.legend(loc='lower right')
+        right.legend(loc='upper right')
+        fig.canvas.draw()
         for ax in (left, right):
-            ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.0), ncols=2)
+            box = ax.get_legend().get_window_extent()
+            for line in ax.lines:
+                assert not box.count_contains(ax.transData.transform(line.get_xydata()))
         return fig
 
     validation_plot(figure, 'chemical_rates_atom_heat_data')
