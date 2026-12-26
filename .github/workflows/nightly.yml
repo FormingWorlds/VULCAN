@@ -15,6 +15,8 @@ env:
   # The commits that PROTEUS uses: [tool.proteus.modules] in its pyproject.toml
   AGNI_REF: ecf205c50b742fa8ebdd8f77dd0dc747416caa3c
   SOCRATES_REF: c32965865c2c6bb1ba27b94e958a36982d74b0bf
+  # The commit of the tables in thermo/saturation/. AGNI_REF does not have these curves; when PROTEUS uses an AGNI that has them, both are the same commit.
+  AGNI_SATURATION_REF: a0647c8319b960175762ccb74e7b608fa03ed71d
 
 jobs:
   all-but-slow:
@@ -123,6 +125,12 @@ jobs:
 
       - uses: actions/checkout@v6
         with:
+          repository: nichollsh/AGNI
+          ref: ${{ env.AGNI_SATURATION_REF }}
+          path: AGNI_saturation
+
+      - uses: actions/checkout@v6
+        with:
           repository: FormingWorlds/SOCRATES
           ref: ${{ env.SOCRATES_REF }}
           path: SOCRATES
@@ -155,8 +163,15 @@ jobs:
           test -f AGNI/agni.jl
           python -c "from juliacall import Main; Main.seval('1')"
 
-      - name: Test with AGNI and check that the test passed
+      - name: Give the saturation curves of AGNI their data
+        run: ln -s "$PWD/AGNI/res/thermodynamics" AGNI_saturation/res/thermodynamics
+
+      - name: Test with AGNI and check that both tests passed
+        env:
+          AGNI_SATURATION: ${{ github.workspace }}/AGNI_saturation
+          AGNI_PROJECT: ${{ github.workspace }}/AGNI
         run: |
           set -o pipefail
           pytest tests/test_agni_run.py -rap | tee slow.log
           grep "^PASSED tests/test_agni_run.py::test_agni_climate_keeps_the_temperature_and_returns_a_positive_kzz$" slow.log
+          grep "^PASSED tests/test_agni_run.py::test_the_saturation_tables_hold_the_values_of_agni$" slow.log

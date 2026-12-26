@@ -1,4 +1,4 @@
-"""A real AGNI atmosphere on a VULCAN grid; skipped when juliacall or the AGNI folder is missing.
+"""AGNI on a VULCAN grid and its saturation pressures; skipped when Julia or AGNI is missing.
 
 The tier is slow because the first call to Julia compiles AGNI.
 """
@@ -16,6 +16,8 @@ import pytest
 from vulcan import Config, agni, build_atm, store
 from vulcan.chem_funs import spec_list
 from vulcan.climate import regrid_kzz, regrid_temperature
+from vulcan.paths import VULCAN_DIR
+from vulcan.saturation import TABLES
 
 pytestmark = [pytest.mark.slow, pytest.mark.timeout(3600)]
 
@@ -101,3 +103,28 @@ def test_agni_climate_keeps_the_temperature_and_returns_a_positive_kzz(tmp_path)
     kzz = regrid_kzz(update, atm.pico[1:-1])
     assert np.all(np.isfinite(kzz))
     assert np.all(kzz > 0)
+
+
+@pytest.mark.reference_pinned
+@pytest.mark.skipif('AGNI_SATURATION' not in os.environ, reason='needs AGNI_SATURATION')
+def test_the_saturation_tables_hold_the_values_of_agni(tmp_path):
+    """`tools/saturation_tables.jl` gives the stored tables again, within 0.1 % in each row.
+
+    `AGNI_SATURATION` is the folder of a git checkout of AGNI with its thermodynamics data, and
+    `AGNI_PROJECT` the folder of the installed packages (default: the same folder).
+    """
+    agni_folder = os.environ['AGNI_SATURATION']
+    project = os.environ.get('AGNI_PROJECT', agni_folder)
+    script = os.path.join(VULCAN_DIR, 'tools', 'saturation_tables.jl')
+    command = ['julia', '--startup-file=no', f'--project={project}', script]
+    subprocess.run([*command, agni_folder, str(tmp_path)], check=True, timeout=1800)
+    assert sorted(p.stem for p in tmp_path.iterdir()) == sorted(TABLES)
+    for gas in TABLES:
+        stored = os.path.join(VULCAN_DIR, 'thermo', 'saturation', f'{gas}.csv')
+        new, old = (
+            np.loadtxt(file, delimiter=',', skiprows=6).T
+            for file in (tmp_path / f'{gas}.csv', stored)
+        )
+        np.testing.assert_allclose(new[0], old[0], rtol=1e-7)  # temperature [K]
+        np.testing.assert_allclose(10 ** (new[1] - old[1]), 1.0, rtol=1e-3, err_msg=gas)
+        np.testing.assert_allclose(new[2], old[2], rtol=1e-3, err_msg=gas)  # heat [J kg-1]

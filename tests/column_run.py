@@ -3,7 +3,8 @@
 usage: python column_run.py <column> <folder> <name> [option=value ...]
 
 The columns are `steam`, `default` and `early` of `validation/data/columns_2025.json`, with the
-2025 sulfur network, and `hd189`, the setup of HD 189733 b in Tsai et al. (2021). An option sets
+2025 sulfur network, `cold_steam`, 50 % steam at 600 K below that condenses and falls out
+above, and `hd189`, the setup of HD 189733 b in Tsai et al. (2021). An option sets
 a field of `vulcan.Config`; `water` gives H2O the same mixing ratio in all layers, and `seed`
 changes each gas in each layer by a random fraction of up to 1e-12. The run writes its compiled
 network into the installed package.
@@ -79,6 +80,37 @@ def stored_column(cfg, column, folder, water=None, seed=None):
     )
 
 
+def cold_steam(cfg, folder):
+    """Set the config and write the temperature of the column in `agni_cold_steam.csv`.
+
+    AGNI rains out all water above saturation at once. The mixing is slow and the drops are small,
+    so that they take up the vapour faster than the mixing supplies it. The steps stay below 1/20
+    of the time in which the gas mixes over a layer, because VULCAN does not test the error of a
+    condensing gas.
+    """
+    pressure, temperature, _ = np.loadtxt(
+        DATA / 'agni_cold_steam.csv', delimiter=',', skiprows=3
+    ).T
+    cfg.nz, cfg.P_b, cfg.P_t = pressure.size, 10 * pressure[0], 10 * pressure[-1]  # dyn cm-2
+    cfg.atm_file = str(folder / 'atm_file.txt')
+    header = '# (dyne/cm2) (K)\nPressure Temp'
+    np.savetxt(
+        cfg.atm_file, np.c_[10 * pressure, temperature], fmt='%.17e', header=header, comments=''
+    )
+    cfg.Kzz_prof, cfg.const_Kzz = 'const', 1e5  # cm2 s-1
+    cfg.gs, cfg.Rp = 1000.0, 6.37e8  # cm s-2, cm
+    cfg.dt_max = 5e5  # s
+    cfg.ini_mix, cfg.const_mix = 'const_mix', {'H2': 0.5, 'H2O': 0.5}
+    cfg.use_ini_cold_trap, cfg.use_fix_sp_bot = True, {'H2O': 0.5}
+    cfg.atom_list = ['H', 'O', 'C']
+    cfg.use_photo, cfg.use_condense, cfg.use_settling = False, True, True
+    cfg.condense_sp = cfg.use_relax = ['H2O']
+    cfg.non_gas_sp, cfg.r_p, cfg.rho_p = ['H2O_l_s'], {'H2O_l_s': 1e-3}, {'H2O_l_s': 1.0}
+    cfg.network = shutil.copy(
+        Path(vulcan.__file__).parents[2] / 'thermo/CHO_photo_network_lowT.txt', folder
+    )
+
+
 def main(column, folder, name, *options):
     """Set the config, run the model and leave `<folder>/<name>.nc`."""
     folder = Path(folder) / name
@@ -89,6 +121,8 @@ def main(column, folder, name, *options):
         for key, value in HD189.items():
             setattr(cfg, key, value)
         cfg.network = shutil.copy(DATA / 'hd189_network_tsai2021.txt', folder)
+    elif column == 'cold_steam':
+        cold_steam(cfg, folder)
     else:
         extra = {k: options.pop(k, None) for k in ('water', 'seed')}
         stored_column(cfg, column, folder, **extra)

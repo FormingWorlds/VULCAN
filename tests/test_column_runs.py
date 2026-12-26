@@ -1,4 +1,4 @@
-"""Runs of whole columns: rare gases, published abundances, atoms, and the choice of the steps."""
+"""Runs of whole columns: rare gases, clouds, published abundances, atoms, and the steps."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ RUNS = {  # name: column and options of `column_run.py`
     'default_free': ('default',),
     'default_short': ('default', 'dt_max=3e3'),
     'hd189': ('hd189',),
+    'cold_steam': ('cold_steam', 'count_max=12000'),
 }
 LABELS = {  # of the runs in the plot of the atoms
     'steam_1': '57 % water',
@@ -208,6 +209,52 @@ def test_rare_gases_balance_the_fast_reaction_pair_that_controls_them(run, plot_
         return fig
 
     plot_of_run(figure, 'rare_gas_balance')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_cold_steam_column_has_the_water_of_agni(run, plot_of_run):
+    """The water in and above a cloud agrees with AGNI within 5 % in each layer.
+
+    Reference: AGNI, commit a0647c83, `tests/validation/data/agni_cold_steam.csv`. There the water
+    is at saturation in the cloud and keeps the smallest value of the layers below it above. The
+    run starts with twice this value above the cloud. With the fit of Ackerman & Marley (2001),
+    https://doi.org/10.1086/321540, for liquid water, the lowest cloud layer has 14 % less water.
+    """
+    file = HERE / 'validation/data/agni_cold_steam.csv'
+    pressure, temperature, water = np.loadtxt(file, delimiter=',', skiprows=3).T
+    (col,) = run('cold_steam')
+    x = col.x[:, col.species.index('H2O')]
+    assert col.steady
+    np.testing.assert_allclose(col.pressure, pressure / 1e5, rtol=1e-6)
+    np.testing.assert_allclose(x, water, rtol=0.05)
+    above = np.flatnonzero(temperature == temperature.min())
+    start = col.x_start[above, col.species.index('H2O')]
+    assert np.all(start > 1.9 * water[above])
+    np.testing.assert_allclose(x[above[1:]], x[above[1]], rtol=2e-3)  # no source, no loss
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (ax, side) = plt.subplots(
+            1, 2, figsize=(8.4, 4.4), sharey=True, width_ratios=(1.6, 1), layout='constrained'
+        )
+        ax.loglog(water, pressure / 1e5, label='AGNI')
+        ax.loglog(x, col.pressure, 'o', ms=4, mfc='none', label='VULCAN')
+        ax.loglog(start, col.pressure[above], ':', color='0.55', label='start')
+        ax.set(xlabel='Mixing ratio of water', ylabel='Pressure [bar]')
+        ax.set_ylim(pressure.max() / 1e5, pressure.min() / 1e5)
+        ax.set_xticks([1e-6, 1e-4, 1e-2])
+        ax.minorticks_off()
+        side.minorticks_off()
+        side.semilogy(100 * (x / water - 1), col.pressure)
+        for limit in (-5, 5):
+            side.axvline(limit, color='0.55', ls='--', label='limit' if limit > 0 else None)
+        side.set(xlabel='Difference [%]', xlim=(-7, 7), xticks=(-5, 0, 5))
+        fig.legend(loc='outside right upper', fontsize='small')
+        return fig
+
+    plot_of_run(figure, 'cold_steam_water')
 
 
 @pytest.mark.reference_pinned
