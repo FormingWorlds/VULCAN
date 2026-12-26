@@ -139,7 +139,7 @@ These tests check a number that must be zero, a ratio that must hold or a profil
 - **Water that `fix_species` holds.** Water stays fixed in the whole column, or only below its cold trap. The other gases then close the balance of each layer: He/H$_2$ is uniform to 10$^{-6}$, the scaling changes nothing, and the water above the trap takes the water mass fraction of the highest held layer within 0.1 % (`::test_the_other_gases_close_the_layers_with_held_water`).
 - **Held water that splits.** The held water gives H and OH to the other gases. Steps of at most 10$^5$ s and of at most 10$^{10}$ s end in the same state to 10$^{-3}$, and the scaling changes nothing (`::test_held_water_that_splits_adds_no_mass_to_its_layer`).
 - **A main gas that goes to the ground.** He is 15 % of the lowest layer and leaves with 1 cm/s. He/H$_2$ falls exponentially, as the exact answer says, within 0.2 % (`::test_a_main_gas_that_goes_to_the_ground_decays_exactly`).
-- **A trace of water that forms ice.** Vapour and ice together are the same share of the mass in all layers, to 10$^{-9}$, and the scaling changes nothing (`::test_vapour_and_ice_mix_like_one_gas`).
+- **A trace of water that forms ice.** Vapour and ice together are the same share of the mass of gas and ice in all layers, to 10$^{-9}$, and the scaling changes nothing (`::test_vapour_and_ice_mix_like_one_gas`).
 - **Any column.** For random columns, winds, held gases and sources no layer gains mass by transport, with 1 exception. The highest layer that holds a gas below a cold trap gains the mass of this gas that goes up through the trap (`tests/test_mass_flow.py::test_no_layer_gains_mass`).
 
 ## Known limit: a main gas that condenses
