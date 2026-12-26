@@ -253,6 +253,7 @@ def test_a_loss_at_the_top_enriches_the_gas_that_stays(run, validation_plot):
         ax.semilogy(helium[::2], bar[::2], 'o', ms=4, label='VULCAN')
         ax.axvline(law[0], color='0.55', ls=':', label='without the flow')
         ax.set(xlabel='Mass fraction of He', ylabel='Pressure [bar]')
+        ax.set_xticks((0.265, 0.27, 0.275, 0.28))
         ax.set_ylim(bar.max(), bar.min())
         fig.legend(loc='outside right upper', fontsize='small')
         return fig
