@@ -40,6 +40,7 @@ nav:
       - Chemical rates: Validation/chemical_rates.md
       - Atoms in a closed column: Validation/molecular_diffusion.md
       - H2S saturation pressure: Validation/saturation.md
+      - Water above a cloud: Validation/cold_trap.md
       - Falling particles and escaping gas: Validation/settling_and_escape.md
       - Held water in a cloud: Validation/held_water.md
       - Rare gases and long runs: Validation/rare_gases.md
