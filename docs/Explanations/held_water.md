@@ -74,7 +74,11 @@ At the end the run also writes the mean water below the lowest held cloud at the
 changed by more than 10 %.
 
 The layer below a cloud can only pay with the water that it has. When a step needs more, the solver repeats it with a shorter time step. The
-run stops when the shortest step still needs more, or when a layer without water has to pay.
+run stops when the shortest step still needs more. If the layer already counts as empty and an accurate step needs more water than the
+round-off allowance, the run stops without a retry.
+
+In a constructed column the layer below the cloud can be so dry that its small positive water content falls within the round-off allowance
+both before and after the payment. VULCAN then sets this water to zero and counts the loss in the budget, which can stop the run.
 
 Two parts of a VULCAN run lie outside this budget:
 
@@ -94,6 +98,7 @@ Two parts of a VULCAN run lie outside this budget:
   passes this limit during the run. The rain then carries more than 10 times the eddy flux. In almost pure steam the dry gas $n - n_w$ goes to zero, and the flow of steam sets the profile, not mixing.
 - **Lowest layer:** a cloud that reaches the lowest layer has no layer below it that can pay. The run warns and does not hold this cloud.
 - **Several clouds:** each cloud pays from the layer below it. At least 1 free layer must lie between 2 clouds, else the run stops.
+- **Ions:** the run refuses `use_ion = True` or a network with charged species because charge balance can change the gas density after the water payment.
 - **Transport:** molecular diffusion and falling particles work with both rules. The run stops with `use_vm_mol` and with
   a vertical wind (`use_vz`), which would carry water through the cloud.
 - **Condensation in VULCAN:** with `use_condense = True`, the run stops when `condense_sp` contains H2O or when `use_relax` or `fix_species` is not

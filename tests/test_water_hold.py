@@ -1142,6 +1142,17 @@ def test_a_cloud_in_the_lowest_layer_is_not_held(tmp_path, caplog, base):
     assert [list(held) for held in solver.water_hold.clouds] == [[9, 10, 11]]
 
 
+def test_a_charged_species_precludes_held_water_even_with_use_ion_off(tmp_path, monkeypatch):
+    """The composition table identifies a charged network independently of the setting."""
+    integ, _, var, atm, _, _ = _start(tmp_path)
+    assert not integ.cfg.use_ion
+    monkeypatch.setattr(op, 'species', ['H2O_p' if sp == 'H2' else sp for sp in spec_list])
+    with pytest.raises(ValueError, match='ion'):
+        op.held_clouds(integ.cfg, var, atm)
+    integ.cfg.hold_water_clouds = []
+    assert op.held_clouds(integ.cfg, var, atm) == []
+
+
 def test_a_network_without_water_is_refused(tmp_path, monkeypatch):
     """The rule needs H2O among the species."""
     integ, _, var, atm, _, _ = _start(tmp_path)
@@ -1163,6 +1174,7 @@ CONDENSING = {'use_condense': True, 'condense_sp': ['H2O']}
         ({'hold_water_clouds': [CLOUD[::-1]]}, 'with base >= trap'),
         ({'use_vz': True, 'const_vz': 1.0}, 'vertical wind'),
         ({'use_vz': True, 'vz_prof': 'file'}, 'vertical wind'),
+        ({'use_ion': True}, 'use_ion'),
         ({'use_vm_mol': True}, 'use_vm_mol'),
         ({'agni_call_frq': 5}, 'climate update'),
         (CONDENSING, 'H2O in condense_sp'),
@@ -1194,6 +1206,7 @@ def test_a_run_with_unusable_hold_settings_stops_before_the_network(
     'settings',
     [
         {},
+        {'hold_water_clouds': [], 'use_ion': True},
         {'hold_water_clouds': [], 'use_vm_mol': True, 'agni_call_frq': 5} | CONDENSING,
         {'use_vz': True, 'vz_prof': 'const', 'const_vz': 0},
         {'use_vz': False, 'const_vz': 5.0},

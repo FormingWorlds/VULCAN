@@ -2154,12 +2154,14 @@ def held_clouds(cfg, var, atm):
     Raises
     ------
     ValueError
-        If the network has no H2O, or if `water_hold.cloud_layers` refuses a cloud.
+        If the network lacks H2O, contains ions or has an invalid cloud.
     """
     if not cfg.hold_water_clouds:
         return []
     if 'H2O' not in species:
         raise ValueError('hold_water_clouds needs H2O in the network')
+    if any(compo[compo_row.index(sp)]['e'] != 0 for sp in species):
+        raise ValueError('hold_water_clouds needs a network without ions')
     x = var.y[:, species.index('H2O')] / var.y[:, atm.gas_indx].sum(axis=1)
     return cloud_layers(cfg.hold_water_clouds, atm.pco, x)
 
