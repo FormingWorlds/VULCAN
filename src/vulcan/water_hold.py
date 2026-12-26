@@ -57,7 +57,7 @@ def check_hold_config(vulcan_cfg: Config, coupled: bool = False) -> None:
     Parameters
     ----------
     vulcan_cfg : Config
-        Run configuration; reads `hold_water_clouds`, `use_vm_mol`, `use_vz`, `vz_prof`,
+        Run configuration; reads `hold_water_clouds`, `use_ion`, `use_vm_mol`, `use_vz`, `vz_prof`,
         `const_vz`, `non_gas_sp`, `use_condense`, `condense_sp`, `use_relax` and `fix_species`.
     coupled : bool
         Whether a climate model updates the temperature during the run.
@@ -94,6 +94,7 @@ def check_hold_config(vulcan_cfg: Config, coupled: bool = False) -> None:
     for refused, reason in (
         (coupled, 'a climate update, which moves the cloud'),
         (wind, 'a vertical wind (use_vz), which carries water through the cloud'),
+        (vulcan_cfg.use_ion, 'use_ion'),
         (vulcan_cfg.use_vm_mol, 'use_vm_mol'),
         ('H2O' in vulcan_cfg.non_gas_sp, 'H2O in non_gas_sp'),
         (condensing, 'H2O in condense_sp'),
