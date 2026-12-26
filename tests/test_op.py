@@ -883,6 +883,73 @@ def test_a_fixed_bottom_ratio_holds_from_the_first_step(state):
     assert var.y[0, spec_list.index('H2')] == pytest.approx(atm.n_0[0], rel=1e-12)
 
 
+@pytest.mark.parametrize('ratio', [0.4, 0.9989, 0.9991])
+def test_a_fixed_gas_that_starts_alone_keeps_its_ratio(state, ratio):
+    """H is the first other gas. H2 takes `ratio` next to it, and nearly all if 0.1 % is left."""
+    cfg, var, atm, para = state
+    cfg.use_fix_sp_bot = {'H2': ratio}
+    var.ymix[:] = 0.0
+    var.ymix[:, spec_list.index('H2')] = 1.0
+    var.y, var.dt = atm.n_0[:, None] * var.ymix, 1e-8
+    op.Ros2(cfg).solver(var, atm, para)
+    formed = var.y[0].sum() - var.y[0, spec_list.index('H2')]
+    assert formed > 0
+    expected = ratio if ratio < 0.999 else 1.0 - formed / var.y[0].sum()
+    assert var.ymix[0, spec_list.index('H2')] == pytest.approx(expected, rel=1e-12)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('fixed, condensate', [({'H': 0.0}, False), ({'He': 1e-3}, True)])
+def test_a_bottom_without_a_fixed_main_gas_keeps_its_mass(mixed_state, fixed, condensate):
+    """No gas enters the lowest layer for a fixed ratio of 0 or a fixed amount of a condensate."""
+    cfg, var, atm, para = mixed_state
+    if condensate:  # helium stands for it, which the network lacks
+        atm.gas_indx.remove(spec_list.index('He'))
+        cfg.non_gas_sp = ['He']
+    else:
+        var.y[:, spec_list.index('H')] = 0.0
+    start = var.y[:, atm.gas_indx] @ atm.ms[atm.gas_indx]
+    free = _ros2_step(cfg, var, atm, para, 1e3)[0].y[:, atm.gas_indx]
+    cfg.use_fix_sp_bot = fixed
+    v = _ros2_step(cfg, var, atm, para, 1e3)[0]
+    np.testing.assert_allclose(v.y[:, atm.gas_indx], free, rtol=1e-12)
+    np.testing.assert_allclose(free @ atm.ms[atm.gas_indx], start, rtol=1e-12)
+    gas = v.y[0, atm.gas_indx].sum()
+    for name, ratio in fixed.items():
+        assert v.y[0, spec_list.index(name)] == pytest.approx(ratio * gas, rel=1e-12)
+
+
+def test_h2_and_he_are_fixed_in_the_step_that_passes_1e6_s(mixed_state):
+    """The ratios at the start of the step hold at its end, and the next step keeps them."""
+    cfg, var, atm, para = mixed_state
+    cfg.use_fix_H2He, var.t = True, 1.1e6
+    pair = [spec_list.index('H2'), spec_list.index('He')]
+    for _ in range(2):
+        v, _ = _ros2_step(cfg, var, atm, para, 1e3)
+        np.testing.assert_allclose(v.ymix[0, pair], var.ymix[0, pair], rtol=1e-12)
+    assert np.all(np.abs(v.ymix[1, pair] / var.ymix[1, pair] - 1) > 1e-6)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('top', [None, 0.0], ids=['no-flux', 'zero-flux'])
+def test_a_wind_across_held_layers_loses_no_atoms(mixed_state, top):
+    """The step books what the held layers and the bottom exchange, with or without a top flux.
+
+    The wind takes H2O out of the layers that hold it, so gas flows through the bottom.
+    """
+    cfg, var, atm, para = mixed_state
+    cfg.use_condense, cfg.fix_species, cfg.condense_sp = True, ['H2O'], ['H2O']
+    cfg.non_gas_sp, cfg.fix_species_from_coldtrap_lev = [], True
+    cfg.use_topflux = top is not None
+    para.fix_species_start, atm.conden_min_lev, atm.fix_sp_indx = True, {'H2O': 5}, {}
+    var.fix_y = {'H2O': var.y[:, spec_list.index('H2O')].copy()}
+    atm.vz[:] = 50.0  # [cm s-1]
+    heights, atoms = layer_heights(atm), op.Ros2(cfg).atoms
+    v, _ = _ros2_step(cfg, var, atm, para, 1e4)
+    np.testing.assert_allclose(v.column_atoms, heights @ v.y @ atoms, rtol=1e-12)
+    assert np.all(np.abs(v.column_atoms / (heights @ var.y @ atoms) - 1) > 1e-9)
+
+
 def _matrix_and_rate(cfg, var, atm, para, monkeypatch):
     """Matrix 1 / (r h) - J and first right-hand side of a step, which is then left out."""
     seen = []
@@ -1189,6 +1256,21 @@ def test_a_step_with_too_few_positive_ions_is_refused(
     electrons = var.y[:, names.index('e')]
     assert electrons == pytest.approx(0.0 if accepted else -excess, rel=1e-9)
     assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=np.inf) == accepted
+
+
+def test_a_fixed_bottom_ratio_counts_the_new_electrons(mixed_state, monkeypatch):
+    """The ratio holds among all gases of the lowest layer, with the electrons of the new ions."""
+    cfg, var, atm, para = mixed_state
+    names = [{'C6H6': 'O2_p', 'He': 'e'}.get(sp, sp) for sp in spec_list]
+    monkeypatch.setattr(op, 'species', names)
+    cfg.use_ion, var.charge_list, cfg.use_fix_sp_bot = True, ['O2_p'], {'H2O': 0.3}
+    atm.fix_e_indx = np.arange(names.index('e'), NZ * ni, ni)
+    var.y[:, names.index('e')] = 0.0  # the ions of the start have no electrons yet
+    v, p = _ros2_step(cfg, var, atm, para, 1e-3)
+    np.testing.assert_allclose(v.y[:, names.index('e')], v.y[:, names.index('O2_p')], rtol=1e-9)
+    assert v.ymix[0, names.index('e')] > 1e-3
+    assert v.ymix[0, names.index('H2O')] == pytest.approx(0.3, rel=1e-12)
+    assert np.isfinite(p.delta) and p.delta < 0.1  # the electrons are no error of the step
 
 
 def test_mixing_ratios_are_fractions_of_the_gas_without_the_condensate(mixed_state):

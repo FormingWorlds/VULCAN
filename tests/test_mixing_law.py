@@ -41,6 +41,8 @@ RUNS = {  # name: column of `small_column.py` and its options
     'end_uneven': 'uneven_helium:dt_max=1e10:runtime=2e11',
     'from_below': 'hydrogen_from_below:dt_max=1e10:runtime=1e11',
     'from_below_1e8': 'hydrogen_from_below:dt_max=1e8:runtime=1e10',
+    'free_below': 'helium_from_below:dt_max=1e10:runtime=1e12',
+    'free_below_1e9': 'helium_from_below:dt_max=1e9:runtime=1e12:count_max=5000',
     'supply_10': 'split_in_the_held_layer:dt_max=10.0:runtime=3e3',
     'supply_1000': 'split_in_the_held_layer:dt_max=1e3:runtime=1e5',
     'held_water': 'held_water',
@@ -392,9 +394,24 @@ def test_a_fixed_ratio_at_the_bottom_holds_for_every_length_of_the_steps(run):
     assert _gas(long, 'H', long.x)[-1] > 5 * _gas(long, 'H', long.x)[0]
     split = [(run(f'supply_{dt}'), 0.4) for dt in (10, 1000)]
     for col, ratio in ((long, 0.8), (short, 0.8), *split):
-        assert _gas(col, 'H2')[0] == pytest.approx(ratio, rel=1e-9)
+        np.testing.assert_allclose(_gas(col, 'H2', col.bottom), ratio, rtol=1e-9)
         assert np.abs(col.missing).max() < 1e-7
     assert short.scaled[-1] < 1e-10
+
+
+@pytest.mark.physics_invariant
+def test_the_free_gases_of_the_lowest_layer_come_through_the_bottom(run):
+    """H leaves at the top, and only the ratio of He is fixed, so H2 and H replace the loss.
+
+    They flow through the bottom within the step. If only the scaling after the step replaced
+    them, it would add 11 % of the layer in each step of 1e10 s and the end would depend on it.
+    """
+    long, short = run('free_below'), run('free_below_1e9')
+    np.testing.assert_allclose(long.x, short.x, rtol=1e-4)
+    for col in (long, short):
+        np.testing.assert_allclose(_gas(col, 'He', col.bottom), 0.15, rtol=1e-9)
+        assert np.abs(col.missing).max() < 1e-7
+        assert col.scaled[-1] < 1e-10
 
 
 @pytest.mark.physics_invariant
@@ -402,12 +419,13 @@ def test_a_fixed_ratio_at_the_bottom_holds_for_every_length_of_the_steps(run):
 def test_the_other_gases_close_the_layers_with_held_water(run, name):
     """Water of `fix_species` stays, so the other gases balance each other and nothing is scaled.
 
-    No gas crosses the ends of the first 2 columns, so H2 and He end with 1 ratio in every layer.
-    In the third one water is also fixed at the bottom and leaves at the top: the reservoir gives
-    it, and no atom is counted twice.
+    No gas crosses the ends of the first 2 columns, so the mass of H2 and H over that of He ends
+    with 1 value in every layer. In the third one H2 splits, and water is also fixed at the
+    bottom and leaves at the top: its ratio holds after every step, and no atom is counted twice.
     """
     col = run(name)
-    water, dry = _gas(col, 'H2O'), _gas(col, 'He') / _gas(col, 'H2')
+    water, hydrogen = _gas(col, 'H2O'), _gas(col, 'H2') + _gas(col, 'H') / 2
+    dry = _gas(col, 'He') / hydrogen
     assert water[0] / water.min() > 1.005
     assert np.ptp(dry) < 1e-6 * dry[0]
     assert col.scaled[-1] < 1e-10 and np.abs(col.missing[-1]).max() < 1e-10
@@ -416,6 +434,9 @@ def test_the_other_gases_close_the_layers_with_held_water(run, name):
             share = _gas(other, 'H2O', other.y) * 18 / (other.y[:, :-1] @ other.mass[:-1])
             np.testing.assert_allclose(share[24:], share[23], rtol=1e-3)
             assert other.steps < 200
+    if name == 'held_and_fixed':
+        np.testing.assert_allclose(_gas(col, 'H2O', col.bottom), 0.3, rtol=1e-9)
+        assert _gas(col, 'H')[0] > 1e-3
     if name == 'held_water':
         helium = _gas(run('held_water_1e6'), 'He')
         np.testing.assert_allclose(_gas(col, 'He'), helium, rtol=1e-5)

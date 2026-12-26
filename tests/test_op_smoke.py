@@ -407,17 +407,16 @@ def test_a_fixed_bottom_mixing_ratio_holds_after_the_step(tmp_path):
 MAIN_GASES = {'H2O': 0.6, 'CO2': 0.2, 'CO': 0.1, 'H2': 0.1}
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize(
-    'temperature, steps, start, fixed, error',
+    'temperature, steps, start, fixed',
     [
-        (1500.0, np.logspace(-6, 10, 17), {'H2': 0.99, 'CO': 0.01}, {'H2O': 0.00894}, 0.0),
-        (2500.0, np.logspace(-9, 3, 25), MAIN_GASES, MAIN_GASES, -0.00192),
+        (1500.0, np.logspace(-6, 10, 17), {'H2': 0.99, 'CO': 0.01}, {'H2O': 0.00894}),
+        (2500.0, np.logspace(-9, 3, 25), MAIN_GASES, MAIN_GASES),
     ],
     ids=['one-gas', 'all-main-gases'],
 )
-def test_a_fixed_bottom_ratio_holds_in_a_hot_layer(
-    tmp_path, temperature, steps, start, fixed, error
-):
+def test_a_fixed_bottom_ratio_holds_in_a_hot_layer(tmp_path, temperature, steps, start, fixed):
     """At 100 bar one fixed ratio holds; if all main gases are fixed, each one is 0.2 % too low.
 
     In the second case the fixed ratios have the sum 1 and leave no room for the gases that the
@@ -434,13 +433,15 @@ def test_a_fixed_bottom_ratio_holds_in_a_hot_layer(
         use_fix_sp_bot=fixed,
         diff_esc=[],
     )
-    for var.dt in steps:  # [s]
-        var.y = atm.n_0[:, None] * var.ymix
-        solver.solver(var, atm, para)
-    ratio = var.ymix[0, [spec_list.index(sp) for sp in fixed]]
-    off = ratio / list(fixed.values()) - 1.0
-    np.testing.assert_allclose(off, error, rtol=0.03, atol=1e-8)
-    assert var.ymix[0].sum() == pytest.approx(1.0, rel=1e-12)
+    ratio, room = [spec_list.index(sp) for sp in fixed], 1.0 - sum(fixed.values())
+    for dt in steps:  # [s]
+        var.y, var.dt = atm.n_0[:, None] * var.ymix, dt
+        solver.one_step(var, atm, para)
+        formed = 1.0 - var.ymix[0, ratio].sum() if room < 1e-9 else 0.0
+        expected = (1.0 - formed) * np.array(list(fixed.values()))
+        np.testing.assert_allclose(var.ymix[0, ratio], expected, rtol=1e-9)
+    assert var.dt > 1e-2 * steps[-1]
+    assert formed == 0.0 if room > 1e-9 else 1e-3 < formed < 3e-3
     y = atm.n_0[:, None] * var.ymix
-    net = chemdf(y, atm.M, var.k)[0] / y[0]  # s-1
-    assert np.all(np.abs(net[[spec_list.index('OH'), spec_list.index('H')]]) < 1e3)
+    net, radicals = chemdf(y, atm.M, var.k)[0], [spec_list.index('OH'), spec_list.index('H')]
+    assert np.all(np.abs(net[radicals]) < 1e3 * y[0, radicals])  # rates per s

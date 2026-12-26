@@ -143,3 +143,22 @@ def test_a_rejected_step_gives_back_its_state_or_has_the_smallest_length(
         assert var.dt == max(step * factor, shortest)
         np.testing.assert_array_equal(var.y, kept['y'])
         np.testing.assert_array_equal(var.ymix, kept['ymix'])
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    ratios=st.lists(
+        st.floats(allow_nan=True, allow_infinity=True) | st.floats(0.0, 1.002),
+        min_size=1,
+        max_size=3,
+    )
+)
+def test_only_ratios_that_a_gas_can_have_are_fixed_at_the_bottom(ratios):
+    """Each ratio is 0 or more, and their sum exceeds 1 by a rounding of 0.1 % at most."""
+    cfg = Config()
+    cfg.use_fix_sp_bot = dict(zip(['H2O', 'H2', 'CO'], ratios))
+    if all(ratio >= 0 for ratio in ratios) and sum(ratios) <= 1.001:
+        np.testing.assert_array_equal(op.Ros2(cfg).fix_sp_bot_mix, ratios)
+    else:
+        with pytest.raises(ValueError, match='use_fix_sp_bot'):
+            op.Ros2(cfg)

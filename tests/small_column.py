@@ -160,6 +160,11 @@ def hydrogen_from_below(folder, name, **options):
     return loss_at_the_top(folder, name, **{'use_fix_sp_bot': {'H2': 0.8}} | options)
 
 
+def helium_from_below(folder, name, **options):
+    """As `loss_at_the_top`, but only the ratio of He, which does not leave, is fixed."""
+    return loss_at_the_top(folder, name, **{'use_fix_sp_bot': {'He': 0.15}} | options)
+
+
 def split_in_the_held_layer(folder, name, **options):
     """H2 splits with 1e-3 s-1 in the lowest layer, which has a fixed ratio of 0.4 of it."""
     settings = {'const_mix': {'H2': 0.4, 'H': 0.6}, 'use_fix_sp_bot': {'H2': 0.4}}
@@ -192,10 +197,15 @@ def held_water_below_the_trap(folder, name, **options):
 
 
 def held_water_with_a_fixed_bottom(folder, name, **options):
-    """As `held_water`, with a fixed ratio at the bottom and a loss of water at the top."""
+    """As `held_water`, with a fixed ratio at the bottom, a loss of water at the top, and H.
+
+    H2 splits in the layers with 1e-6 s-1 and joins again, so the number of molecules changes.
+    """
     fixed = {'use_fix_sp_bot': {'H2O': 0.3}, 'use_topflux': True, 'runtime': 1e7}
     column = held_water(folder, name, **fixed | options)
-    column[2].top_flux[names().index('H2O')] = -1e12
+    _, var, atm, *_ = column
+    atm.top_flux[names().index('H2O')] = -1e12
+    var.k[3], var.k[4] = 1e-5 / atm.M**2, 1e-6 / atm.M
     return column
 
 
@@ -203,6 +213,7 @@ def deposited_helium(folder, name, **options):
     """He is 15 % of the gas and goes to the ground with 1 cm/s; nothing mixes the layers."""
     settings = {'nz': 3, 'P_b': 1e4, 'P_t': 1e2, 'Tiso': 1500.0, 'const_Kzz': 1e-20, 'gs': 1e3}
     settings |= {'const_mix': {'H2': 0.85, 'He': 0.15}, 'use_botflux': True, 'rtol': 1e-3}
+    settings |= {'atom_list': ['H', 'He']}
     column = start(folder, name, **settings | options)
     integ, _, atm, *_ = column
     integ.update_mu_dz = lambda var, atm, make_atm: atm  # the heights stay
@@ -259,7 +270,7 @@ def main(folder, *runs):
         name, column, *options = text.split(':')
         options = {k: ast.literal_eval(v) for k, v in (o.split('=') for o in options)}
         integ, var, atm, para, make_atm = globals()[column](folder, name, **options)
-        scaled, missing, y_start = [], [], var.y.copy()
+        scaled, missing, bottom, taken, y_start = [], [], [], [], var.y.copy()
         one_step, atoms = integ.odesolver.one_step, integ.odesolver.atoms
 
         def step(var, atm, para):
@@ -267,6 +278,8 @@ def main(folder, *runs):
             result = one_step(var, atm, para)
             scaled.append(np.abs(var.y[:, atm.gas_indx].sum(axis=1) / atm.n_0 - 1).max())
             missing.append(layer_heights(atm) @ var.y @ atoms / var.column_atoms - 1)
+            bottom.append(var.y[0] / var.y[0, atm.gas_indx].sum())
+            taken.append(var.dt)
             return result
 
         integ.odesolver.one_step = step
@@ -291,9 +304,10 @@ def main(folder, *runs):
             top_flux=atm.top_flux,  # cm-2 s-1, below 0 for a loss
             scaled=scaled,
             missing=missing,
+            bottom=bottom,  # mixing ratios of the lowest layer after each step
             steps=para.count,
             time=var.t,  # s
-            last_step=var.dt,  # s
+            last_step=taken[-1],  # s
             negative=para.nega_count,
         )
         print(

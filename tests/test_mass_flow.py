@@ -81,7 +81,7 @@ def _none_or(low, high):
     molecular=_none_or(1e-3, 1e8),
     wind=_none_or(1e-3, 1e6),
     source=_none_or(1.0, 1e16),
-    held=st.sets(st.sampled_from(GAS), max_size=len(GAS) - 1),
+    held=st.sets(st.sampled_from(GAS)),
     trap=st.integers(1, NZ),
 )
 @settings(max_examples=200, deadline=None)
@@ -299,6 +299,22 @@ def test_the_flow_takes_only_gas_that_the_layer_below_a_held_cloud_has(flux):
     total, matrix, _ = mass_flow(change, y, atm, COUNTS, hold)
     assert np.all(total[:3, TRACER] >= 0)
     assert np.abs(matrix @ y).max() > 0
+
+
+@pytest.mark.physics_invariant
+def test_a_gas_that_moves_only_above_the_layers_that_hold_it_stops_no_run():
+    """The other gases of the held layers move by the flow alone, which closes to its round-off."""
+    atm, y = _column(29)
+    mass, trap = COUNTS.copy(), 4
+    mass[:trap, WATER] = 0
+    change = np.zeros_like(y)
+    change[trap:, WATER] = 1e12 / layer_heights(atm)[trap:]  # brought up through the trap
+    total, *_ = mass_flow(change, y, atm, mass)
+    gain = _net_mass(total, atm, mass)
+    size = _size(total, atm)
+    assert np.all(np.abs(gain[trap:]) <= 1e-12 * size)
+    assert np.abs(gain[: trap - 1]).max() <= 1e-12 * size
+    assert gain[trap - 1] > 1e-3 * size
 
 
 def test_a_flow_that_does_not_close_stops_the_run(monkeypatch):
