@@ -84,7 +84,7 @@ def cold_steam(cfg, folder):
     """Set the config and write the temperature of the column in `agni_cold_steam.csv`.
 
     AGNI rains out all water above saturation at once. The mixing is slow and the drops are small,
-    so that they take up the vapour faster than the mixing supplies it. The steps stay below 1/20
+    so that they take up the vapour faster than the mixing supplies it. The steps stay below 1/15
     of the time in which the gas mixes over a layer, because VULCAN does not test the error of a
     condensing gas.
     """

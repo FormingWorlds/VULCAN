@@ -69,7 +69,7 @@ def test_h2s_saturates_at_its_triple_and_boiling_points(validation_plot):
         fine = np.linspace(165.0, 213.0, 200)
         law = _h2s_pressure(fine)
         ax.semilogy(fine, law, '-', label='VULCAN')
-        ax.semilogy(fine, law / 10.0, ':', label='same law read in mm Hg')
+        ax.semilogy(fine, law / 10.0, ':', label='without the factor of 10')
         ax.semilogy(temperature[1:-1], known[1:-1], 'o', mfc='none', label='NIST WebBook')
         ax.semilogy(cold, ice, '^', mfc='none', label='ice, Wu et al. (2026)')
         ax.semilogy(

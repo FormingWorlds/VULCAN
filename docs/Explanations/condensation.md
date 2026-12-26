@@ -59,27 +59,45 @@ The code takes $\mu$ in g/(cm s) for the background gas (`atm_base`) and the tem
 
 ## Saturation vapor pressures
 
-[`build_atm.Atm.sp_sat`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.sp_sat) precomputes the saturation vapor pressure (dyne cm$^{-2}$) for each
-condensable species:
+A gas condenses where it has more molecules than fit beside its own liquid or ice. This limit is the saturation pressure, and it rises steeply with the temperature:
+for water by a factor of 22,000 between 200 and 300 K. With an error of 20 % in it, the gas in a cloud holds 20 % too much or too little.
 
-| Species | Parameterization |
+VULCAN uses the curves of AGNI, the climate model of PROTEUS, so that both codes put a cloud at the same height. They are stored in `thermo/saturation/`, 1 file per gas,
+with the heat of evaporation beside the pressure. VULCAN does not use the heat. H$_2$SO$_4$ and graphite, which AGNI does not have in this form, keep a formula.
+
+| Gas | Source | Range |
+|---|---|---|
+| H$_2$O | Wagner & Pruss (2002)[^cite-wagner2002], liquid and ice | 100 to 647.1 K |
+| NH$_3$ | liquid: CoolProp (Bell et al. (2014)[^cite-bell2014]); ice: Fray & Schmitt (2009)[^cite-fray2009] | 100 to 405.6 K |
+| H$_2$S | the same 2 sources | 100 to 373.1 K |
+| S$_2$ | Zahnle et al. (2016)[^cite-zahnle2016] up to 717 K, then the JANAF tables | 100 to 1313 K |
+| S$_8$ | Zahnle et al. (2016) | 100 to 717.2 K |
+| H$_2$SO$_4$ | Ayers et al. (1980)[^cite-ayers1980], Eq. 5 for the pure acid | measured from 338 to 445 K |
+| C (graphite) | fit to data of NIST for the pressure of C atoms | 500 to 3500 K |
+
+- **Between 2 rows** VULCAN takes the logarithm of the pressure as linear in $1/T$. In gas colder than 100 K it continues the curve with the heat of the first rows.
+- **H$_2$SO$_4$** is an extrapolation outside its range. Eq. 33 of Kulmala & Laaksonen (1990)[^cite-kulmala1990] includes that the heat of vaporization is larger in colder gas.
+  It gives 0.59 times the value of the code at 250 K and 0.22 times at 200 K.
+- **Graphite** agrees within 9 % with the NASA polynomials of C and graphite in `thermo/NASA9/` over the range of the table. The fit is 33 % too high at 5000 K.
+- **S$_2$** stands for all sulfur vapour in this curve. The page [saturation pressures](../Validation/saturation.md) compares water and H$_2$S with reference data.
+
+### Gas that is too hot to condense
+
+Above its critical temperature a gas has no liquid, at any pressure. For water this is 647.1 K. The curve of a gas therefore ends at its last temperature, and in a hotter layer
+the gas does not condense. Particles that fall into such a layer evaporate as if the gas around them were empty.
+
+S$_2$ would condense strongly just below 1313 K and not at all just above. This jump lets no column settle. As in AGNI, the pressure therefore rises from the curve at 1263 K to
+10,000 bar at 1313 K, which ends the condensation gradually. This is a numerical rule and no property of sulfur.
+
+### The same quantity in other PROTEUS modules
+
+| Module | Difference from VULCAN |
 |---|---|
-| H$_2$O | Ackerman & Marley (2001)[^cite-ackerman2001], separate ice ($T<0$ °C) and liquid branches |
-| NH$_3$ | Weast (1971)[^cite-weast1971], as fitted by Ackerman & Marley (2001) |
-| H$_2$SO$_4$ | Ayers et al. (1980)[^cite-ayers1980], Eq. 5 for the pure acid, measured from 338 to 445 K |
-| S$_2$, S$_8$ | Zahnle et al. (2016)[^cite-zahnle2016], refit from Lyons (2008)[^cite-lyons2008]; piecewise at 413 K |
-| S$_4$ | Lyons (2008) |
-| C | NIST fit |
-| H$_2$S | Giauque & Blue (1936)[^cite-giauque1936], ice from 164.9 to 187.6 K and liquid from 187.6 to 213.2 K |
+| AGNI, commit `a0647c83` | below 0.1 %, tested each night |
+| AGNI, commit `ecf205c5` (the version PROTEUS installs) | H$_2$O, S$_2$ and S$_8$: none; H$_2$S: up to 5 %; NH$_3$: 2.7 times higher at 150 K, 19 % lower at 200 K and 72 % lower at 400 K |
+| JANUS | H$_2$O: below 3 % from 180 to 300 K, 13 % higher at 350 K, 82 % at 500 K, 136 % at 600 K; NH$_3$: 6 % higher at 200 K, 146 % at 300 K |
 
-The H$_2$SO$_4$ law is an extrapolation outside its range. In colder gas the heat of vaporization is larger than in the
-measurements. Eq. 33 of Kulmala & Laaksonen (1990)[^cite-kulmala1990] estimates this effect: the pressure becomes 0.59 times the value of the code at 250 K and 0.22 times at 200 K.
-
-The H$_2$S law of the paper gives the pressure in cm Hg, and the code converts it with 76 cm Hg for 1 atm. The case
-[saturation pressure of H$_2$S](../Validation/saturation.md#h2s-has-the-saturation-pressure-of-the-reference-data) compares it with
-reference data. The code uses the law of the ice up to 187.6 K and that of the liquid at every higher temperature. Above the
-critical temperature of H$_2$S, 373 K, no liquid exists; the law still gives a pressure there, and above 596 K this pressure
-falls with temperature. Do not list H$_2$S in `condense_sp` for a column with layers hotter than 373 K.
+JANUS assumes a constant heat of evaporation, which fails near the critical point.
 
 ### H2S at the start of a run
 
@@ -102,8 +120,8 @@ the layers in which H$_2$S is held fixed.
 Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration) and applied within the transport operator:
 
 - `Integration.conden` updates the condensation/evaporation rate coefficients each step
-  using the continuum form of Eq. (20), one branch per species
-  (`H2O → H2O_l_s`, `NH3 → NH3_l`, `H2SO4 → H2SO4_l`, `S2/S4/S8 → *_l_s`, `C → C_s`).
+  using the continuum form of Eq. (20) for each condensation reaction of the network
+  (`H2O → H2O_l_s`, `NH3 → NH3_l_s`, `H2SO4 → H2SO4_l`, `S2/S8 → *_l_s`, `C → C_s`), with the masses of `thermo/all_compose.txt`.
 - Settling enters the transport operator and Jacobian through the
   `diffdf_settling` / `lhs_jac_settling` variants when `use_settling` and `use_moldiff` are both `True`; the settling
   velocity is stored in `atm.vs` (computed in `f_mu_dz`).
@@ -153,11 +171,10 @@ densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas ph
 [^cite-seinfeld2016]: J. H. Seinfeld, S. N. Pandis, *Atmospheric Chemistry and Physics: From Air Pollution to Climate Change*, 3rd ed., Wiley, 2016.
 [^cite-hu2012]: R. Hu, S. Seager, W. Bains, *[Photochemistry in Terrestrial Exoplanet Atmospheres. I. Photochemistry Model and Benchmark Cases](https://doi.org/10.1088/0004-637x/761/2/166)*, The Astrophysical Journal, 761, 166, 2012. [SciX](https://scixplorer.org/abs/2012ApJ...761..166H/abstract).
 [^cite-rimmer2016]: P. B. Rimmer, C. Helling, *[A Chemical Kinetics Network for Lightning and Life in Planetary Atmospheres](https://doi.org/10.3847/0067-0049/224/1/9)*, The Astrophysical Journal Supplement Series, 224, 9, 2016. [SciX](https://scixplorer.org/abs/2016ApJS..224....9R/abstract).
-[^cite-ackerman2001]: A. S. Ackerman, M. S. Marley, *[Precipitating Condensation Clouds in Substellar Atmospheres](https://doi.org/10.1086/321540)*, The Astrophysical Journal, 556, 872-884, 2001. [SciX](https://scixplorer.org/abs/2001ApJ...556..872A/abstract).
-[^cite-weast1971]: R. C. Weast (ed.), *Handbook of Chemistry and Physics*, 52nd ed., CRC Press, 1971.
 [^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
-[^cite-lyons2008]: J. R. Lyons, *[An estimate of the equilibrium speciation of sulfur vapor over solid sulfur and implications for planetary atmospheres](https://doi.org/10.1080/17415990802195615)*, Journal of Sulfur Chemistry, 29, 269-279, 2008.
-[^cite-giauque1936]: W. F. Giauque, R. W. Blue, *[Hydrogen Sulfide. The Heat Capacity and Vapor Pressure of Solid and Liquid. The Heat of Vaporization. A Comparison of Thermodynamic and Spectroscopic Values of the Entropy](https://doi.org/10.1021/ja01296a045)*, Journal of the American Chemical Society, 58, 831-837, 1936. [SciX](https://scixplorer.org/abs/1936JAChS..58..831G/abstract).
+[^cite-wagner2002]: W. Wagner, A. Pruß, *[The IAPWS Formulation 1995 for the Thermodynamic Properties of Ordinary Water Substance for General and Scientific Use](https://doi.org/10.1063/1.1461829)*, Journal of Physical and Chemical Reference Data, 31, 387-535, 2002. [SciX](https://scixplorer.org/abs/2002JPCRD..31..387W/abstract).
+[^cite-bell2014]: I. H. Bell, J. Wronski, S. Quoilin, V. Lemort, *[Pure and Pseudo-pure Fluid Thermophysical Property Evaluation and the Open-Source Thermophysical Property Library CoolProp](https://doi.org/10.1021/ie4033999)*, Industrial & Engineering Chemistry Research, 53, 2498-2508, 2014.
+[^cite-fray2009]: N. Fray, B. Schmitt, *[Sublimation of ices of astrophysical interest: A bibliographic review](https://doi.org/10.1016/j.pss.2009.09.011)*, Planetary and Space Science, 57, 2053-2080, 2009. [SciX](https://scixplorer.org/abs/2009P%26SS...57.2053F/abstract).
 [^cite-ayers1980]: G. P. Ayers, R. W. Gillett, J. L. Gras, *[On the vapor pressure of sulfuric acid](https://doi.org/10.1029/GL007i006p00433)*, Geophysical Research Letters, 7, 433-436, 1980. [SciX](https://scixplorer.org/abs/1980GeoRL...7..433A/abstract).
 [^cite-iapws2008]: International Association for the Properties of Water and Steam, *[Release on the IAPWS Formulation 2008 for the Viscosity of Ordinary Water Substance](https://iapws.org/relguide/viscosity.html)*, IAPWS R12-08, 2008.
 [^cite-kulmala1990]: M. Kulmala, A. Laaksonen, *[Binary nucleation of water-sulfuric acid system: Comparison of classical theories with different H2SO4 saturation vapor pressures](https://doi.org/10.1063/1.459519)*, The Journal of Chemical Physics, 93, 696-701, 1990. [SciX](https://scixplorer.org/abs/1990JChPh..93..696K/abstract).
