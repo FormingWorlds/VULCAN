@@ -1564,7 +1564,8 @@ class Integration(object):
         if start < para.climate_count:
             return False
 
-        longdy = np.abs((y_time[-1] - y_time[start]) / np.vstack(atm.n_0))
+        # the present y and not y_time[-1]: a small climate update can follow the last step
+        longdy = np.abs((y - y_time[start]) / np.vstack(atm.n_0))
         longdy[ymix < mtol_conv] = 0
         longdy[y < atol] = 0
 

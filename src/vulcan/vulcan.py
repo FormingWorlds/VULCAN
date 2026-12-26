@@ -153,7 +153,7 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     check_hold_config(vulcan_cfg, coupled=climate is not None or vulcan_cfg.agni_call_frq > 0)
     for name, top in (('rtol', math.inf), ('loss_eps', math.inf), ('st_factor', 1)):
         value = getattr(vulcan_cfg, name)
-        if isinstance(value, bool) or not isinstance(value, Real) or not 0 < value < top:
+        if isinstance(value, bool) or not isinstance(value, Real) or not 0 < float(value) < top:
             raise ValueError(f'{name} must be above 0 and below {top}, got {value!r}')
 
     # make network?

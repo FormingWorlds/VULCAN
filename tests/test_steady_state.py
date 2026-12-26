@@ -104,18 +104,19 @@ def test_a_relaxing_gas_is_steady_when_the_last_half_of_the_run_says_so(validati
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_a_gas_in_a_burst_is_not_steady(validation_plot):
-    """Sulfur of a cold column stays at 5 times its earlier amount for 5300 steps, then falls.
+    """Sulfur of a cold column stays at 11 ppm for 5300 steps; its end state has 1 ppm.
 
-    The data are the atomic sulfur of 1 layer at each step of a VULCAN run; `conv` sees it as the
-    only gas in H2. No step of the burst is steady: at half of the time there was little sulfur. Over the last 100 steps most steps of the burst change by less than
-    the limit of 5 % that PROTEUS sets.
+    Reference: the end state of the same VULCAN run, at 1.4e12 s. The data are the atomic sulfur
+    of 1 layer after each step, and `conv` sees it as the only gas in H2. No step of the burst
+    is steady, because there was little sulfur at half of the time. Over the last 100 steps most
+    steps of the burst change by less than the limit of 5 % that PROTEUS sets.
     """
     with np.load(COLD_COLUMN) as data:
         times, sulfur, first = data['t'], data['x'].astype(float), int(data['first_step'])
     burst = np.flatnonzero((sulfur > 8e-6) & (times > 4e7))
     burst = np.arange(burst[0], burst[-1] + 1)
     assert sulfur[burst].min() > 2.5 * sulfur[times <= times[burst[-1]] / 2].max()
-    assert sulfur[-100:].max() < 0.5 * sulfur[burst].min()  # it does not last
+    assert sulfur[-1] < 0.1 * sulfur[burst].max() and _conv(times, sulfur).steady
 
     step_2802 = 2802 - first  # where a window of 100 steps ends the run
     steps = np.r_[burst[::200], burst[-1], step_2802]
@@ -135,7 +136,8 @@ def test_a_gas_in_a_burst_is_not_steady(validation_plot):
 
         fig, (top, low) = plt.subplots(2, 1, figsize=(8.4, 4.8), sharex=True)
         line = np.r_[np.setdiff1d(np.arange(times.size), burst)[::12], burst[::150]]
-        line = np.union1d(line, np.arange(times.size - 20, times.size))
+        late = np.flatnonzero((times > 6.5e7) & (times < 1.3e8))
+        line = np.union1d(line[times[line] < 6.5e7], late)
         top.plot(times[line] / 1e7, 1e6 * sulfur[line], '-', label='sulfur')
         line = line[half[line] >= 0]
         low.semilogy(times[line] / 1e7, 100 * last_half[line], '-', label='last half')

@@ -151,9 +151,10 @@ The run ends when both $\Delta\hat{n}$ and the slope $\Delta\hat{n}/\Delta t$ ar
 
 - **Rare gases** below the mixing ratio `mtol_conv` or the density `atol`, the gases in `conver_ignore`, and condensates do not count.
 - **With photochemistry** the light must also have changed by less than `flux_cri` between its last 2 calculations.
-- **At the start** a run goes on for at least `count_min` steps and `trun_min` seconds, and until it has a step at or before $f\,t_{\text{k}}$.
-- **A [climate update](proteus_coupling.md#climate-coupling-during-the-chemistry)** that changes the temperature by more than `agni_T_rtol` starts the window again. The whole window must lie after it, so with $f$ = 0.5 the model time must double. `count_min` steps must also pass. A smaller update does not start the window again, and the test then counts its change of the density like a change by the chemistry.
-- **A run that never becomes steady** ends at `runtime` or `count_max`, with a warning and an [`end_case`](../Reference/output.md#global-attributes) of 2 or 3. Some cold columns with sulfur are such a case: their gases [swing](time_steps.md#when-to-distrust-a-result).
+- **At the start** a run goes on for more than `count_min` steps and `trun_min` seconds, and until it has a step at or before $f\,t_{\text{k}}$.
+- **A [climate update](proteus_coupling.md#climate-coupling-during-the-chemistry)** that changes the temperature by more than `agni_T_rtol` starts the window again. The whole window must lie after it, so with $f$ = 0.5 the model time must double. More than `count_min` steps must also pass. A smaller update does not start the window again, and the test then counts its change of the density like a change by the chemistry.
+- **A run that is not steady in time** ends after `runtime` seconds or `count_max` steps, with a warning and an [`end_case`](../Reference/output.md#global-attributes) of 2 or 3. In some cold columns the sulfur gases [swing](time_steps.md#when-to-distrust-a-result) for a long time: [one of them](../Validation/steady_state.md#a-burst-of-sulfur-is-not-a-steady-state) needs 10$^{12}$ s and 7,581 steps.
+- **The test cannot see** a swing inside the window when the gas is back at its old value at the end.
 
 The test is [`op.Integration.conv`](../Reference/api/op.md#vulcan.op.Integration.conv). In a PROTEUS run only VULCAN decides whether the chemistry is steady. PROTEUS reads `end_case` and logs a warning for a run without a steady state.
 

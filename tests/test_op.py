@@ -2487,6 +2487,7 @@ def test_a_small_climate_update_counts_as_a_change_of_the_gases(state):
     """
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
     cfg.agni_T_rtol, cfg.yconv_min = 0.03, 0.01
+    var.y *= atm.n_0[:, None] / var.y.sum(axis=1, keepdims=True)
     _history(var, para, cfg.count_min + 10)
     assert integ.conv(var, para, atm)
     assert var.longdy == 0

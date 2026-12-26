@@ -18,7 +18,8 @@ to 2 $\tau$, whether the run is steady. The answer must be the same for 2 choice
 0.4 % of the time. We repeat this for each of the 2 pairs of limits.
 
 **How we know the right answer.** From $t/2$ to $t$ the gas falls from $e^{-t/(2\tau)}$ to $e^{-t/\tau}$. The change divided by the present value is
-$e^{t/(2\tau)} - 1$. This holds for any choice of steps. The run is steady when this number is below the limit, 1 % for the strict pair.
+$e^{t/(2\tau)} - 1$. This holds for any steps, as long as one of them ends at $t/2$, which is so in both runs. The run is steady when this number is below the limit, 1 % for the strict pair.
+Without a step at $t/2$, VULCAN looks back to the step before it. The window is then longer and the change larger, so the run goes on longer; a run of 3 steps tests this.
 
 **Why it matters.** The end state of VULCAN is the chemistry that PROTEUS and the spectra of the planet use.
 
@@ -30,13 +31,15 @@ last half of the run. The circles and crosses are the values that VULCAN calcula
 limit of 1 %: a run below it can end. The dotted line is the change over the last 0.4 % of the time, which is all that the last 500 steps of the stalled run cover. It stays below
 the limit up to 2 relaxation times, where the gas still falls.
 
+**Known limit.** VULCAN compares only 2 moments. A gas that swings inside the window and is back at its old value at the end looks steady.
+
 ??? info "Test details"
     - Reference: exponential decay over the window of Tsai et al. (2017)[^cite-tsai2017], Eqs. 10 and 11
     - Tolerance: 1e-12 for the change and for its rate; the decision must be right for each run
     - Test id: `tests/test_steady_state.py::test_a_relaxing_gas_is_steady_when_the_last_half_of_the_run_says_so`
     - Command: `pytest tests/test_steady_state.py::test_a_relaxing_gas_is_steady_when_the_last_half_of_the_run_says_so` (add `--validation-plots` to write the plot pair)
     - Related tests in the same file:
-        - `test_each_limit_alone_keeps_the_run_going`: the change, its rate and the light, each alone
+        - `test_each_limit_alone_keeps_the_run_going`: the change, its rate, the vertical mixing and the light, each alone
         - `test_the_window_starts_at_the_last_step_before_a_fraction_of_the_time`: random times of the steps, fractions and climate updates, with Hypothesis
 
 ## A burst of sulfur is not a steady state
@@ -46,11 +49,12 @@ short steps. The run then seems to stand still, although the atmosphere has just
 
 **What it tests.** We use the steps of a real VULCAN run. The atmosphere comes from PROTEUS at 1.13 Myr: 2.2 bar of CO$_2$, CO, N$_2$, H$_2$O and H$_2$, with 894 K at the bottom and 180 K at
 the coldest layer. At 0.6 mbar, atomic sulfur jumps from 2 ppm to 11 ppm, stays there for 5,295 steps, and falls back. We ask VULCAN at 29 steps of this burst whether the run is steady,
-with the limit of 5 % that PROTEUS sets.
+with the limits that PROTEUS sets, 5 % and 50 %. The test sees only this gas; the run itself needs every gas to be steady.
 
-**How we know the right answer.** We have the rest of the run. The burst ends after 1.0 $\times$ 10$^7$ s, so no moment of it is a steady state.
+**How we know the right answer.** We have the rest of the run. The burst ends after 1.0 $\times$ 10$^7$ s, so no moment of it is a steady state. The run becomes steady only at
+1.4 $\times$ 10$^{12}$ s, after 7,581 steps, with 1.0 ppm of sulfur at this height. There the test must say so.
 
-**Why it matters.** A run that stops inside the burst gives PROTEUS 5 times too much sulfur at this height.
+**Why it matters.** A run that stops inside the burst gives PROTEUS 11 times too much sulfur at this height. Lower down, at 3.5 mbar, it has 3,300 times too little COS.
 
 ![Atomic sulfur in a cold column, and its change over the last half of the run and over the last 100 steps](../assets/validation/steady_state_cold_column.svg#only-light){ width="80%" }
 ![Atomic sulfur in a cold column, and its change over the last half of the run and over the last 100 steps](../assets/validation/steady_state_cold_column_dark.svg#only-dark){ width="80%" }
@@ -60,11 +64,11 @@ half of the run, which VULCAN uses. It stays above 85 % during the whole burst, 
 limit, and at the dotted line all gases of the column do. After the burst the solid line dips below the limit twice. The run still goes on there, because the test needs every gas and others
 still change.
 
-This column has no steady state within 10$^8$ s. VULCAN then stops at the limit of the model time and says so with a warning.
+The plot ends near 10$^8$ s. A run with this time as its limit (`runtime`) stops at the first step after it, here at 1.25 $\times$ 10$^8$ s, with a warning that it is not steady.
 
 ??? info "Test details"
-    - Reference: the steps of the same run after the burst, `tests/validation/data/cold_column_sulfur.npz` (network `SNCHO_photo_network_2025.txt`, `rtol` 0.9, 46 layers)
-    - Tolerance: 1e-6 for the change; no step of the burst may count as steady
+    - Reference: the end state of the same run, `tests/validation/data/cold_column_sulfur.npz` (network `SNCHO_photo_network_2025.txt`, `rtol` 0.9, 46 layers)
+    - Tolerance: 1e-6 for the change; no step of the burst may count as steady, and the last step of the run must
     - Test id: `tests/test_steady_state.py::test_a_gas_in_a_burst_is_not_steady`
     - Command: `pytest tests/test_steady_state.py::test_a_gas_in_a_burst_is_not_steady` (add `--validation-plots` to write the plot pair)
 
@@ -89,7 +93,8 @@ This case is 1 number, the time of the second steady state, and has no plot.
     - Tolerance: the second steady state comes between 20,000 s and 20,200 s, with steps of 100 s; the change is then below 1e-12
     - Test id: `tests/test_op.py::test_a_climate_update_restarts_the_window_of_the_steady_state_test`
     - Command: `pytest tests/test_op.py::test_a_climate_update_restarts_the_window_of_the_steady_state_test`
-    - Related test in the same file:
-        - `test_a_climate_update_needs_count_min_steps_before_the_next_steady_state`: too few steps after an update do not end a run
+    - Related tests in the same file:
+        - `test_a_climate_update_needs_count_min_steps_before_the_next_steady_state`: `count_min` steps or fewer after an update do not end a run
+        - `test_a_small_climate_update_counts_as_a_change_of_the_gases`: a small update that does not start the window again
 
 [^cite-tsai2017]: S.-M. Tsai, J. R. Lyons, L. Grosheintz, P. B. Rimmer, D. Kitzmann, K. Heng, *[VULCAN: An Open-source, Validated Chemical Kinetics Python Code for Exoplanetary Atmospheres](https://doi.org/10.3847/1538-4365/228/2/20)*, The Astrophysical Journal Supplement Series, 228, 20, 2017. [SciX](https://scixplorer.org/abs/2017ApJS..228...20T/abstract).
