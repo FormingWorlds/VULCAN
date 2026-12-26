@@ -40,19 +40,24 @@ $$J_\mathrm{diff}(z,\lambda) = \frac{F_\mathrm{diff}(z,\lambda)}{\bar\epsilon}, 
 Multiple scattering is handled iteratively; the converged state is typically reached within
 ~200 iterations for a strongly irradiated hot Jupiter.
 
-The share of the light that a layer scatters (its single-scattering albedo) comes from the same gases and cross sections as its optical depth. Gases that light only ionises count in both, and so does the change of a cross section with temperature (`T_cross_sp`).
+A layer scatters one part of the light and absorbs the rest. The scattered share is the single-scattering albedo. VULCAN computes it from the same gases and cross sections as the optical depth. Gases that light only ionises count in both, and so does the change of a cross section with temperature (`T_cross_sp`).
 
 ### Light inside a layer
 
-How much light does the gas of a layer get, when the light at its top is stronger than at its bottom? VULCAN computes the light at the edges of the layers, and the photolysis rates need 1 value for each layer. For the direct beam this is the mean over the layer. The beam falls by the factor $e^{-s}$ in the layer, so its mean is
+How much light does the gas of a layer get, when the light at its top is stronger than at its bottom? VULCAN computes the light at the edges of the layers, and the photolysis rates need 1 value for each layer. For the direct beam, VULCAN takes the mean over the layer. The gas then uses the photons that the beam loses there, whatever the number of layers. The beam falls by the factor $e^{-s}$ in the layer, so its mean is
 
 $$\bar J = J_\mathrm{top}\,\frac{1 - e^{-s}}{s}, \qquad s = \frac{\Delta\tau}{\mu}$$
 
-Here $J_\mathrm{top}$ is the direct beam at the top of the layer [photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$], $\Delta\tau$ is the optical depth of the layer, and $s$ is the optical depth along the beam. With this mean the gas uses the photons that the beam loses in the layer, whatever the number of layers.
+Here $J_\mathrm{top}$ is the direct beam at the top of the layer [photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$], $\Delta\tau$ is the optical depth of the layer, and $s$ is the optical depth along the beam.
 
-The plain mean of the 2 edges is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. With it, the column of the test below would use 10 % more light than it absorbs when it has 30 layers.
+The plain mean of the 2 edges is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. With it, the column of the test below, with 30 layers, would use 10 % more light than it absorbs.
 
-**Known limit.** The diffuse light in a layer is the plain mean of its 2 edges, so its error depends on the optical depth of the layers and on the share of the light that they scatter. Take a column over 10 decades of pressure that scatters 95 % of the light, with the star overhead. While its top layer is thin, it uses 9 % too many photons with 30 layers and 0.8 % with 100 layers. When the top layer is thick, the error is much larger and can have either sign: with 30 layers and an optical depth of 98 in the top layer, the column uses 5.8 times the light that it absorbs. Set the top pressure `P_t` so low that the top layer is thin.
+**Known limit.** The diffuse light in a layer is the plain mean of its 2 edges. A thick layer that gets diffuse light at its top then uses too many photons, and this error has no upper limit:
+
+- A column of constant composition that scatters 95 % of the light uses 9 % too many photons with 30 layers in 10 decades of pressure, and 0.8 % with 100 layers. Single layers use up to 2.2 times the light that they absorb with 30 layers, and 1.2 times with 100. This holds while the top layer is thin.
+- Where a dry gas lies on a wet one, the first wet layer is thick. With 10$^{-6}$ of water above 0.1 bar, 1 % below, a cross section of $8\times10^{-21}$ cm$^2$ and 30 layers, the column uses 340 times the light that enters it. With 400 layers it still uses 18 times that light.
+
+More layers make the error smaller. In a column with such a step, do not trust the photolysis rates of the first layers below it.
 
 In PROTEUS, AGNI computes the heat that a layer gets from the difference of the fluxes at its 2 edges, so the heat is also the light that the layer absorbs. JANUS takes the heating rates that its radiation code SOCRATES returns. The light of VULCAN drives the chemistry only and does not heat the gas.
 

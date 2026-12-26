@@ -24,7 +24,9 @@ Top: the diluted input spectrum (line, every 25th of the 2588 bins from 2 to 654
 
 **Why this check exists.** VULCAN computes the light at the edges of the layers, but the gas inside a layer needs 1 value. With the mean of the 2 edges, a thick layer uses more photons than the beam loses in it. The photolysis is then too fast, and it changes with the number of layers. No error message shows this.
 
-**What it tests.** A column of H$_2$ with 0.1 % of water vapour goes from 100 bar to 10$^{-8}$ bar at 1000 K. The water absorbs, and nothing scatters. The star stands 60 degrees from the vertical, and the cross section of the water is $3.2\times10^{-19}$ cm$^2$. The test counts the photons that the water uses in each layer, for 20 to 400 layers, and compares them with the photons that the beam loses. A second test repeats this with 30, 50 and 100 layers, with the star overhead and at 60 degrees, and for cross sections from 10$^{-30}$ to 10$^{-15}$ cm$^2$. It also has layers without water, which must have the light at their top.
+**What it tests.** A column of H$_2$ with 0.1 % of water vapour goes from 100 bar to 10$^{-8}$ bar at 1000 K. The water absorbs, and nothing scatters. The star stands 60 degrees from the vertical, and the cross section of the water is $3.2\times10^{-19}$ cm$^2$. The test counts the photons that the water uses in each layer, for 20 to 400 layers, and compares them with the photons that the beam loses.
+
+A second test repeats this with 30, 50 and 100 layers, with the star overhead and at 60 degrees, and for cross sections from 10$^{-30}$ to 10$^{-15}$ cm$^2$. It also has layers without water, which must have the light at their top.
 
 **How we know the right answer.** The law of Beer gives the photons that a beam loses in a layer, for each cm$^2$ of the planet:
 
@@ -34,16 +36,16 @@ Here $J_\mathrm{top}$ is the beam at the top of the layer [photons cm$^{-2}$ s$^
 
 **Why it matters.** The photolysis rates set how much H, OH and O the upper atmosphere has. In 3 PROTEUS atmospheres of 41 to 51 layers that are not part of this test, the plain mean of the edges gives up to 42 % more OH and up to 8 % more H, where their volume mixing ratio is above 10$^{-10}$. H$_2$O, CO$_2$, CO and CH$_4$ change by at most 0.01 %. See [light inside a layer](../Explanations/photochemistry.md#light-inside-a-layer).
 
-![Left: share of the light that each of 30 layers uses, against pressure. Right: light used in the whole column against the number of layers](../assets/validation/layer_light.svg#only-light){ width="100%" }
-![Left: share of the light that each of 30 layers uses, against pressure. Right: light used in the whole column against the number of layers](../assets/validation/layer_light_dark.svg#only-dark){ width="100%" }
+![Left: share of the light that each layer above 0.01 bar uses, against pressure, for 30 layers. Right: light used in the whole column against the number of layers](../assets/validation/layer_light.svg#only-light){ width="100%" }
+![Left: share of the light that each layer above 0.01 bar uses, against pressure, for 30 layers. Right: light used in the whole column against the number of layers](../assets/validation/layer_light_dark.svg#only-dark){ width="100%" }
 
-**How to read the plot.** Left: the horizontal axis is the share of the incoming light that a layer uses, in percent, and the vertical axis is the pressure in bar, for 30 layers. Right: the horizontal axis is the number of layers, and the vertical axis is the light that the whole column uses, in percent of the light that enters. Circles are VULCAN, the solid line is the law of Beer, and the dotted line is what the mean of the 2 edges gives. A pass means that each circle lies on the solid line.
+**How to read the plot.** Left: the horizontal axis is the share of the incoming light that a layer uses, in percent, and the vertical axis is the pressure in bar, for a column of 30 layers. The layers below 0.01 bar are not shown, because no light reaches them. Right: the horizontal axis is the number of layers, and the vertical axis is the light that the whole column uses, in percent of the light that enters. Circles are VULCAN, the solid line is the law of Beer, and the dotted line is what the mean of the 2 edges gives. A pass means that each circle lies on the solid line.
 
-**Known limit.** The case has no scattering. The diffuse light of a layer is still the mean of its 2 edges. In a column that scatters 95 % of the light and has a thin top layer, this uses 9.0 % too many photons with 30 layers and 0.8 % with 100 layers, which a third test measures. A thick top layer gives a much larger error: see [light inside a layer](../Explanations/photochemistry.md#light-inside-a-layer).
+**Known limit.** The case has no scattering. The diffuse light of a layer is still the mean of its 2 edges, so a column that scatters light uses too many photons. A third test holds this excess for a column that scatters 95 % of the light: 9.0 % with 30 layers and 0.8 % with 100. A column with a step in its water can use several hundred times the light that enters it: see [light inside a layer](../Explanations/photochemistry.md#light-inside-a-layer).
 
 ??? info "Test details"
     - Reference: law of Beer, computed in the test from the densities and the cross sections
-    - Tolerance: `rtol=1e-10` for the photons of each layer and of the column; `abs=2e-4` for the excess with scattering
+    - Tolerance: `rtol=1e-10` for the photons of each layer and of the column; `abs=2e-4` for the excess with scattering, which is a measured value: the photons used against the net flux that the column keeps
     - Test id: `tests/test_layer_light.py::test_the_photons_used_do_not_depend_on_the_number_of_layers`, `tests/test_layer_light.py::test_a_layer_uses_the_photons_that_the_beam_loses`, `tests/test_layer_light.py::test_scattered_light_gives_too_many_photons_in_thick_layers`
     - Command: `pytest tests/test_layer_light.py` (add `--validation-plots` to write the plot pair)
-    - Related test in the same file: `test_the_scattered_share_belongs_to_the_optical_depth` checks to `atol=1e-12` that the scattered share of a layer has the gases and cross sections of its optical depth
+    - Related test: `tests/test_layer_light.py::test_the_scattered_share_belongs_to_the_optical_depth` checks to `atol=1e-12` that the scattered share of a layer has the gases and cross sections of its optical depth
