@@ -1153,10 +1153,9 @@ class Integration(object):
                     var = self.nh3_conden_evap_relax(var, atm)
 
             if self.cfg.use_condense:
-                # hydrostatic balance of the gas; the particles keep their number
-                gas = var.y[:, atm.gas_indx]
-                var.y[:, atm.gas_indx] = gas * (atm.n_0 / gas.sum(axis=1))[:, None]
-                var.ymix = var.y / atm.n_0[:, None]
+                # hydrostatic balance: the layer shrinks, with its particles, until the gas has n_0
+                var.ymix = var.y / var.y[:, atm.gas_indx].sum(axis=1)[:, None]
+                var.y = var.ymix * atm.n_0[:, None]
 
             if condensing:
                 if self.cfg.fix_species and var.t > self.cfg.stop_conden_time:

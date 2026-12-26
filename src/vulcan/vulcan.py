@@ -206,6 +206,7 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
 
     # read-in network and calculating forward rates
     data_var = rate.read_rate(data_var, data_atm)
+    op.check_condensates(vulcan_cfg, data_var)
 
     # for low-T rates e.g. Jupiter
     if vulcan_cfg.use_lowT_limit_rates:
@@ -224,8 +225,7 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     # storing the initial total number of atmos
     data_var = ini_abun.ele_sum(data_var)
 
-    # a wrong condensate or cloud stops the run before `Output` deletes old results
-    op.check_condensates(vulcan_cfg, data_var)
+    # a wrong cloud stops the run before `Output` deletes old results
     clouds = op.held_clouds(vulcan_cfg, data_var, data_atm)
 
     # for plotting and printing

@@ -33,7 +33,7 @@ until ln p, linear in 1/T as in VULCAN, is right within `TOLERANCE`.
 function knots(gas, step)
     ln_p(t) = log(species.get_Psat(gas, t))
     rows = [T_FIRST:step:gas.T_crit; gas.T_crit-12:0.1:gas.T_crit; gas.T_trip; gas.T_crit]
-    rows, i = sort(unique(round.(rows, digits=4))), 1
+    rows, i = filter(>=(T_FIRST), sort(unique(round.(rows, digits=4)))), 1
     while i < length(rows)
         a, b = rows[i], rows[i+1]
         wrong = any(range(a, b, 11)) do t
@@ -58,7 +58,7 @@ which gives more of them to the bends, and 10 from 0.45 K below to 0.45 K above 
 function between(rows, bends, rng)
     i = rand(rng, 1:length(rows)-1, 100)
     spread = rows[1] .+ (rows[end] - rows[1]) .* rand(rng, 100)
-    near = [bend + step for bend in bends for step in range(-0.45, 0.45, 10)]
+    near = [bend + step for bend in bends if bend > rows[1] + 1 for step in range(-0.45, 0.45, 10)]
     return round.([spread; rows[i] .+ rand(rng, 100) .* (rows[i.+1] .- rows[i]); near], digits=5)
 end
 

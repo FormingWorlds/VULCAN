@@ -422,13 +422,7 @@ class AtmData(object):
                 spec_list.index('e'), spec_list.index('e') + ni * nz, ni
             )
 
-        # TEST condensation excluding non-gaseous species
-        self.r_p, self.rho_p = {}, {}
-        if vulcan_cfg.use_condense:
-            for sp in vulcan_cfg.r_p.keys():
-                self.r_p[sp] = vulcan_cfg.r_p[sp]
-            for sp in vulcan_cfg.rho_p.keys():
-                self.rho_p[sp] = vulcan_cfg.rho_p[sp]
+        self.r_p, self.rho_p = dict(vulcan_cfg.r_p), dict(vulcan_cfg.rho_p)
 
 
 class Parameters(object):
