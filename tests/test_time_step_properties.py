@@ -131,7 +131,7 @@ def test_a_rejected_step_gives_back_its_state_or_has_the_smallest_length(
     op.Integration.backup(None, var)
     var.y, var.ymix = 2 * y, rng.uniform(size=y.shape)
     solver = op.ODESolver.__new__(op.Ros2)
-    solver.cfg = cfg
+    solver.cfg, solver.water_hold = cfg, None
     para = SimpleNamespace(delta=np.inf, refused_count=0)
     at_the_limit = solver.step_reject(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
     assert at_the_limit == (step <= shortest)
