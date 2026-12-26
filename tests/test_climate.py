@@ -108,12 +108,13 @@ def test_climate_update_rejects_unphysical_profiles(kwargs, match):
     assert _update().tmp.min() == pytest.approx(300.0)  # the valid default is accepted
 
 
-def test_map_composition_renormalises_and_keeps_gases_vulcan_lacks():
-    """Shared gases take VULCAN's profile; others keep theirs; each level sums to 1.
+@pytest.mark.physics_invariant
+def test_a_gas_that_vulcan_lacks_keeps_its_share():
+    """The gases of VULCAN share what the others leave, and each level sums to 1.
 
     VULCAN has H2O, H2 and the radical OH (absent from the climate model); the climate
-    model has H2O, H2 and Ar (absent from VULCAN). On each level the mapped mixing ratios
-    are (x_H2O, x_H2, x_Ar) / (x_H2O + x_H2 + x_Ar), which drops OH from the sum.
+    model has H2O, H2 and Ar (absent from VULCAN), which keeps its 0.05. H2O and H2 share 0.95
+    in the ratio of VULCAN, without OH. A division of all 3 by their sum would lower Ar.
     """
     p_src = np.array([1e6, 1e4, 1e2])
     species = ['H2O', 'H2', 'OH']
@@ -128,28 +129,56 @@ def test_map_composition_renormalises_and_keeps_gases_vulcan_lacks():
     out = map_composition(p_src, species, ymix, p_tgt, current)
 
     assert set(out) == {'H2O', 'H2', 'Ar'}
-    total = np.sum(list(out.values()), axis=0)
-    np.testing.assert_allclose(total, 1.0, rtol=1e-14)
-    # bottom level: (0.6, 0.39, 0.05) / 1.04
-    np.testing.assert_allclose(
-        [out['H2O'][0], out['H2'][0], out['Ar'][0]],
-        np.array([0.6, 0.39, 0.05]) / 1.04,
-        rtol=1e-12,
-    )
-    # top level: (0.1, 0.6, 0.05) / 0.75; without the division H2O would be 0.1
-    assert out['H2O'][1] == pytest.approx(0.1 / 0.75, rel=1e-12)
+    np.testing.assert_allclose(np.sum(list(out.values()), axis=0), 1.0, rtol=1e-14)
+    np.testing.assert_allclose(out['Ar'], 0.05, rtol=1e-14)
+    np.testing.assert_allclose(out['H2O'], [0.95 * 0.6 / 0.99, 0.95 * 0.1 / 0.7], rtol=1e-14)
 
 
-def test_map_composition_refuses_an_empty_level():
-    """A level with no gas of the climate model left is an error, not a division by zero."""
-    with pytest.raises(ValueError, match='empty'):
-        map_composition(
-            np.array([1e6, 1e2]),
-            ['OH'],
-            np.array([[1.0], [1.0]]),
-            np.array([1e6]),
-            {'H2O': np.array([0.0])},
-        )
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('share', [0.1, 0.5, 0.9])
+def test_climate_updates_do_not_use_up_a_gas_that_vulcan_lacks(share):
+    """Argon keeps its share over 10 updates; each takes the result of the one before.
+
+    A division of all gases by their sum would leave share / (1 + 10 share): 0.05, 0.083, 0.09.
+    """
+    p = np.array([1e6, 1e4, 1e2])
+    ymix = np.array([[0.7, 0.3], [0.5, 0.5], [0.2, 0.8]])
+    out = {
+        'H2O': (1 - share) * ymix[:, 0],
+        'H2': (1 - share) * ymix[:, 1],
+        'Ar': np.full(3, share),
+    }
+    for _ in range(10):
+        out = map_composition(p, ['H2O', 'H2'], ymix, p, out)
+    np.testing.assert_allclose(out['Ar'], share, rtol=1e-12)
+    np.testing.assert_allclose(out['H2O'], (1 - share) * ymix[:, 0], rtol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ('ymix', 'argon', 'match'),
+    [
+        (0.0, 0.2, 'no gas'),
+        (np.nan, 0.2, 'no gas'),
+        (0.5, 1.1, 'sum to 1.1'),
+        (0.5, np.nan, 'sum to nan'),
+    ],
+)
+def test_map_composition_refuses_a_level_without_a_composition(ymix, argon, match):
+    """An empty level, a share above 1 or a missing number stops the run and names the pressure."""
+    current = {'H2O': np.array([0.5, 0.5]), 'Ar': np.array([0.2, argon])}
+    p = np.array([1e6, 1e2])
+    with pytest.raises(ValueError, match=match) as error:
+        map_composition(p, ['H2O'], np.array([[0.8], [ymix]]), p, current)
+    assert '0.0001 bar' in str(error.value)
+
+
+def test_a_level_can_consist_of_lacking_gases_alone():
+    """Where argon fills a level, a gas of VULCAN has the share 0, also if VULCAN has none."""
+    p = np.array([1e6, 1e2])
+    current = {'H2O': np.array([0.5, 0.0]), 'Ar': np.array([0.5, 1.0])}
+    out = map_composition(p, ['H2O'], np.array([[1.0], [0.0]]), p, current)
+    np.testing.assert_array_equal(out['H2O'], [0.5, 0.0])
+    np.testing.assert_array_equal(out['Ar'], [0.5, 1.0])
 
 
 def test_max_relative_change_is_the_largest_layer_change():
