@@ -60,7 +60,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 ??? info "Test details"
     - Reference: detailed balance of the fastest pair of reactions of each gas
-    - Tolerance: 1e-3 on the ratio of the rates in the 4 deepest layers, for 3 runs (measured: at most 1.1e-5); the densities of the layer above give a ratio that is off by more than 0.1
+    - Tolerance: 1e-3 on the ratio of the rates in the 4 deepest layers, for 3 runs (measured: at most 9.8e-6); the densities of the layer above give a ratio that is off by more than 0.1
     - Test id: `tests/test_column_runs.py::test_rare_gases_balance_the_fast_reaction_pair_that_controls_them`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_rare_gases_balance_the_fast_reaction_pair_that_controls_them` (about 3 minutes per run; `VULCAN_TEST_JOBS=3` makes the 3 runs at the same time)
 
@@ -81,7 +81,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 ??? info "Test details"
     - Reference: the end state of the same column from another start, or with short steps
-    - Tolerance: 2 % for each gas above a mixing ratio of 1e-15 in each layer (measured: at most 0.86 % for the 3 pairs and 0.57 % for the column with 5 % water, which needs about 950 steps)
+    - Tolerance: 2 % for each gas above a mixing ratio of 1e-15 in each layer (measured: at most 4e-5 % for the 3 pairs and 0.37 % for the column with 5 % water, which needs about 900 steps)
     - Test ids: `tests/test_column_runs.py::test_starts_that_differ_by_round_off_have_the_same_end` and `tests/test_column_runs.py::test_a_column_with_5_percent_water_reaches_its_steady_state`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py -k "round_off or 5_percent"`
 
@@ -102,7 +102,7 @@ At the end of the run, the backward rate of each pair must equal its forward rat
 
 ??? info "Test details"
     - Reference: the end state of the same column with the other tolerance
-    - Tolerance: 1 % for each gas above a mixing ratio of 1e-15 in each layer (measured: 0.44 %)
+    - Tolerance: 1 % for each gas above a mixing ratio of 1e-15 in each layer (measured: 0.42 %)
     - Test id: `tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_step_tolerance`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_step_tolerance`
 
@@ -125,7 +125,7 @@ The same check for a hot planet with strong ultraviolet light is on the page [HD
 
 ??? info "Test details"
     - Reference: the end state of the same column with steps of at most 3e3 s
-    - Tolerance: 1 % for each gas above a mixing ratio of 1e-15 in each layer (measured: 0.06 %)
+    - Tolerance: 1 % for each gas above a mixing ratio of 1e-15 in each layer (measured: 0.12 %)
     - Test id: `tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_length_of_the_steps`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_length_of_the_steps`
 
@@ -146,7 +146,7 @@ The same check for a hot planet with strong ultraviolet light is on the page [HD
 
 ??? info "Test details"
     - Reference: conservation of the atoms of a closed column
-    - Tolerance: 1e-4 of the atoms of each element per run in both counts (measured: at most 2.6e-5 in the count of the code and 5.2e-5 in the second one); VULCAN itself refuses a step that changes them by 1e-6 or more
+    - Tolerance: 1e-4 of the atoms of each element per run in both counts (measured: at most 1.0e-6 in the count of the code and 5.3e-5 in the second one); VULCAN itself refuses a step that changes them by 1e-6 or more
     - Test id: `tests/test_column_runs.py::test_the_solve_keeps_the_atoms_of_each_column`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_column_runs.py::test_the_solve_keeps_the_atoms_of_each_column`
     - Related tests in `tests/test_op.py`: `test_mixing_between_layers_of_different_height_loses_no_atoms`, `test_atoms_that_cross_the_ends_of_the_column_are_no_loss` and `test_the_loss_adds_up_the_atoms_that_a_step_removes` follow single steps

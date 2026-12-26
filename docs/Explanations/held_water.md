@@ -114,13 +114,13 @@ Two parts of a VULCAN run lie outside this budget:
 
 The example is a CO$_2$-rich atmosphere from a PROTEUS run, with 2.2 bar and 890 K at the surface and 10.5 % of water. AGNI has rained out a
 cloud from 13 to 1.4 mbar. Both runs start from this gas and last 1e8 s with the network `SNCHO_photo_network_2025.txt`. The run with held
-water takes 2201 time steps, the run with free water 3166.
+water takes 2186 time steps, the run with free water 3135.
 
 | Mixing ratio at 1 mbar | Water held | Water free |
 |---|---|---|
 | H$_2$O | 1.88e-3 | 8.74e-2 |
 | O | 3.6e-11 | 3.4e-13 |
-| OH | 7.4e-15 | 1.2e-14 |
+| OH | 7.5e-15 | 1.2e-14 |
 | H | 2.6e-10 | 4.1e-10 |
 | SO$_2$ | 1.5e-9 | 1.6e-12 |
 

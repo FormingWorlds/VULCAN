@@ -138,7 +138,7 @@ Non-gaseous (condensate) species are excluded when forming mixing ratios from nu
 densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas phase only.
 Gas that condenses leaves a gap in the mass of its layer. VULCAN fills it after each step with the mixture of the layer. This is right for a trace
 gas only, see the [limits of the mixing law](mixing.md#limits). Once `fix_species` holds the gas, nothing is filled up: the other gases of the layer
-[keep their own mass](mixing.md#in-a-time-step).
+[keep their own mass](mixing.md#layers-with-a-rule-of-their-own).
 
 ### Relevant parameters
 

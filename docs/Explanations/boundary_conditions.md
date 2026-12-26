@@ -53,7 +53,7 @@ of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar. In this case the layer is
 ## The bottom layer keeps its mass
 
 The surface pressure is fixed, so the lowest layer keeps its mass. A layer with fixed ratios next to free gases does so through its reservoir. In all other cases the mass of a flux or a deposition at the bottom therefore leaves or enters
-through the bottom with the mixture of the lowest layer, see [mixing on a pressure grid](mixing.md#in-a-time-step). A loss at the top draws the same
+through the bottom with the mixture of the lowest layer, see [mixing on a pressure grid](mixing.md#layers-with-a-rule-of-their-own). A loss at the top draws the same
 mass up through the bottom.
 
 ## Implementation in VULCAN
