@@ -4809,8 +4809,9 @@ class ODESolver(object):
         # single-scattering albedo
         nbins = len(var.bins)
         tot_abs, tot_scat = np.zeros((nz, nbins)), np.zeros((nz, nbins))
-        for sp in var.photo_sp:
-            tot_abs += np.vstack(var.ymix[:, species.index(sp)]) * var.cross[sp]  # nz * nbins
+        for sp in dict.fromkeys(var.photo_sp + var.ion_sp):  # the absorbers of compute_tau
+            cross = var.cross_T[sp] if sp in self.cfg.T_cross_sp else var.cross[sp]
+            tot_abs += np.vstack(var.ymix[:, species.index(sp)]) * cross  # nz * nbins
         for sp in self.cfg.scat_sp:
             tot_scat += np.vstack(var.ymix[:, species.index(sp)]) * var.cross_scat[sp]
 
@@ -4905,7 +4906,11 @@ class ODESolver(object):
 
         # the average flux from the direct beam
         # !!! WITHOUT multiplied by the cos zenith angle (flux per unit area perpendicular to the direction of propagationat) !!!
-        ave_dir_flux = 0.5 * (var.sflux[:-1] + var.sflux[1:])
+        # its mean over a layer: the light that the layer takes out, divided by the depth s
+        s = delta_tau / np.cos(self.cfg.sl_angle)
+        ave_dir_flux = var.sflux[1:] * np.divide(
+            -np.expm1(-s), s, out=np.ones_like(s), where=s != 0
+        )
         # devided by the Eddington coefficient to recover the total intensity (integrated over all directions)
         tot_flux = (
             ave_dir_flux
