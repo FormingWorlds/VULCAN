@@ -5,12 +5,14 @@ from __future__ import annotations
 import logging
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from vulcan import linear_solve
 from vulcan.linear_solve import MAX_RESIDUAL, LinearSolve
+from vulcan.water_hold import WaterHold
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -251,3 +253,40 @@ def test_a_matrix_or_right_hand_side_that_is_not_finite_is_an_error(bad):
     with pytest.raises(ValueError, match='infs or NaNs'):
         LinearSolve(a, 1, 0.0, _lapack(a))
     assert solve.repeats == 0
+
+
+def _with_border(end, corner):
+    """Solver of [[1, 0, corner], [-1, 1, 0], [0, -1, end]], whose corner lies outside the band.
+
+    The determinant is end + corner, that of the band alone is end.
+    """
+    band = np.array([[1.0, 0.0, 0.0], [-1.0, 1.0, 0.0], [0.0, -1.0, end]])
+    full = band + corner * np.outer([1.0, 0.0, 0.0], [0.0, 0.0, 1.0])
+    border = SimpleNamespace(pay=np.array([0]), far=np.array([[0.0, 0.0, corner]]))
+    linear = LinearSolve(band, 1, 0.0, _lapack(band))
+    return full, WaterHold.bordered(border, linear), linear
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize('end', [1.0, 1e-3, 1e-6, 1e-8, 1e-10, 1e-13, 1e-16])
+def test_a_row_outside_the_band_is_solved_exactly_or_refused(end):
+    """A small pivot of the band is no error of the whole system, and the check sees the whole.
+
+    Reference: exact arithmetic with fractions; the condition number is below 10 for each `end`.
+    """
+    full, solve, linear = _with_border(end, 1.0)
+    b = np.array([1.0, 0.3, -0.1])
+    x = solve(b)
+    assert np.linalg.cond(full) < 10
+    assert linear.refused or np.allclose(x, _exact(full, b), rtol=1e-11, atol=0.0)
+    assert end < 1e-8 or not linear.refused
+
+
+@pytest.mark.parametrize('end', [1.0, 0.5])
+def test_a_singular_system_with_a_regular_band_is_refused(end):
+    """The band has a solution and the whole system has none: the step must be repeated."""
+    full, solve, linear = _with_border(end, -end)
+    assert np.linalg.matrix_rank(full) == 2
+    np.testing.assert_array_equal(solve(np.array([1.0, 0.3, -0.1])), 0.0)
+    assert linear.refused
