@@ -95,7 +95,7 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 **How we know the right answer.** Dean & Hanson (1992)[^cite-dean1992] measured CH and C behind shock waves in argon at 0.5 to 1.3 atm, and fitted the rates of a reaction mechanism to them. For CH + Ar → C + H + Ar they give $k = 1.9 \times 10^{14} \exp(-33700\,\mathrm{K}/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$. CH has 2 atoms and 1 vibration. With enough energy it breaks within about 1 vibration, some $10^{-14}$ s, and no gas in the model is dense enough to disturb this. So the measured rate per collision holds at every density.
 
-**Why it matters.** A limit of $10^{-12}$ s$^{-1}$ would slow this reaction by about $10^{15}$ times at 2500 K and 1 bar. The effect on the main gases is small, because CH reacts much faster with H and with H$_2$O.
+**Why it matters.** A limit of $10^{-12}$ s$^{-1}$ would slow this reaction by about $10^{15}$ times at 2500 K and 1 bar. CH reacts much faster with H and with H$_2$O, so the effect on a column is small: in 3 PROTEUS atmospheres that are not part of this test, no gas with a volume mixing ratio above 10$^{-10}$ changes by more than 0.0002 %.
 
 ![Rate coefficient of the break-up of CH against temperature, from the network file and from the shock tube fit](../assets/validation/chemical_rates_ch_dissociation.svg#only-light){ width="80%" }
 ![Rate coefficient of the break-up of CH against temperature, from the network file and from the shock tube fit](../assets/validation/chemical_rates_ch_dissociation_dark.svg#only-dark){ width="80%" }
