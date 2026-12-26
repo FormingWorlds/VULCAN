@@ -2242,7 +2242,8 @@ def test_the_cold_trap_comes_from_the_mixing_ratio_of_the_step(
 
     Layer 5 has the least saturation ratio but is 1 % below it. Layer 6 has the next one and is
     1 % above it. A fast relaxation puts all layers at saturation to round-off, which must not
-    decide.
+    decide. Then the gas gets its hydrostatic density back: the dry gas shows the factor, the
+    ice keeps its molecules, and the held water and the mean molar mass belong to the result.
     """
     _, _, _, (water, ice) = _relaxed_gas(state, monkeypatch, 'H2O')
     monkeypatch.setattr(build_atm, 'species', op.species)
@@ -2261,6 +2262,7 @@ def test_the_cold_trap_comes_from_the_mixing_ratio_of_the_step(
             var.ymix[:, spec_list.index('H2')] = 1.0 - var.ymix[:, water]
             var.ymix[:, ice] = 1e-3
             var.y, var.dt = total * atm.n_0[:, None] * var.ymix, 1e15
+            self.after_step = var.y.copy()
             return var, para
 
     var.ymix[:, spec_list.index('H2')] = 1.0
@@ -2270,9 +2272,16 @@ def test_the_cold_trap_comes_from_the_mixing_ratio_of_the_step(
     op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, build_atm.Atm(cfg))
     assert atm.conden_min_lev == {'H2O': 6}
     np.testing.assert_array_equal(np.flatnonzero(~atm.conden_status), [5])
-    # the mixing ratios belong to the densities of the end, also for the ice
     np.testing.assert_allclose(var.y[:, atm.gas_indx].sum(axis=1), atm.n_0, rtol=1e-12)
     np.testing.assert_allclose(var.ymix, var.y / atm.n_0[:, None], rtol=1e-12)
+    dry = spec_list.index('H2')
+    refill = var.y[:, dry] / solver.after_step[:, dry]
+    molecules = var.y[:, water] / refill + var.y[:, ice]
+    start = solver.after_step[:, [water, ice]].sum(axis=1)
+    np.testing.assert_allclose(molecules, start, rtol=1e-10)
+    np.testing.assert_array_equal(var.fix_y['H2O'], var.y[:, water])
+    molar_mass = var.ymix[:, [water, dry]] @ [18.016, 2.016]  # [g/mol]
+    np.testing.assert_allclose(atm.mu, molar_mass, rtol=1e-10)
 
 
 @pytest.mark.physics_invariant
@@ -2309,10 +2318,11 @@ def test_particles_grow_by_the_formula_unless_their_gas_is_relaxed(
         growth[:] = 0.0
     np.testing.assert_allclose(var.k[1], np.maximum(growth, 0.0), rtol=1e-9)
     np.testing.assert_allclose(var.k[2], np.maximum(-growth, 0.0), rtol=1e-9)
-    kept = var.k[1].copy()
-    cfg.remove_list = [2]
-    integ.conden(var, atm)
-    assert np.all(var.k[2] == 0) and np.array_equal(var.k[1], kept)
+    both = {i: var.k[i].copy() for i in (1, 2)}
+    for cfg.remove_list in ([1], [2], [1, 2]):
+        integ.conden(var, atm)
+        for i, rate in both.items():
+            np.testing.assert_array_equal(var.k[i], 0 if i in cfg.remove_list else rate)
     assert build_atm.compo['mass'][build_atm.compo_row.index(condensate)] == pytest.approx(mass)
 
 
@@ -2327,6 +2337,11 @@ def test_particles_grow_by_the_formula_unless_their_gas_is_relaxed(
         (dict(condense_sp=[], use_settling=True, r_p={}), "r_p of 'H2O_l_s'"),
         (dict(condense_sp=[], r_p={}), None),
         (dict(use_condense=False, condense_sp=['NH3']), None),
+        (dict(use_condense=False, use_settling=True, r_p={}), "r_p of 'H2O_l_s'"),
+        (dict(non_gas_sp=['H2O_l_s', 'typo']), "non_gas_sp has 'typo'"),
+        (dict(non_gas_sp=[]), "'H2O_l_s' forms but is not in non_gas_sp"),
+        (dict(use_relax=['NH3']), "'NH3_l_s' forms but is not in non_gas_sp"),
+        (dict(non_gas_sp=('H2O_l_s',), use_settling=True), None),
         ({}, None),
     ],
 )
@@ -2346,23 +2361,58 @@ def test_a_condensate_needs_a_size_and_a_density(state, settings, match):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('case', ['condensing', 'not started', 'fixed'])
-def test_the_step_after_a_climate_update_has_its_condensation_rates(state, monkeypatch, case):
-    """In gas heated above the critical temperature of water nothing condenses in the next step."""
-    cfg, var, atm, para, integ, make_atm = _climate_setup(state)
-    monkeypatch.setattr(op.Integration, '_refresh_rates', lambda *_: None)
-    monkeypatch.setattr(build_atm.Atm, 'mol_diff', lambda self, atm: None)
-    cfg.use_condense, cfg.condense_sp, cfg.start_conden_time = True, ['H2O'], 5.0
-    var.t, para.fix_species_start = 4.0 if case == 'not started' else 5.0, case == 'fixed'
-    var.conden_re_list, var.Rf[1] = [1], 'H2O -> H2O_l_s'
-    atm.rho_p, atm.r_p = {'H2O_l_s': 1.0}, {'H2O_l_s': 1e-3}
-    var.k[1], var.k[2] = np.full(NZ, 3.0), np.zeros(NZ)
-    integ.update_climate(_isothermal_scaled(700.0 / atm.Tco.min()), var, atm, para, make_atm)
-    assert np.all(atm.Tco > 647.1)
-    if case == 'condensing':
-        assert np.all(var.k[1] == 0) and np.all(var.k[2] > 0)
-    else:
-        assert np.all(var.k[1] == 3.0) and np.all(var.k[2] == 0)
+@pytest.mark.parametrize('heating', [None, 1.0, 1.1])
+@pytest.mark.parametrize('start, stop', [(0.0, 1e9), (1.5, 1e9), (0.0, 1.5)])
+def test_each_step_has_the_condensation_rates_of_its_start(
+    state, monkeypatch, heating, start, stop
+):
+    """Each step of 1 s gets the growth rate of the gas, the temperature and the time it starts from.
+
+    A step takes a tenth of the water, which the hydrostatic balance then changes. The rates are 0
+    before `start_conden_time`, and keep their values from the step after which water is held.
+    A climate that keeps the temperature changes nothing; one that heats changes D and n_sat.
+    """
+    cfg, var, atm, para, _, make_atm = _climate_setup(state)
+    water, ice = spec_list.index('H2O'), 'H2O_l_s'
+    refresh = op.Integration._refresh_rates
+
+    def with_ice(integ, var, atm):
+        """Refresh all rates; the network of the tests has no ice, so reaction 1 makes it."""
+        refresh(integ, var, atm)
+        var.conden_re_list, var.Rf[1] = [1], f'H2O -> {ice}'
+
+    monkeypatch.setattr(op.Integration, '_refresh_rates', with_ice)
+    var.conden_re_list, var.Rf[1] = [1], f'H2O -> {ice}'
+    var.k[1], var.k[2] = np.zeros(NZ), np.zeros(NZ)
+    cfg.use_condense, cfg.condense_sp, cfg.fix_species = True, ['H2O'], ['H2O']
+    cfg.start_conden_time, cfg.stop_conden_time, cfg.count_max = start, stop, 3
+    cfg.agni_call_frq = 1 if heating else 0
+    atm.rho_p, atm.r_p = {ice: 1.0}, {ice: 1e-3}
+    var.ymix[:, water] = 0.3
+    var.ymix /= var.ymix.sum(axis=1, keepdims=True)
+    var.y = var.ymix * atm.n_0[:, None]
+    steps = []
+
+    class Step(op.Ros2):
+        def one_step(self, var, atm, para):
+            """Compare the rates, then take a tenth of the water."""
+            held = para.fix_species_start
+            saturated = atm.sat_p['H2O'] / kb / atm.Tco
+            diffusion = np.append(atm.Dzz[0, water], atm.Dzz[:, water])
+            rate = diffusion * 18.016 / Navo / 1e-3**2 * (var.y[:, water] - saturated)
+            expected = steps[-1][1] if held else rate * (var.t >= start)
+            steps.append((held, expected))
+            np.testing.assert_allclose(var.k[1] - var.k[2], expected, rtol=1e-9)
+            var.y[:, water] *= 0.9
+            var.ymix, var.dt = var.y / var.y.sum(axis=1, keepdims=True), 1.0
+            return var, para
+
+    make_atm.sp_sat(atm)
+    solver, para.start_time = Step(cfg), 0.0
+    climate = _isothermal_scaled(heating) if heating else None
+    op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, make_atm, climate=climate)
+    assert [held for held, _ in steps] == [False, False, stop < 1e9, stop < 1e9]
+    assert any(np.any(rate != 0) for _, rate in steps)
 
 
 @pytest.mark.physics_invariant
