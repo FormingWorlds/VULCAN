@@ -38,28 +38,29 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
 
 **Why this check exists.** VULCAN computes each reverse rate from the heat capacity, the entropy and the enthalpy of the gases. The numbers come from a small text file for each gas in `thermo/NASA9/`. A file with the data of another gas gives no error message, but each reaction with this gas then runs backwards too fast or too slowly. With the data of a molecule in place of an atom, the reactions that form excited nitrogen N($^2$D) in reverse would run 1,600 times too fast at 300 K and 8,500 times at 2000 K.
 
-**What it tests.** An atom cannot rotate or vibrate, so its heat data follow from its mass and its energy levels alone. The test computes them for H, C, N, O, S and the excited atoms N($^2$D) and O($^1$D), and compares them with the files at 298.15 K, just below 1000 K, at 1000 K and at 3000 K. A file has 2 sets of numbers, which meet at 1000 K. The enthalpy is compared as the heat that warms the gas from 298.15 to 3000 K. For N($^2$D) the test also compares its enthalpy above that of the normal atom N($^4$S). A second test checks the result in a reaction. The forward and the reverse rate of N($^2$D) + M → N + M must balance when the ratio of N($^2$D) to N($^4$S) is
+**What it tests.** An atom cannot rotate or vibrate, so its heat data follow from its mass and its energy levels alone. The test computes them for H, C, N, O, S and the excited atoms N($^2$D) and O($^1$D), and compares them with the files at 298.15 K, just below 1000 K, at 1000 K and at 3000 K. A file has 2 sets of numbers, which meet at 1000 K. The test compares 2 parts of the enthalpy. The first is the heat that warms the gas from 298.15 to 3000 K. The second is the heat that forms the atom at 298.15 K; for an excited atom it is the enthalpy above that of the normal atom. A second test checks the result in a reaction. The forward and the reverse rate of N($^2$D) + M → N + M must balance when the ratio of the number densities $n$ of N($^2$D) and the normal atom N($^4$S) is
 
 $$\frac{n(^2\mathrm{D})}{n(^4\mathrm{S})} = \frac{10}{4} \exp\left(-\frac{E}{T}\right).$$
 
 Here 10 and 4 are the numbers of quantum states of the 2 atoms, $E$ = 27,665 K is the mean energy of N($^2$D) above N($^4$S), divided by the Boltzmann constant, and $T$ is the temperature in K.
 
-**How we know the right answer.** The energy levels are laboratory data from the Atomic Spectra Database of NIST[^cite-asd]. Statistical mechanics gives the rest: the entropy of an ideal gas of atoms is the Sackur-Tetrode law, and each level adds its share.
+**How we know the right answer.** The energy levels are laboratory data from the Atomic Spectra Database[^cite-kramida1999] of the National Institute of Standards and Technology (NIST). Statistical mechanics gives the entropy and the heat capacity: the entropy of an ideal gas of atoms is the Sackur-Tetrode law, and each level adds its share. The heats of formation of H, C, N, O and S are the key values of CODATA (Cox et al. (1989)[^cite-cox1989]).
 
-**Why it matters.** The networks of PROTEUS make N($^2$D) only in such reverse reactions, for example NH + H → N($^2$D) + H$_2$. The heat data of N($^2$D) therefore set how much of it a run has. For a change of these data, the abundances of NH$_3$ and HCN in 2 PROTEUS atmospheres changed by less than 1 %.
+**Why it matters.** The networks of PROTEUS make N($^2$D) only in such reverse reactions, for example NH + H → N($^2$D) + H$_2$. The heat data of N($^2$D) therefore set how much of it a run has. With the data of a molecule, each gas above 10$^{-10}$ changes by at most 1.3 % in 3 PROTEUS atmospheres that are not part of this test. The largest change is in NCO; NH$_3$ and HCN change by less than 1 %.
 
 ![Left: entropy of the normal and the excited nitrogen atom against temperature. Right: deviation of the heat capacity, the entropy and the enthalpy of 7 atoms from the values of their energy levels](../assets/validation/chemical_rates_atom_heat_data.svg#only-light){ width="100%" }
 ![Left: entropy of the normal and the excited nitrogen atom against temperature. Right: deviation of the heat capacity, the entropy and the enthalpy of 7 atoms from the values of their energy levels](../assets/validation/chemical_rates_atom_heat_data_dark.svg#only-dark){ width="100%" }
 
-**How to read the plot.** Left: the horizontal axis is the temperature in K and the vertical axis the entropy at 1 bar in J mol$^{-1}$ K$^{-1}$. Lines come from the energy levels and circles from the files. Right: each row is an atom, and the horizontal axis is its largest relative deviation in units of 10$^{-4}$. A pass means that the circles lie on the lines, that the squares and crosses lie below 1 and the circles on the right below 2.
+**How to read the plot.** Left: the horizontal axis is the temperature in K and the vertical axis the entropy at 1 bar in J mol$^{-1}$ K$^{-1}$. Lines come from the energy levels and circles from the files. Right: each row is an atom, and the horizontal axis is its largest relative deviation in units of 10$^{-4}$: circles for the heat capacity, squares for the entropy and crosses for the enthalpy. A pass means that the circles on the right lie below 2 and the squares and crosses below 1. The left panel is the context: the test itself uses 4 temperatures.
 
-**Known limit.** The file of N($^2$D) has the heat capacity 5/2 $R$ at every temperature, with $R$ the gas constant. It leaves out that the 2 levels of N($^2$D) lie 12.5 K apart, which adds 0.017 % at 298 K. The case does not test molecules.
+**Known limit.** The file of N($^2$D) has the heat capacity 5/2 $R$ at every temperature, with $R$ the gas constant. It leaves out that the 2 levels of N($^2$D) lie 12.5 K apart, which adds 0.017 % at 298 K. The file of O($^1$D) also holds the level $^1$S, which lies higher. The case does not test molecules.
 
 ??? info "Test details"
-    - Reference: energy levels of the NIST Atomic Spectra Database[^cite-asd] below 35,000 cm$^{-1}$, with the physical constants of `scipy.constants`
-    - Tolerance: entropy and enthalpy 1e-4, heat capacity 2e-4 (relative); ratio of the rates `rtol=1e-3` at 300, 1000 and 2000 K
+    - Reference: energy levels of the NIST Atomic Spectra Database[^cite-kramida1999] below 35,000 cm$^{-1}$, with the physical constants of `scipy.constants`; heats of formation of Cox et al. (1989)[^cite-cox1989]
+    - Tolerance: entropy and warming 1e-4, heat capacity 2e-4 (relative); enthalpy above the normal atom 1e-4 for N($^2$D) and 5e-4 for O($^1$D); heat of formation within the uncertainty of the reference, 0.006 to 0.45 kJ mol$^{-1}$; ratio of the rates `rtol=1e-3` at 300, 1000 and 2000 K
     - Test id: `tests/test_make_chem_funs.py::test_atoms_have_the_heat_data_of_their_energy_levels`, `tests/test_make_chem_funs.py::test_collisions_leave_the_thermal_share_of_excited_nitrogen`
     - Command: `pytest tests/test_make_chem_funs.py -k "heat_data or thermal_share"` (add `--validation-plots` to write the plot pair)
+    - Related test in the same file: `test_fastchem_has_the_heat_data_of_excited_nitrogen` checks that the 3 FastChem tables with N($^2$D) hold the same numbers
 
 ## HNCO breaks up at the measured rate
 
@@ -130,7 +131,8 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, $E$ = 27,665 K i
     - Test id: `tests/test_make_chem_funs.py::test_ch2cn_hydrogen_addition_follows_kinetics`
     - Command: `pytest tests/test_make_chem_funs.py::test_ch2cn_hydrogen_addition_follows_kinetics` (add `--validation-plots` to write the plot pair)
 
-[^cite-asd]: A. Kramida, Yu. Ralchenko, J. Reader, NIST ASD Team, *[NIST Atomic Spectra Database](https://doi.org/10.18434/T4W30F)*, NIST Standard Reference Database 78, National Institute of Standards and Technology, 1999. Energy levels as listed in December 2026.
+[^cite-cox1989]: J. D. Cox, D. D. Wagman, V. A. Medvedev, *CODATA Key Values for Thermodynamics*, Hemisphere Publishing, New York, 1989. Values as listed at <https://www.codata.info/resources/databases/key1.html>.
+[^cite-kramida1999]: A. Kramida, Yu. Ralchenko, J. Reader, NIST ASD Team, *[NIST Atomic Spectra Database](https://doi.org/10.18434/T4W30F)*, NIST Standard Reference Database 78, National Institute of Standards and Technology, 1999. Energy levels as listed in December 2026.
 [^cite-wu1990]: C. H. Wu, H. T. Wang, M. C. Lin, R. A. Fifer, *[Kinetics of carbon monoxide and hydrogen-atom production from the decomposition of cyanic acid in shock waves](https://doi.org/10.1021/j100371a028)*, The Journal of Physical Chemistry, 94, 3344-3347, 1990.
 [^cite-woiki1996]: D. Woiki, P. Roth, *[A Shock Tube Study of the Reactions of H Atoms with COS, CS2, and H2S](https://doi.org/10.1002/ijch.199600039)*, Israel Journal of Chemistry, 36, 279-283, 1996.
 [^cite-kerr2019]: K. E. Kerr, Y. Gao, P. Marshall, *[Experimental and computational studies of the kinetics of the reaction of hydrogen atoms with carbon disulfide](https://doi.org/10.1016/j.proci.2018.06.091)*, Proceedings of the Combustion Institute, 37, 373-379, 2019.

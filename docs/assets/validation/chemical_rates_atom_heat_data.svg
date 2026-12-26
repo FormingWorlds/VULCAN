@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_make_chem_funs.py::test_atoms_have_the_heat_data_of_their_energy_levels; command: pytest tests/test_make_chem_funs.py::test_atoms_have_the_heat_data_of_their_energy_levels --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[29, 200.0, 3000.0, 1600.0000000000002, 499.9999999999999, 152.61644670692564, 208.91027020315053, 191.72447484091325, 8.32277117691094], [8, 200.0, 3000.0, 1600.0, 600.0, 152.6201858926703, 208.910141305537, 190.35246379668493, 10.72889468938022], [29, 200.0, 3000.0, 1600.0000000000002, 499.9999999999999, 145.00186716490498, 201.31300905736154, 184.10885982648946, 8.324654407091531], [8, 200.0, 3000.0, 1600.0, 600.0, 145.00172085409602, 201.31155737590075, 182.73700395801816, 10.7318794293426]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}, {"scales": ["linear", "linear"], "categories": [null, ["H", "C", "N", "N($^2$D)", "O", "O($^1$D)", "S"]], "lines": [[7, 6.137458763433301e-05, 1.6819576597726371, 0.6257033607789556, 0.1095124242726852, 0.0, 6.0, 3.0, 1.333333333333333], [7, 0.027246353069276807, 0.15296364880290625, 0.067885028497575, 0.011124545337719347, 0.0, 6.0, 3.0, 1.333333333333333], [7, 8.694124753461097e-05, 0.47191080050357215, 0.2629912849429404, 0.031361597469763726, 0.0, 6.0, 3.0, 1.333333333333333]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_make_chem_funs.py::test_atoms_have_the_heat_data_of_their_energy_levels; command: pytest tests/test_make_chem_funs.py::test_atoms_have_the_heat_data_of_their_energy_levels --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[29, 200.0, 3000.0, 1600.0000000000002, 499.9999999999999, 152.61644670692564, 208.91027020315053, 191.72447484091325, 8.32277117691094], [8, 200.0, 3000.0, 1600.0, 600.0, 152.6201858926703, 208.910141305537, 190.35246379668493, 10.72889468938022], [29, 200.0, 3000.0, 1600.0000000000002, 499.9999999999999, 145.00186716490498, 201.31300905736154, 184.10885982648946, 8.324654407091531], [8, 200.0, 3000.0, 1600.0, 600.0, 145.00172085409602, 201.31155737590075, 182.73700395801816, 10.7318794293426]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}, {"scales": ["linear", "linear"], "categories": [null, ["H", "C", "N", "N($^2$D)", "O", "O($^1$D)", "S"]], "lines": [[7, 6.137458763433301e-05, 1.6819576597726371, 0.6332583868308626, 0.10447574023808051, 0.0, 6.0, 3.0, 1.333333333333333], [7, 0.027246353069276807, 0.15296364880290625, 0.06783292698589857, 0.011159279678836969, 0.0, 6.0, 3.0, 1.333333333333333], [7, 8.694124753461097e-05, 0.47191080050357215, 0.2624555735470617, 0.03171873840034947, 0.0, 6.0, 3.0, 1.333333333333333]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1059,66 +1059,9 @@ L 240.588367 216.79952
 " style="fill: none; stroke: #10151b; stroke-width: 2.2; stroke-linecap: square"/>
     </g>
     <g id="text_10">
-     <!-- N($^4$S) -->
+     <!-- N -->
      <g style="fill: #10151b" transform="translate(252.188367 221.87452) scale(0.145 -0.145)">
-      <defs>
-       <path id="DejaVuSans-17" d="M 2419 4116 
-L 825 1625 
-L 2419 1625 
-L 2419 4116 
-z
-M 2253 4666 
-L 3047 4666 
-L 3047 1625 
-L 3713 1625 
-L 3713 1100 
-L 3047 1100 
-L 3047 0 
-L 2419 0 
-L 2419 1100 
-L 313 1100 
-L 313 1709 
-L 2253 4666 
-z
-" transform="scale(0.015625)"/>
-       <path id="InstrumentSans-Regular-50" d="M 2112 -58 
-Q 1306 -58 829 339 
-Q 352 736 269 1472 
-L 781 1472 
-Q 851 941 1184 672 
-Q 1517 403 2106 403 
-Q 2605 403 2857 592 
-Q 3110 781 3110 1146 
-Q 3110 1459 2937 1644 
-Q 2765 1830 2400 1952 
-L 1626 2221 
-Q 1037 2426 755 2717 
-Q 474 3008 474 3456 
-Q 474 3827 659 4099 
-Q 845 4371 1184 4524 
-Q 1523 4678 1971 4678 
-Q 2662 4678 3078 4316 
-Q 3494 3955 3558 3290 
-L 3046 3290 
-Q 2963 3770 2704 3994 
-Q 2445 4218 1958 4218 
-Q 1498 4218 1242 4032 
-Q 986 3846 986 3507 
-Q 986 3219 1165 3046 
-Q 1344 2874 1722 2746 
-L 2547 2458 
-Q 3085 2272 3353 1955 
-Q 3622 1638 3622 1152 
-Q 3622 576 3228 259 
-Q 2835 -58 2112 -58 
-z
-" transform="scale(0.015625)"/>
-      </defs>
-      <use xlink:href="#InstrumentSans-Regular-39" transform="translate(0 0.665625)"/>
-      <use xlink:href="#InstrumentSans-Regular-184" transform="translate(73.59993 0.665625)"/>
-      <use xlink:href="#DejaVuSans-17" transform="translate(115.156921 41.965625) scale(0.7)"/>
-      <use xlink:href="#InstrumentSans-Regular-50" transform="translate(162.427429 0.665625)"/>
-      <use xlink:href="#InstrumentSans-Regular-185" transform="translate(223.227371 0.665625)"/>
+      <use xlink:href="#InstrumentSans-Regular-39"/>
      </g>
     </g>
    </g>
@@ -1252,6 +1195,25 @@ Q 1250 -91 836 529
 Q 422 1150 422 2328 
 Q 422 3509 836 4129 
 Q 1250 4750 2034 4750 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-17" d="M 2419 4116 
+L 825 1625 
+L 2419 1625 
+L 2419 4116 
+z
+M 2253 4666 
+L 3047 4666 
+L 3047 1625 
+L 3713 1625 
+L 3713 1100 
+L 3047 1100 
+L 3047 0 
+L 2419 0 
+L 2419 1100 
+L 313 1100 
+L 313 1709 
+L 2253 4666 
 z
 " transform="scale(0.015625)"/>
       </defs>
@@ -1490,6 +1452,40 @@ L 605.99952 228.033633
      <g id="text_22">
       <!-- S -->
       <g style="fill: #3e4a55" transform="translate(352.2867 235.066133) scale(0.145 -0.145)">
+       <defs>
+        <path id="InstrumentSans-Regular-50" d="M 2112 -58 
+Q 1306 -58 829 339 
+Q 352 736 269 1472 
+L 781 1472 
+Q 851 941 1184 672 
+Q 1517 403 2106 403 
+Q 2605 403 2857 592 
+Q 3110 781 3110 1146 
+Q 3110 1459 2937 1644 
+Q 2765 1830 2400 1952 
+L 1626 2221 
+Q 1037 2426 755 2717 
+Q 474 3008 474 3456 
+Q 474 3827 659 4099 
+Q 845 4371 1184 4524 
+Q 1523 4678 1971 4678 
+Q 2662 4678 3078 4316 
+Q 3494 3955 3558 3290 
+L 3046 3290 
+Q 2963 3770 2704 3994 
+Q 2445 4218 1958 4218 
+Q 1498 4218 1242 4032 
+Q 986 3846 986 3507 
+Q 986 3219 1165 3046 
+Q 1344 2874 1722 2746 
+L 2547 2458 
+Q 3085 2272 3353 1955 
+Q 3622 1638 3622 1152 
+Q 3622 576 3228 259 
+Q 2835 -58 2112 -58 
+z
+" transform="scale(0.015625)"/>
+       </defs>
        <use xlink:href="#InstrumentSans-Regular-50"/>
       </g>
      </g>
@@ -1498,7 +1494,7 @@ L 605.99952 228.033633
    <g id="line2d_41">
     <g clip-path="url(#p44b68b5279)">
      <use xlink:href="#maa2139bdbd" x="374.535849" y="17.715887" style="fill-opacity: 0; stroke: #10151b"/>
-     <use xlink:href="#maa2139bdbd" x="419.632436" y="52.768845" style="fill-opacity: 0; stroke: #10151b"/>
+     <use xlink:href="#maa2139bdbd" x="423.032772" y="52.768845" style="fill-opacity: 0; stroke: #10151b"/>
      <use xlink:href="#maa2139bdbd" x="390.897958" y="87.821802" style="fill-opacity: 0; stroke: #10151b"/>
      <use xlink:href="#maa2139bdbd" x="482.675995" y="122.87476" style="fill-opacity: 0; stroke: #10151b"/>
      <use xlink:href="#maa2139bdbd" x="411.055119" y="157.927718" style="fill-opacity: 0; stroke: #10151b"/>
@@ -1517,7 +1513,7 @@ z
     </defs>
     <g clip-path="url(#p44b68b5279)">
      <use xlink:href="#m0fe04200ff" x="378.015437" y="17.715887" style="fill-opacity: 0; stroke: #e23d28; stroke-linejoin: miter"/>
-     <use xlink:href="#m0fe04200ff" x="377.031326" y="52.768845" style="fill-opacity: 0; stroke: #e23d28; stroke-linejoin: miter"/>
+     <use xlink:href="#m0fe04200ff" x="377.007876" y="52.768845" style="fill-opacity: 0; stroke: #e23d28; stroke-linejoin: miter"/>
      <use xlink:href="#m0fe04200ff" x="379.168371" y="87.821802" style="fill-opacity: 0; stroke: #e23d28; stroke-linejoin: miter"/>
      <use xlink:href="#m0fe04200ff" x="380.954198" y="122.87476" style="fill-opacity: 0; stroke: #e23d28; stroke-linejoin: miter"/>
      <use xlink:href="#m0fe04200ff" x="376.28375" y="157.927718" style="fill-opacity: 0; stroke: #e23d28; stroke-linejoin: miter"/>
@@ -1535,7 +1531,7 @@ L 3.5 3.5
     </defs>
     <g clip-path="url(#p44b68b5279)">
      <use xlink:href="#m5efafe7db0" x="374.537493" y="17.715887" style="fill-opacity: 0; stroke: #e0a32e"/>
-     <use xlink:href="#m5efafe7db0" x="400.698844" y="52.768845" style="fill-opacity: 0; stroke: #e0a32e"/>
+     <use xlink:href="#m5efafe7db0" x="400.457733" y="52.768845" style="fill-opacity: 0; stroke: #e0a32e"/>
      <use xlink:href="#m5efafe7db0" x="403.379656" y="87.821802" style="fill-opacity: 0; stroke: #e0a32e"/>
      <use xlink:href="#m5efafe7db0" x="385.324938" y="122.87476" style="fill-opacity: 0; stroke: #e0a32e"/>
      <use xlink:href="#m5efafe7db0" x="386.435893" y="157.927718" style="fill-opacity: 0; stroke: #e0a32e"/>
