@@ -14,18 +14,18 @@ Each case first says why it exists, what it tests and how we know the right answ
 
 **What it tests.** A closed column at 1500 K has 40 layers between 10 mbar and 10 microbar. H$_2$ splits only in the top layer, and H joins to H$_2$ only in the bottom layer. Between them H$_2$ goes up and H comes down. He does not react. The mean molar mass must follow the formula below, and He must have the same mass fraction in all layers.
 
-**How we know the right answer.** Let $F$ be the number of H$_2$ molecules that split per cm$^2$ and s, $K$ the eddy diffusion coefficient, $g$ the gravity, $k_B$ the Boltzmann constant and $T$ the temperature. When no net mass passes a pressure surface, the mean molar mass $\mu$ at the pressure $p$ is
+**How we know the right answer.** Let $S$ be the number of H$_2$ molecules that split per cm$^2$ and s, $K$ the eddy diffusion coefficient, $g$ the gravity, $k_B$ the Boltzmann constant, $T$ the temperature, $\rho$ the mass density and $N_A$ the Avogadro number. Write $q_i = n_i/\rho$ for the number of molecules of gas $i$ in 1 g of gas. Eddies carry the flux $-K\rho\,\partial q_i/\partial z$. At the steady state H$_2$ goes up with $S$, H comes down with $2S$ and He does not move. The $q_i$ add up to $N_A/\mu$ with the mean molar mass $\mu$, so $K\rho\,\partial(N_A/\mu)/\partial z = S$. With $\mathrm{d}p/\mathrm{d}z = -\rho g$ and $\rho = p\,\mu/(N_A k_B T)$ the mean molar mass at the pressure $p$ is
 
-$$\mu(p) = \mu(p_0) - N_A\,\frac{F\,(k_B T)^2}{K\,g}\left(\frac{1}{p} - \frac{1}{p_0}\right)$$
+$$\mu(p) = \mu(p_0) - N_A\,\frac{S\,(k_B T)^2}{K\,g}\left(\frac{1}{p} - \frac{1}{p_0}\right)$$
 
-with the Avogadro number $N_A$ and the pressure $p_0$ of the layer in the middle. This follows from the mass balance alone, and no part of it comes from the code.
+with the pressure $p_0$ of the layer in the middle. The formula follows from the mass balance alone. Two of its inputs come from the run: $\mu(p_0)$, and $S$, which is the splitting rate times the H$_2$ of the top layer. So the case checks how $\mu$ changes with pressure, not its value at $p_0$.
 
 **Why it matters.** H at the top drives the chemistry of the rare gases, and the mean molar mass sets the height of the layers in a spectrum.
 
-![Mean molar mass against pressure from VULCAN, from the exact law and from a law with mixed mole fractions, and the difference for 40, 80 and 160 layers](../assets/validation/mixing_split_at_the_top.svg#only-light){ width="90%" }
-![Mean molar mass against pressure from VULCAN, from the exact law and from a law with mixed mole fractions, and the difference for 40, 80 and 160 layers](../assets/validation/mixing_split_at_the_top_dark.svg#only-dark){ width="90%" }
+![Mean molar mass against pressure from VULCAN, from the exact law and from a law with mixing by number, and the difference for 40, 80 and 160 layers](../assets/validation/mixing_split_at_the_top.svg#only-light){ width="90%" }
+![Mean molar mass against pressure from VULCAN, from the exact law and from a law with mixing by number, and the difference for 40, 80 and 160 layers](../assets/validation/mixing_split_at_the_top_dark.svg#only-dark){ width="90%" }
 
-**How to read the plot.** The vertical axis of both panels is the pressure in bar, with the bottom of the column at the bottom. In the left panel, the circles are VULCAN, the solid line is the exact law, and the dashed line is the profile when eddies mix mole fractions and each layer is set back to its density. H$_2$ splits in the top layer itself, so the law ends below it. The right panel shows the difference from the exact law in percent. A pass means that the circles for 40 layers lie left of the dashed line at 0.5 %, and that each doubling of the layers lowers the largest difference by a factor of 3 or more.
+**How to read the plot.** The vertical axis of both panels is the pressure in bar, with the bottom of the column at the bottom. In the left panel, the circles are VULCAN, the solid line is the exact law, and the dashed line is the profile when eddies mix the mixing ratio by number and each layer is set back to its density. H$_2$ splits in the top layer itself, so the law ends below it. The right panel shows the difference from the exact law in percent. A pass means that the circles for 40 layers lie left of the dashed line at 0.5 %, and that each doubling of the layers lowers the largest difference by a factor of 3 or more.
 
 ??? info "Test details"
     - Reference: zero net mass flux through a pressure surface, in closed form
@@ -60,14 +60,14 @@ with the Avogadro number $N_A$ and the pressure $p_0$ of the layer in the middle
 
 **What it tests.** A closed column of H$_2$, H and He at 2000 K runs to its steady state, once with strong eddies and once with weak eddies and molecular diffusion. Each mixing ratio must agree with that of the second code in all 100 layers.
 
-**How we know the right answer.** Photochem (Wogan et al. (2023)[^cite-wogan2023]) solves the same equations in another way: its layers have fixed heights, and the total density is free. The net flow between the layers then comes out of the equations and needs no extra law. We ran Photochem 0.9.3 and stored its result with the input. VULCAN uses the same heights, densities, mixing and rates.
+**How we know the right answer.** Photochem (Wogan et al. (2023)[^cite-wogan2023]) solves the same equations in another way: its layers have fixed heights, and the total density is free. The net flow between the layers then comes out of the equations and needs no extra law. We ran Photochem 0.9.3 and stored its result with the input. The test gives VULCAN the heights, densities, molar masses (2, 1 and 4 g/mol), mixing coefficients and rates of Photochem, without thermal diffusion. So it checks the transport and the flow, not the diffusion coefficients that VULCAN computes itself.
 
 **Why it matters.** It is the only case with a second code, and it covers the molecular diffusion that separates H from the heavier gases at the top of an atmosphere.
 
 ![Mixing ratios of H2, H and He from VULCAN and from Photochem with eddy mixing and with eddy and molecular mixing](../assets/validation/mixing_photochem.svg#only-light){ width="90%" }
 ![Mixing ratios of H2, H and He from VULCAN and from Photochem with eddy mixing and with eddy and molecular mixing](../assets/validation/mixing_photochem_dark.svg#only-dark){ width="90%" }
 
-**How to read the plot.** The horizontal axis is the mixing ratio, the vertical axis the pressure in bar. Lines are VULCAN and circles are Photochem, with 1 colour for each gas. The left panel has strong eddies, the right panel weak eddies and molecular diffusion. A pass means that the circles lie on the lines; the limit of 0.5 % is about the width of a line.
+**How to read the plot.** The horizontal axis is the mixing ratio, the vertical axis the pressure in bar. Lines are VULCAN and circles are Photochem, with 1 colour for each gas. The left panel has strong eddies, the right panel weak eddies and molecular diffusion. A pass means that the circles lie on the lines. The limit of 0.5 % is much thinner than a line, so only the test can check it.
 
 ??? info "Test details"
     - Reference: Photochem 0.9.3 of Wogan et al. (2023)[^cite-wogan2023]; input and output in `tests/validation/data/photochem_h2_h_he.md` and the 2 tables beside it
@@ -85,7 +85,7 @@ with the Avogadro number $N_A$ and the pressure $p_0$ of the layer in the middle
 
 $$w(z) = w(0)\,\exp\left(\int_0^z \frac{M}{K\,\rho}\,\mathrm{d}z'\right)$$
 
-with the mass density $\rho$.
+with the mass density $\rho$ and the eddy diffusion coefficient $K$. Here $z$ is the height above the lowest layer in cm, and $w(0)$ and $\rho$ are those of the run.
 
 **Why it matters.** PROTEUS can give VULCAN the loss of an escaping atmosphere at the top.
 
@@ -124,11 +124,13 @@ with the mass density $\rho$.
 
 ## Further checks without a plot
 
-These tests check an exact property of the code or a single number.
+These tests check an exact property of the code or a single number, so a plot would show nothing more. Run them with `pytest tests/test_mixing_law.py tests/test_mass_flow.py`.
 
-- **No correction is left at the end state.** In 4 of the columns above, the scaling after the last step changes no layer by more than 10$^{-10}$ (`tests/test_mixing_law.py::test_no_layer_is_set_back_at_the_end_state`). With free steps the round-off of the rates in steps of 10$^{13}$ s leaves up to 4×10$^{-9}$.
+- **No correction is left at the end state.** In 4 of the columns above, with steps of at most 10$^{10}$ s, the scaling after the last step changes no layer by more than 10$^{-10}$ (`tests/test_mixing_law.py::test_no_layer_is_set_back_at_the_end_state`). With free steps the round-off of the rates in steps of 10$^{13}$ s leaves up to 4×10$^{-9}$.
 - **A layer in which H joins to H$_2$ shrinks at its pressure.** Its mixing ratio follows the exact answer in time within 0.1 % (`::test_a_layer_in_which_hydrogen_joins_shrinks_at_its_pressure`).
 - **A trace of water that forms ice.** The sum of vapour and ice stays uniform within 0.1 %, and the scaling adds only the mass that condensed (`::test_only_the_gas_that_condenses_is_filled_up_after_a_step`).
 - **Any column.** For random columns, winds and sources no layer gains mass by transport (`tests/test_mass_flow.py::test_no_layer_gains_mass`).
+
+**Known limit.** A main gas that condenses is not conserved. In a column with 0.1 % of water, half of it cold, eddy mixing with $K_{zz}$ = 10$^8$ cm$^2$/s and ice grains that grow in 10$^5$ s, the sum of vapour and ice changes by 2×10$^{-7}$ in 1 year of model time. With 10 % of water and grains that grow in 10$^3$ s, the column loses 4.4 % of its water in the same time, and the deep mixing ratio falls from 10 % to 9.2 %. The columns use the settings of `condensing` in `tests/small_column.py`. For a main gas use [held water](../Explanations/held_water.md).
 
 [^cite-wogan2023]: N. F. Wogan, D. C. Catling, K. J. Zahnle, R. Lupu, *[Origin-of-life Molecules in the Atmosphere after Big Impacts on the Early Earth](https://doi.org/10.3847/PSJ/aced83)*, The Planetary Science Journal, 4, 169, 2023. [SciX](https://scixplorer.org/abs/2023PSJ.....4..169W/abstract).

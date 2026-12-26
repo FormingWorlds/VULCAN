@@ -70,7 +70,7 @@ the 2 step limits. They lie on each other, as they must. The dash-dot line is a 
 all gas, without a flow that keeps the mass of each layer. It loses water below the cloud.
 
 **Known limit.** With chemistry in the cloud, the water that restores the mixing ratio of a held layer changes the mass of 2 layers a little
-([the budget](../Explanations/held_water.md#the-budget)). So `test_the_columns_keep_every_element_with_chemistry` asks for 1e-5 in the columns
+([outside the budget](../Explanations/held_water.md#outside-the-budget)). So `test_the_columns_keep_every_element_with_chemistry` asks for 1e-5 in the columns
 of H, O and C, not for round-off. The H column changes by 7e-7 there.
 
 ??? info "Test details"

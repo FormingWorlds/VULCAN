@@ -80,8 +80,7 @@ A larger number saves some time per step, but it counts steps, not seconds. Near
 - **`atom_loss` above 10$^{-4}$** for an element means that the run took many steps after its steady state. Look at the time and the number of steps.
 - **The run ended at a limit** (`end_case` 2, 3 or 4): it has no steady state.
 - **A gas swings.** In some cold columns the sulfur gases rise and fall for a very long time. Long steps can damp such a swing. To test a steady state, start again from it with short steps (`dt_max` = 10$^3$ s) and see if it stays.
-- **Condensation with long steps** (`use_condense`). The rate of condensation keeps its value during a step. Where water condenses within seconds, long steps make it swing around saturation. In a test with the default column, water in a cloud layer went from 0.2 to 1.9 times saturation once the steps were longer than about 16 s, and stayed at 1.02 times saturation with `dt_max` = 1 s. Compare with a run with a small `dt_max`.
-- **A main gas that condenses** (`use_condense`). The mass of the condensed gas is filled up with the mixture of the layer, see the [limits of the mixing law](mixing.md#limits).
+- **Condensation with long steps** (`use_condense`). The rate of condensation keeps its value during a step. Where water condenses within seconds, long steps make it swing around saturation. In a test with the default column, water in a cloud layer went from 0.2 to 1.9 times saturation once the steps were longer than about 16 s, and stayed at 1.02 times saturation with `dt_max` = 1 s. Compare with a run with a small `dt_max`. A main gas that condenses is not conserved either: VULCAN fills up the mass of the condensed gas with the mixture of the layer, see the [limits of the mixing law](mixing.md#limits).
 
 **Where this is checked.** [Rare gases and long runs](../Validation/rare_gases.md), [mixing where the mean molar mass changes](../Validation/mixing.md) and [HD 189733 b](../Validation/hd189733b.md).
 

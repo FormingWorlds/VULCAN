@@ -42,13 +42,13 @@ water is held, eddy and molecular mixing act on the ratio to the gas without wat
 ### The flow that keeps the mass of each layer
 
 The layers of VULCAN lie between fixed pressures, so each one holds a fixed mass of gas. Where the mean molar mass changes with height, the
-fluxes of Eq. (2) add up to a mass flux $M = \sum_{\text{i}} m_{\text{i}} \Phi_{\text{i}}$. The gas then flows as a whole and brings this mass back. The flux
-through a pressure surface is
+fluxes of Eq. (2) without the wind add up to a mass flux $M = \sum_{\text{i}} m_{\text{i}} (\Phi_{\text{i}} - n_{\text{i}} v)$. The gas then flows as a whole
+and brings this mass back. The flux through a pressure surface is
 
 $$J_{\text{i}} = \Phi_{\text{i}} - \frac{n_{\text{i}}}{\rho}\left(M - M_\mathrm{top}\right)$$
 
 with the mass density $\rho$ and the mass flux $M_\mathrm{top}$ that leaves at the top. Eddies then make the mass fraction of each gas uniform. The
-page [mixing on a pressure grid](mixing.md) explains this law and its limits. A wind that you set with `use_vz` is not part of $M$.
+page [mixing on a pressure grid](mixing.md) explains this law and its limits. A wind that you set with `use_vz` stays as it is.
 
 ## Spatial discretization
 

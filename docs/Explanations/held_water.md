@@ -8,7 +8,7 @@ where the least water passes. It is held too, unlike the trap layer of a gas in 
 ([cold trap of a held gas](condensation.md#the-cold-trap-of-a-held-gas)). All other gases stay free, and so does the water below the cloud
 and above the trap.
 
-Two rules keep the number of atoms of each element, up to the error described in [the budget](#the-budget). The setting is
+Two rules keep the number of atoms of each element, up to the error described in [outside the budget](#outside-the-budget). The setting is
 [`hold_water_clouds`](../Reference/config.md#condensation-settling), and it is off by default.
 
 ## Why the cloud needs a rule
@@ -52,11 +52,16 @@ height in cm. $S_i$ is the part of the molecular flux that gravity and the tempe
 ([Equation 2](basic_equations.md#transport-flux)). The rule does not change it, and it is zero without molecular diffusion. The eddy fluxes
 of all dry gases add up to zero, so eddies move no dry gas as a whole through an interface of the cloud.
 
+### Where the law comes from
+
 The law follows from two conditions: the total dry gas does not move, and each layer keeps its mass. The rising vapour then
-carries the gas with it, at a speed that exactly balances the dry gas that eddies bring down. The upward flux of vapour, which the rain
-brings back, is $1/(1 - w)$ times the eddy flux of water, where $w$ is the mass fraction of water. With 10 % of water by number this
+carries the dry gas with it, at a speed that exactly balances the dry gas that eddies bring down. The upward flux of vapour, which the rain
+brings back, is $1/(1 - w)$ times the flux $-K_{zz}\,\rho\,\partial(n_w/\rho)/\partial z$ that eddies carry. Here $\rho$ is the mass density
+and $w$ the mass fraction of water. With 10 % of water by number this
 factor is 1.05 in CO$_2$ and 2.0 in H$_2$. When the mean mass of the dry gas changes with height, a flow of dry gas through the cloud
 keeps the mass of each layer.
+
+### Particles
 
 Particles follow the same law, because gas that rises loses water as rain and keeps its dry gas and its particles. Their fall comes
 on top. Rain washes out no particles in VULCAN.
@@ -68,7 +73,7 @@ of H and O to round-off. The run adds up the sizes of the errors that the rules 
 column. C, N and S are not checked.
 
 Chemistry and transport have a round-off error of their own, with and without a cloud. In a hot column it is larger than that of the rules:
-in the 339 steps to the steady state of a column of HD 189733 b, the error of the O column adds up to 2e-7 in both cases. A step that changes
+in the 288 steps to the steady state of [HD 189733 b](../Validation/hd189733b.md), the error of the O column adds up to 7e-8. A step that changes
 the atoms of an element by more than 1e-6 is repeated, see [time steps](time_steps.md#how-many-atoms-a-step-can-lose). The run also gives a
 warning at the end when the sum for H or O is larger than 1e-4 of the column.
 
@@ -77,6 +82,8 @@ changed by more than 10 %.
 
 The layer below a cloud can only pay with the water that it has. When a step needs more, the solver repeats it with a shorter time step. The
 run stops when the shortest step still needs more, or when a layer without water has to pay.
+
+## Outside the budget
 
 Two parts of a VULCAN run lie outside this budget:
 

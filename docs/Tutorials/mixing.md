@@ -19,6 +19,10 @@ the page [mixing on a pressure grid](../Explanations/mixing.md).
 The column is one of the validation cases of VULCAN. It has 40 layers from 10 mbar to 10 microbar at 1500 K, with 85 % of H$_2$ and 15 % of He at
 the start. H$_2$ splits only in the top layer, and H joins to H$_2$ only in the bottom layer.
 
+!!! warning "The network of the package changes"
+    `small_column.py` writes its network with 1 reaction into the installed package. Before your next model, run VULCAN once
+    without the option `-n`, so that it compiles your own network again.
+
 Save these lines as `split.py` in the top-level `VULCAN/` directory and run `python split.py`:
 
 ```python
@@ -36,7 +40,11 @@ small_column.main(
 )
 ```
 
-It prints one line for each run. VULCAN also reports that the run reached its time limit; at this time the column no longer changes.
+Each string has the form `name:column:option=value`. The options are settings of `vulcan.Config`: `dt_max` is the longest step in s, `runtime` the
+end time in s and `count_max` the largest number of steps.
+
+VULCAN prints `Integration not completed...` and `Maximal allowed runtime exceeded` for each run. This is expected: the run ends at its time
+limit, when the column no longer changes. The result lines are:
 
 ```text
 free: 523 steps, t = 1.3e+13 s, last step 1.3e+13 s
@@ -45,10 +53,6 @@ short: 5430 steps, t = 5.0e+08 s, last step 1.0e+05 s
 
 The first run ends with a step of 1.3×10$^{13}$ s, the second one takes steps of at most 10$^5$ s. Each run leaves a file in the folder `split`.
 
-!!! warning "The network of the package changes"
-    `small_column.py` writes its network with 1 reaction into the installed package. Before your next model, run VULCAN once
-    without the option `-n`, so that it compiles your own network again.
-
 ## 2. Compare with the exact law
 
 Mixing carries H$_2$ up and H down, but no net mass. This alone fixes the mean molar mass $\mu$ at each pressure $p$ between the 2 reacting layers
@@ -56,15 +60,15 @@ Mixing carries H$_2$ up and H down, but no net mass. This alone fixes the mean m
 
 ```python
 import numpy as np
+from vulcan.phy_const import Navo
 
-N_A = 6.02214e23
 free, short = (np.load(f'split/{name}.npz') for name in ('free', 'short'))
 
 p, mass = free['pressure'], free['mass']  # dyn cm-2, g/mol
 mu = free['x'] @ mass
 h2 = list(free['species']).index('H2')
 split = (free['split'] * free['y'][:, h2] * free['heights'])[-1]  # H2 per cm2 and s
-slope = N_A * split * free['kt'] ** 2 / (free['kzz'][0] * free['g'])
+slope = Navo * split * free['kt'] ** 2 / (free['kzz'][0] * free['g'])
 law = mu[20] - slope * (1 / p - 1 / p[20])
 
 for j in (0, 10, 20, 30, 38):
@@ -80,6 +84,8 @@ print(f'largest difference of the 2 runs: {np.abs(short["x"] / free["x"] - 1).ma
 1.2e-05 bar: VULCAN 1.4240, exact 1.4195 g/mol
 largest difference of the 2 runs: 4e-09
 ```
+
+The exact law takes the split H$_2$ and the value of $\mu$ in the middle layer from the run, so the row at 2.9e-04 bar agrees by construction.
 
 The mean molar mass falls from 2.31 g/mol at the bottom to 1.42 g/mol near the top. VULCAN follows the exact law within 0.4 % with 40 layers, and
 the 2 runs end in the same state. The last number is round-off and can differ on your computer.
@@ -110,6 +116,7 @@ import sys
 sys.path.insert(0, 'tests')
 import numpy as np
 import small_column
+from vulcan.phy_const import Navo
 
 for nz in (20, 40, 80):
     small_column.main('split', f'layers_{nz}:split_at_the_top:nz={nz}')
@@ -117,10 +124,12 @@ for nz in (20, 40, 80):
     p, mu, middle = run['pressure'], run['x'] @ run['mass'], nz // 2
     h2 = list(run['species']).index('H2')
     split = (run['split'] * run['y'][:, h2] * run['heights'])[-1]
-    slope = 6.02214e23 * split * run['kt'] ** 2 / (run['kzz'][0] * run['g'])
+    slope = Navo * split * run['kt'] ** 2 / (run['kzz'][0] * run['g'])
     law = mu[middle] - slope * (1 / p - 1 / p[middle])
     print(f'{nz} layers: largest difference {100 * np.abs(mu / law - 1)[1:-1].max():.2f} %')
 ```
+
+Among the other lines you find:
 
 ```text
 20 layers: largest difference 0.99 %

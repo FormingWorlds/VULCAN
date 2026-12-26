@@ -38,6 +38,19 @@ can be prescribed (e.g. surface water set by relative humidity on an ocean world
 fixed mixing ratio does not allow the composition at the boundary to change, it cannot be
 combined with flux or velocity conditions for the same species.
 
+A species with a fixed ratio does not change in the bottom layer during a step. After the step the solver sets it to its value and divides each
+mixing ratio in the bottom layer by their sum. Take a layer
+of pure H$_2$ in which only H$_2$O is fixed, at 0.00894. After the first step the sum is 1.00894, so the ratio is 0.00886. After 3 steps
+it is 0.00894. A larger target takes more steps, about 10 for a target of 0.5. From then on the ratio holds, also when the chemistry changes
+the number of molecules in the layer. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
+low by the share of the other gases that the chemistry forms, 1.4 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
+
+## The bottom layer keeps its mass
+
+The surface pressure is fixed, so the lowest layer keeps its mass. The mass of a flux or a deposition at the bottom therefore leaves or enters
+through the bottom with the mixture of the lowest layer, see [mixing on a pressure grid](mixing.md#in-a-time-step). A loss at the top draws the same
+mass up through the bottom.
+
 ## Implementation in VULCAN
 
 [`build_atm.Atm.BC_flux`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.BC_flux) reads the fluxes and deposition velocities from files that you
@@ -54,17 +67,6 @@ give, and the transport operator and Jacobian apply them. A fixed mixing ratio c
 The diffusion-limited flux in `update_phi_esc` is computed as
 `-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·T[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative; its magnitude is
 capped at `max_flux` to keep the escape rate bounded.
-
-A species with a fixed ratio does not change in the bottom layer during a step. After the step the solver sets it to its value and divides each
-mixing ratio in the bottom layer by their sum. Take a layer
-of pure H$_2$ in which only H$_2$O is fixed, at 0.00894. After the first step the sum is 1.00894, so the ratio is 0.00886. After 3 steps
-it is 0.00894. A larger target takes more steps, about 10 for a target of 0.5. From then on the ratio holds, also when the chemistry changes
-the number of molecules in the layer. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
-low by the share of the other gases that the chemistry forms, 1.4 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
-
-The surface pressure is fixed, so the lowest layer keeps its mass. The mass of a flux or a deposition at the bottom therefore leaves or enters
-through the bottom with the mixture of the lowest layer, see [mixing on a pressure grid](mixing.md#in-a-time-step). A loss at the top draws the same
-mass up through the bottom.
 
 The file `atm/BC_bot_Earth.txt` lists H$_2$SO$_4$ twice, as the original VULCAN does. The second row
 replaces the first: H$_2$SO$_4$ gets no prescribed flux, and it leaves the bottom layer with a deposition velocity of 1 cm s$^{-1}$.
