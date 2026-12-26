@@ -149,18 +149,20 @@ A collision partner M cancels in $K_\mathrm{eq}$, because it is not used up. It 
 of the reaction in the network file: VULCAN multiplies the forward and the reverse rate by the total density
 only on the side that lists M.
 
-**Where this is checked.** [Reactions balance at chemical equilibrium](../Validation/chemical_rates.md#reactions-balance-at-chemical-equilibrium).
-
 !!! warning "CH$_2$NH discrepancy"
     There is a significant discrepancy in the newer NASA-9 polynomial for CH$_2$NH
     relative to the NASA-7 fit, which can cause errors of several orders of magnitude; the
     NASA-7 fit is used for that species instead.
 
+**Where this is checked.** [Reactions balance at chemical equilibrium](../Validation/chemical_rates.md#reactions-balance-at-chemical-equilibrium).
+
 ### The excited nitrogen atom N(2D)
 
-What are the heat capacity, the entropy and the enthalpy of an excited atom? N($^2$D), `N_2D` in the networks, is a nitrogen atom with 2.38 eV of extra energy. It is a species of its own, with its own file `thermo/NASA9/N_2D.txt`. An atom does not rotate or vibrate. Only its motion and its energy levels hold heat, and the 2 levels of N($^2$D) lie so close together that its heat capacity is 5/2 $R$, with $R$ the gas constant. Its entropy follows from its mass and its 10 quantum states: 160.9 J mol$^{-1}$ K$^{-1}$ at 298 K and 1 bar. Its enthalpy is 230.0 kJ mol$^{-1}$ above that of the normal atom. FastChem, which computes the equilibrium at the start of a run, has the same numbers in its tables.
+What are the heat capacity, the entropy and the enthalpy of an excited atom? N($^2$D), `N_2D` in the networks, is a nitrogen atom with 2.38 eV of extra energy. It is a species of its own, with its own file `thermo/NASA9/N_2D.txt`.
 
-No other module of PROTEUS has N($^2$D). AGNI, the climate model, has the normal nitrogen atom, and its heat capacity agrees with that of VULCAN within 0.04 % from 300 to 3000 K.
+An atom does not rotate or vibrate, so only its motion and its energy levels hold heat. The 2 levels of N($^2$D) lie so close together that its heat capacity is 5/2 $R$, with $R$ the gas constant. Its entropy follows from its mass and its 10 quantum states: 160.9 J mol$^{-1}$ K$^{-1}$ at 298 K and 1 bar. Its enthalpy is 230.0 kJ mol$^{-1}$ above that of the normal atom.
+
+FastChem, which computes the equilibrium at the start of a run, has the same numbers in its tables. No other module of PROTEUS has N($^2$D). AGNI, the climate model, has the normal nitrogen atom, and its heat capacity agrees with that of VULCAN within 0.04 % from 300 to 3000 K.
 
 Known limits:
 
