@@ -116,15 +116,24 @@ $a, n, E$ (and $a_\infty, n_\infty, E_\infty$ for three-body reactions) and buil
 
 ### Reactions without a high-density limit
 
-Which reactions with a collision partner have no upper limit to their rate? A small molecule or radical that breaks into 2 parts, such as CH + M → C + H + M. It has only 1 vibration, so it breaks at once when a collision gives it enough energy. Its rate grows with $M$ at every density. In the network file such a reaction either has `inf` in the column of $a_\infty$, as CH + M has, or it stands below the header `# 3-body reactions without high-pressure rates`. The rate of CH + M comes from the shock tube experiments of Dean & Hanson (1992)[^cite-dean1992] in argon at 2500 to 3800 K.
+Which reactions with a collision partner M have a rate that keeps growing with the density of the gas? Those whose line in the network file gives no limit at high density. VULCAN then uses $k_0$ at every density. A line gives no limit in 1 of 2 ways:
 
-**Known limit.** The high-pressure columns of N$_2$H$_2$ + M → N$_2$H + H + M hold a fit for N$_2$ at 10 atm (Dean & Bozzelli (2000)[^cite-dean2000], Table 2.19(d)), which is no limit at high density. The source gives none.
+- it has `inf` in the column of $a_\infty$, as CH + M → C + H + M has,
+- it stands below the header `# 3-body reactions without high-pressure rates`.
 
-**Where this is checked.** [CH breaks up at the measured rate at every density](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate-at-every-density).
+**Example.** The rate of CH + M comes from the shock tube experiments of Dean & Hanson (1992)[^cite-dean1992] in argon at 2500 to 3800 K and 0.5 to 1.3 atm. The paper gives no limit at high density. CH has only 1 vibration and cannot keep the energy of a collision for long, so we take the rate for every density.
+
+**Known limits.**
+
+- The high-pressure columns of N$_2$H$_2$ + M → N$_2$H + H + M hold a fit for N$_2$ at 10 atm (Dean & Bozzelli (2000)[^cite-dean2000], Table 2.19(d)), which is no limit at high density. The source gives none. With these columns the reaction is 2×10$^{14}$ times slower than $k_0$ at 1000 K and 1 bar.
+- N + N + M → N$_2$ + M and S + S + M → S$_2$ + M also join 2 atoms, but the file gives them a limit. At 1000 K and 1 bar it slows them by factors of 34 and 1.5. We did not check the sources of these 2 limits.
+- VULCAN computes the reverse of CH + M from the heat data, and this rate is too large in cold gas. See the [break-up of CH](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate).
+
+**Where this is checked.** [CH breaks up at the measured rate](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate).
 
 ### Reactions with their own formula
 
-A few reactions use **hard-coded special forms**: the methanol-forming reaction
+1 reaction has a **formula in the code**: the methanol-forming reaction
 `OH + CH3 + M -> CH3OH + M` uses the Jasper et al. (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. For the reaction `CH3OH + H -> CH3 + H2O` the rate coefficient by Moses et al. (2011)[^cite-moses2011] is used. 
 
 ## Reversing reactions

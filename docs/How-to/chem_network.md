@@ -123,8 +123,8 @@ Reaction types are grouped under comment headers, which the parser uses to switc
 | Section header | Contents | Numeric columns |
 |---|---|---|
 | (top, default) | two-body thermochemical reactions | `A B C` (3) |
-| `# 3-body` | three-body reactions with a high-pressure limit; `inf` as `A∞` stands for no limit | `A B C  A∞ B∞ C∞` (6) |
-| `# 3-body reactions without high-pressure rates` | three-body, low-pressure only | `A B C` (3) |
+| `# 3-body` | three-body reactions with a high-pressure limit; `inf 0 0` as `A∞ B∞ C∞` stands for no limit | `A B C  A∞ B∞ C∞` (6) |
+| `# 3-body reactions without high-pressure rates` | three-body, low-pressure only; write at most 2 words after the 3 numbers, because the reader stops at a line with 6 or more | `A B C` (3) |
 | `# special` | hard-coded rate forms (e.g. `OH + CH3 + M -> CH3OH + M`) | — |
 | `# condensation` | condensation/evaporation pairs | (set internally) |
 | `# radiative` | radiative recombination | `A B C` |
