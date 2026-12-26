@@ -729,6 +729,26 @@ def test_a_step_that_overdraws_the_layer_below_is_repeated(tmp_path):
     assert var.y[low, H2O] * layer_heights(atm)[low] == pytest.approx(0.2 * supply, rel=1e-9)
 
 
+def test_a_refused_solve_does_not_count_as_a_layer_without_water(tmp_path, monkeypatch):
+    """The densities of a refused solve say nothing about the water that the layer below has."""
+    column = _start(tmp_path, **DRY_CLOUD, dt_min=1e6)
+    _, solver, var, atm, para, _ = column
+    low = solver.water_hold.below[0]
+    atm.top_flux[H2O] = -2.0 * layer_heights(atm)[low] * var.y[low, H2O] / 1e6  # [cm-2 s-1]
+    solve = op.LinearSolve.__call__
+    answers = []
+
+    def second_stage_fails(self, b):
+        answers.append(solve(self, b))
+        self.refused = len(answers) > 1  # the matrix of the cloud, then the 2 stages
+        return answers[-1] if len(answers) < 3 else np.zeros_like(b)
+
+    monkeypatch.setattr(op.LinearSolve, '__call__', second_stage_fails)
+    with pytest.raises(RuntimeError, match='no accurate linear solve'):
+        _one_step(column, 1e6)
+    assert (len(answers), para.refused_count, para.delta_count) == (3, 1, 0)
+
+
 def test_a_run_stops_when_the_layer_below_has_no_water_left(tmp_path):
     """No step is short enough once the supply is used up."""
     column = _start(tmp_path, **DRY_CLOUD, dt_min=1.0)
