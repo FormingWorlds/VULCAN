@@ -4998,10 +4998,13 @@ class Ros2(ODESolver):
 
         df, flow_matrix, renewed = rate(y)
         lhs = jac_tot(var, atm)
-        lhs.reshape(nz, ni, nz, ni)[:, range(ni), :, range(ni)] -= flow_matrix
+        to, of = flow_matrix.nonzero()
+        blocks, same = lhs.reshape(nz, ni, nz, ni), np.arange(ni)
+        blocks[to[:, None], same, of[:, None], same] -= flow_matrix[to, of][:, None]
         # derivative of the flow through the bottom, which replaces the mass that goes to the ground
         follows = mass[0] * (renewed - atm.bot_vdep / heights[0]) / (y[0] @ mass[0] or np.inf)
-        lhs[:ni, :ni] += np.outer(y[0], follows)
+        if self.cfg.use_topflux or self.cfg.use_botflux:  # else it is round-off
+            lhs[:ni, :ni] += np.outer(y[0], follows)
         if hold is not None:
             hold.matrix(y, atm, lhs, 1.0 / (r * h))
 
