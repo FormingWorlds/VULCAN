@@ -47,7 +47,7 @@ and brings this mass back. The flux through a pressure surface is
 
 $$J_{\text{i}} = \Phi_{\text{i}} - \frac{n_{\text{i}}}{\rho}\left(M - M_\mathrm{top}\right)$$
 
-with the mass density $\rho$ and the mass flux $M_\mathrm{top}$ that leaves at the top. Eddies then make the mass fraction of each gas uniform. The
+with the mass $m_{\text{i}}$ of 1 molecule in g, the mass density $\rho$ in g cm$^{-3}$ and the mass flux $M_\mathrm{top}$ in g cm$^{-2}$ s$^{-1}$ that leaves at the top. Eddies then make the mass fraction of each gas uniform. The
 page [mixing on a pressure grid](mixing.md) explains this law and its limits. A wind that you set with `use_vz` stays as it is.
 
 ## Spatial discretization

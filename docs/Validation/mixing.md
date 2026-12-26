@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-High in a hot atmosphere light and heat split H$_2$ into H, so the gas gets lighter with height. This page checks how VULCAN mixes such a gas: which profile the main gases take, and how they pass on a loss at the top. The law is on the page [mixing on a pressure grid](../Explanations/mixing.md): each layer keeps its mass, and eddies make the mass fraction of each gas uniform.
+High in a hot atmosphere light and heat split H$_2$ into H, so the gas gets lighter with height. This page checks how VULCAN mixes such a gas: which profile the main gases take, and how a loss at the top changes the layers below. The law is on the page [mixing on a pressure grid](../Explanations/mixing.md): each layer keeps its mass, and eddies make the mass fraction of each gas uniform.
 
 Validation means here: we run small columns of H$_2$, H and He for which the answer is known, either from a formula or from another code, and check that VULCAN gives it. If this part of the code were wrong, a hot planet with strong ultraviolet light would get wrong amounts of H, H$_2$, NH$_3$ and H$_2$O in its upper atmosphere. A run with other time steps would then also end in another state.
 
@@ -10,11 +10,18 @@ Each case first says why it exists, what it tests and how we know the right answ
 
 ## Split hydrogen comes down by the exact law
 
-**Why this check exists.** If mixing moved mass from layer to layer, the density of each layer would have to be corrected after each step. The mean molar mass near the top would then be wrong by up to 19 %.
+**Why this check exists.** If mixing moved mass from layer to layer, the density of each layer would have to be corrected after each step. The mean molar mass near the top would then be wrong by up to 20 %.
 
 **What it tests.** A closed column at 1500 K has 40 layers between 10 mbar and 10 microbar. H$_2$ splits only in the top layer, and H joins to H$_2$ only in the bottom layer. Between them H$_2$ goes up and H comes down. He does not react. The mean molar mass must follow the formula below, and He must have the same mass fraction in all layers.
 
-**How we know the right answer.** Let $S$ be the number of H$_2$ molecules that split per cm$^2$ and s, $K$ the eddy diffusion coefficient, $g$ the gravity, $k_B$ the Boltzmann constant, $T$ the temperature, $\rho$ the mass density and $N_A$ the Avogadro number. Write $q_i = n_i/\rho$ for the number of molecules of gas $i$ in 1 g of gas. Eddies carry the flux $-K\rho\,\partial q_i/\partial z$. At the steady state H$_2$ goes up with $S$, H comes down with $2S$ and He does not move. The $q_i$ add up to $N_A/\mu$ with the mean molar mass $\mu$, so $K\rho\,\partial(N_A/\mu)/\partial z = S$. With $\mathrm{d}p/\mathrm{d}z = -\rho g$ and $\rho = p\,\mu/(N_A k_B T)$ the mean molar mass at the pressure $p$ is
+**How we know the right answer.** From the mass balance. The column has 1 temperature $T$, 1 eddy diffusion coefficient $K$ and 1 gravity $g$.
+
+1. Write $q_i = n_i/\rho$ for the number of molecules of gas $i$ in 1 g of gas, with the mass density $\rho$. Eddies carry the flux $-K\rho\,\partial q_i/\partial z$, with the height $z$.
+2. At the steady state H$_2$ goes up with $S$, the number of H$_2$ molecules that split per cm$^2$ and s. H comes down with $2S$, and He does not move.
+3. The $q_i$ add up to $N_A/\mu$, with the mean molar mass $\mu$ and the Avogadro number $N_A$. So $K\rho\,\partial(N_A/\mu)/\partial z = S$.
+4. The pressure follows $\mathrm{d}p/\mathrm{d}z = -\rho g$, and $\rho = p\,\mu/(N_A k_B T)$ with the Boltzmann constant $k_B$.
+
+The mean molar mass at the pressure $p$ is then
 
 $$\mu(p) = \mu(p_0) - N_A\,\frac{S\,(k_B T)^2}{K\,g}\left(\frac{1}{p} - \frac{1}{p_0}\right)$$
 
@@ -25,7 +32,7 @@ with the pressure $p_0$ of the layer in the middle. The formula follows from the
 ![Mean molar mass against pressure from VULCAN, from the exact law and from a law with mixing by number, and the difference for 40, 80 and 160 layers](../assets/validation/mixing_split_at_the_top.svg#only-light){ width="90%" }
 ![Mean molar mass against pressure from VULCAN, from the exact law and from a law with mixing by number, and the difference for 40, 80 and 160 layers](../assets/validation/mixing_split_at_the_top_dark.svg#only-dark){ width="90%" }
 
-**How to read the plot.** The vertical axis of both panels is the pressure in bar, with the bottom of the column at the bottom. In the left panel, the circles are VULCAN, the solid line is the exact law, and the dashed line is the profile when eddies mix the mixing ratio by number and each layer is set back to its density. H$_2$ splits in the top layer itself, so the law ends below it. The right panel shows the difference from the exact law in percent. A pass means that the circles for 40 layers lie left of the dashed line at 0.5 %, and that each doubling of the layers lowers the largest difference by a factor of 3 or more.
+**How to read the plot.** The vertical axis of both panels is the pressure in bar, with the bottom of the column at the bottom. Left: circles are VULCAN, and the solid line is the exact law. The dashed profile is what mixing by number gives, with each layer set back to its density. H$_2$ splits in the top layer itself, so the law ends below it. Right: the difference from the exact law in percent. A pass means that the circles for 40 layers lie left of the dashed limit at 0.5 %. Each doubling of the layers must also lower the largest difference by a factor of 3 or more.
 
 ??? info "Test details"
     - Reference: zero net mass flux through a pressure surface, in closed form
@@ -99,7 +106,7 @@ with the mass density $\rho$ and the eddy diffusion coefficient $K$. Here $z$ is
     - Tolerance: 5e-4, relative (measured: 3e-5)
     - Test id: `tests/test_mixing_law.py::test_a_loss_at_the_top_enriches_the_gas_that_stays`
     - Command: `pytest tests/test_mixing_law.py::test_a_loss_at_the_top_enriches_the_gas_that_stays`
-    - A loss that drives a flow 11 times faster than the limit of the mean mixture is a separate test, `::test_a_strong_loss_leaves_no_gas_negative`: 1 ppm of He in 1 layer stays positive in all layers
+    - A loss that drives a flow 11 times faster than the limit of the mean mixture is a separate test, `::test_a_strong_loss_leaves_no_gas_negative`: 1 ppm of He in 1 layer rises with the gas and ends positive in all layers, and no step is refused for a negative density
 
 ## A closed column keeps its hydrogen and helium
 
@@ -124,16 +131,30 @@ with the mass density $\rho$ and the eddy diffusion coefficient $K$. Here $z$ is
 
 ## Further checks without a plot
 
-These tests check an exact property of the code or a single number, so a plot would show nothing more. Run them with `pytest tests/test_mixing_law.py tests/test_mass_flow.py`.
+These tests check a number that must be zero, a ratio that must hold or a profile with a limit too small to see. Run them with `pytest tests/test_mixing_law.py tests/test_mass_flow.py`.
 
-- **No correction is left at the end state.** In 4 of the columns above, with steps of at most 10$^{10}$ s, the scaling after the last step changes no layer by more than 10$^{-10}$ (`tests/test_mixing_law.py::test_no_layer_is_set_back_at_the_end_state`). With free steps the round-off of the rates in steps of 10$^{12}$ to 10$^{13}$ s leaves up to 10$^{-8}$.
+- **No correction is left at the end state.** In 4 of the columns above, the scaling after the last step changes no layer by more than 10$^{-10}$ (`tests/test_mixing_law.py::test_no_layer_is_set_back_at_the_end_state`). 3 of them run with steps of at most 10$^{10}$ s, and the column with the loss at the top runs with free steps. With free steps the round-off of the rates in steps of 10$^{12}$ to 10$^{13}$ s can leave up to 10$^{-8}$.
 - **A layer in which H joins to H$_2$ shrinks at its pressure.** Its mixing ratio follows the exact answer in time within 0.1 % (`::test_a_layer_in_which_hydrogen_joins_shrinks_at_its_pressure`).
-- **A fixed ratio at the bottom.** H$_2$ is fixed at 0.8 in the lowest layer, and H leaves at the top. The ratio holds to 10$^{-9}$, and steps of at most 10$^8$ s and of at most 10$^{10}$ s end in the same state to 10$^{-6}$ (`::test_a_fixed_ratio_at_the_bottom_holds_for_every_length_of_the_steps`).
-- **Water that `fix_species` holds.** Water stays fixed in the whole column, or only below its cold trap. The other gases then close the balance of each layer: He/H$_2$ is uniform to 10$^{-6}$, the scaling changes nothing, and the gas above the trap takes the mass fraction of the highest held layer within 0.1 % (`::test_the_other_gases_close_the_layers_with_held_water`).
+- **A fixed ratio at the bottom.** In the first of 2 columns, H$_2$ is fixed at 0.8 in the lowest layer, and H leaves at the top. The ratio holds to 10$^{-9}$, and steps of at most 10$^8$ s and of at most 10$^{10}$ s end in the same state to 10$^{-6}$ (`::test_a_fixed_ratio_at_the_bottom_holds_for_every_length_of_the_steps`). In the second one only He is fixed, so H$_2$ and H come through the bottom. Steps of at most 10$^9$ s and of at most 10$^{10}$ s then end in the same state to 10$^{-4}$ (`::test_the_free_gases_of_the_lowest_layer_come_through_the_bottom`).
+- **Water that `fix_species` holds.** Water stays fixed in the whole column, or only below its cold trap. The other gases then close the balance of each layer: He/H$_2$ is uniform to 10$^{-6}$, the scaling changes nothing, and the water above the trap takes the water mass fraction of the highest held layer within 0.1 % (`::test_the_other_gases_close_the_layers_with_held_water`).
+- **Held water that splits.** The held water gives H and OH to the other gases. Steps of at most 10$^5$ s and of at most 10$^{10}$ s end in the same state to 10$^{-3}$, and the scaling changes nothing (`::test_held_water_that_splits_adds_no_mass_to_its_layer`).
 - **A main gas that goes to the ground.** He is 15 % of the lowest layer and leaves with 1 cm/s. He/H$_2$ falls exponentially, as the exact answer says, within 0.2 % (`::test_a_main_gas_that_goes_to_the_ground_decays_exactly`).
-- **A trace of water that forms ice.** The sum of vapour and ice stays uniform within 0.1 %, and the scaling adds only the mass that condensed (`::test_only_the_gas_that_condenses_is_filled_up_after_a_step`).
-- **Any column.** For random columns, winds, held gases and sources no layer gains mass by transport (`tests/test_mass_flow.py::test_no_layer_gains_mass`).
+- **A trace of water that forms ice.** Vapour and ice together are the same share of the mass in all layers, to 10$^{-9}$, and the scaling changes nothing (`::test_vapour_and_ice_mix_like_one_gas`).
+- **Any column.** For random columns, winds, held gases and sources no layer gains mass by transport, with 1 exception. The highest layer that holds a gas below a cold trap gains the mass of this gas that goes up through the trap (`tests/test_mass_flow.py::test_no_layer_gains_mass`).
 
-**Known limit.** A main gas that condenses is not conserved. In a column with 0.1 % of water, half of it cold, eddy mixing with $K_{zz}$ = 10$^8$ cm$^2$/s and ice grains that grow in 10$^5$ s, the sum of vapour and ice changes by 2×10$^{-7}$ in 1 year of model time. With 10 % of water and grains that grow in 10$^3$ s, the column loses 4.4 % of its water in the same time, and the deep mixing ratio falls from 10 % to 9.2 %. Both columns use the settings of `condensing` in `tests/small_column.py`; the second one has `water=0.1` and a grain radius `atm.r_p['H2O_l_s']` of 0.02 cm. For a main gas use [held water](../Explanations/held_water.md).
+## Known limit: a main gas that condenses
+
+The column gains some of a gas that condenses, because the gas that replaces the condensed mass has the mixture of the layer. We ran a closed column that is cold in its upper half for 1 year of model time, with $K_{zz}$ = 10$^8$ cm$^2$/s:
+
+| Water at the start | Growth time of the ice grains | Change of all water (vapour and ice) |
+|---|---|---|
+| 0.1 % | 10$^5$ s | +0.003 % |
+| 10 % | 10$^3$ s | +0.7 % |
+
+Both columns use the settings of `condensing` in `tests/small_column.py`. The second one has `water=0.1` and a grain radius `atm.r_p['H2O_l_s']` of 0.02 cm. For a main gas that rains out, use [held water](../Explanations/held_water.md).
+
+## Known limit: a sharp jump between 2 layers
+
+Where the mean molar mass jumps, the height of a layer is not exactly the one that holds its mass. We ran the closed column of the helium case without molecular diffusion, with 80 % of He in the lowest fortieth of the layers and 5 % above, and with steps of at most 10$^{10}$ s. It ends with 6 % too much He on 40 layers and with 1 % too much on 160 layers. Use more layers where a profile is steep.
 
 [^cite-wogan2023]: N. F. Wogan, D. C. Catling, K. J. Zahnle, R. Lupu, *[Origin-of-life Molecules in the Atmosphere after Big Impacts on the Early Earth](https://doi.org/10.3847/PSJ/aced83)*, The Planetary Science Journal, 4, 169, 2023. [SciX](https://scixplorer.org/abs/2023PSJ.....4..169W/abstract).

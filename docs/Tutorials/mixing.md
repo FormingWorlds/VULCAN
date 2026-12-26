@@ -40,7 +40,7 @@ small_column.main(
 )
 ```
 
-Each string has the form `name:column:option=value`. The options are settings of `vulcan.Config`: `dt_max` is the longest step in s, `runtime` the
+Each string has the form `name:column`, followed by any number of `:option=value`. The options are settings of `vulcan.Config`: `dt_max` is the longest step in s, `runtime` the
 end time in s and `count_max` the largest number of steps.
 
 VULCAN prints `Integration not completed...` and `Maximal allowed runtime exceeded` for each run. This is expected: the run ends at its time
@@ -55,7 +55,7 @@ The first run ends with a step of 1.3×10$^{13}$ s, the second one takes steps o
 
 ## 2. Compare with the exact law
 
-Mixing carries H$_2$ up and H down, but no net mass. This alone fixes the mean molar mass $\mu$ at each pressure $p$ between the 2 reacting layers
+Mixing carries H$_2$ up and H down, but no net mass. This alone fixes how the mean molar mass $\mu$ changes with the pressure $p$ between the 2 reacting layers
 ([derivation](../Validation/mixing.md#split-hydrogen-comes-down-by-the-exact-law)). Save these lines as `compare.py` and run them:
 
 ```python
@@ -64,6 +64,8 @@ from vulcan.phy_const import Navo
 
 free, short = (np.load(f'split/{name}.npz') for name in ('free', 'short'))
 
+# split: splitting rate of H2 [s-1]; kt: k_B T [erg]; kzz: eddy diffusion [cm2 s-1]
+# g: gravity [cm s-2]; heights of the layers [cm]; y: densities [cm-3]; x: mixing ratios
 p, mass = free['pressure'], free['mass']  # dyn cm-2, g/mol
 mu = free['x'] @ mass
 h2 = list(free['species']).index('H2')
@@ -82,7 +84,7 @@ print(f'largest difference of the 2 runs: {np.abs(short["x"] / free["x"] - 1).ma
 2.9e-04 bar: VULCAN 2.2773, exact 2.2773 g/mol
 4.9e-05 bar: VULCAN 2.0982, exact 2.0973 g/mol
 1.2e-05 bar: VULCAN 1.4240, exact 1.4195 g/mol
-largest difference of the 2 runs: 4e-09
+largest difference of the 2 runs: 2e-09
 ```
 
 The exact law takes the split H$_2$ and the value of $\mu$ in the middle layer from the run, so the row at 2.9e-04 bar agrees by construction.

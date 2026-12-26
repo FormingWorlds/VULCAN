@@ -8,7 +8,9 @@ Validation means here: we run the code where we know the answer from exact arith
 
 The page [time steps and the linear solve](../Explanations/time_steps.md) explains the method. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
 
-3 columns appear in the cases. All of them come from PROTEUS runs of a planet with 1 Earth mass at 1 au from a star like the Sun, and all use the 2025 sulfur network with 93 gases on 51 layers:
+## The columns of the cases
+
+3 columns from PROTEUS runs appear in the cases, all of a planet with 1 Earth mass at 1 au from a star like the Sun. All 3 use the 2025 sulfur network with 93 gases on 51 layers. One case also takes the steam column with 5 % water, and the atom count also takes [HD 189733 b](hd189733b.md).
 
 - **The steam column**: 57 % water, 203 bar and 1649 K at the surface, 2.05 Myr after the start.
 - **The default column**: the default run of PROTEUS at 0.22 Myr, with 8 % water, 105 bar and 1688 K.

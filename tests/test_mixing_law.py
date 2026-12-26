@@ -277,7 +277,7 @@ def test_a_loss_at_the_top_enriches_the_gas_that_stays(run, validation_plot):
 
 @pytest.mark.physics_invariant
 def test_a_strong_loss_leaves_no_gas_negative(run):
-    """1 ppm of He in 1 layer rises with the gas and stays positive in every layer.
+    """1 ppm of He in 1 layer rises with the gas and ends positive in every layer.
 
     The mean composition of 2 layers holds at their face while the flow is at most twice as fast as
     the mixing, M dz / (K rho) < 2. Here this ratio is 22 below the top layer. There the mean gives

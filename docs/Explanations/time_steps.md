@@ -32,9 +32,9 @@ Here k numbers the equations, $|A|$ holds the absolute values of the entries, an
 - Larger: VULCAN solves the system again with row exchange, keeps that solution if it passes the same test, and writes a warning.
 - Both too large: the step is refused, and VULCAN tries again with half the time step.
 
-With a [held cloud](held_water.md), the equation of the layer below the cloud has terms from all held layers. They are part of the check.
+With a [held cloud](held_water.md), the equation of the layer below the cloud has terms from all held layers. With a [reservoir at the bottom](boundary_conditions.md#fixed-mixing-ratio), the equations of the lowest layer have terms from the layers above. These terms are part of the check.
 
-The output file counts the last 2 cases as `linear_solve_repeats` and `steps_refused_by_solve`. Both are 0 in the columns of the [validation page](../Validation/rare_gases.md). In the run of [HD 189733 b](../Validation/hd189733b.md) with free steps, the first refused solves appear at the steady state, when the steps are longer than 2×10$^9$ s. In 6 runs whose starts differ by round-off, 0 to 6 of 288 steps were refused, and all runs ended in the same state.
+The output file counts the last 2 cases as `linear_solve_repeats` and `steps_refused_by_solve`. Both are 0 in the 3 PROTEUS columns of the [validation page](../Validation/rare_gases.md#the-columns-of-the-cases). A run of [HD 189733 b](../Validation/hd189733b.md) with free steps can have refused solves. They first appear at the steady state, when the steps are longer than 2×10$^9$ s. In 6 such runs whose starts differ by round-off, 0 to 6 of 288 steps were refused, and all runs ended in the same state.
 
 ## How the atoms are counted
 
@@ -44,7 +44,7 @@ $$C_{\text{a}} = \sum_{\text{j}} w_{\text{j}} \sum_{\text{i}} N_{\text{a,i}}\, n
 
 $n_{\text{i,j}}$ is the density of gas i in layer j in cm$^{-3}$, $N_{\text{a,i}}$ the number of atoms of element a in one molecule, and $w_{\text{j}}$ the height in cm that the [transport equations](basic_equations.md#the-molecular-flux-at-an-interface) give layer j. These heights matter: when gas moves from a thin layer to a thick one, its density changes by different amounts in the 2 layers, and only the sum with the heights stays the same.
 
-Atoms that enter or leave through the 2 ends of the column are booked separately. These are the fluxes at the bottom and the top, deposition, escape, and a surface that holds the mixing ratio of a gas. The rest of the change is an error, and VULCAN divides it by $C_{\text{a}}$ plus the atoms of a gas with the density `atol`. The added term lets a column run that has no atoms of an element. While VULCAN holds a gas after its condensation (`fix_species`), this gas supplies atoms, or takes them. A change of its elements below 10 % per step then counts as such a supply, and a larger one as an error.
+Atoms that enter or leave through the 2 ends of the column are booked separately. These are the fluxes at the bottom and the top, deposition, escape, and a surface that holds the mixing ratio of a gas. The rest of the change is an error, and VULCAN divides it by $C_{\text{a}}$ plus the atoms of a gas with the density `atol`. The added term lets a column run that has no atoms of an element. While VULCAN holds a gas after its condensation (`fix_species`), this gas gives atoms to the others or takes them, and the solver books these atoms too. For the elements of this gas a further change below 10 % per step does not count; a larger one is an error.
 
 ## How many atoms a step can lose
 
@@ -80,7 +80,8 @@ A larger number saves some time per step, but it counts steps, not seconds. Near
 - **`atom_loss` above 10$^{-4}$** for an element means that the run took many steps after its steady state. Look at the time and the number of steps.
 - **The run ended at a limit** (`end_case` 2, 3 or 4): it has no steady state.
 - **A gas swings.** In some cold columns the sulfur gases rise and fall for a very long time. Long steps can damp such a swing. To test a steady state, start again from it with short steps (`dt_max` = 10$^3$ s) and see if it stays.
-- **Condensation with long steps** (`use_condense`). The rate of condensation keeps its value during a step. Where water condenses within seconds, long steps make it swing around saturation. In a test with the default column, water in a cloud layer went from 0.2 to 1.9 times saturation once the steps were longer than about 16 s, and stayed at 1.02 times saturation with `dt_max` = 1 s. Compare with a run with a small `dt_max`. A main gas that condenses is not conserved either: VULCAN fills up the mass of the condensed gas with the mixture of the layer, see the [limits of the mixing law](mixing.md#limits).
+- **Condensation with long steps** (`use_condense`). The rate of condensation keeps its value during a step. Where water condenses within seconds, long steps make it swing around saturation. In a test with the default column, water in a cloud layer went from 0.2 to 1.9 times saturation once the steps were longer than about 16 s, and stayed at 1.02 times saturation with `dt_max` = 1 s. Compare with a run with a small `dt_max`.
+- **A main gas that condenses** (`use_condense`) is not conserved, see the [limits of the mixing law](mixing.md#limits).
 
 **Where this is checked.** [Rare gases and long runs](../Validation/rare_gases.md), [mixing where the mean molar mass changes](../Validation/mixing.md) and [HD 189733 b](../Validation/hd189733b.md).
 

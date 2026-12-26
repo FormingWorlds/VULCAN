@@ -33,7 +33,7 @@ This tab lists the tests that compare VULCAN with an independent result: a publi
 | [Long runs](rare_gases.md#the-end-state-does-not-depend-on-the-step-tolerance) | `rtol` 0.1 and 0.9 | `tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_step_tolerance` | end state of the same column | slow tier; plot pair |
 | [Long runs](rare_gases.md#the-end-state-does-not-depend-on-the-length-of-the-steps) | Free steps and short steps | `tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_length_of_the_steps` | end state of the same column | slow tier; plot pair |
 | [Long runs](rare_gases.md#a-run-keeps-the-atoms-of-its-column) | Atoms of 10 runs | `tests/test_column_runs.py::test_the_solve_keeps_the_atoms_of_each_column` | conservation of the atoms, counted in 2 ways | slow tier; plot pair |
-| [Abundance profiles](hd189733b.md#deep-gases-have-the-published-abundances) | 13 gases of HD 189733 b at pressures above 1 mbar | `tests/test_column_runs.py::test_hd189733b_has_the_published_abundances_where_no_light_splits_h2` | table of Tsai et al. (2021)[^cite-tsai2021] | slow tier; plot pair |
+| [Abundance profiles](hd189733b.md#deep-gases-have-the-published-abundances) | 11 gases of HD 189733 b at pressures above 1 mbar | `tests/test_column_runs.py::test_hd189733b_has_the_published_abundances_where_no_light_splits_h2` | table of Tsai et al. (2021)[^cite-tsai2021] | slow tier; plot pair |
 | [Abundance profiles](hd189733b.md#the-upper-atmosphere-does-not-depend-on-the-longest-time-step) | HD 189733 b with 3 limits of the time step | `tests/test_column_runs.py::test_hd189733b_ends_in_one_state_for_each_step_limit` | end state of the same column | slow tier; plot pair |
 
 ## Numerical checks

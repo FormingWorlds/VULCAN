@@ -124,6 +124,8 @@ smallest ratio, the cold trap, limits the gas above. When VULCAN starts to hold 
 and holds the layers below it. The trap layer itself is free. With `use_relax` nothing condenses after this moment. Without other sources and
 sinks, the gas above then takes the ratio of the highest held layer, one layer below the trap, and this ratio is larger than that of the trap.
 
+### Which layer counts as the trap
+
 - **Saturated** means a mixing ratio at or above saturation before the relaxation of that step. A relaxation that is fast compared with the time step puts all layers of the cloud at
   saturation, where round-off would select the layer. Before it, the trap is usually above saturation, because mixing brings gas in from richer layers.
 - **The held amounts** are those after the relaxation, which moves the fraction $a/(1+a)$ of the excess gas to the condensate, with $a$ the time step divided by
@@ -134,11 +136,14 @@ sinks, the gas above then takes the ratio of the highest held layer, one layer b
   next smallest ratio. If this layer is higher up, the coldest layer is held, and it still limits the gas above. If it is lower down, the coldest
   layer is free, and the gas above takes the larger ratio of a layer further down.
 
+### The mass of a layer that condenses
+
 Non-gaseous (condensate) species are excluded when forming mixing ratios from number
 densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas phase only.
-Gas that condenses leaves a gap in the mass of its layer. VULCAN fills it after each step with the mixture of the layer. This is right for a trace
-gas only, see the [limits of the mixing law](mixing.md#limits). Once `fix_species` holds the gas, nothing is filled up: the other gases of the layer
-[keep their own mass](mixing.md#layers-with-a-rule-of-their-own).
+Gas that condenses leaves a gap in the mass of its layer. New gas with the mixture of the layer replaces this mass within the step. Vapour and
+condensate together then mix like 1 gas. The new gas brings some vapour with it, so the column gains some of the gas that condenses. This is
+small for a trace gas only, see the [limits of the mixing law](mixing.md#limits). Once `fix_species` holds the gas, nothing replaces it: the other
+gases of the layer [keep their own mass](mixing.md#layers-in-which-gas-condenses-or-is-held).
 
 ### Relevant parameters
 

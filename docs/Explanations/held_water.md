@@ -44,9 +44,9 @@ dry gas stays where it is.
 
 In the held layers, eddies and molecular diffusion therefore mix each gas $i$ other than water by its ratio to the gas without water:
 
-$$F_i = -(K_{zz} + D_i)\,(n - n_w)\,\frac{\partial}{\partial z}\left(\frac{n_i}{n - n_w}\right) + S_i$$
+$$\Phi_i = -(K_{zz} + D_i)\,(n - n_w)\,\frac{\partial}{\partial z}\left(\frac{n_i}{n - n_w}\right) + S_i$$
 
-Here $F_i$ is the upward flux in cm$^{-2}$ s$^{-1}$, $K_{zz}$ the eddy diffusion coefficient and $D_i$ the molecular diffusion
+Here $\Phi_i$ is the upward flux in cm$^{-2}$ s$^{-1}$, $K_{zz}$ the eddy diffusion coefficient and $D_i$ the molecular diffusion
 coefficient in cm$^2$/s. $n_i$, $n_w$ and $n$ are the number densities of gas $i$, of water and of all gases in cm$^{-3}$, and $z$ is the
 height in cm. $S_i$ is the part of the molecular flux that gravity and the temperature gradient drive
 ([Equation 2](basic_equations.md#transport-flux)). The rule does not change it, and it is zero without molecular diffusion. The eddy fluxes
@@ -56,9 +56,9 @@ of all dry gases add up to zero, so eddies move no dry gas as a whole through an
 
 The law follows from two conditions: the total dry gas does not move, and each layer keeps its mass. The rising vapour then
 carries the dry gas with it, at a speed that exactly balances the dry gas that eddies bring down. The upward flux of vapour, which the rain
-brings back, is $1/(1 - w)$ times the flux $-K_{zz}\,\rho\,\partial(n_w/\rho)/\partial z$ that eddies carry. Here $\rho$ is the mass density
+brings back, is $1/(1 - w)$ times the flux of water that eddies carry, $-K_{zz}\,\rho\,\partial(n_w/\rho)/\partial z$. Here $\rho$ is the mass density
 and $w$ the mass fraction of water. With 10 % of water by number this
-factor is 1.05 in CO$_2$ and 2.0 in H$_2$. When the mean mass of the dry gas changes with height, a flow of dry gas through the cloud
+factor is 1.05 in CO$_2$ and 2.0 in H$_2$. When the mean molar mass of the dry gas changes with height, a flow of dry gas through the cloud
 keeps the mass of each layer.
 
 ### Particles
