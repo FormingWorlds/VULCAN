@@ -1,0 +1,7 @@
+{
+  "float_eq_literal": 2,
+  "missing_docstring": 14,
+  "no_assertions": 1,
+  "single_assert": 19,
+  "weak_assert": 1
+}
