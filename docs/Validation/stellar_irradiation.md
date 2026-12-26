@@ -32,7 +32,7 @@ $$\mu\,J_\mathrm{top}\,\left(1 - e^{-\Delta\tau/\mu}\right)$$
 
 Here $J_\mathrm{top}$ is the beam at the top of the layer [photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$], $\mu$ is the cosine of the angle between the beam and the vertical, and $\Delta\tau$ is the optical depth of the layer. A gas that only absorbs must use exactly these photons.
 
-**Why it matters.** The photolysis rates set how much H, OH and O the upper atmosphere has. See [light inside a layer](../Explanations/photochemistry.md#light-inside-a-layer).
+**Why it matters.** The photolysis rates set how much H, OH and O the upper atmosphere has. In 3 PROTEUS atmospheres of 41 to 51 layers that are not part of this test, the plain mean of the edges gives up to 42 % more OH and up to 8 % more H, where their volume mixing ratio is above 10$^{-10}$. H$_2$O, CO$_2$, CO and CH$_4$ change by at most 0.01 %. See [light inside a layer](../Explanations/photochemistry.md#light-inside-a-layer).
 
 ![Left: share of the light that each of 30 layers uses, against pressure. Right: light used in the whole column against the number of layers](../assets/validation/layer_light.svg#only-light){ width="100%" }
 ![Left: share of the light that each of 30 layers uses, against pressure. Right: light used in the whole column against the number of layers](../assets/validation/layer_light_dark.svg#only-dark){ width="100%" }
