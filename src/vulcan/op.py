@@ -1153,7 +1153,7 @@ class Integration(object):
                     var = self.nh3_conden_evap_relax(var, atm)
 
             if self.cfg.use_condense:
-                var = self.balance_gas(var, atm)
+                var = self.balance_gas(var, atm, para)
 
             if condensing:
                 if self.cfg.fix_species and var.t > self.cfg.stop_conden_time:
@@ -1774,19 +1774,21 @@ class Integration(object):
         humidity = self.cfg.humidity if gas == 'H2O' else 1.0
         return supersaturation(gas, density, atm.sat_p[gas], atm.Tco, humidity)
 
-    @staticmethod
-    def balance_gas(var, atm):
+    def balance_gas(self, var, atm, para):
         """
         Restore the hydrostatic balance of layers in which gas condensed or evaporated.
 
-        A layer shrinks or swells, with its particles, until its gas has the density n_0 again.
+        A layer shrinks or swells, with its particles, until its gas has the density n_0 again. A
+        species that the run holds keeps its density, and the other gases fill the layer.
 
         Parameters
         ----------
         var : store.Variables
             Updates `y` [cm-3] and `ymix`.
         atm : store.AtmData
-            Reads `n_0` [cm-3] and `gas_indx`.
+            Reads `n_0` [cm-3], `gas_indx` and `fix_sp_indx`.
+        para : store.Parameters
+            Reads `fix_species_start`.
 
         Returns
         -------
@@ -1804,8 +1806,13 @@ class Integration(object):
             raise ValueError(
                 f'layer {empty[0]} has no gas left: its gas is nearly pure and all of it condensed'
             )
-        var.ymix = var.y / gas[:, None]
-        var.y = var.ymix * atm.n_0[:, None]
+        fixed = np.zeros(var.y.shape, dtype=bool)
+        for sp in self.cfg.fix_species if para.fix_species_start else ():
+            fixed.flat[atm.fix_sp_indx[sp]] = True
+        held = np.where(fixed, var.y, 0.0)[:, atm.gas_indx].sum(axis=1)
+        fill = np.divide(atm.n_0 - held, gas - held, out=np.ones_like(gas), where=gas > held)
+        var.y = np.where(fixed, var.y, var.y * fill[:, None])
+        var.ymix = var.y / atm.n_0[:, None]
         return var
 
     def h2o_conden_evap_relax(self, var, atm):
