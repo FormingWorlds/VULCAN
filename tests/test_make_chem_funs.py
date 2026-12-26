@@ -427,7 +427,8 @@ def test_atoms_have_the_heat_data_of_their_energy_levels(tmp_path, validation_pl
     the levels.
     """
     chem = _compile(_reactions('SNCHO_photo_network_2025.txt', tmp_path)[0], tmp_path)
-    t = np.array([298.15, 200.0, 999.9, 1000.0, 3000.0])  # K; 2 ranges of a file meet at 1000 K
+    # K; the first one is the reference of the enthalpies; 2 ranges of a file meet at 1000 K
+    t = np.array([298.15, 200.0, 999.9, 1000.0, 3000.0])
 
     def of_file(atom, temperature):
         low, high = chem.nasa9[atom, 'low'], chem.nasa9[atom, 'high']
@@ -436,27 +437,28 @@ def test_atoms_have_the_heat_data_of_their_energy_levels(tmp_path, validation_pl
             for f, factor in ((chem.cp_R, 1), (chem.s_R, 1), (chem.h_RT, temperature))
         ]
 
-    deviation, enthalpy, expected = {}, {}, {}
+    deviation, h_file, h_levels = {}, {}, {}  # h: H / R [K]
     for atom in ATOMS:
         cp, s, heat = of_file(atom, t)
         np.testing.assert_allclose(chem.cp_R_sp(atom, t), cp, rtol=1e-14)
         np.testing.assert_allclose(chem.gibbs_sp(atom, t), heat / t - s, rtol=1e-12)
         cp_levels, s_levels, heat_levels = _level_sums(atom, t)
-        enthalpy[atom], expected[atom] = heat, heat_levels
-        warmed, warmed_levels = heat[-1] - heat[0], heat_levels[-1] - heat_levels[0]
+        h_file[atom], h_levels[atom] = heat, heat_levels
+        warmed, warmed_levels = heat[1:] - heat[0], heat_levels[1:] - heat_levels[0]
         deviation[atom] = [
             np.max(np.abs(cp / cp_levels - 1)),
             np.max(np.abs(s / s_levels - 1)),
-            np.abs(warmed / warmed_levels - 1),
+            np.abs(warmed[-1] / warmed_levels[-1] - 1),
         ]
         limit = np.array([4e-4 if atom == 'N_2D' else 2e-4, 1e-4, 1e-4])
         assert np.all(deviation[atom] < limit), (atom, deviation[atom])
-        assert np.all(np.abs(cp - 3.5) > 0.5)  # a molecule that rotates has 7/2
+        np.testing.assert_allclose(warmed, warmed_levels, rtol=5e-4)
+        assert np.all(cp < 3)  # a molecule that rotates has at least 7/2
     for atom, (formation, uncertainty) in FORMATION.items():
-        assert R * enthalpy[atom][0] / 1e3 == pytest.approx(formation, abs=uncertainty), atom
+        assert R * h_file[atom][0] / 1e3 == pytest.approx(formation, abs=uncertainty), atom
     for excited, atom, rtol in (('N_2D', 'N', 1e-4), ('O_1', 'O', 5e-4)):
-        excitation = enthalpy[excited] - enthalpy[atom]
-        np.testing.assert_allclose(excitation, expected[excited] - expected[atom], rtol=rtol)
+        excitation = h_file[excited] - h_file[atom]
+        np.testing.assert_allclose(excitation, h_levels[excited] - h_levels[atom], rtol=rtol)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -510,8 +512,8 @@ def test_collisions_leave_the_thermal_share_of_excited_nitrogen(tmp_path, monkey
     share = 10 / 4 * np.exp(-mean / t)
     assert np.all(np.isfinite(var.k[j]) & (var.k[j] > 0))
     np.testing.assert_allclose(var.k[j + 1] / var.k[j], share, rtol=1e-3)
-    plain = 10 / 4 * np.exp(-100 * h * c / k * np.mean(energy) / t)  # without the weights
-    assert abs(plain[0] / share[0] - 1) > 4e-3
+    unweighted = 10 / 4 * np.exp(-100 * h * c / k * np.mean(energy) / t)
+    assert abs(unweighted[0] / share[0] - 1) > 4e-3
 
 
 @pytest.mark.physics_invariant
