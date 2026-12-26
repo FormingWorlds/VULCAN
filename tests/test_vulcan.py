@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import logging
 
 import pytest
 
@@ -136,3 +137,31 @@ def test_condensation_settings_that_can_work_are_accepted(settings):
     before = copy.deepcopy(vars(cfg))
     assert check_condensation_config(cfg) is None
     assert vars(cfg) == before
+
+
+@pytest.mark.parametrize(
+    'topflux, escape, told',
+    [
+        (False, ['H'], True),
+        (False, ['H', 'H2'], True),
+        (True, ['H'], False),
+        (False, [], False),
+    ],
+)
+def test_escape_that_the_transport_does_not_apply_is_named_in_the_log(
+    topflux, escape, told, monkeypatch, caplog
+):
+    """`diff_esc` acts only with `use_topflux`; a run without it says that no gas escapes."""
+
+    def stop(cfg):
+        raise InterruptedError('network')
+
+    monkeypatch.setattr('vulcan.vulcan.make_all', stop)
+    monkeypatch.setattr(logging.getLogger('fwl'), 'propagate', True)
+    cfg = Config()
+    cfg.use_topflux, cfg.diff_esc = topflux, escape
+    with caplog.at_level(logging.WARNING, logger='fwl'), pytest.raises(InterruptedError):
+        run_vulcan(cfg)
+    notes = [r.getMessage() for r in caplog.records if 'diff_esc' in r.getMessage()]
+    assert len(notes) == int(told)
+    assert all(sp in notes[0] for sp in escape) if told else notes == []
