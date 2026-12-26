@@ -73,10 +73,12 @@ with the heat of evaporation beside the pressure. VULCAN does not use the heat. 
 | H$_2$O | Wagner & Pruss (2002)[^cite-wagner2002], liquid and ice | 100 to 647.1 K |
 | NH$_3$ | liquid: CoolProp (Bell et al. (2014)[^cite-bell2014]); ice: Fray & Schmitt (2009)[^cite-fray2009] | 100 to 405.6 K |
 | H$_2$S | the same 2 sources | 100 to 373.1 K |
-| S$_2$ | Zahnle et al. (2016)[^cite-zahnle2016] up to 717 K, then the JANAF tables | 100 to 1313 K |
+| S$_2$ | Zahnle et al. (2016)[^cite-zahnle2016] up to 717 K, then the NIST-JANAF tables[^cite-janaf] of S and S$_2$ | 100 to 1313 K |
 | S$_8$ | Zahnle et al. (2016) | 100 to 717.2 K |
 | H$_2$SO$_4$ | Ayers et al. (1980)[^cite-ayers1980], Eq. 5 for the pure acid | measured from 338 to 445 K |
 | C (graphite) | fit to data of NIST for the pressure of C atoms | 500 to 3500 K |
+
+### Limits of the curves
 
 - **Between 2 rows** VULCAN takes the logarithm of the pressure as linear in $1/T$. The rows are closer together where the curve bends, so this adds at most 0.02 % to the pressure.
   In gas colder than 100 K it continues the curve with the heat of the first rows.
@@ -86,6 +88,7 @@ with the heat of evaporation beside the pressure. VULCAN does not use the heat. 
 - **H$_2$SO$_4$** is an extrapolation outside its range. Eq. 33 of Kulmala & Laaksonen (1990)[^cite-kulmala1990] includes that the heat of vaporization is larger in colder gas.
   It gives 0.59 times the value of the code at 250 K and 0.22 times at 200 K.
 - **Graphite** agrees within 9 % with the NASA polynomials of C and graphite in `thermo/NASA9/` over the range of the table. The fit is 33 % too high at 5000 K.
+- **S$_8$ at 413 K** changes from the solid to the liquid. The 2 formulas do not meet there, as in AGNI: the pressure falls by 0.8 % between 413.0 and 413.1 K and is back at 413.3 K.
 - **S$_2$:** the curve is the partial pressure of S$_2$ alone above solid or liquid sulfur. The vapour also holds S$_8$ and other molecules.
 
 **Where this is checked.** The page [saturation pressures](../Validation/saturation.md) compares water and H$_2$S with reference data.
@@ -163,10 +166,10 @@ sinks, the gas above then takes the ratio of the highest held layer, one layer b
 
 ### Limits
 
-- **A main gas that condenses.** Each layer has a fixed pressure. When condensation takes gas out of a layer, VULCAN fills the layer again with gas of the same composition,
-  and the particles stay. For a trace gas this changes nothing. When a main gas condenses, the column does not keep its atoms: 90 % steam at 300 K and 1 bar falls to its saturation
-  mixing ratio of 0.035, and the dry gas grows to 9.6 times its number. `atom_loss` does not show this, because it compares before the layer is filled again. Start from a saturated column
-  (`use_ini_cold_trap = True`), or take the cloud of a climate model with [`hold_water_clouds`](held_water.md).
+- **Each layer has a fixed pressure.** When its gas condenses, the layer shrinks until the gas has the density $p/(k_B T)$ again, and the particles come closer together by the same factor.
+  So a layer keeps its mass and its atoms: in closed layers of 90 % steam at 300 K the ratio of O to H stays the same, and the atoms of the column stay within 0.12 %.
+- **Particles that fall out take mass with them.** VULCAN keeps the pressure and fills the layer with its own gas. `atom_loss` compares before this step and does not count it. A planet that loses a large part of its
+  steam as rain has a lower surface pressure afterwards; take that pressure from a climate model, and its cloud with [`hold_water_clouds`](held_water.md).
 - **The steady state is that of the gas.** The test for a steady state leaves out the species in `non_gas_sp`. Where nothing carries the particles away, a cloud can still grow
   when the gas is steady and the run ends.
 
@@ -191,6 +194,7 @@ Mixing ratios are number densities divided by that of the gas, for a particle as
 [^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
 [^cite-wagner2002]: W. Wagner, A. Pruß, *[The IAPWS Formulation 1995 for the Thermodynamic Properties of Ordinary Water Substance for General and Scientific Use](https://doi.org/10.1063/1.1461829)*, Journal of Physical and Chemical Reference Data, 31, 387-535, 2002. [SciX](https://scixplorer.org/abs/2002JPCRD..31..387W/abstract).
 [^cite-bell2014]: I. H. Bell, J. Wronski, S. Quoilin, V. Lemort, *[Pure and Pseudo-pure Fluid Thermophysical Property Evaluation and the Open-Source Thermophysical Property Library CoolProp](https://doi.org/10.1021/ie4033999)*, Industrial & Engineering Chemistry Research, 53, 2498-2508, 2014.
+[^cite-janaf]: *[NIST-JANAF Thermochemical Tables](https://doi.org/10.18434/T42S31)*, NIST Standard Reference Database 13, National Institute of Standards and Technology, 2013. Tables S-004 (liquid S) and S-012 (S$_2$ gas).
 [^cite-fray2009]: N. Fray, B. Schmitt, *[Sublimation of ices of astrophysical interest: A bibliographic review](https://doi.org/10.1016/j.pss.2009.09.011)*, Planetary and Space Science, 57, 2053-2080, 2009. [SciX](https://scixplorer.org/abs/2009P%26SS...57.2053F/abstract).
 [^cite-ayers1980]: G. P. Ayers, R. W. Gillett, J. L. Gras, *[On the vapor pressure of sulfuric acid](https://doi.org/10.1029/GL007i006p00433)*, Geophysical Research Letters, 7, 433-436, 1980. [SciX](https://scixplorer.org/abs/1980GeoRL...7..433A/abstract).
 [^cite-iapws2008]: International Association for the Properties of Water and Steam, *[Release on the IAPWS Formulation 2008 for the Viscosity of Ordinary Water Substance](https://iapws.org/relguide/viscosity.html)*, IAPWS R12-08, 2008.

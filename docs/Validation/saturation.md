@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-A gas condenses where its partial pressure is above its saturation pressure, the pressure of the gas in balance with its own ice or liquid. VULCAN reads the saturation pressure of each condensing gas from a [table](../Explanations/condensation.md#saturation-vapor-pressures) that AGNI, the climate model of PROTEUS, wrote. This page compares 2 of these curves with reference data, and the water of a whole column with that of AGNI. With a wrong saturation pressure, a wrong amount of gas stays in the atmosphere. The [overview](index.md) lists all cases.
+A gas condenses where its partial pressure is above its saturation pressure, the pressure of the gas in balance with its own ice or liquid. For 5 gases VULCAN reads this pressure from [tables](../Explanations/condensation.md#saturation-vapor-pressures) that AGNI, the climate model of PROTEUS, wrote. This page compares these tables with AGNI, 2 of them also with reference data, and the water of a whole column with that of AGNI. With a wrong saturation pressure, a wrong amount of gas stays in the atmosphere. The [overview](index.md) lists all cases.
 
 ## Water has the saturation pressure of the standard
 
@@ -24,10 +24,25 @@ A gas condenses where its partial pressure is above its saturation pressure, the
     - Tolerance: `rtol=5e-3`
     - Test id: `tests/test_saturation.py::test_water_has_the_saturation_pressure_of_the_standard`
     - Command: `pytest tests/test_saturation.py::test_water_has_the_saturation_pressure_of_the_standard` (add `--validation-plots` to write the plot pair)
-    - Related tests:
-        - `tests/test_saturation.py::test_the_tables_have_the_pressures_of_agni`: H$_2$O, NH$_3$, H$_2$S, S$_2$ and S$_8$ against AGNI at 210 to 240 temperatures per gas between the rows of the tables, to 0.1 %
-        - `tests/test_agni_run.py::test_the_saturation_tables_hold_the_values_of_agni`: the same 5 gases against AGNI itself, each night, to 0.1 %
-        - `tests/test_saturation.py::test_steam_without_a_liquid_loses_nothing`: steam at 800, 1,048, 2,000 and 3,000 K keeps all its water
+    - Related test: `tests/test_saturation.py::test_steam_without_a_liquid_loses_nothing`: steam at 800, 1,048, 2,000 and 3,000 K keeps all its water
+
+## The tables of 5 gases have the pressures of AGNI
+
+**Why this check exists.** VULCAN interpolates stored tables and does not call AGNI. If AGNI gets a new curve, or if the rows are too far apart where a curve bends, the 2 codes put a cloud at different heights.
+
+**What it tests.** A unit test compares the pressures of H$_2$O, NH$_3$, H$_2$S, S$_2$ and S$_8$ in VULCAN with stored pressures of AGNI, at 210 to 240 temperatures per gas. They lie between the rows, 10 of them within 0.5 K of each bend. A nightly test writes the tables again with AGNI and compares each row and each of these temperatures.
+
+**How we know the right answer.** The reference is AGNI itself, commit `a0647c83`: the functions `get_Psat` for the pressure and `get_Lv` for the heat of evaporation. The case shows that the 2 codes agree. It does not show that a curve is right; for water and H$_2$S the other cases of this page do.
+
+**Why it matters.** In PROTEUS, AGNI computes the temperature and removes the water of its clouds, and VULCAN computes the chemistry of the same atmosphere.
+
+The case has no plot, because the 2 curves of a gas would lie on each other: the largest difference is 0.02 %, for water at 273.2 K.
+
+??? info "Test details"
+    - Reference: AGNI, commit `a0647c83`, `tests/validation/data/agni_saturation.csv`, written by `tools/saturation_tables.jl`
+    - Tolerance: `rtol=1e-3` for the pressure and for the heat of evaporation
+    - Test ids: `tests/test_saturation.py::test_the_tables_have_the_pressures_of_agni`, `tests/test_agni_run.py::test_the_saturation_tables_hold_the_values_of_agni`
+    - Command: `pytest tests/test_saturation.py -k agni`; the nightly test needs AGNI in the folder `AGNI_SATURATION`
 
 ## H2S has the saturation pressure of the reference data
 

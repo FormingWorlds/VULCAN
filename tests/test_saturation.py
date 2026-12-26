@@ -125,7 +125,10 @@ def test_the_heat_of_evaporation_is_constant_between_two_rows(gas):
 
 @pytest.mark.physics_invariant
 def test_the_pressure_rises_until_no_condensate_is_left():
-    """It is above 0 and never falls with temperature; without a condensate it is infinite."""
+    """It is above 0 and never falls with temperature; without a condensate it is infinite.
+
+    Only at 413 K, where the 2 curves of S8 do not meet, it falls, by less than 1 %.
+    """
     hypothesis = pytest.importorskip('hypothesis')
     from hypothesis import strategies as st
 
@@ -140,9 +143,15 @@ def test_the_pressure_rises_until_no_condensate_is_left():
         pressure = _saturation(gas, temperature)
         cold = temperature <= LAST[gas]
         assert np.all(np.isposinf(pressure[~cold])) and np.all(np.isfinite(pressure[cold]))
-        assert np.all(pressure > 0) and np.all(np.diff(pressure[cold]) >= 0)
+        assert np.all(pressure > 0)
+        assert np.all(pressure[cold][1:] >= (0.99 if gas == 'S8' else 1) * pressure[cold][:-1])
 
     check()
+    for gas in LAST:
+        rows = np.loadtxt(TABLES / f'{gas}.csv', delimiter=',', skiprows=6)
+        falls = rows[1:, 0][np.diff(rows[:, 1]) < 0]  # [K]
+        assert len(falls) == (3 if gas == 'S8' else 0)
+        assert np.all((falls > 413.0) & (falls < 413.11))
 
 
 @pytest.mark.physics_invariant
