@@ -25,7 +25,7 @@ import numpy as np
 
 from vulcan.water_hold import layer_heights
 
-# Largest net mass flux into a layer, relative to the mass that the layers exchange
+# Largest net mass flux into a layer, relative to the mass that moves in it and above it
 MAX_NET_MASS = 1e-12
 
 
@@ -54,8 +54,8 @@ def mass_flow(change, y, atm, hold=None, made=0.0) -> tuple[np.ndarray, np.ndarr
     hold : water_hold.WaterHold or None
         Held water of the run.
     made : np.ndarray or float
-        Mass of gas that the chemistry makes in each layer [g mol-1 cm-3 s-1]: 0, or below 0
-        where gas condenses. The flow does not replace it.
+        Mass of gas that the chemistry makes in each layer [g mol-1 cm-3 s-1]: below 0 where gas
+        condenses, above 0 where a condensate evaporates. The flow does not balance it.
 
     Returns
     -------
@@ -67,7 +67,7 @@ def mass_flow(change, y, atm, hold=None, made=0.0) -> tuple[np.ndarray, np.ndarr
     ------
     RuntimeError
         If the transport changes the mass of a layer by more than `MAX_NET_MASS` of the mass that
-        the layers exchange.
+        moves in this layer and in those above it.
         Negative densities, which only a step too long gives, are left to the error control.
     """
     gas, heights, i = atm.gas_indx, layer_heights(atm), np.arange(len(y) - 1)
@@ -76,7 +76,6 @@ def mass_flow(change, y, atm, hold=None, made=0.0) -> tuple[np.ndarray, np.ndarr
     n, rho = y[:, gas].sum(axis=1), y @ ms
     mixing = (atm.Kzz + atm.Dzz[:, gas].min(axis=1)) / atm.dzi * (n[1:] + n[:-1])
     mixing *= np.minimum(rho[1:] / n[1:], rho[:-1] / n[:-1])
-    exchanged = np.max(mixing) + np.max(heights * (np.abs(change) @ ms))
     below, above = rho[:-1].copy(), rho[1:].copy()
     if hold is not None:
         below[hold.interfaces] -= (y * ms)[hold.interfaces, hold.water]
@@ -85,6 +84,7 @@ def mass_flow(change, y, atm, hold=None, made=0.0) -> tuple[np.ndarray, np.ndarr
     wind = np.maximum(atm.vz, 0) * rho[:-1] + np.minimum(atm.vz, 0) * rho[1:]
     matrix = np.diag(np.diff(wind, prepend=0, append=0) / rho / heights)
     change, faces = change + matrix @ y, np.zeros((len(y) + 1, len(y)))
+    moved = np.cumsum((heights * (np.abs(change) @ ms + np.abs(made)))[::-1])[::-1]
     for _ in range(1 if hold is None else 2):
         flow = -np.cumsum((heights * (change @ ms - made))[::-1])[::-1]
         mean = 0.5 * np.clip(flow[1:], -mixing, mixing)
@@ -96,9 +96,8 @@ def mass_flow(change, y, atm, hold=None, made=0.0) -> tuple[np.ndarray, np.ndarr
         change, matrix = change + carried @ y, matrix + carried
         if hold is not None:
             hold.give_back(change[:, hold.water], heights)
-    net = np.max(np.abs(heights * (change @ ms - made)))
-    if np.all(y >= 0) and net > MAX_NET_MASS * exchanged:
-        raise RuntimeError(
-            f'A layer gains {net / exchanged:.1e} of the mass that layers exchange'
-        )
+    net = np.abs(heights * (change @ ms - made))
+    j = np.argmax(net - MAX_NET_MASS * moved)
+    if np.all(y >= 0) and net[j] > MAX_NET_MASS * moved[j]:
+        raise RuntimeError(f'Transport gives layer {j} a mass of {net[j]:.1e} g/mol cm-2 s-1')
     return change, matrix
