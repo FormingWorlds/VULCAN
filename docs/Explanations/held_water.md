@@ -105,19 +105,21 @@ Two parts of a VULCAN run lie outside this budget:
 
 The example is a CO$_2$-rich atmosphere from a PROTEUS run, with 2.2 bar and 890 K at the surface and 10.5 % of water. AGNI has rained out a
 cloud from 13 to 1.4 mbar. Both runs start from this gas and last 1e8 s with the network `SNCHO_photo_network_2025.txt`. The run with held
-water takes 3882 time steps, the run with free water 17089.
+water takes 2201 time steps, the run with free water 3166.
 
 | Mixing ratio at 1 mbar | Water held | Water free |
 |---|---|---|
-| H$_2$O | 1.88e-3 | 8.75e-2 |
-| O | 3.6e-11 | 3.3e-13 |
-| OH | 7.3e-15 | 1.1e-14 |
-| H | 2.5e-10 | 3.9e-10 |
-| SO$_2$ | 1.2e-9 | 2.2e-12 |
+| H$_2$O | 1.88e-3 | 8.74e-2 |
+| O | 3.6e-11 | 3.4e-13 |
+| OH | 7.4e-15 | 1.2e-14 |
+| H | 2.6e-10 | 4.1e-10 |
+| SO$_2$ | 1.5e-9 | 1.6e-12 |
 
 AGNI leaves 0.199 % of water at 1 mbar, and the run with held water ends at 0.188 %. Light does not destroy this water at 1 mbar: mixing
-replaces it there about 180 times faster than chemistry uses it. Summed from 0.16 to 0.1 mbar, chemistry destroys more water than it makes,
+replaces it there about 170 times faster than chemistry uses it. Summed from 0.16 to 0.1 mbar, chemistry destroys more water than it makes,
 and the flux that feeds these layers needs a gradient.
+
+A second column from PROTEUS, with 57 % of water and 3 clouds, reaches its steady state after about 900 time steps with held water.
 
 **Where this is checked.** The cases on [held water](../Validation/held_water.md) compare the water above the trap with an analytical profile
 and check the columns of the dry gases.
