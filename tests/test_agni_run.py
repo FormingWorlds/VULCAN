@@ -17,7 +17,7 @@ from vulcan import Config, agni, build_atm, store
 from vulcan.chem_funs import spec_list
 from vulcan.climate import regrid_kzz, regrid_temperature
 from vulcan.paths import VULCAN_DIR
-from vulcan.saturation import TABLES
+from vulcan.saturation import TABLES, saturation_pressure
 
 pytestmark = [pytest.mark.slow, pytest.mark.timeout(3600)]
 
@@ -105,11 +105,13 @@ def test_agni_climate_keeps_the_temperature_and_returns_a_positive_kzz(tmp_path)
     assert np.all(kzz > 0)
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 @pytest.mark.skipif('AGNI_SATURATION' not in os.environ, reason='needs AGNI_SATURATION')
 def test_the_saturation_tables_hold_the_values_of_agni(tmp_path):
     """`tools/saturation_tables.jl` gives the stored tables again, within 0.1 % in each row.
 
+    VULCAN has the pressures of AGNI also at 200 temperatures per gas between the rows.
     `AGNI_SATURATION` is the folder of a git checkout of AGNI with its thermodynamics data, and
     `AGNI_PROJECT` the folder of the installed packages (default: the same folder).
     """
@@ -118,7 +120,9 @@ def test_the_saturation_tables_hold_the_values_of_agni(tmp_path):
     script = os.path.join(VULCAN_DIR, 'tools', 'saturation_tables.jl')
     command = ['julia', '--startup-file=no', f'--project={project}', script]
     subprocess.run([*command, agni_folder, str(tmp_path)], check=True, timeout=1800)
-    assert sorted(p.stem for p in tmp_path.iterdir()) == sorted(TABLES)
+    between = tmp_path / 'agni_saturation.csv'
+    assert {p.stem for p in tmp_path.iterdir()} == {*TABLES, between.stem}
+    samples = [line.split(',') for line in between.read_text().splitlines()[2:]]
     for gas in TABLES:
         stored = os.path.join(VULCAN_DIR, 'thermo', 'saturation', f'{gas}.csv')
         new, old = (
@@ -128,3 +132,6 @@ def test_the_saturation_tables_hold_the_values_of_agni(tmp_path):
         np.testing.assert_allclose(new[0], old[0], rtol=1e-7)  # temperature [K]
         np.testing.assert_allclose(10 ** (new[1] - old[1]), 1.0, rtol=1e-3, err_msg=gas)
         np.testing.assert_allclose(new[2], old[2], rtol=1e-3, err_msg=gas)  # heat [J kg-1]
+        t, p = np.array([row[1:] for row in samples if row[0] == gas], dtype=float).T
+        assert len(t) == 200
+        np.testing.assert_allclose(saturation_pressure(gas, t), 10 * p, rtol=1e-3, err_msg=gas)

@@ -1,5 +1,6 @@
 """
-Write the saturation tables in `thermo/saturation/` from the functions of AGNI.
+Write the saturation tables in `thermo/saturation/` from the functions of AGNI, and
+`agni_saturation.csv` with pressures between their rows for the tests.
 
     julia --project=<AGNI folder> tools/saturation_tables.jl <AGNI folder> <output folder>
 
@@ -10,7 +11,7 @@ evaporation or sublimation [J kg-1], from 100 K to the last temperature at which
 gas condense. VULCAN reads them in `src/vulcan/saturation.py`.
 """
 
-using Printf, SHA
+using Printf, Random, SHA
 
 const AGNI_DIR, OUT_DIR = abspath.(ARGS)
 for file in ("interface/blake", "phys/consts", "phys/formulae", "interface/style", "phys/species")
@@ -18,28 +19,56 @@ for file in ("interface/blake", "phys/consts", "phys/formulae", "interface/style
 end
 
 const T_FIRST = 100.0
-# step of the table [K] per gas
+# largest step of the table [K] per gas
 const STEPS = ("H2O" => 0.5, "NH3" => 0.5, "H2S" => 0.5, "S2" => 1.0, "S8" => 0.5)
+const TOLERANCE = 2e-4  # largest error of ln p between 2 rows
 
 """
-Temperatures of a table [K], with 0.1 K steps where a curve bends: at the triple point, at
-the end of the S2 data (717 K) and in the last 12 K, where the heat of evaporation falls to 0.
+Temperatures of a table [K]: every `step`, the triple point, and every 0.1 K in the last 12 K,
+where the heat of evaporation falls to 0. Where the curve bends, 2 rows get a row between them
+until ln p, linear in 1/T as in VULCAN, is right within `TOLERANCE`.
 """
 function knots(gas, step)
-    dense = [gas.T_trip-1:0.1:gas.T_trip+1; gas.T_crit-12:0.1:gas.T_crit]
-    gas.formula == "S2" && append!(dense, [716:0.1:719; species.TMP_FADE_S2])
-    all = [T_FIRST:step:gas.T_crit; dense; gas.T_trip; gas.T_crit]
-    return sort(unique(round.(filter(t -> T_FIRST <= t <= gas.T_crit, all), digits=4)))
+    ln_p(t) = log(species.get_Psat(gas, t))
+    rows = [T_FIRST:step:gas.T_crit; gas.T_crit-12:0.1:gas.T_crit; gas.T_trip; gas.T_crit]
+    rows, i = sort(unique(round.(rows, digits=4))), 1
+    while i < length(rows)
+        a, b = rows[i], rows[i+1]
+        wrong = any(range(a, b, 11)) do t
+            linear = ln_p(a) + (ln_p(b) - ln_p(a)) * (1/a - 1/t) / (1/a - 1/b)
+            abs(linear - ln_p(t)) > TOLERANCE
+        end
+        wrong && b - a > 0.001 ? insert!(rows, i + 1, round((a + b) / 2, digits=4)) : (i += 1)
+    end
+    return rows
+end
+
+"""
+200 temperatures [K] between the rows: 100 spread over the table, and 100 in random pairs of
+rows, which gives more of them to the bends.
+"""
+function between(rows, rng)
+    i = rand(rng, 1:length(rows)-1, 100)
+    spread = rows[1] .+ (rows[end] - rows[1]) .* rand(rng, 100)
+    return round.([spread; rows[i] .+ rand(rng, 100) .* (rows[i.+1] .- rows[i])], digits=5)
 end
 
 commit = readchomp(`git -C $AGNI_DIR rev-parse HEAD`)
 isempty(readchomp(`git -C $AGNI_DIR status --porcelain -- src`)) || error("AGNI has changed files")
 data = joinpath(AGNI_DIR, "res", "thermodynamics")
+samples = open(joinpath(OUT_DIR, "agni_saturation.csv"), "w")
+println(samples, "# get_Psat of AGNI, commit $commit, between the rows of thermo/saturation/")
+println(samples, "gas,T [K],p [Pa]")
+rng = MersenneTwister(2026)
 for (name, step) in STEPS
     gas = species.load_gas(data, name, true, false)
     gas.fail && error("AGNI cannot load $name")
+    temperatures = knots(gas, step)
     rows = join((@sprintf("%.8g,%.8g,%.8g\n", t, log10(species.get_Psat(gas, t)),
-                          species.get_Lv(gas, t)) for t in knots(gas, step)))
+                          species.get_Lv(gas, t)) for t in temperatures))
+    for t in between(temperatures, rng)
+        @printf(samples, "%s,%.8g,%.8g\n", name, t, species.get_Psat(gas, t))
+    end
     open(joinpath(OUT_DIR, "$name.csv"), "w") do io
         println(io, "# Saturation pressure and heat of evaporation of $name over its liquid and its ice")
         println(io, "# Source: get_Psat and get_Lv of AGNI, https://github.com/nichollsh/AGNI, commit $commit")
@@ -50,3 +79,4 @@ for (name, step) in STEPS
         print(io, rows)
     end
 end
+close(samples)
