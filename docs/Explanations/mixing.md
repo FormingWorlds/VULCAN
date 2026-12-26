@@ -45,18 +45,21 @@ Two other fields, where the main gas also changes, use the same law. Models of f
 
 `mass_flow` sums the mass that the transport takes from each layer, from the top down. This sum is the flow through each face. The flow carries the mean mixture of the 2 layers at the face, and it is part of both stages of the [solver step](basic_equations.md#time-integration) and of its matrix.
 
-- **Fast flow:** a strong loss at the top can drive a flow that is more than twice as fast as the mixing. The mean mixture would then take gas from a layer that has none of it. The part of the flow above this limit takes the mixture of the layer from which it comes.
+- **Fast flow:** a strong loss at the top can drive a flow that is more than twice as fast as the mixing. The mean mixture would then take gas from a layer that has none of it. The part of the flow above this limit takes the mixture of the layer from which it comes. The limit is also reached where the mean molar mass changes by more than a factor of 3 between 2 neighbouring layers.
 - **Fluxes at the bottom:** the surface pressure is fixed. The mass of a flux or a deposition at the [bottom](boundary_conditions.md) therefore leaves or enters through the bottom, with the mixture of the lowest layer.
 - **Wind:** a wind that you set with `use_vz` stays as it is. Where it brings more mass into a layer than it takes out, the difference leaves the layer sideways. Where it takes out more, the difference enters sideways. Both carry the mixture of the layer.
-- **Held water:** through the layers of a [held cloud](held_water.md) flows only dry gas, because the rain brings back the water.
-- **Test in each step:** the run stops when the transport would change the mass of a layer by more than 10$^{-12}$ of the mass that the layers exchange.
+- **Fixed ratios at the bottom:** if other gases remain free in the lowest layer, this layer is a [reservoir](boundary_conditions.md#fixed-mixing-ratio), and its mass needs no flow.
+- **Gases that VULCAN holds:** the density of a gas in `fix_species` stays fixed after its condensation. It has no part in the balance of its layer, and the other gases keep their own mass there. If only the layers below a cold trap are held, some of the gas mixes up through the trap. The other gases then bring the same mass down into the highest held layer, and the scaling after the step takes it out.
+- **Held clouds:** through the layers of a [held cloud](held_water.md) flows only dry gas, because the rain brings back the water.
+- **Test in each step:** the run stops when the gas carries more mass up through the lower face of a layer than leaves at the top, by more than 10$^{-12}$ of the mass that moves in this layer and in those above it.
 
-After each step VULCAN sets the density of each layer to $n = p/(k_B T)$, because a layer with more molecules takes more room. At the steady state this changes almost nothing: in the closed columns of the tests less than 10$^{-10}$ per step for steps of at most 10$^{10}$ s. In free steps of 10$^{13}$ s the round-off of the rates leaves up to 4×10$^{-9}$. So the steady state does not depend on the length of the steps.
+After each step VULCAN sets the density of each layer to $n = p/(k_B T)$, because a layer with more molecules takes more room. At the steady state this changes almost nothing: in the closed columns of the tests less than 10$^{-10}$ per step for steps of at most 10$^{10}$ s. In free steps of 10$^{12}$ to 10$^{13}$ s the round-off of the rates leaves up to 10$^{-8}$. So the steady state does not depend on the length of the steps.
 
 ## Limits
 
-- **Condensation:** gas that condenses leaves the gas phase, and the flow does not replace its mass. VULCAN fills the layer with its own mixture after the step. This is right for a trace gas only, see the [known limit](../Validation/mixing.md#further-checks-without-a-plot) on the validation page. The same holds for a gas that `fix_species` holds after its condensation. For a main gas such as water at 10 %, use [held water](held_water.md).
+- **Condensation:** gas that condenses leaves the gas phase, and the flow does not replace its mass. VULCAN fills the layer with its own mixture after the step. This is right for a trace gas only, see the [known limit](../Validation/mixing.md#further-checks-without-a-plot) on the validation page. For a main gas such as water at 10 %, use [held water](held_water.md).
 - **Long first steps:** the flow follows the state at the start of each stage. While the gas changes fast, the mass of a layer is kept only up to the error of the time step.
+- **Sharp jumps between 2 layers:** VULCAN takes the height of a layer from the distances to the centres of its neighbours. Where the density or the mean molar mass changes much from one layer to the next, this is not exactly the height that holds the mass $\Delta p/g$. A closed column that starts with 80 % of He in the lowest fortieth of its layers and 5 % above ends with 6 % too much He on 40 layers and with 1 % too much on 160 layers. Use more layers where a profile is steep.
 - **Particles:** they have no part in the pressure. The flow of the gas carries them along.
 
 ## Which results depend on this law

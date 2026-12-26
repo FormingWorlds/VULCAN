@@ -34,7 +34,7 @@ Here k numbers the equations, $|A|$ holds the absolute values of the entries, an
 
 With a [held cloud](held_water.md), the equation of the layer below the cloud has terms from all held layers. They are part of the check.
 
-The output file counts the last 2 cases as `linear_solve_repeats` and `steps_refused_by_solve`. Both are 0 in the columns of the [validation page](../Validation/rare_gases.md). In the run of [HD 189733 b](../Validation/hd189733b.md) with free steps, the first refused solves appear at the steady state, when the steps are longer than 10$^{11}$ s.
+The output file counts the last 2 cases as `linear_solve_repeats` and `steps_refused_by_solve`. Both are 0 in the columns of the [validation page](../Validation/rare_gases.md). In the run of [HD 189733 b](../Validation/hd189733b.md) with free steps, the first refused solves appear at the steady state, when the steps are longer than 2×10$^9$ s. In 6 runs whose starts differ by round-off, 0 to 6 of 288 steps were refused, and all runs ended in the same state.
 
 ## How the atoms are counted
 
@@ -48,7 +48,7 @@ Atoms that enter or leave through the 2 ends of the column are booked separately
 
 ## How many atoms a step can lose
 
-A correct solve also loses some atoms. The production and loss rates of a gas nearly cancel, and only the term $I/(\gamma\,\Delta t)$ of the matrix holds the atoms. A long step makes this term small compared with the rates, so the round-off of the rates weighs more. In the run of [HD 189733 b](../Validation/hd189733b.md) a step of 5×10$^3$ s loses about 6×10$^{-10}$ of the atoms, and a step of 10$^8$ s about 7×10$^{-6}$.
+A correct solve also loses some atoms. The production and loss rates of a gas nearly cancel, and only the term $I/(\gamma\,\Delta t)$ of the matrix holds the atoms. A long step makes this term small compared with the rates, so the round-off of the rates weighs more. In the run of [HD 189733 b](../Validation/hd189733b.md) a step of 5×10$^3$ s loses about 5×10$^{-13}$ of the atoms, and a step of 10$^{10}$ s between 5×10$^{-10}$ and 3×10$^{-7}$.
 
 The limit is `loss_eps`, 10$^{-6}$ of the atoms per step. It also sets the length of the next step: a step that loses 4 times less than the limit lets the next one grow by at most $0.9\sqrt{4} = 1.8$, in the same way as the error of the time step does. The output variable `atom_loss` adds up all steps of the run.
 
@@ -76,7 +76,7 @@ A larger number saves some time per step, but it counts steps, not seconds. Near
 
 - **A density below `atol`** (0.1 cm$^{-3}$) has no guaranteed accuracy.
 - **A gas that holds less than 10$^{-6}$ of the atoms of each of its elements** can become 0 in a step that counts, because the limit is on the atoms of the element. The next steps form it again. All atoms that a run gained this way are part of `atom_loss`.
-- **A surface with fixed gases** (`use_fix_sp_bot`). VULCAN does not test the error of the time step in the lowest layer. Compare with a run with a small `dt_max` when this layer matters.
+- **A surface with fixed gases** (`use_fix_sp_bot`). VULCAN does not test the error of the time step for the fixed gases in the lowest layer. Compare with a run with a small `dt_max` when this layer matters.
 - **`atom_loss` above 10$^{-4}$** for an element means that the run took many steps after its steady state. Look at the time and the number of steps.
 - **The run ended at a limit** (`end_case` 2, 3 or 4): it has no steady state.
 - **A gas swings.** In some cold columns the sulfur gases rise and fall for a very long time. Long steps can damp such a swing. To test a steady state, start again from it with short steps (`dt_max` = 10$^3$ s) and see if it stays.

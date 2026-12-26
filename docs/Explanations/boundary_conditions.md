@@ -38,16 +38,21 @@ can be prescribed (e.g. surface water set by relative humidity on an ocean world
 fixed mixing ratio does not allow the composition at the boundary to change, it cannot be
 combined with flux or velocity conditions for the same species.
 
-A species with a fixed ratio does not change in the bottom layer during a step. After the step the solver sets it to its value and divides each
-mixing ratio in the bottom layer by their sum. Take a layer
-of pure H$_2$ in which only H$_2$O is fixed, at 0.00894. After the first step the sum is 1.00894, so the ratio is 0.00886. After 3 steps
-it is 0.00894. A larger target takes more steps, about 10 for a target of 0.5. From then on the ratio holds, also when the chemistry changes
-the number of molecules in the layer. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
-low by the share of the other gases that the chemistry forms, 1.4 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
+The bottom layer is then in contact with a reservoir, as the air above an ocean. The reservoir gives or takes the fixed gases, and the other gases
+react and mix as in every layer. A fixed gas does not change during a step. After the step the solver sets it so that it has its ratio next to
+the gases that are free. With $S$ the sum of the fixed ratios and $n_\mathrm{free}$ the density of the free gases, a gas with the fixed ratio $X_i$ gets the density
+
+$$n_i = \frac{X_i}{1 - S}\,n_\mathrm{free}.$$
+
+The ratio holds from the first step on, for steps of any length.
+
+If the fixed ratios add up to more than 0.999, they describe the whole gas, and no room is left for the gases that the chemistry forms. The
+fixed gases then keep their proportions and fill what those gases leave. Each fixed ratio ends low by the share of the other gases, 0.2 % for a gas
+of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar. In this case the layer is not a reservoir: it keeps its mass like the layers above.
 
 ## The bottom layer keeps its mass
 
-The surface pressure is fixed, so the lowest layer keeps its mass. The mass of a flux or a deposition at the bottom therefore leaves or enters
+The surface pressure is fixed, so the lowest layer keeps its mass. A layer with fixed ratios next to free gases does so through its reservoir. In all other cases the mass of a flux or a deposition at the bottom therefore leaves or enters
 through the bottom with the mixture of the lowest layer, see [mixing on a pressure grid](mixing.md#in-a-time-step). A loss at the top draws the same
 mass up through the bottom.
 
@@ -62,7 +67,7 @@ give, and the transport operator and Jacobian apply them. A fixed mixing ratio c
 | Constant bottom flux | `use_botflux` | `bot_BC_flux_file`: species, flux, $v_\mathrm{dep}$ | `diff[0] += (bot_flux - y[0]·bot_vdep)/dzi[0]` |
 | Deposition velocity | `use_botflux` | `bot_BC_flux_file` (3rd column) | `lhs_jac_*` diagonal term `+bot_vdep/dzi[0]` |
 | Diffusion-limited escape | `diff_esc` (e.g. `['H']`) | none | `op.Integration.update_phi_esc` |
-| Fixed bottom mixing ratio | `use_fix_sp_bot` (e.g. `{'H2O': 0.00894}`) | none | `op.Ros2.solver` sets the listed species in the bottom layer, `sol[0]`, to the mixing ratio times `atm.n_0[0]` |
+| Fixed bottom mixing ratio | `use_fix_sp_bot` (e.g. `{'H2O': 0.00894}`) | none | `op.Ros2.solver` sets the listed species in the bottom layer, `sol[0]`, so that they have their ratios next to the free gases |
 
 The diffusion-limited flux in `update_phi_esc` is computed as
 `-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·T[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative; its magnitude is
