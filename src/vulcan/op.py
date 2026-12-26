@@ -5190,8 +5190,9 @@ class Ros2(ODESolver):
 
         if bottom:  # the fixed ratios hold among all gases of the lowest layer
             free = sol[0, others].sum()
-            whole = free / room
-            if room <= MIN_ROOM or free <= 0:  # the fixed gases take what the others leave
+            if room > MIN_ROOM and free > 0:
+                whole = free / room
+            else:  # the fixed gases take what the others leave
                 whole = (atm.n_0[0] - free) / (1.0 - room or 1.0)
             sol[0, bottom] = self.fix_sp_bot_mix * whole
         var.column_atoms = (heights @ (y + sol - before) + gain) @ self.atoms
