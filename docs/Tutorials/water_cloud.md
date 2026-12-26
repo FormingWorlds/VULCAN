@@ -70,11 +70,11 @@ state = vulcan.run_vulcan(cfg)
 
 4 settings need a word:
 
-- `use_ini_cold_trap`: the run starts with the water of section 1, at most the limit in each layer, and above the cold trap the value of the trap.
+- `use_ini_cold_trap`: the run starts with the water of section 1, at most the limit in each layer, and above the cold trap the value of the trap. Mixing alone is slow there: from 10 % water in each layer, the top still holds 26 ppm after 3 $\times$ 10$^8$ s.
 - `use_relax`: in each step the water moves towards its limit, however long the step is. Without it, particles grow at a rate that is fixed during a step.
-- `dt_max`: VULCAN does not test the step error of a condensing gas, see [when to distrust a result](../Explanations/time_steps.md#when-to-distrust-a-result). The longest step
-  stays far below the time in which the gas mixes over a layer, at least 2.5 $\times$ 10$^7$ s here.
-- `count_min`: water above the cloud changes very slowly. Without this limit the run stops after 121 steps, when that water still has its start value.
+- `dt_max`: VULCAN does not test the [step error](../Explanations/basic_equations.md#step-size-control-and-convergence) of a condensing gas. The longest step
+  stays far below the time in which the gas mixes over 1 layer, about 2.5 $\times$ 10$^7$ s here.
+- `count_min`: the gas changes very slowly. Without this limit the run stops after 121 steps and 1.5 $\times$ 10$^7$ s, before the gas mixed over 1 layer.
 
 ## 3. Compare the result with the limit
 
@@ -99,21 +99,21 @@ for i in range(0, 30, 4):
 ```text
 converged to steady state after 2001 steps
 p [bar]  T [K]  water [ppm]  water / limit  particles [ppm]
-  10.00    450     100000.0          0.107             0.00
-   4.49    383      99570.4          0.309             0.00
-   2.01    327      72641.2          1.000           616.69
-   0.90    278       9713.8          1.000           152.73
-   0.41    237        488.2          1.000            12.92
-   0.18    202         12.0          1.001             0.50
-   0.08    200         11.3          0.570             0.00
-   0.04    200         11.8          0.266             0.00
+  10.00    450      99999.9          0.107             0.00
+   4.49    383      99106.8          0.308             0.00
+   2.01    327      72640.5          1.000           595.79
+   0.90    278       9713.7          1.000           152.81
+   0.41    237        488.2          1.000            12.93
+   0.18    202         12.0          1.001             0.49
+   0.08    200         10.9          0.549             0.00
+   0.04    200         10.9          0.246             0.00
 ```
 
 - **Below the cloud** the water is below its limit, and there are no particles.
 - **In the cloud** the ratio is 1: the particles, drops in warm layers and ice in cold ones, take up all water above the limit.
-- **Above the cloud** the water stays close to 11 ppm, the limit of the layer at 0.15 bar, although the thinner gas there could hold more. It still falls slowly from its start value of 12.1 ppm: to mix these layers takes about 10$^9$ s, and the run ends after 3 $\times$ 10$^8$ s, when the gas changes by less than the limit of the [steady state](../Explanations/basic_equations.md). Section 1 gives 9 ppm, because its layers are thinner and one of them is closer to the coldest point.
+- **Above the cloud** the water stays at 10.9 ppm, the limit of the layer at 0.15 bar, although the thinner gas there could hold more. Section 1 gives 9 ppm, because its layers are thinner and one of them is closer to the coldest point.
 
-The particles hold a small part of the water, because those of 10 μm fall faster than this slow mixing brings new water.
+The particles hold a small part of the water, because particles with a radius of 10 μm fall faster than this slow mixing brings new water.
 
 !!! note "The atoms of the falling particles"
     `state.atom_loss['O']`, the part of the oxygen atoms that the run gained or lost by numerical error, is 0.0016. That is above the 10$^{-4}$ at which a result needs a [closer look](../Explanations/time_steps.md#when-to-distrust-a-result). Where particles fall out of a layer, a step can leave a very small negative
@@ -133,8 +133,8 @@ for name, run in (('slow', state), ('fast', fast)):
 ```
 
 ```text
-slow ['11.8 ppm', '0.0 ppm']
-fast ['53.9 ppm', '31.9 ppm']
+slow ['10.9 ppm', '0.0 ppm']
+fast ['53.9 ppm', '32.0 ppm']
 ```
 
 The top layer now holds more water than the cold trap lets through as gas: mixing carries ice past the trap, and part of it evaporates above. A climate model that removes all water above the limit
@@ -145,7 +145,7 @@ at once does not show this.
 `condense_sp` takes each gas that has a [saturation pressure](../Explanations/condensation.md#saturation-vapor-pressures) and a condensation reaction in the network. To add a gas:
 
 1. Write its curve as `thermo/saturation/<gas>.csv`, in the [format](../Reference/api/saturation.md) of the files in this folder.
-   For a gas of AGNI, `tools/saturation_tables.jl` writes the file; add the gas and its largest step to `STEPS`.
+   For a gas of AGNI, `tools/saturation_tables.jl` writes the file; add its largest step to `STEPS`, and to `BENDS` the temperatures at which its curve has a bend.
 2. Add the name to `TABLES` in `src/vulcan/saturation.py`. For a formula in place of a table, add a function to `LAWS`.
 3. Add the reaction, for example `[ NH3 -> NH3_l_s ]`, below the line `# condensation` of the [network](../How-to/chem_network.md), and the particle to `thermo/all_compose.txt`.
 4. In the config, add the gas to `condense_sp` and the particle to `non_gas_sp`, `r_p` and `rho_p`.
