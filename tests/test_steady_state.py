@@ -198,6 +198,7 @@ def test_each_limit_alone_keeps_the_run_going(end, options, steady):
     seed=st.integers(0, 2**32 - 1),
 )
 @example(first=1.0, gaps=[1.0] * 9, factor=0.5, update=0, seed=0)  # a step at half of the time
+@example(first=1.0, gaps=[1.0] * 9, factor=0.25, update=0, seed=0)  # another fraction
 @example(first=4.0, gaps=[1.5, 4.5], factor=0.5, update=0, seed=0)  # the nearest is after it
 @example(first=5.2, gaps=[1.0, 1.0], factor=0.5, update=0, seed=0)  # no step before it
 @example(first=1.0, gaps=[1.0, 9.0], factor=0.5, update=0, seed=0)  # last step over half

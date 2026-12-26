@@ -47,8 +47,9 @@ def test_numerical_settings_are_checked_before_the_network(name, top, value):
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr('vulcan.vulcan.make_all', network)
-        with pytest.raises(StopIteration if valid else ValueError, match=name):
+        with pytest.raises((StopIteration, ValueError), match=name) as end:
             run_vulcan(cfg)
+    assert end.type is (StopIteration if valid else ValueError)
 
 
 def _hook(pco, tco, species, ymix):
