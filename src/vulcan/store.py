@@ -332,9 +332,6 @@ class AtmData(object):
     bot_vdep : np.ndarray
         Deposition velocity at the bottom boundary, shape (ni,) [cm s-1]; the surface loss
         is `bot_vdep * y[0]`.
-    bot_fix_sp : np.ndarray
-        Fixed bottom mixing ratios read by `Atm.BC_flux`, shape (ni,) [dimensionless]. The
-        solver takes the fixed values from `Config.use_fix_sp_bot` instead.
     sat_p : dict
         Saturation vapour pressure per condensing species, shape (nz,) [dyn cm-2].
     sat_mix : dict
@@ -395,9 +392,6 @@ class AtmData(object):
         self.bot_vdep = np.zeros(
             ni
         )  # the deposition velocity at the bottom boundary (surface sink)
-        self.bot_fix_sp = np.zeros(
-            ni
-        )  # the fixed mixing ratios for certain species at the bottom boundary
 
         self.sat_p = {}
         self.sat_mix = {}
