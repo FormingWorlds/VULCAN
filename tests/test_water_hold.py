@@ -772,8 +772,8 @@ def test_a_refused_solve_does_not_count_as_a_layer_without_water(tmp_path, monke
 
 
 @pytest.mark.parametrize('dry', [1e12, 2.0**40, 1.9e12])
-@pytest.mark.parametrize('minimum', [0.1, 1.0])
-def test_escape_cannot_empty_a_layer_of_a_held_cloud(tmp_path, dry, minimum):
+@pytest.mark.parametrize('minimum, stops', [(0.1, False), (1.0, True)])
+def test_escape_cannot_empty_a_layer_of_a_held_cloud(tmp_path, dry, minimum, stops):
     """The constructed top flux removes all H2 in 1 s from a layer 1 cm thick."""
     column = _start(
         tmp_path,
@@ -793,13 +793,13 @@ def test_escape_cannot_empty_a_layer_of_a_held_cloud(tmp_path, dry, minimum):
     atm.M[:] = atm.n_0[:] = var.y.sum(axis=1)
     var.ymix = var.y / atm.M[:, None]
     solver.hold_water([np.array([2, 3])], var, atm)
-    if minimum == 1.0:
+    if stops:
         with pytest.raises(RuntimeError, match='gas'):
             _one_step(column, 1.0)
         return
     _one_step(column, 1.0)
     # For the surviving fraction 1 - dt, the relative error is dt / (1 - dt).
-    assert var.dt == 0.125
+    assert var.dt == pytest.approx(0.125, rel=1e-12)
     assert para.refused_count == 0
     assert var.y[-1, H2] == pytest.approx((1.0 - var.dt) * dry, rel=1e-12)
     assert var.ymix[-1, H2O] == pytest.approx(1e10 / (dry + 1e10), rel=1e-12)

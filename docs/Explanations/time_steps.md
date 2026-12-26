@@ -18,7 +18,7 @@ VULCAN takes the entries on the diagonal of the matrix as pivots and exchanges n
 
 Without the exchange a pivot can be small by accident, and a division by a small number loses digits. VULCAN repairs this with one correction. It inserts the solution into the equations, solves the same system again for what is left over, and adds the result. Higham (1991)[^cite-higham1991] shows that one such correction brings the error of each equation down to round-off if the first solution is not too poor.
 
-**Example.** The [first case](../Validation/rare_gases.md#a-rare-gas-in-steam-has-the-exact-solution) of the validation page takes a layer at 65 bar with 57 % water and a step of 100 s. With row exchange, one gas with less than 1 molecule per cm$^3$ changes by more than 1000 times its density too much. With the diagonal as pivots, the error of every gas is below 10$^{-9}$ of its density.
+**Example.** The [first case](../Validation/rare_gases.md#a-rare-gas-in-steam-has-the-exact-solution) of the validation page replays a stored system for a layer at 65 bar with 57 % water and a step of 100 s. With row exchange, the error for one gas is about 2600 times its density of 0.14 molecules per cm$^3$. With the diagonal as pivots, the error of every gas is below 10$^{-9}$ of its density.
 
 ## How the solve is checked
 
@@ -86,7 +86,9 @@ A larger number saves some time per step, but it counts steps, not seconds. Near
 - **`atom_loss` above 10$^{-4}$** for an element means that the run took many steps after its steady state. Look at the time and the number of steps.
 - **The run ended at a limit** (`end_case` 2, 3 or 4): it has no steady state.
 - **A gas swings.** In some cold columns the sulfur gases rise and fall for a very long time. Long steps can damp such a swing. To test a steady state, start again from it with short steps (`dt_max` = 10$^3$ s) and see if it stays.
-- **Condensation with long steps** (`use_condense`). The rate of condensation keeps its value during a step. Where water condenses within seconds, long steps make it swing around saturation. In a test with the default column, water in a cloud layer went from 0.2 to 1.9 times saturation once the steps were longer than about 16 s, and stayed at 1.02 times saturation with `dt_max` = 1 s. Compare with a run with a small `dt_max`.
+- **Condensation with long steps** (`use_condense`). VULCAN holds the condensation rates constant during each step. It omits the gases in `condense_sp` from the step error in every layer, even above a cloud. Compare the gas profiles above the cold trap with a second run with a smaller `dt_max`.
+
+    Consider the layer at 8.60 mbar in a 3000 s test on the stored default column. From 500 s onwards, the water vapour ranges from 0.22 to 1.94 times saturation. The first deviation above 10 % in this interval occurs on a step of 17.7 s. With `dt_max` = 1 s it stays between 1.020 and 1.023 times saturation.
 - **Hot planets with strong ultraviolet light.** After each step VULCAN sets the total density of each layer back to its hydrostatic value. In the upper atmosphere of HD 189733 b the end state then depends on the length of the steps, see the known limit on the page [HD 189733 b](../Validation/hd189733b.md).
 
 **Where this is checked.** [Rare gases and long runs](../Validation/rare_gases.md) and [HD 189733 b](../Validation/hd189733b.md).

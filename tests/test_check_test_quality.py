@@ -225,3 +225,24 @@ def test_a_stored_count_cannot_rise_above_the_base_branch(tmp_path):
     status, output = _run(command, folder, bad)
     assert status == 1
     assert 'missing_docstring: stored count 2, base branch 0' in output
+
+
+def test_only_the_network_start_has_two_minutes(tmp_path):
+    """Both checks reserve 120 s for compilation of the sulfur network."""
+    hook = Path(__file__).with_name('conftest.py').read_text().split('def pytest_configure')[0]
+    (tmp_path / 'conftest.py').write_text(hook)
+    (tmp_path / 'pytest.ini').write_text('[pytest]\n')
+    collect = [sys.executable, '-m', 'pytest', '--collect-only', '-q']
+    for name, seconds, allowed in (
+        ('test_network_start.py', 120, True),
+        ('test_network_start.py', 60, False),
+        ('test_other.py', 120, False),
+    ):
+        folder = tmp_path / f'{name}_{seconds}'
+        folder.mkdir()
+        (folder / name).write_text(_good('smoke').replace('(60)', f'({seconds})'))
+        for command, error in ((STRUCTURE, 1), (collect, 4)):
+            run = subprocess.run([*command, str(folder)], capture_output=True, text=True)
+            assert run.returncode == (0 if allowed else error), run.stdout + run.stderr
+            if not allowed:
+                assert name in run.stdout + run.stderr

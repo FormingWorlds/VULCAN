@@ -74,7 +74,7 @@ This case compares one number, so it has no plot.
 
 ??? info "Test details"
     - Reference: Marrero & Mason (1972)[^cite-marrero1972], Table 13, H$_2$-CH$_4$, scaled to CO
-    - Tolerance: `rel=1e-3` on the change in the top layer, because the fluxes change by about $6\times10^{-4}$ during the step (measured difference: $5.8\times10^{-4}$); below $10^{-6}$ of this change in the 6 lowest layers
+    - Tolerance: `rel=1e-3` on the change in the top layer, because the fluxes change by about $6\times10^{-4}$ during the step (measured difference with and without settling: $5.80\times10^{-4}$); below $10^{-6}$ of this change in the 6 lowest layers
     - Test id: `tests/test_op_smoke.py::test_molecular_diffusion_lets_the_heavy_gas_sink_at_the_known_rate`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_op_smoke.py::test_molecular_diffusion_lets_the_heavy_gas_sink_at_the_known_rate`
 

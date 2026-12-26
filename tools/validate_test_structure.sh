@@ -24,8 +24,11 @@ for path in files:
     tiers, limits = TIER.findall(marks), re.findall(r'pytest\.mark\.timeout\((\d+)\)', marks)
     if len(tiers) != 1:
         errors.append(f'{path}: {len(tiers)} tier markers in the module-level pytestmark, not 1')
-    elif limits != [str(LIMITS[tiers[0]])]:
-        errors.append(f'{path}: a {tiers[0]} file has the time limit {LIMITS[tiers[0]]} s, not {limits}')
+    else:
+        tier = tiers[0]
+        seconds = 120 if tier == 'smoke' and path.name == 'test_network_start.py' else LIMITS[tier]
+        if limits != [str(seconds)]:
+            errors.append(f'{path}: a {tier} file has the time limit {seconds} s, not {limits}')
     for node in ast.walk(tree):
         decorators = getattr(node, 'decorator_list', [])
         names = (sub for d in decorators for sub in ast.walk(d) if isinstance(sub, ast.Attribute))
