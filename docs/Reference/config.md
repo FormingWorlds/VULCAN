@@ -118,7 +118,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `const_vz` | `0.0` | Constant vertical velocity (cm s$^{-1}$) when `vz_prof='const'`. |
 | `use_moldiff` | `True` | Include molecular + thermal diffusion. |
 | `use_vm_mol` | `False` | Upwind molecular-diffusion scheme -- **under development, must stay `False`** (raises an error otherwise). |
-| `update_frq` | `1` | Step interval for updating mean molecular weight and layer thicknesses. |
+| `update_frq` | `1` | Step interval for updating mean molecular weight and layer thicknesses. A step in which gas condenses always updates them. |
 
 !!! warning "`const_Kzz` only applies with `Kzz_prof = 'const'`"
     Under the default `Kzz_prof = 'file'`, the value comes from `atm_file` and `const_Kzz` is
@@ -144,16 +144,16 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 |---|---|---|
 | `use_condense` | `False` | Enable condensation and evaporation. Each particle that forms needs `r_p` and `rho_p`. Without `use_moldiff = True` no particle grows or evaporates. |
 | `use_settling` | `False` | Enable gravitational particle settling. With a species in `non_gas_sp`, a run without `use_moldiff = True` is refused. |
-| `use_ini_cold_trap` | `False` | Lower the start composition of each species in `condense_sp` to its saturation mixing ratio, and give the layers above the cold trap the value of the trap. Needs `use_condense = True`. Not used with `ini_mix = 'table'` or `'vulcan_ini'`. |
+| `use_ini_cold_trap` | `False` | Lower the start composition of each species in `condense_sp` to its saturation mixing ratio, and give the layers above the cold trap the value of the trap. The other gases fill the layer. Needs `use_condense = True`. Not used with `ini_mix = 'table'` or `'vulcan_ini'`. |
 | `use_relax` | `[]` | Species that condense by relaxation in place of the growth rate: `'H2O'`, `'NH3'`, each also in `condense_sp`. Any other name is refused. Needs `use_condense = True` and `use_moldiff = True`. |
-| `condense_sp` | `[]` | Species allowed to condense (e.g. `'H2O'`, `'NH3'`, `'S2'`, `'S8'`). Each must be in the network and have a [saturation pressure](../Explanations/condensation.md#saturation-vapor-pressures). |
+| `condense_sp` | `[]` | Species allowed to condense (e.g. `'H2O'`, `'NH3'`, `'S2'`, `'S8'`). Each must be in the network, not in `non_gas_sp`, and have a [saturation pressure](../Explanations/condensation.md#saturation-vapor-pressures). |
 | `non_gas_sp` | `[]` | Condensate (non-gaseous) species, left out of the gas density. Each must be in the network, and each particle that forms must be in the list. |
 | `r_p` | `{'H2O_l_s': 5e-3}` | Particle radius (cm) per condensate; finite and positive. |
 | `rho_p` | `{'H2O_l_s': 1}` | Particle density (g cm$^{-3}$) per condensate; finite and positive. |
 | `humidity` | `1.0` | Fraction of the saturation pressure at which H$_2$O condenses; finite and positive. |
 | `hold_water_clouds` | `[]` | Clouds whose water a climate model rained out: one pair of pressures (base, cold trap) for each cloud in dyn cm$^{-2}$, base first. The layers whose centre lies between them keep the water of the start, see the [limits](../Explanations/held_water.md#limits). Not possible with a climate update, with a vertical wind (`use_vz` with `vz_prof = 'file'` or a nonzero `const_vz`), with `use_vm_mol`, with H$_2$O in `non_gas_sp`, or, with `use_condense = True`, with H$_2$O in `condense_sp` or a non-empty `use_relax` or `fix_species`. |
 | `start_conden_time`, `stop_conden_time` | `0.0`, `1e5` | Simulation times (s) bracketing the condensation/fixing phase. |
-| `fix_species` | `[]` | Condensable species to hold fixed once `stop_conden_time` is reached. |
+| `fix_species` | `[]` | Condensable species to hold fixed once `stop_conden_time` is reached. From then on nothing condenses, and the other gases fill the rest of each layer. |
 | `fix_species_from_coldtrap_lev` | `False` | If `True`, hold each gas in `fix_species` fixed only below its cold-trap level, and each condensate in all layers; otherwise fix the whole column. Each species must be in `condense_sp` or `non_gas_sp`. |
 
 ---

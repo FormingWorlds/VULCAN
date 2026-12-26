@@ -1,7 +1,7 @@
 # Condensation and rainout
 
-Where a gas is colder than its saturation point, part of it turns into drops or ice. These particles fall and leave a drier gas above the cloud, and with less gas
-there, less of it is split by light. VULCAN computes the growth and evaporation of particles of a fixed size, and lets them fall (Section 2.6 of Tsai et al. (2021)[^cite-tsai2021]).
+Where a gas is colder than its saturation point, part of it turns into drops or ice. These particles fall and leave a drier gas above the cloud. With less gas
+there, light splits less of it. VULCAN computes the growth and evaporation of particles of a fixed size, and lets them fall (Section 2.6 of Tsai et al. (2021)[^cite-tsai2021]).
 
 The tutorial [a water cloud](../Tutorials/water_cloud.md) runs a column with condensation. For water that a climate model has already rained out, see [held water](held_water.md).
 
@@ -19,7 +19,7 @@ $r_\text{p}$ the particle density and radius, and $n_A^\mathrm{sat}$ the saturat
 A negative value (when $n_A > n_A^\mathrm{sat}$) is condensation; a positive value
 (when $n_A < n_A^\mathrm{sat}$) is evaporation.
 
-The rates follow the gas and the temperature. VULCAN renews them after each step and after each update of a [climate model](proteus_coupling.md). They need the
+The rates follow the gas and the temperature. VULCAN computes them before each step, from the state in which the step starts, and after each update of a [climate model](proteus_coupling.md). They need the
 diffusion coefficient $D_A$: with `use_moldiff = False` it is 0, and no particle grows or evaporates.
 
 !!! note "Difference from earlier models"
@@ -80,18 +80,18 @@ with the heat of evaporation beside the pressure. VULCAN does not use the heat. 
 
 ### Limits of the curves
 
-- **Between 2 rows** VULCAN takes the logarithm of the pressure as linear in $1/T$. The rows are closer together where the curve bends, so this adds at most 0.02 % to the pressure.
-  In gas colder than 100 K it continues the curve with the heat of the first rows.
+- **Between 2 rows** VULCAN takes the logarithm of the pressure as linear in $1/T$. The rows are closer together where the curve bends, so the pressure changes by at most 0.02 %.
+  In gas colder than 100 K the curve goes on with the slope of its first 2 rows.
 - **H$_2$O below 190 K:** the ice equation of Wagner & Pruss (2002) holds from 190 K. The standard for colder ice, IAPWS release R14-08[^cite-iapws2011], gives a lower pressure:
   the curve is 0.9 % above it at 150 K, 11 % at 120 K and 41 % at 100 K.
 - **S$_2$ and S$_8$ in cold gas:** below 218.7 K for S$_2$ and 152.1 K for S$_8$ the curve stays at 10$^{-20}$ Pa, the lowest pressure of AGNI.
-- **H$_2$SO$_4$** is an extrapolation outside its range. Eq. 33 of Kulmala & Laaksonen (1990)[^cite-kulmala1990] includes that the heat of vaporization is larger in colder gas.
+- **H$_2$SO$_4$** is an extrapolation outside its range. Eq. 33 of Kulmala & Laaksonen (1990)[^cite-kulmala1990] includes a larger heat of evaporation in colder gas.
   It gives 0.59 times the value of the code at 250 K and 0.22 times at 200 K.
 - **Graphite** agrees within 9 % with the NASA polynomials of C and graphite in `thermo/NASA9/` over the range of the table. The fit is 33 % too high at 5000 K.
-- **S$_8$ at 413 K** changes from the solid to the liquid. The 2 formulas do not meet there, as in AGNI: the pressure falls by 0.8 % between 413.0 and 413.1 K and is back at 413.3 K.
+- **S$_8$ at 413 K** changes from the solid to the liquid. The 2 formulas do not meet there, as in AGNI: the pressure falls by 0.8 % between 413.0 and 413.1 K, and at 413.3 K it has its value of 413.0 K again.
 - **S$_2$:** the curve is the partial pressure of S$_2$ alone above solid or liquid sulfur. The vapour also holds S$_8$ and other molecules.
 
-**Where this is checked.** The page [saturation pressures](../Validation/saturation.md) compares water and H$_2$S with reference data.
+**Where this is checked.** The page [saturation pressures](../Validation/saturation.md) compares the 5 tables with AGNI, water and H$_2$S with reference data, and a cold steam column with AGNI.
 
 ### Gas that is too hot to condense
 
@@ -115,14 +115,14 @@ JANUS assumes a constant heat of evaporation, which fails near the critical poin
 
 H$_2$S has no condensation reaction in the networks of VULCAN. Its saturation pressure is used only with
 `use_condense = True` and H$_2$S in `condense_sp`. With `use_ini_cold_trap = True` it then changes the gas at the start of a run,
-in 3 steps. If the composition comes from a table or an earlier run, VULCAN does only step 3.
+in 3 steps. A composition from a table or an earlier run stays as it is.
 
 1. It lowers the abundance in each saturated layer to the saturation mixing ratio $p_\mathrm{sat}(T)/p$.
 2. It takes the saturated layer with the smallest such ratio, the cold trap, and gives this ratio to every layer above it.
-3. It divides the mixing ratios of each layer by their sum, so that they add up to 1 again.
+3. It raises the other gases of the layer by the same factor, so that they fill the layer up to its pressure.
 
-Step 3 raises the ratios of a layer that lost gas, so the layer can end above its saturation mixing ratio. The effect is small for a trace gas and large for a
-main gas: equal parts of H$_2$S and H$_2$ at 170 K and 1 bar become 0.095 of H$_2$S, and the limit is 0.053.
+Equal parts of H$_2$S and H$_2$ at 170 K and 1 bar become 0.053 of H$_2$S, the limit, and 0.947 of H$_2$. With several gases in `condense_sp`, step 3 of a later gas also raises an earlier one.
+That one can then start above its limit, and the first steps condense the excess.
 
 With H$_2$S in `fix_species` and `fix_species_from_coldtrap_lev = True`, the saturation pressure also selects, later in the run,
 the layers in which H$_2$S is held fixed.
@@ -138,8 +138,9 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
   `diffdf_settling` / `lhs_jac_settling` variants when `use_settling` and `use_moldiff` are both `True`; the settling
   velocity is stored in `atm.vs` (computed in `f_mu_dz`).
 - An alternative **relaxation** scheme (`h2o_conden_evap_relax`, `nh3_conden_evap_relax`) is
-  used for the species in `use_relax`. An implicit Euler step moves super-saturated vapor to the condensate. In a layer below saturation, the same step
-  evaporates the condensate, up to saturation or until none is left.
+  used for the species in `use_relax`. An implicit Euler step moves super-saturated vapour to the condensate. In a layer below saturation, the same step
+  evaporates the condensate, up to saturation or until none is left. The step counts that the condensed gas leaves the layer: of 90 % steam with a limit of 10 %, it takes 89 % of the molecules
+  of the layer and not 80 %, so that 10 % of the remaining gas is steam.
 - Because condensation operates on a short timescale, the code can fix the condensing species
   and condensates after dynamic equilibrium is reached (`fix_species`,
   `fix_species_from_coldtrap_lev`), a quasi-steady-state approach that decouples fast and
@@ -149,31 +150,35 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
 
 ### The cold trap of a held gas
 
-Gas that rises passes every layer of the cloud. Where condensation is fast, a layer lets through at most its saturation mixing ratio, so the layer with the
-smallest ratio, the cold trap, limits the gas above. When VULCAN starts to hold a gas, it takes the saturated layer with the smallest ratio as the trap
-and holds the layers below it. The trap layer itself is free. With `use_relax` nothing condenses after this moment. Without other sources and
-sinks, the gas above then takes the ratio of the highest held layer, one layer below the trap, and this ratio is larger than that of the trap.
+With `fix_species_from_coldtrap_lev = True`, which layers does VULCAN hold?
 
-- **Saturated** means a mixing ratio at or above saturation before the relaxation of that step. A relaxation that is fast compared with the time step puts all layers of the cloud at
-  saturation, where round-off would select the layer. Before it, the trap is usually above saturation, because mixing brings gas in from richer layers.
-- **The held amounts** are those after the relaxation, which moves the fraction $a/(1+a)$ of the excess gas to the condensate, with $a$ the time step divided by
-  the relaxation time. The held gas is at saturation only if the time step is much longer than the relaxation time. NH$_3$ relaxes to the condensate
+Gas that rises passes every layer of the cloud. Where condensation is fast, a layer lets through at most its saturation mixing ratio. The layer with the
+smallest ratio is the cold trap, and it limits the gas above. When VULCAN starts to hold a gas, it takes the saturated layer with the smallest ratio as the trap and holds the
+layers below it. The trap layer itself is free. After this moment nothing condenses, evaporates or falls. Without other sources and sinks, the gas above then takes the ratio of the
+highest held layer, one layer below the trap. This ratio is larger than that of the trap.
+
+- **Saturated** means a mixing ratio at or above saturation before the relaxation of that step. A fast relaxation puts all layers of the cloud at saturation, where round-off would
+  select the layer. Before it, the trap is usually above saturation, because mixing brings gas in from richer layers.
+- **The held amounts** are those after the relaxation. The held gas is at saturation only if the time step is much longer than the relaxation time. NH$_3$ relaxes to the condensate
   only up to the layer with its smallest saturation ratio; above this layer the excess stays in the gas.
-- **A layer below saturation between 2 saturated layers** does not count. A warm one has a large ratio and is not the trap. The coldest one can be
-  slightly below saturation, for example when the time step comes near the mixing time of a layer. The trap is then the saturated layer with the
-  next smallest ratio. If this layer is higher up, the coldest layer is held, and it still limits the gas above. If it is lower down, the coldest
-  layer is free, and the gas above takes the larger ratio of a layer further down.
+- **The other gases** mix as before and fill the rest of each held layer.
+- **A layer below saturation between 2 saturated layers** does not count. A warm one has a large ratio and is not the trap. The coldest one can be slightly below saturation, for
+  example when the time step comes near the mixing time of a layer. The trap is then the saturated layer with the next smallest ratio. If this layer is higher up, the coldest layer is
+  held, and it still limits the gas above. If it is lower down, the coldest layer is free, and the gas above takes the larger ratio of a layer further down.
 
-### Limits
+### Limits of a condensing column
 
-- **Each layer has a fixed pressure.** When its gas condenses, the layer shrinks until the gas has the density $p/(k_B T)$ again, and the particles come closer together by the same factor.
-  So a layer keeps its mass and its atoms: in closed layers of 90 % steam at 300 K the ratio of O to H stays the same, and the atoms of the column stay within 0.12 %.
-- **Particles that fall out take mass with them.** VULCAN keeps the pressure and fills the layer with its own gas. `atom_loss` compares before this step and does not count it. A planet that loses a large part of its
+A mixing ratio is a number density divided by that of the gas, for a particle as well. The mean molar mass includes the particles, because the gas carries their weight.
+
+- **Each layer has a fixed pressure.** When its gas condenses, the layer shrinks until the gas has the density $p/(k_B T)$ again, with the pressure $p$ and the temperature $T$ of the layer and
+  the Boltzmann constant $k_B$. The particles come closer together by the same factor, so a layer keeps its mass and its atoms. In closed layers of 90 % steam at 300 K the ratio of O to H stays the same.
+  The atoms of this column change by 0.12 % on a planet of the size of the Earth, because gravity falls with the height.
+- **Nearly pure steam reacts to 0.1 K.** The temperature of a layer does not follow the heat of condensation. At 300 K, steam with 0.1 % of another gas loses 85 % of its molecules when the layer
+  is only 0.1 K colder than its saturation temperature, and pure steam loses all. VULCAN stops with an error when the particles of a layer hold more than 10$^6$ times the molecules of its gas.
+- **Particles that fall out take mass with them.** VULCAN keeps the pressure and fills the layer with its own gas. `atom_loss` is computed before this step and does not count it. A planet that loses a large part of its
   steam as rain has a lower surface pressure afterwards; take that pressure from a climate model, and its cloud with [`hold_water_clouds`](held_water.md).
 - **The steady state is that of the gas.** The test for a steady state leaves out the species in `non_gas_sp`. Where nothing carries the particles away, a cloud can still grow
   when the gas is steady and the run ends.
-
-Mixing ratios are number densities divided by that of the gas, for a particle as well. The mean molar mass includes the particles, because the gas carries their weight.
 
 ### Relevant parameters
 

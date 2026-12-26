@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-A gas condenses where its partial pressure is above its saturation pressure, the pressure of the gas in balance with its own ice or liquid. For 5 gases VULCAN reads this pressure from [tables](../Explanations/condensation.md#saturation-vapor-pressures) that AGNI, the climate model of PROTEUS, wrote. This page compares these tables with AGNI, 2 of them also with reference data, and the water of a whole column with that of AGNI. With a wrong saturation pressure, a wrong amount of gas stays in the atmosphere. The [overview](index.md) lists all cases.
+A gas condenses where its partial pressure is above its saturation pressure, the pressure of the gas in balance with its own ice or liquid. For 5 gases VULCAN reads this pressure from [tables](../Explanations/condensation.md#saturation-vapor-pressures) that AGNI, the climate model of PROTEUS, wrote. With a wrong saturation pressure, a wrong amount of gas stays in the atmosphere. This page compares the 5 tables with AGNI, 2 of them also with reference data, and the water of a whole column with that of AGNI. Each case says why the check exists, what it tests, how we know the right answer and why it matters. The [overview](index.md) lists all cases.
 
 ## Water has the saturation pressure of the standard
 
@@ -36,13 +36,16 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 **Why it matters.** In PROTEUS, AGNI computes the temperature and removes the water of its clouds, and VULCAN computes the chemistry of the same atmosphere.
 
-The case has no plot, because the 2 curves of a gas would lie on each other: the largest difference is 0.02 %, for water at 273.2 K.
+![Largest difference between the saturation pressures of VULCAN and AGNI against the temperature, for 5 gases](../assets/validation/saturation_agni.svg#only-light){ width="80%" }
+![Largest difference between the saturation pressures of VULCAN and AGNI against the temperature, for 5 gases](../assets/validation/saturation_agni_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The horizontal axis is the temperature in K, the vertical axis the size of the difference in percent on a logarithmic scale. Each point is the largest difference in a range of 25 K. A pass means that all points lie below the dashed line at 0.1 %. The largest difference is 0.02 %, for water at 273.2 K, where the curve bends from ice to liquid. The lines of S$_2$ and S$_8$ leave the plot at the bottom in cold gas: there the curve is constant, and the difference is below 10$^{-6}$ %.
 
 ??? info "Test details"
     - Reference: AGNI, commit `a0647c83`, `tests/validation/data/agni_saturation.csv`, written by `tools/saturation_tables.jl`
     - Tolerance: `rtol=1e-3` for the pressure and for the heat of evaporation
     - Test ids: `tests/test_saturation.py::test_the_tables_have_the_pressures_of_agni`, `tests/test_agni_run.py::test_the_saturation_tables_hold_the_values_of_agni`
-    - Command: `pytest tests/test_saturation.py -k agni`; the nightly test needs AGNI in the folder `AGNI_SATURATION`
+    - Command: `pytest tests/test_saturation.py -k agni` (add `--validation-plots` to write the plot pair); the nightly test needs AGNI in the folder `AGNI_SATURATION`
 
 ## H2S has the saturation pressure of the reference data
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,13 @@ from vulcan.saturation import supersaturation
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 LAST = {'H2O': 647.096, 'NH3': 405.56, 'H2S': 373.1, 'S2': 1313.0, 'S8': 717.15}  # [K]
+BENDS = {  # temperatures at which the slope of a curve changes [K]
+    'H2O': [273.16],
+    'NH3': [195.495],
+    'H2S': [126.2, 187.7],
+    'S2': [218.7, 413.1, 717.2, 1263.0],
+    'S8': [152.1, 413.1],
+}
 DATA = Path(__file__).parent / 'validation' / 'data'
 TABLES = Path(build_atm.__file__).parents[2] / 'thermo' / 'saturation'
 
@@ -81,28 +89,40 @@ def test_water_has_the_saturation_pressure_of_the_standard(validation_plot):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-@pytest.mark.parametrize(
-    'gas, bends',
-    [
-        ('H2O', [273.16]),
-        ('NH3', [195.495]),
-        ('H2S', [126.2, 187.7]),
-        ('S2', [218.7, 413.1, 717.2, 1263.0]),
-        ('S8', [152.1, 413.1]),
-    ],
-)
-def test_the_tables_have_the_pressures_of_agni(gas, bends):
+def test_the_tables_have_the_pressures_of_agni(validation_plot):
     """Between the rows and near each bend the pressure is that of `get_Psat` within 0.1 %.
 
     `tools/saturation_tables.jl` writes the temperatures, 10 of them within 0.5 K of each bend [K].
     """
     lines = [x.split(',') for x in (DATA / 'agni_saturation.csv').read_text().splitlines()[2:]]
-    temperature, known = np.array([x[1:] for x in lines if x[0] == gas], dtype=float).T
-    assert temperature.size == 200 + 10 * len(bends)
-    assert all(np.sum(np.abs(temperature - bend) < 0.5) >= 10 for bend in bends)
-    np.testing.assert_allclose(_saturation(gas, temperature), known, rtol=1e-3)
-    assert np.isfinite(_saturation(gas, [LAST[gas]]))
-    assert np.isposinf(_saturation(gas, [np.nextafter(LAST[gas], np.inf)]))
+    difference = {}
+    for gas, bends in BENDS.items():
+        temperature, known = np.array([x[1:] for x in lines if x[0] == gas], dtype=float).T
+        assert temperature.size == 200 + 10 * len(bends)
+        assert all(np.sum(np.abs(temperature - bend) < 0.5) >= 10 for bend in bends)
+        pressure = _saturation(gas, temperature)
+        np.testing.assert_allclose(pressure, known, rtol=1e-3, err_msg=gas)
+        assert np.isfinite(_saturation(gas, [LAST[gas]]))
+        assert np.isposinf(_saturation(gas, [np.nextafter(LAST[gas], np.inf)]))
+        difference[gas] = temperature, 100 * (pressure / known - 1)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.0), layout='constrained')
+        ax.axhline(0.1, color='0.55', ls='--', label='limit')
+        for (gas, (x, y)), marker in zip(difference.items(), 'osD^v'):
+            bins = (x - 100) // 25  # of 25 K, each with its largest difference
+            largest = [(112.5 + 25 * i, np.abs(y[bins == i]).max()) for i in np.unique(bins)]
+            name = re.sub(r'(\d)', r'$_\1$', gas)
+            ax.semilogy(*np.transpose(largest), f'{marker}-', ms=3, lw=1, label=name)
+        ax.set(xlabel='Temperature [K]', ylabel='Difference [%]', ylim=(1e-6, 1))
+        ax.set_yticks([1e-5, 1e-3, 1e-1])
+        ax.minorticks_off()
+        fig.legend(loc='outside right upper')
+        return fig
+
+    validation_plot(figure, 'saturation_agni')
 
 
 @pytest.mark.physics_invariant
