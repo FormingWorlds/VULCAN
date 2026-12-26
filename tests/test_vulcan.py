@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import logging
 
+import numpy as np
 import pytest
 
 from vulcan import Config
@@ -140,18 +141,20 @@ def test_condensation_settings_that_can_work_are_accepted(settings):
 
 
 @pytest.mark.parametrize(
-    'topflux, escape, told',
+    'topflux, escape, named',
     [
-        (False, ['H'], True),
-        (False, ['H', 'H2'], True),
-        (True, ['H'], False),
-        (False, [], False),
+        (False, ['H'], 'H'),
+        (False, ['H', 'CO'], 'H, CO'),
+        (False, np.array(['H', 'CO']), 'H, CO'),
+        (True, np.array(['H', 'CO']), None),
+        (True, ['H'], None),
+        (False, [], None),
     ],
 )
 def test_escape_that_the_transport_does_not_apply_is_named_in_the_log(
-    topflux, escape, told, monkeypatch, caplog
+    topflux, escape, named, monkeypatch, caplog
 ):
-    """`diff_esc` acts only with `use_topflux`; a run without it says that no gas escapes."""
+    """`diff_esc` acts only with `use_topflux`; a run without it warns that no gas escapes."""
 
     def stop(cfg):
         raise InterruptedError('network')
@@ -160,8 +163,9 @@ def test_escape_that_the_transport_does_not_apply_is_named_in_the_log(
     monkeypatch.setattr(logging.getLogger('fwl'), 'propagate', True)
     cfg = Config()
     cfg.use_topflux, cfg.diff_esc = topflux, escape
-    with caplog.at_level(logging.WARNING, logger='fwl'), pytest.raises(InterruptedError):
+    with caplog.at_level(logging.DEBUG, logger='fwl'), pytest.raises(InterruptedError):
         run_vulcan(cfg)
-    notes = [r.getMessage() for r in caplog.records if 'diff_esc' in r.getMessage()]
-    assert len(notes) == int(told)
-    assert all(sp in notes[0] for sp in escape) if told else notes == []
+    notes = [(r.levelno, r.getMessage()) for r in caplog.records if 'escape' in r.getMessage()]
+    text = f'No diffusion-limited escape of {named}: it needs use_topflux = True'
+    assert notes == ([] if named is None else [(logging.WARNING, text)])
+    assert cfg.use_topflux is topflux
