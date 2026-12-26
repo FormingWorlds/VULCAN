@@ -16,7 +16,9 @@ from vulcan.vulcan import check_climate_config, check_condensation_config
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 
-@pytest.mark.parametrize('name', ['rtol', 'loss_eps'])
+@pytest.mark.parametrize(
+    'name, top', [('rtol', math.inf), ('loss_eps', math.inf), ('st_factor', 1)]
+)
 @given(
     value=st.one_of(
         st.booleans(),
@@ -24,14 +26,15 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
         st.text(),
         st.integers(),
         st.floats(),
-        st.sampled_from([0, -1, math.nan, math.inf, -math.inf, 1e-300, 1e300]),
+        st.floats(0, 1),
+        st.sampled_from([0, 1, 1.0, -1, math.nan, math.inf, -math.inf, 1e-300, 1e300]),
     )
 )
-def test_step_tolerances_are_checked_before_the_network(name, value):
-    """Only finite positive numbers can reach network generation."""
+def test_numerical_settings_are_checked_before_the_network(name, top, value):
+    """Only positive numbers below the limit of the setting can reach network generation."""
     cfg = Config()
     setattr(cfg, name, value)
-    valid = type(value) in (float, int) and 0 < value < math.inf
+    valid = type(value) in (float, int) and 0 < value < top
 
     def network(cfg):
         """Stop before the chemistry files change."""

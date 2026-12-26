@@ -2455,17 +2455,35 @@ def test_oscillating_climate_stops_at_agni_max_calls(state):
     assert min(para.climate_dT) > cfg.agni_T_rtol
 
 
-def test_steady_state_test_ignores_steps_before_a_climate_update(state):
-    """A history that is steady only across a climate update is not yet a steady state."""
+def test_a_climate_update_restarts_the_window_of_the_steady_state_test(state):
+    """Gases that never change count as steady again when the time has doubled since the update.
+
+    The update divides each density by 1.3. A window that starts at the step before it would
+    take this for a chemical change of 30 %.
+    """
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
+    var.aflux_change, var.dt = 0.0, np.float64(1e3)
+    for _ in range(10):
+        integ.save_step(var, para)
+    assert integ.conv(var, para, atm)
+
+    integ.update_climate(_isothermal_scaled(1.3), var, atm, para, make_atm)
+    assert var.dt == cfg.dttry
+    while not integ.conv(var, para, atm):
+        integ.save_step(var, para)
+        var.dt = min(2 * var.dt, 100.0)
+        assert var.t < 3e4
+    assert 2e4 < var.t < 2e4 + 200
+    assert var.longdy < 1e-12
+
+
+def test_a_climate_update_needs_count_min_steps_before_the_next_steady_state(state):
+    """Fewer than count_min steps after an update do not end a run, however long they are."""
+    cfg, var, atm, para, integ, _ = _climate_setup(state)
     _history(var, para, cfg.count_min + 10)
-    assert integ.conv(var, para, atm)  # steady, no climate update
-
-    para.climate_dT, para.climate_count = [0.1], para.count - 1
-    assert not integ.conv(var, para, atm)
-
-    # stop also waits count_min steps after the update before it tests convergence
-    para.climate_count = para.count - 5
+    para.climate_dT, para.climate_count = [0.1], 30
+    assert para.count - para.climate_count < cfg.count_min
+    assert integ.conv(var, para, atm)
     assert not integ.stop(var, para, atm)
     assert para.end_case == 0
 
