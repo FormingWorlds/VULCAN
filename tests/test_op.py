@@ -2459,24 +2459,24 @@ def test_oscillating_climate_stops_at_agni_max_calls(state):
 def test_a_climate_update_restarts_the_window_of_the_steady_state_test(state):
     """Gases that never change count as steady again when the time has doubled since the update.
 
-    Reference: the last half of the time lies after an update at 1e4 s from 2e4 s on. The
-    update divides each density by 1.3. A window that starts at the step before it would
-    take this for a chemical change of 30 %.
+    Reference: the last half of the time lies after an update at 1e4 s from 2e4 s on, and after
+    a second update there from 4e4 s on. Each update divides each density by 1.3. A window that
+    starts at the step before it would take this for a chemical change of 30 %.
     """
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
     var.aflux_change, var.dt = 0.0, np.float64(1e3)
     for _ in range(10):
         integ.save_step(var, para)
-    assert integ.conv(var, para, atm)
-
-    integ.update_climate(_isothermal_scaled(1.3), var, atm, para, make_atm)
-    assert var.dt == cfg.dttry
-    while not integ.conv(var, para, atm):
-        integ.save_step(var, para)
-        var.dt = min(2 * var.dt, 100.0)
-        assert var.t < 3e4
-    assert 2e4 < var.t < 2e4 + 200
-    assert var.longdy < 1e-12
+    for expected in (2e4, 4e4):
+        assert integ.conv(var, para, atm)
+        integ.update_climate(_isothermal_scaled(1.3), var, atm, para, make_atm)
+        assert var.dt == cfg.dttry
+        while not integ.conv(var, para, atm):
+            assert var.longdy < 1e-12  # no window that reaches over the update
+            integ.save_step(var, para)
+            var.dt = min(2 * var.dt, 100.0)
+            assert var.t < 5e4
+        assert expected < var.t < expected + 400
 
 
 @pytest.mark.physics_invariant

@@ -124,7 +124,7 @@ source term that VULCAN integrates.
 | `steps`, `model_time_s`, `dt_s` | Number of steps, final model time and step size. |
 | `linear_solve_repeats` | Linear solves that were repeated with row exchange, see [time steps](../Explanations/time_steps.md#how-the-solve-is-checked). |
 | `steps_refused_by_solve` | Steps that were repeated because the linear system had no accurate solution. |
-| `longdy`, `longdydt` | The change of the gases and its rate (s$^{-1}$) in the last test for a [steady state](../Explanations/basic_equations.md#when-a-run-counts-as-steady) that had a complete window. `longdy / longdydt` is the length of this window in s. Both are 1 when no test had one, and 0 when no gas changed. |
+| `longdy`, `longdydt` | The change of the gases and its rate (s$^{-1}$) in the last test for a [steady state](../Explanations/basic_equations.md#when-a-run-counts-as-steady) that had a complete window. After a climate update they can be from before it. `longdy / longdydt` is the length of this window in s. Both are 1 when no test had one, and 0 when no gas changed. |
 | `wall_time_s` | Wall-clock run time. |
 | `Rp`, `gs`, `r_star`, `orbit_radius`, `sl_angle`, `f_diurnal`, `nz`, `P_b`, `P_t` | Planet, star and grid configuration values, in the units of `Config`. |
 | `rocky`, `use_photo`, `use_ion`, `use_condense`, `use_moldiff` | Configuration switches, stored as the characters `'y'` or `'n'`. |

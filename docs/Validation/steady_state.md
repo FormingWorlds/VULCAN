@@ -78,19 +78,19 @@ The plot ends near 10$^8$ s. A run with this time as its limit (`runtime`) stops
 densities fall at once. This is no chemistry, and the test must not count it.
 
 **What it tests.** The gases of a column keep their mixing ratios. After 10,000 s the climate becomes 1.3 times hotter, and the density of each gas falls by this factor. We then let
-the time run on, and note when VULCAN calls the column steady again.
+the time run on, and note when VULCAN calls the column steady again. There the climate becomes 1.3 times hotter once more.
 
 **How we know the right answer.** Nothing changes after the update, so the change must be 0 as soon as the whole window lies after it. The window is the last half of the time. It
-lies after the update when the time has doubled, at 20,000 s.
+lies after the update when the time has doubled, at 20,000 s. After the second update it does so at 40,000 s.
 
 **Why it matters.** Without this rule, a window that starts before the update would take the fall of the densities for a change of the gases by 30 %. A window of only a few steps would let a
 run end before the chemistry has followed the new temperature.
 
-This case is 1 number, the time of the second steady state, and has no plot.
+This case is 2 numbers, the times of the second and the third steady state, and has no plot.
 
 ??? info "Test details"
     - Reference: a column without chemistry, whose window is known
-    - Tolerance: the second steady state comes between 20,000 s and 20,200 s, with steps of 100 s; the change is then below 1e-12
+    - Tolerance: the second steady state comes between 20,000 s and 20,400 s, the third between 40,000 s and 40,400 s, with steps of 100 s; the change stays below 1e-12
     - Test id: `tests/test_op.py::test_a_climate_update_restarts_the_window_of_the_steady_state_test`
     - Command: `pytest tests/test_op.py::test_a_climate_update_restarts_the_window_of_the_steady_state_test`
     - Related tests in the same file:

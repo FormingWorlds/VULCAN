@@ -218,8 +218,9 @@ the chemistry reaches a steady state. After each call it:
    from the initial step size `dttry`, because such a change starts a fast chemical
    transient, and tests for a steady state only on the steps after it. The
    [window of this test](basic_equations.md#when-a-run-counts-as-steady) is the last half of
-   the model time, so the time must double before the run can end. A smaller change does
-   neither, so frequent updates of a climate that has settled do not hold the run back.
+   the model time, so the time must double after each such update before the run can end:
+   the tenth comes at 512 times the time of the first or later, and `runtime` must allow it.
+   A smaller change does neither, so a climate that has settled does not hold the run back.
 
 The run ends when a steady state is reached and the climate update made at that steady
 state changes the temperature by no more than `agni_T_rtol` in any layer. The chemistry and
