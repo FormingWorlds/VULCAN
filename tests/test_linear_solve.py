@@ -60,6 +60,7 @@ def test_three_gases_with_a_pivot_of_zero_have_the_exact_solution(x):
     assert (solve.repeats, solve.refused) == (0, False)
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_the_residual_finds_the_error_of_a_small_pivot():
     """Without the correction the solution is wrong by 40 %, and the residual shows it."""
