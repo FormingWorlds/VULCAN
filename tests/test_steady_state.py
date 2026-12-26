@@ -72,17 +72,16 @@ def test_a_relaxing_gas_is_steady_when_the_last_half_of_the_run_says_so(validati
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(8.4, 4.2))
-        x = np.geomspace(0.008, 2.5, 100)
-        ax.loglog(x, 100 * np.expm1(x / 2), '-', label='law, last half of the run')
-        ax.loglog(x, 100 * np.expm1(0.004 * x), ':', label='law, last 500 stalled steps')
+        x = np.geomspace(0.008, 2.5, 25)
+        ax.loglog(x, 100 * np.expm1(x / 2), '-', label='law, last half')
+        ax.loglog(x, 100 * np.expm1(0.004 * x), ':', label='law, last 0.4 %')
         for (name, change), marker, size in zip(measured.items(), 'ox', (9, 6)):
-            ax.loglog(
-                RUN_TIMES, 100 * change, marker, ms=size, mfc='none', label=f'VULCAN, {name}'
-            )
-        ax.axhline(1.0, color='0.55', ls='--', label='limit yconv_cri')
+            ax.loglog(RUN_TIMES, 100 * change, marker, ms=size, mfc='none', label=name)
+        ax.axhline(1.0, color='0.55', ls='--', label='limit of 1 %')
         ax.set(xlabel='Run time / relaxation time', ylabel='Change of the gas [%]')
-        ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), fontsize='small')
+        legend = ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), fontsize='small')
         fig.tight_layout()
+        assert not legend.get_window_extent().overlaps(ax.get_window_extent())
         return fig
 
     validation_plot(figure, 'steady_state_relaxing_gas')

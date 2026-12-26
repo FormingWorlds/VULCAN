@@ -31,6 +31,7 @@ import logging
 import os
 import shutil
 import time
+from bisect import bisect_right
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -1515,13 +1516,17 @@ class Integration(object):
         """
         Check whether the model has reached steady state.
 
-        `longdy` is the largest relative change of the mixing ratios since the step at about
-        `Config.st_factor` times the current time, and `longdydt` that change per second.
+        `longdy` is the largest relative change of the mixing ratios over the end of the run,
+        since the last stored step at or before `Config.st_factor` times the current time
+        (Tsai et al. 2017, Eq. 10), and `longdydt` that change per second (Eq. 11).
         Trace species (below `mtol_conv` or `atol`), `conver_ignore` and condensates are
         left out. Converged means `longdy < yconv_cri` and `longdydt < slope_cri`, or
         `longdy < yconv_min` and `longdydt` below a mixing rate Kzz / (0.1 H_p)^2; in both
-        cases the actinic flux change must be below `flux_cri`. Steps before the latest
-        climate update are not compared.
+        cases the actinic flux change must be below `flux_cri`.
+
+        The start must also lie after the latest climate update that changed the temperature
+        by more than `agni_T_rtol`. Without such a step the run is not converged, and both
+        measures keep their values.
 
         Parameters
         ----------
@@ -1529,7 +1534,7 @@ class Integration(object):
             Reads `y`, `ymix`, `y_time`, `t_time` and `aflux_change`; sets `longdy` and
             `longdydt` [s-1].
         para : store.Parameters
-            Reads `count`, `climate_dT` and `climate_count`; sets `where_varies_most`.
+            Reads `climate_count`; sets `where_varies_most`.
         atm : store.AtmData
             Reads `n_0` [cm-3], `Kzz` [cm2 s-1] and `Hp` [cm].
         out, print_freq
@@ -1549,27 +1554,17 @@ class Integration(object):
             self.cfg.yconv_min,
         )
         y, ymix, y_time, t_time = var.y.copy(), var.ymix.copy(), var.y_time, var.t_time
-        count = para.count
 
         # slope_min = min( np.amin(atm.Kzz)/np.amax(0.1*atm.Hp)**2 , 1.e-8)
         slope_min = min(np.amin(atm.Kzz / (0.1 * atm.Hp[:-1]) ** 2), 1.0e-8)
         slope_min = max(slope_min, 1.0e-10)
 
-        indx = np.abs(t_time - var.t * st_factor).argmin()
-        if indx == para.count - 1:
-            indx -= 1  # Important!! For dt larger than half of the runtime (count-1 is the last one)
+        # the last step at or before the start of the window, after the last climate update
+        start = bisect_right(t_time, var.t * st_factor) - 1
+        if start < para.climate_count:
+            return False
 
-        # Don't check more than self.cfg.conv_step (1000) steps back
-        indx = max(para.count - self.cfg.conv_step, indx)
-
-        # Nor before the latest climate update, whose new densities are no chemical change
-        if para.climate_dT:
-            indx = max(para.climate_count, indx)
-            if indx >= count - 1 or t_time[-1] <= t_time[indx]:
-                return False
-
-        # TEST
-        longdy = np.abs((y_time[count - 1] - y_time[indx]) / np.vstack(atm.n_0))
+        longdy = np.abs((y_time[-1] - y_time[start]) / np.vstack(atm.n_0))
         longdy[ymix < mtol_conv] = 0
         longdy[y < atol] = 0
 
@@ -1588,7 +1583,7 @@ class Integration(object):
         para.where_varies_most = where_varies_most
 
         longdy = np.amax(longdy[ymix > 0] / ymix[ymix > 0])
-        longdydt = longdy / (t_time[-1] - t_time[indx])
+        longdydt = longdy / (t_time[-1] - t_time[start])
         # store longdy and longdydt
         var.longdy, var.longdydt = longdy, longdydt
 

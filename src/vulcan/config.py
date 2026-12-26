@@ -157,8 +157,7 @@ class Config:
         self.solve_rce = False
 
         # ====== steady state check ======
-        self.st_factor = 0.5
-        self.conv_step = 500
+        self.st_factor = 0.5  # the test compares with the state at this fraction of the time
 
         # ====== Setting up numerical parameters for the ODE solver ======
         self.trun_min = 1e2
