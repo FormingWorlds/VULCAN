@@ -1128,8 +1128,9 @@ def test_mixing_ratios_are_fractions_of_the_gas_without_the_condensate(mixed_sta
 
 @pytest.mark.parametrize('trap', [None, 0, 3], ids=['whole-column', 'no-trap', 'trap'])
 @pytest.mark.parametrize('started', [False, True])
-def test_atoms_of_a_held_gas_are_not_counted(mixed_state, started, trap):
-    """While a gas is held in a layer or more, its elements have no budget.
+@pytest.mark.parametrize('kept', [0.901, 0.899, 1.099, 1.101])
+def test_a_held_gas_supplies_at_most_a_tenth_of_its_elements(mixed_state, started, trap, kept):
+    """While a gas is held in a layer or more, a step may change its elements by up to 10 %.
 
     With `fix_species_from_coldtrap_lev` it is held below the cold trap, layer 0 without one.
     """
@@ -1139,12 +1140,13 @@ def test_atoms_of_a_held_gas_are_not_counted(mixed_state, started, trap):
     cfg.fix_species_from_coldtrap_lev, atm.conden_min_lev = trap is not None, {'H2O': trap}
     para.fix_species_start = started
     held = started and trap != 0
-    var.y = 0.9 * var.y
+    var.y = kept * var.y
     solver.loss(var, atm, para)
-    expected = 0.0 if held else -0.1
+    expected = 0.0 if held and abs(kept - 1) < 0.1 else kept - 1
     assert var.atom_loss['H'] == pytest.approx(expected, abs=1e-10)
     assert var.atom_loss['O'] == pytest.approx(expected, abs=1e-10)
-    assert var.atom_loss['C'] == pytest.approx(-0.1, abs=1e-10)
+    assert var.atom_loss['C'] == pytest.approx(kept - 1, abs=1e-10)
+    assert var.atom_sum['O'] == pytest.approx(var.y.sum(axis=0) @ solver.atoms[:, 1], rel=1e-12)
 
 
 @pytest.mark.parametrize(

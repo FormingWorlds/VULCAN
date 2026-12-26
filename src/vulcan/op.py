@@ -2129,6 +2129,10 @@ class Integration(object):
         return var
 
 
+# Fraction of an element in the column from which its change in a step with held gases is an error
+MAX_HELD_SUPPLY = 0.1
+
+
 def held_clouds(cfg, var, atm):
     """
     Layers of the clouds in `Config.hold_water_clouds`.
@@ -4434,9 +4438,10 @@ class ODESolver(object):
 
         An exact step leaves `column_atoms` in the column. The rest is the error of the solve and
         of the densities that `clip` set to 0; it is relative to these atoms and a density of
-        `Config.atol` in each layer. Skipped are the elements in `Config.loss_ex`, those of
-        `Config.fix_species` while these gases are held, and the net charge `e`, because
-        `solver` sets the electrons from the charges.
+        `Config.atol` in each layer. While a gas of `Config.fix_species` is held, it supplies
+        its elements, so for them only a change of `MAX_HELD_SUPPLY` or more counts. Skipped are
+        the elements in `Config.loss_ex` and the net charge `e`, because `solver` sets the
+        electrons from the charges.
 
         Parameters
         ----------
@@ -4464,8 +4469,10 @@ class ODESolver(object):
         held_atoms = self.atoms[[species.index(sp) for sp in held]].any(axis=0)
         left_out = [*getattr(self.cfg, 'loss_ex', []), 'e']
         for i, atom in enumerate(self.cfg.atom_list):
-            if atom not in left_out and not held_atoms[i]:
+            if atom not in left_out:
                 lost = change[i] / scale[i] if change[i] else 0.0  # an element can be absent
+                if held_atoms[i] and abs(lost) < MAX_HELD_SUPPLY:
+                    lost = 0.0
                 data_var.atom_sum[atom] = total[i]
                 data_var.atom_loss[atom] = data_var.atom_loss_prev[atom] + lost
 
