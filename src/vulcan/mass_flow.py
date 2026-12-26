@@ -42,6 +42,9 @@ def mass_flow(change, y, atm, mass, hold=None) -> tuple[np.ndarray, np.ndarray, 
     and a second pass balances the mass of this rain. Gas that condenses elsewhere is not part of
     the law: `op.Integration` then sets the layer back to its density with its own mixture.
     A density that a step holds has no mass in its layer, so the other gases balance each other.
+    Each face is closed for the gases that change in the layer above it. Where a gas is held only
+    below its cold trap, the highest held layer gains as much of the other gases as this gas
+    brings up through the trap, and the scaling after the step takes it out.
 
     Parameters
     ----------
@@ -77,7 +80,6 @@ def mass_flow(change, y, atm, mass, hold=None) -> tuple[np.ndarray, np.ndarray, 
     n, rho = y[:, atm.gas_indx].sum(axis=1), (y * mass).sum(axis=1)
     rho[rho == 0] = np.inf  # a layer that has no balance takes no flow of its own
     # molecules and mass of the gas that flows, below and above each face [cm-3], [g mol-1 cm-3]
-    # A face counts the gases that change in the layer above it
     low = np.array([n[:-1], (y[:-1] * mass[1:]).sum(axis=1)])
     high = np.array([n[1:], rho[1:]])
     if hold is not None:

@@ -59,9 +59,9 @@ def _wind_flux(y, atm):
     return np.maximum(atm.vz, 0)[:, None] * y[:-1] + np.minimum(atm.vz, 0)[:, None] * y[1:]
 
 
-def _net_mass(change, atm):
-    """Mass of gas that each layer gains [g mol-1 cm-2 s-1]."""
-    return layer_heights(atm) * (change[:, GAS] @ MASS[GAS])
+def _net_mass(change, atm, mass=COUNTS):
+    """Mass that the gases of `mass` gain in each layer [g mol-1 cm-2 s-1]."""
+    return layer_heights(atm) * (change * mass).sum(axis=1)
 
 
 def _size(change, atm):
@@ -81,20 +81,28 @@ def _none_or(low, high):
     molecular=_none_or(1e-3, 1e8),
     wind=_none_or(1e-3, 1e6),
     source=_none_or(1.0, 1e16),
+    held=st.sets(st.sampled_from(GAS), max_size=len(GAS) - 1),
+    trap=st.integers(1, NZ),
 )
 @settings(max_examples=200, deadline=None)
-def test_no_layer_gains_mass(seed, speed, molecular, wind, source):
+def test_no_layer_gains_mass(seed, speed, molecular, wind, source, held, trap):
     """Whatever moves or removes gas, the flow leaves each layer with the mass that it has.
 
-    The random changes stand for transport, chemistry with a condensate, and fluxes at both ends.
+    The random changes stand for transport and for fluxes at both ends. The gases `held` are held
+    in the layers below the number `trap` and have no mass there. The highest of these layers
+    gains the mass of the held gases that go up through the trap, and no other layer gains any.
     The product of the matrix with the densities is the added change.
     """
     atm, y = _column(seed, speed, molecular, wind)
+    mass, held = COUNTS.copy(), sorted(held)
+    mass[:trap, held] = 0
     change = _change(_eddy_flux(y, atm) + _wind_flux(y, atm), atm)
     change += source * np.random.default_rng(seed + 1).normal(size=y.shape)
-    total, matrix, _ = mass_flow(change, y, atm, COUNTS)
+    total, matrix, _ = mass_flow(change, y, atm, mass)
     size = _size(change, atm) + _size(matrix @ y, atm)
-    assert np.all(np.abs(_net_mass(total, atm)) <= 1e-12 * size)
+    gain = _net_mass(total, atm, mass)
+    gain[trap - 1] -= _net_mass(total[:, held], atm, COUNTS[:, held])[trap:].sum()
+    assert np.all(np.abs(gain) <= 1e-12 * size)
     np.testing.assert_allclose(total - change, matrix @ y, atol=1e-12 * np.abs(total).max())
 
 

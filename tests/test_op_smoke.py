@@ -16,7 +16,7 @@ from scipy.constants import atm as atm_pressure
 
 from vulcan import Config, build_atm, op, store
 from vulcan.build_atm import compo, compo_row
-from vulcan.chem_funs import spec_list
+from vulcan.chem_funs import chemdf, spec_list
 from vulcan.paths import CROSS_DIR
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
@@ -411,17 +411,18 @@ MAIN_GASES = {'H2O': 0.6, 'CO2': 0.2, 'CO': 0.1, 'H2': 0.1}
     'temperature, steps, start, fixed, error',
     [
         (1500.0, np.logspace(-6, 10, 17), {'H2': 0.99, 'CO': 0.01}, {'H2O': 0.00894}, 0.0),
-        (2500.0, [1e-3] * 6, MAIN_GASES, MAIN_GASES, -0.0144),
+        (2500.0, np.logspace(-9, 3, 25), MAIN_GASES, MAIN_GASES, -0.00192),
     ],
     ids=['one-gas', 'all-main-gases'],
 )
 def test_a_fixed_bottom_ratio_holds_in_a_hot_layer(
     tmp_path, temperature, steps, start, fixed, error
 ):
-    """At 100 bar one fixed ratio holds; if all main gases are fixed, each one is 1.4 % too low.
+    """At 100 bar one fixed ratio holds; if all main gases are fixed, each one is 0.2 % too low.
 
     In the second case the fixed ratios have the sum 1 and leave no room for the gases that the
-    chemistry forms. These take 1.4 % of the layer.
+    chemistry forms. These take 0.2 % of the layer. OH and H react within 1e-8 s, so they balance
+    the gases that are fixed: their net rate is below 1e-6 of the rate of their reactions.
     """
     solver, var, atm, para = _start(
         tmp_path,
@@ -440,3 +441,6 @@ def test_a_fixed_bottom_ratio_holds_in_a_hot_layer(
     off = ratio / list(fixed.values()) - 1.0
     np.testing.assert_allclose(off, error, rtol=0.03, atol=1e-8)
     assert var.ymix[0].sum() == pytest.approx(1.0, rel=1e-12)
+    y = atm.n_0[:, None] * var.ymix
+    net = chemdf(y, atm.M, var.k)[0] / y[0]  # s-1
+    assert np.all(np.abs(net[[spec_list.index('OH'), spec_list.index('H')]]) < 1.0)

@@ -880,6 +880,7 @@ def test_a_fixed_bottom_ratio_holds_from_the_first_step(state):
     var.y, var.dt = atm.n_0[:, None] * var.ymix, 1e-8
     op.Ros2(cfg).solver(var, atm, para)
     assert var.ymix[0, spec_list.index('H2O')] == pytest.approx(0.00894, rel=1e-12)
+    assert var.y[0, spec_list.index('H2')] == pytest.approx(atm.n_0[0], rel=1e-12)
 
 
 def _matrix_and_rate(cfg, var, atm, para, monkeypatch):

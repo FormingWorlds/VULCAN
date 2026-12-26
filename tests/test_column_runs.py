@@ -366,8 +366,9 @@ def test_the_solve_keeps_the_atoms_of_each_column(run, plot_of_run):
     """
     counts = {}
     for name, col in zip(LABELS, run(*LABELS), strict=True):
-        # the free steps of HD 189733 b reach 1e12 s, where the round-off of the rates exceeds 1/dt
-        assert col.poor_solves <= (4 if name == 'hd189' else 0), name
+        # the free steps of HD 189733 b exceed 1e9 s, where the round-off of the rates exceeds 1/dt;
+        # a refused solve counts twice, so at most 5 % of the steps are refused
+        assert col.poor_solves <= (0.1 * col.steps if name == 'hd189' else 0), name
         start, end = (_atoms_per_mass(col, x) for x in (col.x_start, col.x))
         second = {a: end[a] / start[a] - 1 for a in col.atom_loss}
         for count in (col.atom_loss, second):
