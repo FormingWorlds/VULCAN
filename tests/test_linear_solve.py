@@ -295,3 +295,62 @@ def test_the_solve_with_row_exchange_has_the_row_outside_the_band_too(poor_facto
     b = np.array([1.0, 0.3, -0.1])
     np.testing.assert_allclose(solve(b), _exact(full, b), rtol=1e-14)
     assert (solve.repeats, solve.refused) == (1, False)
+
+
+@pytest.mark.parametrize('bad', [np.nan, np.inf, -np.inf])
+def test_the_border_must_be_finite_before_factorisation(monkeypatch, bad):
+    """The border has the same input requirement as the band."""
+    monkeypatch.setattr(linear_solve, 'splu', lambda *args, **kw: pytest.fail('factorisation'))
+    with pytest.raises(ValueError, match='infs or NaNs'):
+        _with_border(1.0, bad)
+
+
+@pytest.mark.parametrize('exchange', [False, True])
+@pytest.mark.parametrize('gain, refuse', [(9.999999999999995e-21, True), (5e-21, False)])
+def test_a_constructed_column_with_32_held_layers(exchange, gain, refuse):
+    """A small residual does not bound the error when the water payment cancels the pivot."""
+    from vulcan.op import Ros2
+
+    rate, weight = 2.0**-20, 3.125e18
+    band = rate * np.eye(66)
+    band[1, 0] = -rate * gain
+    layers = np.arange(3, 66, 2)
+    band[layers, layers - 2] = -rate
+    far = np.zeros((1, 66))
+    far[0, layers] = -rate * weight
+    rhs = np.zeros(66)
+    rhs[0] = 0.04827848045936099
+    denominator = 1 - len(layers) * Fraction(gain) * Fraction(weight)
+    trace = float(Fraction(gain) * Fraction(rhs[0]) / Fraction(rate) / denominator)
+
+    def exchanged(b):
+        """Use the same band width and pivots as the two-species step."""
+        return Ros2.band_solve(Ros2.band_lu(band, 2), b)
+
+    solve = LinearSolve(band, 2, 0.0, exchanged, (np.array([0]), far))
+    if exchange:
+        solve._solve = None
+    result = solve(rhs)
+    assert solve.refused == refuse
+    if refuse:
+        assert trace == pytest.approx(1.0, rel=1e-14)
+        assert solve.repeats == 1
+        assert not result.any()
+    else:
+        assert result[1] == pytest.approx(trace, rel=1e-12, abs=0)
+        assert solve.repeats == int(exchange)
+
+
+@pytest.mark.parametrize(
+    'entry, refuse', [(-1 + 4.5e-10, False), (-1 + 4.4e-10, True), (1e12, True)]
+)
+def test_the_two_row_correction_checks_condition_and_cancellation(entry, refuse):
+    """For S = diag(1 + entry, 1), the limit near cancellation is a gap of 4.44e-10."""
+    band = np.eye(4)
+    far = np.zeros((2, 4))
+    far[0, 0] = entry
+    solve = LinearSolve(band, 1, 0.0, _lapack(band), (np.array([0, 1]), far))
+    rhs = np.array([0.0, 1.0, 0.0, 0.0])
+    result = solve(rhs)
+    assert solve.refused == refuse
+    np.testing.assert_array_equal(result, np.zeros(4) if refuse else rhs)

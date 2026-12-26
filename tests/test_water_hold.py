@@ -730,25 +730,59 @@ def test_a_step_that_overdraws_the_layer_below_is_repeated(tmp_path):
     assert var.y[low, H2O] * layer_heights(atm)[low] == pytest.approx(0.2 * supply, rel=1e-9)
 
 
-@pytest.mark.parametrize('rtol', [0.25, np.inf])
-def test_a_refused_solve_does_not_count_as_a_layer_without_water(tmp_path, monkeypatch, rtol):
+def test_a_refused_solve_does_not_count_as_a_layer_without_water(tmp_path, monkeypatch):
     """The densities of a refused solve say nothing about the water that the layer below has."""
-    column = _start(tmp_path, **DRY_CLOUD, dt_min=1e6, rtol=rtol)
+    column = _start(tmp_path, **DRY_CLOUD, dt_min=1e6)
     _, solver, var, atm, para, _ = column
     low = solver.water_hold.below[0]
-    atm.top_flux[H2O] = -2.0 * layer_heights(atm)[low] * var.y[low, H2O] / 1e6  # [cm-2 s-1]
+    atm.top_flux[H2O] = -0.8 * layer_heights(atm)[low] * var.y[low, H2O] / 1e6  # [cm-2 s-1]
+    # The first trial overdraws the layer below. The second fails in the linear solve.
     solve = op.LinearSolve.__call__
     answers = []
 
     def second_stage_fails(self, b):
         answers.append(solve(self, b))
-        self.refused = len(answers) > 1
+        self.refused = len(answers) == 4
         return np.zeros_like(b) if self.refused else answers[-1]
 
     monkeypatch.setattr(op.LinearSolve, '__call__', second_stage_fails)
     with pytest.raises(RuntimeError, match='no accurate linear solve'):
-        _one_step(column, 1e6)
-    assert (len(answers), para.refused_count, para.delta_count) == (2, 1, 0)
+        _one_step(column, 2e6)
+    assert (len(answers), para.refused_count, para.delta_count) == (4, 1, 1)
+
+
+@pytest.mark.parametrize('dry', [1e12, 2.0**40])
+@pytest.mark.parametrize('minimum', [0.1, 1.0])
+def test_escape_cannot_empty_a_layer_of_a_held_cloud(tmp_path, dry, minimum):
+    """The constructed top flux removes all H2 in 1 s from a layer 1 cm thick."""
+    column = _start(
+        tmp_path,
+        lambda p: np.full_like(p, 0.01),
+        nz=4,
+        dry={'H2': 1.0},
+        atom_list=['H', 'O'],
+        dt_min=minimum,
+        **DRY_CLOUD,
+    )
+    _, solver, var, atm, para, _ = column
+    atm.dzi[:], atm.dz[:] = 1.0, 1.0
+    atm.top_flux[H2] = -dry
+    var.y[:] = 0.0
+    var.y[:, H2] = dry
+    var.y[:, H2O] = [0.0, 1e12, 1e10, 1e10]
+    atm.M[:] = atm.n_0[:] = var.y.sum(axis=1)
+    var.ymix = var.y / atm.M[:, None]
+    solver.hold_water([np.array([2, 3])], var, atm)
+    if minimum == 1.0:
+        with pytest.raises(RuntimeError, match='gas'):
+            _one_step(column, 1.0)
+        return
+    _one_step(column, 1.0)
+    assert var.dt == 0.5
+    assert para.refused_count == 0
+    assert var.y[-1, H2] == pytest.approx(0.5 * dry, rel=1e-12)
+    assert var.ymix[-1, H2O] == pytest.approx(1e10 / (dry + 1e10), rel=1e-12)
+    np.testing.assert_allclose(var.y[:, H2O].sum(), 1.02e12, rtol=1e-14)
 
 
 def test_the_smallest_step_that_overdraws_the_layer_below_stops_the_run(tmp_path):
