@@ -50,9 +50,9 @@ $$\bar J = J_\mathrm{top}\,\frac{1 - e^{-s}}{s}, \qquad s = \frac{\Delta\tau}{\m
 
 Here $J_\mathrm{top}$ is the direct beam at the top of the layer [photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$], $\Delta\tau$ is the optical depth of the layer, and $s$ is the optical depth along the beam. With this mean the gas uses the photons that the beam loses in the layer, whatever the number of layers.
 
-The plain mean of the 2 edges is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. A column of 30 layers in 10 decades of pressure would use 10 % more light than it absorbs.
+The plain mean of the 2 edges is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. With it, the column of the test below would use 10 % more light than it absorbs when it has 30 layers.
 
-**Known limit.** The diffuse light in a layer is the plain mean of its 2 edges. In a gas that scatters almost all light, the photons used are then too many by up to 10 % with 30 layers in 10 decades of pressure, and by up to 0.9 % with 100 layers.
+**Known limit.** The diffuse light in a layer is the plain mean of its 2 edges, so its error depends on the optical depth of the layers and on the share of the light that they scatter. Take a column over 10 decades of pressure that scatters 95 % of the light, with the star overhead. While its top layer is thin, it uses 9 % too many photons with 30 layers and 0.8 % with 100 layers. When the top layer is thick, the error is much larger and can have either sign: with 30 layers and an optical depth of 98 in the top layer, the column uses 5.8 times the light that it absorbs. Set the top pressure `P_t` so low that the top layer is thin.
 
 In PROTEUS, AGNI computes the heat that a layer gets from the difference of the fluxes at its 2 edges, so the heat is also the light that the layer absorbs. JANUS takes the heating rates that its radiation code SOCRATES returns. The light of VULCAN drives the chemistry only and does not heat the gas.
 
