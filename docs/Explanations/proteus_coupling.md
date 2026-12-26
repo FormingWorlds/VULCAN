@@ -227,23 +227,29 @@ saves the state from before it: the temperature, $K_{zz}$ and rates that the che
 steady for. If the temperature has not settled within `agni_max_calls` such updates, the
 run stops with `end_case = 4`.
 
-**Gases that VULCAN lacks.** The climate model can hold gases that the chemical network does
-not have, such as argon or sulfur dioxide in a network without sulfur. Such a gas keeps its
-volume mixing ratio, layer by layer, in every update. The gases that both models have share
-the rest in the ratio that VULCAN gives them,
-
-$$x_i^{\rm climate} = \Big(1 - \sum_{j\,\rm lacking} x_j\Big)\,
-\frac{x_i}{\sum_{k\,\rm shared} x_k},$$
-
-with $x_i$ the volume mixing ratio of gas $i$ in VULCAN. The sum is 1 in each layer, and an
-update with an unchanged VULCAN composition changes nothing. AGNI treats a gas at saturation
-in the same way (`normalise_vmrs!`): it keeps its mixing ratio, and the other gases fill the
-rest. `vulcan.climate.map_composition` applies the rule. It stops the run where the lacking
-gases fill more than the whole layer, and where VULCAN has none of the shared gases. VULCAN
-itself does not know about the lacking gases: its own mixing ratios sum to 1 without them.
+### Prescribed temperature and excluded options
 
 With `solve_rce = False`, AGNI does not solve for the temperature: the hook returns
 VULCAN's own temperature unchanged, and only $K_{zz}$ comes from AGNI. Fixed species
 (`fix_species`), temperature-dependent cross sections (`T_cross_sp`) and
 [held water](held_water.md) (`hold_water_clouds`) cannot be used with a climate, because each
 is set once, at the start.
+
+### Gases that VULCAN lacks
+
+What happens to a gas of the climate model that is not in the chemical network, such as argon, or sulfur dioxide in a network without sulfur? It keeps its volume mixing ratio, layer by layer, in every update. The gases that both models have share the rest in the ratio that VULCAN gives them:
+
+$$x_i^{\rm climate} = \Big(1 - \sum_{j\,\rm lacking} x_j\Big)\,
+\frac{x_i}{\sum_{k\,\rm shared} x_k}$$
+
+Here $x_i^{\rm climate}$ is the new volume mixing ratio of a shared gas in the climate model, $x_j$ is the one of a gas that VULCAN lacks, and $x_i$ and $x_k$ are the mixing ratios of the shared gases in VULCAN. For example, a layer has 0.1 argon, and VULCAN gives 0.7 H$_2$O and 0.3 H$_2$. After the update the climate model has 0.1 argon, 0.63 H$_2$O and 0.27 H$_2$. A second update with the same chemistry changes nothing.
+
+AGNI treats a gas at saturation in the same way (`normalise_vmrs!`): it keeps its mixing ratio, and the other gases fill the rest. VULCAN itself does not know about the lacking gases, so its own mixing ratios sum to 1 without them.
+
+[`vulcan.climate.map_composition`](../Reference/api/climate.md) applies the rule. The new mixing ratios sum to 1 in each layer. The run stops, with the pressure of the layer in the message, where:
+
+- the lacking gases sum to more than 1 (by more than 10$^{-6}$, which allows for rounded input);
+- the lacking gases do not fill the layer, and VULCAN has none of the shared gases;
+- a mixing ratio is not a finite number, or one of a lacking gas is negative.
+
+**Where this is checked.** [Numerical checks](../Validation/index.md#numerical-checks) names the test: argon keeps its mixing ratio over 10 updates.
