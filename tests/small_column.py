@@ -3,7 +3,7 @@
 usage: python small_column.py <folder> <run> [<run> ...], with a run `name:column[:option=value ...]`
 
 Each column is isothermal and has 1 reaction, H + H + M = H2 + M, with rates that the column sets. In
-the column `condensing`, water also forms ice.
+the column `condensing`, water also forms ice, and in `held_water_that_splits` it splits.
 A run goes through the real loop of `op.Integration` and leaves `<folder>/<name>.npz`. The
 compiled network goes into the installed package, so a program needs its own copy of it.
 """
@@ -31,6 +31,7 @@ ICE = """
 # condensation
 5 [ H2O -> H2O_l_s ]
 """
+WATER = '5 [ H + OH + M -> H2O + M ] 1.0E-32 0.0 0.0\n'
 JOIN, SPLIT = 1e-32, 1e-18  # H + H + M -> H2 + M [cm6 s-1] and its reverse [cm3 s-1]
 
 
@@ -196,12 +197,24 @@ def held_water_below_the_trap(folder, name, **options):
     return column
 
 
+def held_water_that_splits(folder, name, **options):
+    """Held water splits with 1e-6 s-1 in the top layer; H and OH join in the lowest layer only."""
+    options = {'stop_conden_time': 0.0, 'runtime': 2e11, 'count_max': 25000} | options
+    column = held_water(folder, name, **options)
+    _, var, atm, *_ = column
+    atm.Dzz[:] = 0.0
+    var.k = {i: np.zeros(atm.M.size) for i in range(1, 9)}
+    var.conden_re_list, var.Rf = [7], {7: 'H2O -> H2O_l_s'}
+    var.k[5][0], var.k[6][-1] = 1e-3 / atm.M[0] ** 2, 1e-6 / atm.M[-1]
+    return column
+
+
 def held_water_with_a_fixed_bottom(folder, name, **options):
     """As `held_water`, with a fixed ratio at the bottom, a loss of water at the top, and H.
 
     H2 splits in the layers with 1e-6 s-1 and joins again, so the number of molecules changes.
     """
-    fixed = {'use_fix_sp_bot': {'H2O': 0.3}, 'use_topflux': True, 'runtime': 1e7}
+    fixed = {'use_fix_sp_bot': {'H2O': 0.3}, 'use_topflux': True, 'runtime': 2e10}
     column = held_water(folder, name, **fixed | options)
     _, var, atm, *_ = column
     atm.top_flux[names().index('H2O')] = -1e12
@@ -260,7 +273,8 @@ def main(folder, *runs):
     """Compile the network and make each run."""
     folder = Path(folder)
     ice = any(run.split(':')[1].startswith(('condensing', 'held_water')) for run in runs)
-    (folder / 'network.txt').write_text(NETWORK + ICE * ice)
+    splits = any('_that_splits' in run for run in runs)
+    (folder / 'network.txt').write_text(NETWORK + WATER * splits + ICE * ice)
     cfg = vulcan.Config()
     cfg.network, cfg.use_photo = str(folder / 'network.txt'), False
     make_all(cfg)

@@ -901,19 +901,23 @@ def test_a_fixed_gas_that_starts_alone_keeps_its_ratio(state, ratio):
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('fixed, condensate', [({'H': 0.0}, False), ({'He': 1e-3}, True)])
 def test_a_bottom_without_a_fixed_main_gas_keeps_its_mass(mixed_state, fixed, condensate):
-    """No gas enters the lowest layer for a fixed ratio of 0 or a fixed amount of a condensate."""
+    """A fixed ratio of 0 or a fixed amount of a condensate changes nothing for the other gases.
+
+    Gas leaves at the top, and the lowest layer takes the same mass through the bottom.
+    """
     cfg, var, atm, para = mixed_state
+    cfg.use_topflux, atm.top_flux[spec_list.index('CO')] = True, -1e19  # [cm-2 s-1]
     if condensate:  # helium stands for it, which the network lacks
         atm.gas_indx.remove(spec_list.index('He'))
         cfg.non_gas_sp = ['He']
     else:
         var.y[:, spec_list.index('H')] = 0.0
-    start = var.y[:, atm.gas_indx] @ atm.ms[atm.gas_indx]
+    start = var.y[0, atm.gas_indx] @ atm.ms[atm.gas_indx]
     free = _ros2_step(cfg, var, atm, para, 1e3)[0].y[:, atm.gas_indx]
     cfg.use_fix_sp_bot = fixed
     v = _ros2_step(cfg, var, atm, para, 1e3)[0]
     np.testing.assert_allclose(v.y[:, atm.gas_indx], free, rtol=1e-12)
-    np.testing.assert_allclose(free @ atm.ms[atm.gas_indx], start, rtol=1e-12)
+    np.testing.assert_allclose(free[0] @ atm.ms[atm.gas_indx], start, rtol=1e-12)
     gas = v.y[0, atm.gas_indx].sum()
     for name, ratio in fixed.items():
         assert v.y[0, spec_list.index(name)] == pytest.approx(ratio * gas, rel=1e-12)
@@ -943,9 +947,9 @@ def test_a_wind_across_held_layers_loses_no_atoms(mixed_state, top):
     cfg.use_topflux = top is not None
     para.fix_species_start, atm.conden_min_lev, atm.fix_sp_indx = True, {'H2O': 5}, {}
     var.fix_y = {'H2O': var.y[:, spec_list.index('H2O')].copy()}
-    atm.vz[:] = 50.0  # [cm s-1]
+    atm.vz[:], atm.Kzz = 5e3, 1e4 * atm.Kzz  # [cm s-1], [cm2 s-1]
     heights, atoms = layer_heights(atm), op.Ros2(cfg).atoms
-    v, _ = _ros2_step(cfg, var, atm, para, 1e4)
+    v, _ = _ros2_step(cfg, var, atm, para, 1e6)
     np.testing.assert_allclose(v.column_atoms, heights @ v.y @ atoms, rtol=1e-12)
     assert np.all(np.abs(v.column_atoms / (heights @ var.y @ atoms) - 1) > 1e-9)
 
@@ -985,15 +989,33 @@ def test_the_matrix_holds_the_flow_of_the_gas(mixed_state, monkeypatch):
 
 
 @pytest.mark.physics_invariant
-def test_the_matrix_follows_the_gas_that_replaces_a_deposited_gas(mixed_state, monkeypatch):
+@pytest.mark.parametrize('case', ['deposit', 'reservoir', 'held', 'condensate'])
+def test_the_matrix_follows_the_gas_that_enters_the_lowest_layer(
+    mixed_state, monkeypatch, case
+):
     """Without mixing the block of the lowest layer is the derivative of its change.
 
     The gas that goes to the ground draws gas through the bottom, more when there is more of it.
+    With a fixed ratio of H2O the other gases flow out when the chemistry makes more of them.
+    Where `fix_species` holds H2O, or H2O is a condensate, the mass that it gives to them leaves.
     """
     cfg, var, atm, para = mixed_state
     cfg.use_moldiff, cfg.use_botflux = False, True
     atm.Kzz, atm.vz = 0.0 * atm.Kzz, 0.0 * atm.vz
-    atm.bot_vdep = np.linspace(0.0, 5.0, ni)  # [cm s-1]
+    if case == 'deposit':
+        atm.bot_vdep = np.linspace(0.0, 5.0, ni)  # [cm s-1]
+    else:  # fast reactions of H2O in both directions
+        var.k = {i: np.full(NZ, 1e-24 * (1 + i % 7)) for i in range(1, nr + 1)}
+    if case == 'reservoir':
+        cfg.use_fix_sp_bot = {'H2O': 0.3}
+    if case == 'held':
+        cfg.use_condense, cfg.fix_species, para.fix_species_start = True, ['H2O'], True
+        cfg.condense_sp, cfg.fix_species_from_coldtrap_lev = [], False
+        atm.fix_sp_indx = {'H2O': np.arange(NZ) * ni + spec_list.index('H2O')}
+        var.fix_y = {'H2O': var.y[:, spec_list.index('H2O')].copy()}
+    if case == 'condensate':
+        atm.gas_indx.remove(spec_list.index('H2O'))
+        cfg.non_gas_sp = ['H2O']
     matrix, _ = _matrix_and_rate(cfg, var, atm, para, monkeypatch)
     slope = np.zeros((ni, ni))
     step = 1e-4 * var.y[0].max()
@@ -1005,6 +1027,9 @@ def test_the_matrix_follows_the_gas_that_replaces_a_deposited_gas(mixed_state, m
             ends.append(_matrix_and_rate(cfg, other, atm, para, monkeypatch)[1][:ni])
         slope[:, i] = (ends[0] - ends[1]) / (2 * step)
     c0 = 1 / ((1 + 0.5**0.5) * 1e3)
+    if case == 'held':  # the matrix leaves out the density that does not change
+        slope[:, spec_list.index('H2O')] = matrix[:ni, spec_list.index('H2O')] = 0.0
+        matrix[spec_list.index('H2O'), spec_list.index('H2O')] = c0
     size = np.abs(slope).max()
     np.testing.assert_allclose(c0 * np.eye(ni) - matrix[:ni, :ni], slope, atol=1e-6 * size)
     off_diagonal = slope - np.diag(np.diag(slope))

@@ -260,7 +260,7 @@ def _with_border(end, corner):
     """
     band = np.array([[1.0, 0.0, 0.0], [-1.0, 1.0, 0.0], [0.0, -1.0, end]])
     full = band + corner * np.outer([1.0, 0.0, 0.0], [0.0, 0.0, 1.0])
-    border = np.array([0]), np.array([[0.0, 0.0, corner]])
+    border = np.array([[1.0], [0.0], [0.0]]), np.array([[0.0, 0.0, corner]])
     return full, LinearSolve(band, 1, 0.0, _lapack(band), border)
 
 
@@ -278,6 +278,20 @@ def test_a_row_outside_the_band_is_solved_exactly_or_refused(end):
     assert np.linalg.cond(full) < 10
     assert solve.refused or np.allclose(x, _exact(full, b), rtol=1e-11, atol=0.0)
     assert end < 1e-8 or not solve.refused
+
+
+def test_columns_and_rows_outside_the_band_add_their_product():
+    """Two gases of a layer that depend on layers outside the band, with and without row exchange."""
+    rng = np.random.default_rng(6)
+    a, b = _band_system(rng, 12, 3), rng.uniform(-1, 1, 12)
+    left, right = np.zeros((12, 2)), rng.uniform(-1, 1, (2, 12))
+    left[:3] = rng.uniform(-1, 1, (3, 2))
+    solve = LinearSolve(a, 3, 0.0, _lapack(a), (left, right))
+    expected = np.linalg.solve(a + left @ right, b)
+    assert np.abs(expected - np.linalg.solve(a, b)).max() > 1e-3
+    np.testing.assert_allclose(solve(b), expected, rtol=1e-12)
+    np.testing.assert_allclose(solve._exchanged(b), expected, rtol=1e-12)
+    assert solve.repeats == 0
 
 
 @pytest.mark.parametrize('end', [1.0, 0.5])

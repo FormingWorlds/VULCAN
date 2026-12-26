@@ -49,7 +49,9 @@ RUNS = {  # name: column of `small_column.py` and its options
     'held_water_1e6': 'held_water:dt_max=1e6:runtime=3e8',
     'held_below_trap': 'held_water_below_the_trap:dt_max=1e7',
     'free_above_trap': 'held_water_below_the_trap',
-    'held_and_fixed': 'held_water_with_a_fixed_bottom',
+    'held_and_fixed': 'held_water_with_a_fixed_bottom:dt_max=1e9',
+    'held_splits': 'held_water_that_splits:dt_max=1e10',
+    'held_splits_1e5': 'held_water_that_splits:dt_max=1e5:runtime=2e8',
     'deposit': 'deposited_helium',
 }
 WONG = {'H2': '#0072B2', 'H': '#D55E00', 'He': '#009E73'}
@@ -362,23 +364,18 @@ def test_a_layer_in_which_hydrogen_joins_shrinks_at_its_pressure(run):
 
 
 @pytest.mark.physics_invariant
-def test_only_the_gas_that_condenses_is_filled_up_after_a_step(run):
-    """A trace of water forms ice high up. The mixing closes, and the scaling adds the ice only.
+def test_vapour_and_ice_mix_like_one_gas(run):
+    """Water forms ice high up. The sum of vapour and ice is a uniform share of the mass.
 
-    Water and ice mix like one gas, so their sum is uniform. The gas that condenses in a step is no
-    part of the mixing law: the scaling replaces its mass by mixed gas. So a layer grows by the
-    factor (mass of the ice that forms in the step) / (mass of the layer), and by no more.
+    The step replaces the mass of the gas that condenses by the gas of the layer, so the scaling
+    after the step changes nothing.
     """
     col = run('condensing')
-    gas = [i for i, sp in enumerate(col.species) if sp != 'H2O_l_s']
-    rho = col.y[:, gas] @ col.mass[gas]  # g mol-1 cm-3
-    ice, water = (_gas(col, sp, col.y) / rho for sp in ('H2O_l_s', 'H2O'))
+    ice, water = _gas(col, 'H2O_l_s', col.y), _gas(col, 'H2O', col.y)
     assert ice[-1] > 0.1 * water[-1] and ice[0] < 1e-6 * water[0]
-    np.testing.assert_allclose((ice + water) / (ice + water)[0], 1.0, rtol=1e-3)
-    water_mass = col.mass[col.species.index('H2O')]
-    formed = np.abs(col.condenses * water_mass * col.last_step / rho)
-    assert 1e-7 < formed.max() < 1e-4
-    np.testing.assert_allclose(col.scaled[-1], formed.max(), rtol=0.01)
+    share = (ice + water) / (col.y @ col.mass)
+    np.testing.assert_allclose(share, share[0], rtol=1e-9)
+    assert col.scaled[-1] < 1e-10
 
 
 @pytest.mark.physics_invariant
@@ -440,6 +437,22 @@ def test_the_other_gases_close_the_layers_with_held_water(run, name):
     if name == 'held_water':
         helium = _gas(run('held_water_1e6'), 'He')
         np.testing.assert_allclose(_gas(col, 'He'), helium, rtol=1e-5)
+
+
+@pytest.mark.physics_invariant
+def test_held_water_that_splits_adds_no_mass_to_its_layer(run):
+    """What the water gives to the other gases leaves the layer within the step, at any length.
+
+    If the scaling after the step took it out, the top would end with 0.284 of water instead of
+    the 0.3 that it holds, and the end would depend on the length of the steps.
+    """
+    long, short = run('held_splits'), run('held_splits_1e5')
+    np.testing.assert_allclose(long.x, short.x, rtol=1e-3, atol=1e-10)
+    assert _gas(long, 'OH')[-1] > 1e-6
+    for col in (long, short):
+        np.testing.assert_allclose(_gas(col, 'H2O'), 0.3, rtol=1e-5)
+        assert np.abs(col.missing).max() < 1e-7
+        assert col.scaled[-1] < 1e-10
 
 
 @pytest.mark.physics_invariant

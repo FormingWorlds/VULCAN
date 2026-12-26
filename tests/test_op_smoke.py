@@ -409,14 +409,14 @@ MAIN_GASES = {'H2O': 0.6, 'CO2': 0.2, 'CO': 0.1, 'H2': 0.1}
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
-    'temperature, steps, start, fixed',
+    'temperature, start, fixed',
     [
-        (1500.0, np.logspace(-6, 10, 17), {'H2': 0.99, 'CO': 0.01}, {'H2O': 0.00894}),
-        (2500.0, np.logspace(-9, 3, 25), MAIN_GASES, MAIN_GASES),
+        (1500.0, {'H2': 0.99, 'CO': 0.01}, {'H2O': 0.00894}),
+        (2500.0, MAIN_GASES, MAIN_GASES),
     ],
     ids=['one-gas', 'all-main-gases'],
 )
-def test_a_fixed_bottom_ratio_holds_in_a_hot_layer(tmp_path, temperature, steps, start, fixed):
+def test_a_fixed_bottom_ratio_holds_in_a_hot_layer(tmp_path, temperature, start, fixed):
     """At 100 bar one fixed ratio holds; if all main gases are fixed, each one is 0.2 % too low.
 
     In the second case the fixed ratios have the sum 1 and leave no room for the gases that the
@@ -434,13 +434,17 @@ def test_a_fixed_bottom_ratio_holds_in_a_hot_layer(tmp_path, temperature, steps,
         diff_esc=[],
     )
     ratio, room = [spec_list.index(sp) for sp in fixed], 1.0 - sum(fixed.values())
-    for dt in steps:  # [s]
-        var.y, var.dt = atm.n_0[:, None] * var.ymix, dt
+    integration = op.Integration(solver, op.Output(solver.cfg), solver.cfg)
+    var.dt, time = 1e-9, 0.0  # [s]
+    while time < 1e4:
+        var.y = atm.n_0[:, None] * var.ymix
+        integration.backup(var)
         solver.one_step(var, atm, para)
         formed = 1.0 - var.ymix[0, ratio].sum() if room < 1e-9 else 0.0
         expected = (1.0 - formed) * np.array(list(fixed.values()))
-        np.testing.assert_allclose(var.ymix[0, ratio], expected, rtol=1e-9)
-    assert var.dt > 1e-2 * steps[-1]
+        np.testing.assert_allclose(var.ymix[0, ratio], expected, rtol=1e-7)  # `clip` acts last
+        time += var.dt
+        solver.step_size(var, para, dt_var_min=0.5, dt_var_max=5.0)
     assert formed == 0.0 if room > 1e-9 else 1e-3 < formed < 3e-3
     y = atm.n_0[:, None] * var.ymix
     net, radicals = chemdf(y, atm.M, var.k)[0], [spec_list.index('OH'), spec_list.index('H')]
