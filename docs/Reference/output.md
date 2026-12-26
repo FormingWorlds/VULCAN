@@ -32,7 +32,7 @@ ds.x_gas.sel(species='CH4')
 or with `netCDF4.Dataset('output/example.nc')`.
 
 All quantities are in the **CGS units** used inside VULCAN unless the tables below say otherwise. Every variable
-has a `long_name`, and every number with a physical meaning has `units`. Along the vertical dimensions, **index 0 is the bottom of
+has a `long_name`, and every physical quantity has `units`; names, flags, indices and counts have none. Along the vertical dimensions, **index 0 is the bottom of
 the atmosphere** (highest pressure).
 
 ### Dimensions

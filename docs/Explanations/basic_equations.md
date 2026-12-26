@@ -135,7 +135,7 @@ set by `st_factor`):
 $$\Delta\hat{n} \equiv \max_{\text{i},\text{j}} \frac{|n_{\text{i},\text{j},\text{k}} - n_{\text{i},\text{j},\text{k}'}|}{n_{\text{i},\text{j},\text{k}}},
 \qquad \Delta t \equiv t_{\text{k}} - t_{\text{k}'} \tag{8}$$
  
-where $\text{k}'$ is the stored step nearest to $f\tau$, but at most `conv_step` steps back and not before the last
+where $\text{k}'$ is the stored step nearest to $f\tau$, but within the last `conv_step` stored steps and not before the last
 climate update that restarted the step size. Species with mixing ratios below `mtol_conv` or number
 densities below `atol` are excluded from the maximum so that negligible trace species do not
 trigger it spuriously. Convergence requires both $\Delta\hat{n}$ and its rate

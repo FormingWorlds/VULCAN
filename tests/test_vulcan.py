@@ -149,6 +149,7 @@ def test_condensation_settings_that_can_work_are_accepted(settings):
         (True, np.array(['H', 'CO']), None),
         (True, ['H'], None),
         (False, [], None),
+        (False, np.array([]), None),
     ],
 )
 def test_escape_that_the_transport_does_not_apply_is_named_in_the_log(
@@ -165,7 +166,7 @@ def test_escape_that_the_transport_does_not_apply_is_named_in_the_log(
     cfg.use_topflux, cfg.diff_esc = topflux, escape
     with caplog.at_level(logging.DEBUG, logger='fwl'), pytest.raises(InterruptedError):
         run_vulcan(cfg)
-    notes = [(r.levelno, r.getMessage()) for r in caplog.records if 'escape' in r.getMessage()]
+    notes = [(r.levelno, r.getMessage()) for r in caplog.records if r.levelno > logging.DEBUG]
     text = f'No diffusion-limited escape of {named}: it needs use_topflux = True'
     assert notes == ([] if named is None else [(logging.WARNING, text)])
     assert cfg.use_topflux is topflux

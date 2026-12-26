@@ -15,9 +15,11 @@ of the broader PROTEUS architecture can be found
 
 !!! info "When the chemistry runs"
     With `atmos_chem.mode = 'offline'`, PROTEUS runs VULCAN after the evolution. With the default, `'none'`,
-    run it with the command `proteus offchem`. `atmos_chem.times` names the times. For each time PROTEUS takes the
-    latest snapshot at or before it, and it runs each snapshot once, in the order of time. It leaves out a snapshot
-    without an atmosphere, and one with a surface pressure below `psurf_thresh` of AGNI.
+    run it with the command `proteus offchem`. `atmos_chem.times` selects the snapshots: `'end'` (the default), `'all'`,
+    a list of times in years, or a table of values that a column of the helpfile must reach. PROTEUS finds the
+    rows of the helpfile that reach a time or a value and takes the latest snapshot at or before each row. It runs each snapshot
+    once, in the order of time. It leaves out a snapshot without an atmosphere, and one with a surface pressure below
+    `psurf_thresh` of AGNI.
     A run that fails stops the sequence, and the results before it stay.
 
     The flowchart below describes `run_vulcan`, which runs 1 snapshot.
@@ -128,7 +130,7 @@ attributes. The key mappings are:
 | `atmos_chem.vulcan.network` | Selects network file and `atom_list` (see table below) |
 | `atmos_chem.photo_on` | `vcfg.use_photo`; also selects photo vs thermo network for CHO/NCHO |
 | `atmos_chem.vulcan.ini_mix = 'profile'` | `vcfg.ini_mix = 'table'` (reads the climate profile from `vmrs.dat`) |
-| `atmos_chem.vulcan.ini_mix = 'previous'` | `vcfg.ini_mix = 'table'`, from the latest earlier chemistry result, or from the climate profile if there is none |
+| `atmos_chem.vulcan.ini_mix = 'previous'` | `vcfg.ini_mix = 'table'`, from the latest earlier chemistry result, or from the climate profile if there is none; needs `fix_surf = true` |
 | `atmos_chem.vulcan.ini_mix = 'outgas'` | `vcfg.ini_mix = 'const_mix'` |
 | `atmos_chem.vulcan.fix_surf = True` | `vcfg.use_fix_sp_bot = const_mix` (surface VMRs held fixed) |
 | `atmos_chem.vulcan.fix_surf = False` | `vcfg.use_fix_sp_bot = {}` (free lower boundary) |
@@ -158,7 +160,8 @@ H$_2$, N$_2$, O$_2$, and CO$_2$ in the current atmosphere.
 ## Output files
 
 `{time}` is the time of the snapshot in years with 3 decimals and `p` for the decimal point: 12.32 years gives `12p320`.
-PROTEUS clears the folder `output/offchem/` when at least 1 snapshot can run and the stored results come from the same network.
+PROTEUS clears the folder `output/offchem/` when at least 1 snapshot can run. It stops before that if a `*_chem.nc` file that it would keep comes
+from another network than the one in the configuration.
 
 | File | Contents |
 |---|---|

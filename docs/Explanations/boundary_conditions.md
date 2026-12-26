@@ -60,8 +60,8 @@ flux is at most `max_flux`. A positive value, a flow into the column, has no lim
 - The transport adds `top_flux` only with `use_topflux = True`. With the defaults (`diff_esc = ['H']`, `use_topflux = False`) no
   gas escapes, and VULCAN gives a warning.
 - Escape needs molecular diffusion. With `use_moldiff = False`, $D_{zz}$ and the escape flux are 0.
-- Each update of the escape flux, every `update_frq` steps, replaces the flux that the file gives for a species in `diff_esc`. In a run
-  without climate updates, the file value acts until the first update.
+- VULCAN calculates the escape flux after the first step and then every `update_frq` steps. It replaces the flux that the file gives for a
+  species in `diff_esc`, so in a run without climate updates the file value acts in the first step only.
 
 ### How fixed mixing ratios reach their targets
 
