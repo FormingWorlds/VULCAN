@@ -21,8 +21,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-# Round-off allowed in the sum of the gases that VULCAN lacks [volume mixing ratio].
-MAX_EXCESS = 1e-6
+# Error allowed in the sum of the volume mixing ratios of a level.
+SUM_ERROR = 1e-6
 
 
 @dataclass
@@ -161,6 +161,15 @@ def regrid_kzz(update: ClimateUpdate, pico_inner: np.ndarray) -> np.ndarray:
     return interp_logp(update.p_kzz, update.kzz, p_tgt)
 
 
+def _refuse(bad, p, message):
+    """Raise a ValueError with the pressure of the first level where `bad` is true.
+
+    `p` has the pressures of the levels [dyn cm-2]; the message gives bar.
+    """
+    if np.any(bad):
+        raise ValueError(f'{message} at {p[np.argmax(bad)] / 1e6:.4g} bar')
+
+
 def map_composition(
     p_src: np.ndarray,
     species: list[str],
@@ -197,8 +206,14 @@ def map_composition(
     Raises
     ------
     ValueError
-        If the gases that VULCAN lacks sum to more than 1 + `MAX_EXCESS` on a level, or do not
-        fill a level where VULCAN has none of the shared gases.
+        If a profile of `current` has no mixing ratio >= 0 for each level of `p_tgt`, a shared
+        gas has no finite mixing ratio in VULCAN, the gases that VULCAN lacks sum to more than
+        1 + `SUM_ERROR` on a level, or they sum to less than 1 - `SUM_ERROR` where VULCAN has
+        none of the shared gases.
+
+    Notes
+    -----
+    Where the lacking gases alone fill a level within `SUM_ERROR`, they are divided by their sum.
     """
     p_src = np.asarray(p_src, dtype=float)
     p_tgt = np.asarray(p_tgt, dtype=float)
@@ -206,20 +221,25 @@ def map_composition(
     lacking, shared = {}, {}
     for gas, prof in current.items():
         if gas in species:
-            shared[gas] = interp_logp(
-                p_src, np.maximum(ymix[:, species.index(gas)], 0.0), p_tgt
-            )
+            share = ymix[:, species.index(gas)]
+            _refuse(~np.isfinite(share), p_src, f'{gas} has no finite mixing ratio in VULCAN')
+            shared[gas] = interp_logp(p_src, np.maximum(share, 0.0), p_tgt)
         else:
-            lacking[gas] = np.array(prof, dtype=float)
+            lacking[gas] = share = np.asarray(prof, dtype=float)
+            if share.shape != p_tgt.shape:
+                raise ValueError(f'{gas} has the shape {share.shape} for {p_tgt.size} levels')
+            _refuse(~(share >= 0), p_tgt, f'{gas} has no mixing ratio >= 0')
     kept, total = (sum(part.values(), np.zeros(p_tgt.size)) for part in (lacking, shared))
-    rest = np.maximum(1.0 - kept, 0.0)
-    for level, p in enumerate(p_tgt / 1e6):
-        if not kept[level] <= 1.0 + MAX_EXCESS:
-            raise ValueError(f'The gases VULCAN lacks sum to {kept[level]:.7g} at {p:.4g} bar')
-        if rest[level] > 0 and not total[level] > 0:
-            raise ValueError(f'VULCAN has no gas of the climate model at {p:.4g} bar')
-    scale = rest / np.where(total > 0, total, 1.0)
-    return {gas: lacking[gas] if gas in lacking else shared[gas] * scale for gas in current}
+    excess = (kept > 1 + SUM_ERROR) & (kept == kept.max())
+    _refuse(excess, p_tgt, f'The gases VULCAN lacks sum to {kept.max():.10g}')
+    empty = total == 0
+    _refuse(empty & (kept < 1 - SUM_ERROR), p_tgt, 'VULCAN has no gas of the climate model')
+    lacking_sum = np.where(empty, kept, np.maximum(kept, 1.0))
+    rest, shared_sum = np.maximum(1.0 - kept, 0.0), np.where(empty, 1.0, total)
+    return {
+        gas: rest * (shared[gas] / shared_sum) if gas in shared else lacking[gas] / lacking_sum
+        for gas in current
+    }
 
 
 def max_relative_change(t_old: np.ndarray, t_new: np.ndarray) -> float:
