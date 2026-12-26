@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, the energy levels of the atoms, 3 shock tube measurements, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
+A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, the energy levels of the atoms, 2 shock tube measurements, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
 
 ## Reactions balance at chemical equilibrium
 
@@ -23,7 +23,7 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
 
 **How to read the plot.** Each circle is one reaction with M in `SNCHO_photo_network.txt`, the older of the 2 sulfur networks of PROTEUS, at 2500 K. The horizontal axis is its forward rate and the vertical axis its reverse rate, both in cm$^{-3}$ s$^{-1}$. The size of a rate has no meaning here, because the test chooses the rate coefficients; only the comparison of the 2 directions counts. A pass means that all circles lie on the dashed line of equal rates. The dotted line shows the same reactions with the reverse rate divided by $[M]$, as if M were missing from the products: it lies more than 19 powers of 10 too low. The test also checks 800 K and the reactions without M, which the plot leaves out.
 
-**Known limit.** This case cannot find a wrong forward rate; the last 4 cases do that for 4 reactions. It also cannot find a wrong Gibbs energy, because the densities and the reverse rates use the same Gibbs energies. The [next case](#atoms-have-the-heat-data-of-their-energy-levels) does that for the atoms.
+**Known limit.** This case cannot find a wrong forward rate; the last 3 cases do that for 3 reactions. It also cannot find a wrong Gibbs energy, because the densities and the reverse rates use the same Gibbs energies. The [next case](#atoms-have-the-heat-data-of-their-energy-levels) does that for the atoms.
 
 ??? info "Test details"
     - Reference: detailed balance at the equilibrium composition of the NASA 9-coefficient Gibbs energies
@@ -81,31 +81,8 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, $E$ = 27,665 K i
 ??? info "Test details"
     - Reference: Wu et al. (1990)[^cite-wu1990], abstract, rate constant of reaction 2
     - Tolerance: `rtol=5e-3`, the rounding of the coefficient 1.66e-7 cm$^3$ s$^{-1}$ in the file
-    - Test id: `tests/test_make_chem_funs.py::test_a_break_up_follows_the_shock_tube_rate`
-    - Command: `pytest tests/test_make_chem_funs.py -k "break_up and HNCO"` (add `--validation-plots` to write the plot pair)
-
-## CH breaks up at the measured rate at every density
-
-**Why this check exists.** A molecule breaks up when collisions give it enough energy. A large molecule can keep this energy for a while, so in dense gas its break-up no longer speeds up with more collisions. The network file then lists a second set of numbers, the high-density limit. A limit that does not belong to the reaction stops it in the whole atmosphere.
-
-**What it tests.** Heat breaks the radical CH into C and H. The test reads the rate of CH + M → C + H + M from each of the 15 network files that list it, at 7 temperatures from 2500 to 3800 K. It compares it with the published fit at 3 densities of the gas, $10^{12}$, $10^{18}$ and $10^{22}$ cm$^{-3}$. The rate coefficient must be the same at all 3.
-
-**How we know the right answer.** Dean & Hanson (1992)[^cite-dean1992] measured CH and C behind shock waves in argon at 0.5 to 1.3 atm, and derived the rate from them with a kinetic model. They give $k = 1.9 \times 10^{14} \exp(-33700\,\mathrm{K}/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$. CH has 2 atoms and 1 vibration. With enough energy it breaks within about 1 vibration, some $10^{-14}$ s, and no gas in the model is dense enough to disturb this. So the measured rate per collision holds at every density.
-
-**Why it matters.** A limit of $10^{-12}$ s$^{-1}$ would slow this reaction by about $10^{15}$ times at 2500 K and 1 bar. The effect on the main gases is small, because CH reacts much faster with H and with H$_2$O.
-
-![Rate coefficient of the break-up of CH against temperature, from the network file and from the shock tube fit](../assets/validation/chemical_rates_ch_dissociation.svg#only-light){ width="80%" }
-![Rate coefficient of the break-up of CH against temperature, from the network file and from the shock tube fit](../assets/validation/chemical_rates_ch_dissociation_dark.svg#only-dark){ width="80%" }
-
-**How to read the plot.** The horizontal axis is the temperature in K, over the range of the experiment. The vertical axis is the rate coefficient in cm$^3$ s$^{-1}$. The line is the network file at $10^{22}$ cm$^{-3}$ and the circles are the published fit, not the single measurements. A pass means that the line runs through the circles.
-
-**Known limit.** The case shows that the file holds the published fit. It does not test the fit below 2500 K, or for a collision partner other than argon; the model uses it there too.
-
-??? info "Test details"
-    - Reference: Dean & Hanson (1992)[^cite-dean1992], abstract, rate coefficient $k_7$
-    - Tolerance: `rtol=5e-3`, the rounding of the coefficient 3.16e-10 cm$^3$ s$^{-1}$ in the file
-    - Test id: `tests/test_make_chem_funs.py::test_a_break_up_follows_the_shock_tube_rate`
-    - Command: `pytest tests/test_make_chem_funs.py -k "break_up and not HNCO"` (add `--validation-plots` to write the plot pair)
+    - Test id: `tests/test_make_chem_funs.py::test_hnco_dissociation_follows_the_shock_tube_rate`
+    - Command: `pytest tests/test_make_chem_funs.py::test_hnco_dissociation_follows_the_shock_tube_rate` (add `--validation-plots` to write the plot pair)
 
 ## CS2 is lost to hydrogen within a factor of 2 of the measured rate
 
@@ -154,7 +131,6 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, $E$ = 27,665 K i
     - Command: `pytest tests/test_make_chem_funs.py::test_ch2cn_hydrogen_addition_follows_kinetics` (add `--validation-plots` to write the plot pair)
 
 [^cite-asd]: A. Kramida, Yu. Ralchenko, J. Reader, NIST ASD Team, *[NIST Atomic Spectra Database](https://doi.org/10.18434/T4W30F)*, NIST Standard Reference Database 78, National Institute of Standards and Technology, 1999. Energy levels as listed in December 2026.
-[^cite-dean1992]: A. J. Dean, R. K. Hanson, *[CH and C-atom time histories in dilute hydrocarbon pyrolysis: Measurements and kinetics calculations](https://doi.org/10.1002/kin.550240602)*, International Journal of Chemical Kinetics, 24, 517-532, 1992.
 [^cite-wu1990]: C. H. Wu, H. T. Wang, M. C. Lin, R. A. Fifer, *[Kinetics of carbon monoxide and hydrogen-atom production from the decomposition of cyanic acid in shock waves](https://doi.org/10.1021/j100371a028)*, The Journal of Physical Chemistry, 94, 3344-3347, 1990.
 [^cite-woiki1996]: D. Woiki, P. Roth, *[A Shock Tube Study of the Reactions of H Atoms with COS, CS2, and H2S](https://doi.org/10.1002/ijch.199600039)*, Israel Journal of Chemistry, 36, 279-283, 1996.
 [^cite-kerr2019]: K. E. Kerr, Y. Gao, P. Marshall, *[Experimental and computational studies of the kinetics of the reaction of hydrogen atoms with carbon disulfide](https://doi.org/10.1016/j.proci.2018.06.091)*, Proceedings of the Combustion Institute, 37, 373-379, 2019.

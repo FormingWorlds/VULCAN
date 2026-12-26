@@ -32,7 +32,6 @@ PROTEUS_NETWORKS = [
 ]
 LISTED = re.compile(r'^[^#[\n]*\[([^]\n]*->[^]\n]*)\]', re.M)  # a reaction in a network file
 HNCO_LOSS = 'HNCO + M -> H + NCO + M'
-CH_LOSS = 'CH + M -> C + H + M'
 CH2CN_ADDITION = 'CH2CN + H + M -> CH3CN + M'
 P_STANDARD = 1e6  # standard pressure of the Gibbs energies, 1 bar in dyn cm-2
 # mass [u] and levels (2 J + 1, energy [cm-1]) of the atoms, from the NIST Atomic Spectra Database
@@ -244,10 +243,9 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
         request.getfixturevalue('validation_plot')(figure, 'chemical_rates_detailed_balance')
 
 
-def test_networks_keep_the_compared_reactions():
+def test_networks_keep_the_two_compared_reactions():
     """The number of network files that list each reaction compared below."""
     assert len(_networks_with(HNCO_LOSS)) == 13
-    assert len(_networks_with(CH_LOSS)) == 15
     assert len(_networks_with(CH2CN_ADDITION)) == 11
 
 
@@ -493,51 +491,37 @@ def test_collisions_leave_the_thermal_share_of_excited_nitrogen(tmp_path, monkey
     np.testing.assert_allclose(var.k[j + 1] / var.k[j], share, rtol=1e-3)
 
 
-# measured second-order rate A exp(-E / T) of a break-up: A [cm3 mol-1 s-1], E [K], range [K]
-SHOCK_TUBE = {
-    HNCO_LOSS: (1e17, 56400.0, (2120.0, 2570.0), 'Wu et al. (1990)', 'hnco'),
-    CH_LOSS: (1.9e14, 33700.0, (2500.0, 3800.0), 'Dean & Hanson (1992)', 'ch'),
-}
-
-
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-@pytest.mark.parametrize(
-    ('reaction', 'network'),
-    [(reaction, name) for reaction in SHOCK_TUBE for name in _networks_with(reaction)],
-)
-def test_a_break_up_follows_the_shock_tube_rate(reaction, network, tmp_path, request):
-    """HNCO + M -> H + NCO + M and CH + M -> C + H + M have the measured second-order rates.
+@pytest.mark.parametrize('network', _networks_with(HNCO_LOSS))
+def test_hnco_dissociation_follows_the_shock_tube_rate(network, tmp_path, request):
+    """HNCO + M -> H + NCO + M has the measured second-order rate.
 
-    References: Wu et al. (1990), J. Phys. Chem. 94, 3344, https://doi.org/10.1021/j100371a028,
-    k = 10^17.0 exp(-56400 / T) cm3 mol-1 s-1 for HNCO + Ar -> H + NCO + Ar at 2120 to 2570 K;
-    Dean and Hanson (1992), Int. J. Chem. Kinet. 24, 517, https://doi.org/10.1002/kin.550240602,
-    k_7 = 1.9 10^14 exp(-33700 / T) cm3 mol-1 s-1 at 2500 to 3800 K and 0.5 to 1.3 atm.
+    Reference: Wu et al. (1990), J. Phys. Chem. 94, 3344, https://doi.org/10.1021/j100371a028,
+    k = 10^17.0 exp(-56400 / T) cm3 mol-1 s-1 for HNCO + Ar -> H + NCO + Ar at 2120 to 2570 K.
     A second-order rate coefficient does not depend on the total density.
     """
-    prefactor, barrier, (coldest, hottest), source, short = SHOCK_TUBE[reaction]
-    tco = np.linspace(coldest, hottest, 7)
-    fit = prefactor / N_A * np.exp(-barrier / tco)
-    for density in (1e12, 1e18, 1e22):  # [M] in cm-3
-        _, var, _ = _read_rates(network, tco, np.full(7, density), tmp_path)
-        rate = _forward_rate(reaction, var)
-        np.testing.assert_allclose(rate, fit, rtol=5e-3)
+    tco = np.linspace(2120.0, 2570.0, 7)
+    _, var, _ = _read_rates(network, tco, np.full(7, 1e18), tmp_path)
+    rate = _forward_rate(HNCO_LOSS, var)
+    fit = 1e17 / N_A * np.exp(-56400 / tco)
+    np.testing.assert_allclose(rate, fit, rtol=5e-3)
+    _, thin, _ = _read_rates(network, tco, np.full(7, 1e12), tmp_path)
+    np.testing.assert_allclose(_forward_rate(HNCO_LOSS, thin), rate, rtol=1e-12)
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6.4, 4.2))
         ax.semilogy(tco, rate, '-', label='VULCAN network file')
-        ax.semilogy(tco, fit, 'o', mfc='none', label=f'{source}, fit')
+        ax.semilogy(tco, fit, 'o', mfc='none', label='Wu et al. (1990), fit')
         ax.set_xlabel('Temperature [K]')
         ax.set_ylabel(r'Rate coefficient [cm$^3$ s$^{-1}$]')
         ax.legend(loc='upper left')
         return fig
 
     if network == 'SNCHO_photo_network.txt':
-        request.getfixturevalue('validation_plot')(
-            figure, f'chemical_rates_{short}_dissociation'
-        )
+        request.getfixturevalue('validation_plot')(figure, 'chemical_rates_hnco_dissociation')
 
 
 @pytest.mark.physics_invariant

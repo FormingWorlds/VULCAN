@@ -25,7 +25,7 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 
 Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the default of PROTEUS. `SNCHO_photo_network.txt` is the older file, for repeats of earlier runs.
 
-The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. The copy here differs in 2 reactions, see [N + CS](#the-rate-of-n-cs-is-an-estimate) and [CH + M](#reactions-without-a-high-density-limit). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
+The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. The copy here differs in 1 reaction, see [N + CS](#the-rate-of-n-cs-is-an-estimate). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
 
 The 2025 file adds 26 reactions, among them the chemistry of thioformaldehyde (H$_2$CS), and it treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). 6 reactions stand only in the older file (M is a collision partner, any other molecule of the gas):
 
@@ -113,16 +113,6 @@ headers `# 3-body`, `# 3-body reactions without high-pressure rates`, `# special
 $a, n, E$ (and $a_\infty, n_\infty, E_\infty$ for three-body reactions) and builds a callable
 `k_fun[i]`. The three-body rate is assembled as
 `k = k0 / (1 + k0·M / k_inf)` with $M$ the third-body number density ($M = p/k_B T$).
-
-### Reactions without a high-density limit
-
-Which reactions with a collision partner have no upper limit to their rate? A small molecule or radical that breaks into 2 parts, such as CH + M → C + H + M. It has only 1 vibration, so it breaks at once when a collision gives it enough energy. Its rate grows with $M$ at every density. In the network file such a reaction either has `inf` in the column of $a_\infty$, as CH + M has, or it stands below the header `# 3-body reactions without high-pressure rates`. The rate of CH + M is a measurement of Dean & Hanson (1992)[^cite-dean1992].
-
-**Known limit.** The high-pressure columns of N$_2$H$_2$ + M → N$_2$H + H + M hold a fit for N$_2$ at 10 atm (Dean & Bozzelli (2000)[^cite-dean2000], Table 2.19(d)), which is no limit at high density. The source gives none.
-
-**Where this is checked.** [CH breaks up at the measured rate at every density](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate-at-every-density).
-
-### Reactions with their own formula
 
 A few reactions use **hard-coded special forms**: the methanol-forming reaction
 `OH + CH3 + M -> CH3OH + M` uses the Jasper et al. (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. For the reaction `CH3OH + H -> CH3 + H2O` the rate coefficient by Moses et al. (2011)[^cite-moses2011] is used. 
@@ -215,8 +205,6 @@ care is needed to keep important trace intermediates in the subset.
 [^cite-benson1975]: S. W. Benson, D. M. Golden, R. W. Lawrence, R. Shaw, R. W. Woolfolk, *[Estimating the Kinetics of Combustion Including Reactions Involving Oxides of Nitrogen and Sulfur](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=20006BK5.TXT)*, EPA-600/2-75-019, U.S. Environmental Protection Agency, 1975.
 [^cite-ruscic2024]: B. Ruscic, D. H. Bross, *[Active Thermochemical Tables](https://doi.org/10.17038/CSE/2440256)*, version 1.202, Argonne National Laboratory, 2024.
 [^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
-[^cite-dean1992]: A. J. Dean, R. K. Hanson, *[CH and C-atom time histories in dilute hydrocarbon pyrolysis: Measurements and kinetics calculations](https://doi.org/10.1002/kin.550240602)*, International Journal of Chemical Kinetics, 24, 517-532, 1992.
-[^cite-dean2000]: A. M. Dean, J. W. Bozzelli, *[Combustion Chemistry of Nitrogen](https://doi.org/10.1007/978-1-4612-1310-9_2)*, in Gas-Phase Combustion Chemistry, W. C. Gardiner (ed.), Springer, 125-341, 2000.
 [^cite-jasper2007]: A. W. Jasper, S. J. Klippenstein, L. B. Harding, B. Ruscic, *[Kinetics of the Reaction of Methyl Radical with Hydroxyl Radical and Methanol Decomposition](https://doi.org/10.1021/jp067585p)*, The Journal of Physical Chemistry A, 111, 3932-3950, 2007. [SciX](https://scixplorer.org/abs/2007JPCA..111.3932J/abstract).
 [^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
 [^cite-frenklach2002]: M. Frenklach, *[Reaction mechanism of soot formation in flames](https://doi.org/10.1039/b110045a)*, Physical Chemistry Chemical Physics, 4, 2028-2037, 2002. [SciX](https://scixplorer.org/abs/2002PCCP....4.2028F/abstract).
