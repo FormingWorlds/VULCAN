@@ -5400,10 +5400,6 @@ class Ros2(ODESolver):
         # TEST condensation 2022
         if self.cfg.use_condense:
             delta[:, self.non_gas_sp_index] = 0
-            # until the hold starts, condensation resets a saturated layer after the step
-            if not para.fix_species_start:
-                for sp in self.cfg.condense_sp:
-                    delta[at_saturation(self.cfg, atm, sp, sol), species.index(sp)] = 0
 
             if para.fix_species_start:
                 for sp in self.cfg.fix_species:
