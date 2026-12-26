@@ -1298,6 +1298,20 @@ def test_a_fixed_bottom_ratio_counts_the_new_electrons(mixed_state, monkeypatch)
     assert np.isfinite(p.delta) and p.delta < 0.1  # the electrons are no error of the step
 
 
+def test_the_step_leaves_the_electrons_to_the_charge_balance(mixed_state, monkeypatch):
+    """The equations of the electrons say that nothing changes, whatever moves the gas."""
+    cfg, var, atm, para = mixed_state
+    electrons = np.arange(spec_list.index('He'), NZ * ni, ni)  # helium stands for them
+    cfg.use_ion, atm.fix_e_indx, var.charge_list = True, electrons, []
+    names = ['e' if sp == 'He' else sp for sp in spec_list]
+    monkeypatch.setattr(op, 'species', names)
+    matrix, rate = _matrix_and_rate(cfg, var, atm, para, monkeypatch)
+    assert np.all(rate[electrons] == 0)
+    c0 = 1 / ((1 + 0.5**0.5) * 1e3)
+    np.testing.assert_allclose(matrix[electrons], c0 * np.eye(NZ * ni)[electrons], rtol=1e-12)
+    assert np.abs(rate).max() > 0
+
+
 def test_mixing_ratios_are_fractions_of_the_gas_without_the_condensate(mixed_state):
     """With `non_gas_sp`, the ratios of the gases of a layer add up to 1 and exclude the cloud."""
     cfg, var, atm, para = mixed_state
