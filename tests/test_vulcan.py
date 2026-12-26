@@ -6,12 +6,14 @@ import copy
 import math
 
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
 
-from vulcan import Config, run_vulcan
-from vulcan.climate import ClimateUpdate
-from vulcan.vulcan import check_climate_config, check_condensation_config
+pytest.importorskip('hypothesis')
+from hypothesis import given  # noqa: E402
+from hypothesis import strategies as st  # noqa: E402
+
+from vulcan import Config, run_vulcan  # noqa: E402
+from vulcan.climate import ClimateUpdate  # noqa: E402
+from vulcan.vulcan import check_climate_config, check_condensation_config  # noqa: E402
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 

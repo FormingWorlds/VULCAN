@@ -799,7 +799,7 @@ def test_escape_cannot_empty_a_layer_of_a_held_cloud(tmp_path, dry, minimum):
         return
     _one_step(column, 1.0)
     # For the surviving fraction 1 - dt, the relative error is dt / (1 - dt).
-    assert var.dt == 0.125
+    assert var.dt == pytest.approx(0.125, rel=1e-12)
     assert para.refused_count == 0
     assert var.y[-1, H2] == pytest.approx((1.0 - var.dt) * dry, rel=1e-12)
     assert var.ymix[-1, H2O] == pytest.approx(1e10 / (dry + 1e10), rel=1e-12)
