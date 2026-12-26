@@ -206,14 +206,15 @@ def map_composition(
     Raises
     ------
     ValueError
-        If a profile of `current` has no mixing ratio >= 0 for each level of `p_tgt`, a shared
-        gas has no finite mixing ratio in VULCAN, the gases that VULCAN lacks sum to more than
-        1 + `SUM_ERROR` on a level, or they sum to less than 1 - `SUM_ERROR` where VULCAN has
-        none of the shared gases.
+        If a gas has no finite mixing ratio >= 0 on each level of its model, the sum of the
+        shared gases is not finite, the gases that VULCAN lacks sum to more than 1 + `SUM_ERROR`
+        on a level, or they sum to less than 1 - `SUM_ERROR` where VULCAN has none of the
+        shared gases.
 
     Notes
     -----
-    Where the lacking gases alone fill a level within `SUM_ERROR`, they are divided by their sum.
+    The lacking gases are divided by their sum where it is above 1, and where they fill a level
+    within `SUM_ERROR` and VULCAN has none of the shared gases.
     """
     p_src = np.asarray(p_src, dtype=float)
     p_tgt = np.asarray(p_tgt, dtype=float)
@@ -221,18 +222,22 @@ def map_composition(
     lacking, shared = {}, {}
     for gas, prof in current.items():
         if gas in species:
-            share = ymix[:, species.index(gas)]
-            _refuse(~np.isfinite(share), p_src, f'{gas} has no finite mixing ratio in VULCAN')
-            shared[gas] = interp_logp(p_src, np.maximum(share, 0.0), p_tgt)
+            p, share, model = p_src, ymix[:, species.index(gas)], 'VULCAN'
         else:
-            lacking[gas] = share = np.asarray(prof, dtype=float)
-            if share.shape != p_tgt.shape:
-                raise ValueError(f'{gas} has the shape {share.shape} for {p_tgt.size} levels')
-            _refuse(~(share >= 0), p_tgt, f'{gas} has no mixing ratio >= 0')
+            p, share, model = p_tgt, np.asarray(prof, dtype=float), 'the climate model'
+        if share.shape != p.shape:
+            raise ValueError(f'{gas} has the shape {share.shape} for {p.size} levels')
+        valid = (share >= 0) & (share < np.inf)
+        _refuse(~valid, p, f'{gas} has no finite mixing ratio >= 0 in {model}')
+        if gas in species:
+            shared[gas] = interp_logp(p_src, share, p_tgt)
+        else:
+            lacking[gas] = share
     kept, total = (sum(part.values(), np.zeros(p_tgt.size)) for part in (lacking, shared))
-    excess = (kept > 1 + SUM_ERROR) & (kept == kept.max())
-    _refuse(excess, p_tgt, f'The gases VULCAN lacks sum to {kept.max():.10g}')
-    empty = total == 0
+    _refuse(~np.isfinite(total), p_tgt, 'The gases of VULCAN have no finite sum')
+    if (highest := kept.max()) > 1 + SUM_ERROR:
+        _refuse(kept == highest, p_tgt, f'The gases VULCAN lacks sum to {highest:.10g}')
+    empty = total < np.finfo(float).tiny
     _refuse(empty & (kept < 1 - SUM_ERROR), p_tgt, 'VULCAN has no gas of the climate model')
     lacking_sum = np.where(empty, kept, np.maximum(kept, 1.0))
     rest, shared_sum = np.maximum(1.0 - kept, 0.0), np.where(empty, 1.0, total)
