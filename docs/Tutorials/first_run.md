@@ -43,6 +43,26 @@ diagnostic plots under `output/plot/` and a copy of the configuration `vulcan_cf
 run log goes to the terminal; with `clean_output = True` (the default) the wipe of `output/`
 deletes the log file that the run opened before it.
 
+### Check the run
+
+Before you use a result, look at how the run ended:
+
+```python
+import netCDF4
+
+with netCDF4.Dataset('output/example.nc') as ds:
+    print(ds.termination, 'after', ds.steps, 'steps')
+    print('solves repeated:', ds.linear_solve_repeats, 'steps refused:', ds.steps_refused_by_solve)
+    for atom, loss in zip(ds['atom'][:], ds['atom_loss'][:]):
+        print(f'{atom}: {loss:.0e}')
+```
+
+The default run converges to its steady state after about 400 steps, with no repeated solve and no
+refused step. `atom_loss` is the fraction of the atoms of each element that all steps together
+lost or made: at most about $10^{-10}$ here. A result with more than $10^{-4}$, or a run that ended at a
+limit, needs a closer look, see
+[when to distrust a result](../Explanations/time_steps.md#when-to-distrust-a-result).
+
 !!! note "The default model is a hot Jupiter, not Earth"
     The defaults in `config.py` describe HD 189733b: the T–P and $K_{zz}$ profile come from
     `atm/atm_HD189_Kzz.txt`, the stellar spectrum from `sflux-HD189_Moses11.txt`, with

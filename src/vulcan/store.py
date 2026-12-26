@@ -55,9 +55,8 @@ class Variables(object):
         Integration time [s].
     dt : float
         Current time step [s]; starts at `Config.dttry`.
-    dy, dy_prev, dydt : float
-        Largest relative change of y over the last step and the step before
-        [dimensionless], and `dy / dt` [s-1].
+    dy, dydt : float
+        Largest relative change of y over the last step [dimensionless], and `dy / dt` [s-1].
     longdy, longdydt : float
         Largest relative change of the mixing ratios over the convergence window
         [dimensionless], and that change per second [s-1] (eqs. 10 and 11 of Tsai et al.
@@ -72,9 +71,13 @@ class Variables(object):
     atom_ini, atom_sum : dict
         Per element, the number of atoms summed over all species and layers, initially and
         now [cm-3, summed over layers; not a column density].
+    column_atoms : np.ndarray
+        Atoms of each element of `Config.atom_list` in the column after the last step, if the
+        step were exact [cm-2].
     atom_loss, atom_loss_prev : dict
-        Relative change `(atom_sum - atom_ini) / atom_ini` per element, now and at the
-        previous step [dimensionless].
+        Fraction of the atoms of each element in the column that the steps lost or made so far,
+        now and at the previous step [dimensionless]; positive when atoms were made. Fluxes at
+        the ends of the column and the reset of the density of a layer do not count.
     atom_conden : dict
         Per element; set to 0 by `build_atm.InitialAbun.ele_sum` and not updated elsewhere.
     Rf : dict
@@ -141,11 +144,11 @@ class Variables(object):
         )  # current number density in the shape of (number of vertical levels, number of species)
         self.y_prev = np.zeros((nz, ni))  # number density at the previous step
         self.ymix = np.zeros((nz, ni))  # current mixing ratios
+        self.ymix_prev = np.zeros((nz, ni))  # mixing ratios at the previous step
         self.y_ini = np.zeros((nz, ni))  # the initial number density
         self.t = 0  # integration time
         self.dt = vulcan_cfg.dttry  # time step
         self.dy = 1.0  # the max change of y from the previous step to current step
-        self.dy_prev = 1.0  # the max change of y from i-2 step to i-1 step
         self.dydt = 1.0  # the max change of dy/dt
         self.longdy = 1.0  # the max change of y over a period of time
         # for checking the steady state (dn in (10) in Tsai et al 2017)
@@ -164,6 +167,7 @@ class Variables(object):
 
         self.atom_ini = {}
         self.atom_sum = {}
+        self.column_atoms = np.zeros(len(vulcan_cfg.atom_list))
         self.atom_loss = {}
         self.atom_loss_prev = {}
         self.atom_conden = {}
@@ -436,13 +440,17 @@ class Parameters(object):
         Number of steps taken.
     delta : float
         Relative truncation error of the last step [dimensionless]; a step with
-        `delta > Config.rtol` is rejected.
+        `delta > Config.rtol` is rejected. Inf when the linear system had no accurate solution.
     nega_count : int
         Steps rejected because of negative number densities.
     loss_count : int
         Steps rejected because the element conservation changed too much.
     delta_count : int
         Steps rejected because of the truncation error.
+    refused_count : int
+        Steps rejected because the linear system had no accurate solution.
+    repeat_count : int
+        Linear solves repeated with row exchange, see `linear_solve.LinearSolve`.
     small_y : float
         Running sum of the small positive number densities clipped to 0 [cm-3].
     nega_y : float
@@ -493,6 +501,8 @@ class Parameters(object):
         self.nega_count = 0
         self.loss_count = 0
         self.delta_count = 0
+        self.refused_count = 0
+        self.repeat_count = 0
         self.end_case = 0
         self.climate_count = 0  # step count at the latest climate update that changed T
         self.climate_iter = 0  # climate updates made at a chemical steady state

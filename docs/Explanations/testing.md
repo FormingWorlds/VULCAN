@@ -17,7 +17,7 @@ VULCAN registers six pytest markers under `[tool.pytest.ini_options]` in `pyproj
 - `unit` (time limit 30 s per test): fast, isolated checks, such as the transport terms on a small grid and the output of the logger.
 - `smoke` (60 s): the real FastChem executable and one real step of the solver on 10 layers, for each transport option (`test_op_smoke.py`), and a whole run of one step (`test_vulcan_smoke.py`).
 - `integration` (300 s): whole model runs: on a coarse grid, to the steady state or to a step limit (`test_integration_quick.py`), and with the default configuration, where the test checks the output files and not the convergence (`test_integration.py`); also the comparison of processes with different hash seeds (`test_hash_seed.py`).
-- `slow` (3600 s): the set-up of a real AGNI atmosphere (`test_agni_run.py`), which compiles AGNI on its first call to Julia.
+- `slow` (3600 s): 11 runs of whole columns until their steady state (`test_column_runs.py`), and the set-up of a real AGNI atmosphere (`test_agni_run.py`), which compiles AGNI on its first call to Julia. `VULCAN_TEST_JOBS=4` runs 4 columns at the same time; with `VULCAN_COLUMN_RUNS=<folder>` the output files stay in that folder, and the next call of pytest reads them instead of running the columns again.
 - `physics_invariant`: a test that asserts a physical invariant (conservation, positivity, boundedness, monotonicity, symmetry).
 - `reference_pinned`: a test that pins behaviour against a published benchmark, an analytical limit or an independent implementation, with the source in its docstring; the [Validation](../Validation/index.md) tab lists these cases.
 
@@ -43,7 +43,7 @@ The test of the default configuration (`integration`) deletes and writes `output
 
 ## When the tests run
 
-Each pull request to `main` that is no draft runs the unit and smoke tiers on Python 3.11, 3.12 and 3.13 (`tests.yaml`), with a limit of 10 minutes, and on Python 3.11 also the integration tests without the run of the default configuration. The nightly workflow (`nightly.yml`) runs the unit, smoke and integration tiers on Python 3.11 and 3.13, and the slow tier on Python 3.13 in a job that first builds SOCRATES and AGNI at the commits that PROTEUS uses. That job fails when the test of the real AGNI does not pass, also when it is skipped. Both workflows use Linux only.
+Each pull request to `main` that is no draft runs the unit and smoke tiers on Python 3.11, 3.12 and 3.13 (`tests.yaml`), with a limit of 10 minutes, and on Python 3.11 also the integration tests without the run of the default configuration. The nightly workflow (`nightly.yml`) runs the unit, smoke and integration tiers on Python 3.11 and 3.13, and the slow tier on Python 3.13 in 2 jobs. The first one runs the columns. The second one builds SOCRATES and AGNI at the commits that PROTEUS uses, and it fails when the test of the real AGNI does not pass, also when it is skipped. Both workflows use Linux only.
 
 ## Coverage
 

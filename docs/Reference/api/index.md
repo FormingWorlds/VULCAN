@@ -52,6 +52,7 @@ src/vulcan
 | Module | Key classes | Reference |
 |---|---|---|
 | `op` | `ReadRate`, `Integration`, `ODESolver`, `Ros2`, `Output` | [API](op.md) |
+| `linear_solve` | `LinearSolve` | [API](linear_solve.md) |
 | `water_hold` | `WaterHold`, `cloud_layers`, `check_hold_config` | [API](water_hold.md) |
 | `climate` | `ClimateUpdate`, `regrid_temperature`, `regrid_kzz`, `map_composition` | [API](climate.md) |
 | `agni` | `AgniClimate` (optional, used when `agni_call_frq > 0` and no hook is given) | [API](agni.md) |

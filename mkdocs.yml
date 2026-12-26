@@ -22,6 +22,7 @@ nav:
       - Model overview:
         - Overview: Explanations/model_overview.md
         - Basic equations: Explanations/basic_equations.md
+        - Time steps and the linear solve: Explanations/time_steps.md
         - Boundary conditions: Explanations/boundary_conditions.md
         - Chemical networks: Explanations/chemical_networks.md
         - Photochemistry: Explanations/photochemistry.md
@@ -41,6 +42,8 @@ nav:
       - H2S saturation pressure: Validation/saturation.md
       - Falling particles and escaping gas: Validation/settling_and_escape.md
       - Held water in a cloud: Validation/held_water.md
+      - Rare gases and long runs: Validation/rare_gases.md
+      - HD 189733 b: Validation/hd189733b.md
 
   - Reference:
       - Publications: Reference/bibliography.md
@@ -51,6 +54,7 @@ nav:
           - API overview: Reference/api/index.md
           - vulcan.vulcan: Reference/api/vulcan.md
           - vulcan.op: Reference/api/op.md
+          - vulcan.linear_solve: Reference/api/linear_solve.md
           - vulcan.make_chem_funs: Reference/api/make_chem_funs.md
           - vulcan.build_atm: Reference/api/build_atm.md
           - vulcan.agni: Reference/api/agni.md

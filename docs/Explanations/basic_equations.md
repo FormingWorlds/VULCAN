@@ -109,8 +109,9 @@ $$\mathrm{LHS} = \frac{1}{\gamma\,\Delta t}\,I - J \tag{6}$$
 so it is factored only once per step. The chemical part of $J$ is **analytic** (generated
 symbolically by [`make_chem_funs.make_jac`/`make_neg_jac`](../Reference/api/make_chem_funs.md#vulcan.make_chem_funs.make_jac)
 into `chem_funs.symjac`/`neg_symjac`); the transport part is added in the `lhs_jac_*` methods.
-The combined block-tridiagonal matrix is stored in banded form (`store_bandM`) and solved with
-`scipy.linalg.solve_banded`.
+The combined block-tridiagonal matrix is solved with the diagonal as pivots, and each solution is
+checked in [`linear_solve.LinearSolve`](../Reference/api/linear_solve.md), see
+[time steps and the linear solve](time_steps.md).
 
 ## Step-size control and convergence
  
@@ -123,7 +124,8 @@ $$\Delta t_{\text{k}+1} = \Delta t_{\text{k}} \cdot \mathrm{clamp}\!\left(0.9\,(
 where `rtol` is the desired relative tolerance and 0.9 is a safety factor. The step-change
 factor is bounded to $[r_{\min}, r_{\max}] = [0.5,\ 2]$ (the config parameters `dt_var_min`
 and `dt_var_max`) and the step itself to $[10^{-8},\ 10^{18}]$ s (`dt_min`, `dt_max`). A step
-with $\mathcal{E} > \mathrm{rtol}$ is rejected and retried with a smaller stepsize.
+with $\mathcal{E} > \mathrm{rtol}$ is rejected and retried with a smaller stepsize. The atoms of each
+element are a second limit on the step, see [time steps and the linear solve](time_steps.md).
  
 Steady state is declared in [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration.conv)
 from the long-term relative variation, following the criteria of Tsai et al. (2017)[^cite-tsai2017],
