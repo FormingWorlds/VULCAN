@@ -6,12 +6,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
 
-from vulcan import mass_flow as module
-from vulcan.mass_flow import mass_flow
-from vulcan.water_hold import WaterHold, layer_heights
+pytest.importorskip('hypothesis')
+from hypothesis import given, settings  # noqa: E402
+from hypothesis import strategies as st  # noqa: E402
+
+from vulcan import mass_flow as module  # noqa: E402
+from vulcan.mass_flow import mass_flow  # noqa: E402
+from vulcan.water_hold import WaterHold, layer_heights  # noqa: E402
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -175,7 +177,7 @@ def test_a_flow_of_any_strength_takes_gas_only_from_layers_that_have_it(directio
     np.testing.assert_allclose(share[0] - share[1], flow, atol=1e-9 * limit)
     if 0 < strength < 1:
         np.testing.assert_allclose(share[0], -share[1], rtol=1e-9)
-    if strength == 1e3:  # nearly all of it from upstream
+    if strength > 100:  # nearly all of it from upstream
         upstream = share[0] if direction > 0 else -share[1]
         np.testing.assert_allclose(upstream, flow, rtol=0.2)
 
