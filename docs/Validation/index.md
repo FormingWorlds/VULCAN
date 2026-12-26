@@ -36,7 +36,7 @@ These tests compare no physical result with an outside reference, so they are no
 
 - `tests/test_op.py::test_thomas_vec_matches_dense_solve`: the Thomas algorithm for a tridiagonal system with several right-hand sides.
 - `tests/test_op.py::test_band_solve_matches_dense_solve`: the band LU factorisation of the Ros2 solver, with chemistry off.
-- `tests/test_climate.py::test_climate_updates_do_not_use_up_a_gas_that_vulcan_lacks`: argon in the climate model, with a volume mixing ratio of 0.1, 0.5 or 0.9, is the same within a relative `1e-12` after 10 climate updates with a network that has no argon ([rule](../Explanations/proteus_coupling.md#gases-that-vulcan-lacks)).
+- `tests/test_climate.py::test_climate_updates_do_not_use_up_a_gas_that_vulcan_lacks`: argon in the climate model, with a volume mixing ratio of 0.1, 0.5 or 0.9, and a network that has no argon. After 10 climate updates the ratio is the same to `rtol=1e-12` ([rule](../Explanations/proteus_coupling.md#gases-that-vulcan-lacks)).
 
 ## Plots written by the tests
 

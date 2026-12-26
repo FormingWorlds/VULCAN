@@ -242,14 +242,21 @@ What happens to a gas of the climate model that is not in the chemical network, 
 $$x_i^{\rm climate} = \Big(1 - \sum_{j\,\rm lacking} x_j\Big)\,
 \frac{x_i}{\sum_{k\,\rm shared} x_k}$$
 
-Here $x_i^{\rm climate}$ is the new volume mixing ratio of a shared gas in the climate model, $x_j$ is the one of a gas that VULCAN lacks, and $x_i$ and $x_k$ are the mixing ratios of the shared gases in VULCAN. For example, a layer has 0.1 argon, and VULCAN gives 0.7 H$_2$O and 0.3 H$_2$. After the update the climate model has 0.1 argon, 0.63 H$_2$O and 0.27 H$_2$. A second update with the same chemistry changes nothing.
+Here $x_i^{\rm climate}$ is the new volume mixing ratio of a shared gas in the climate model. $x_j$ is the mixing ratio of a gas that VULCAN lacks. $x_i$ and $x_k$ are the mixing ratios of the shared gases in VULCAN.
+
+For example, a layer has 0.1 argon, and VULCAN gives 0.7 H$_2$O and 0.3 H$_2$. After the update the climate model has 0.1 argon, 0.63 H$_2$O and 0.27 H$_2$. A second update with the same chemistry changes nothing.
 
 AGNI treats a gas at saturation in the same way (`normalise_vmrs!`): it keeps its mixing ratio, and the other gases fill the rest. VULCAN itself does not know about the lacking gases, so its own mixing ratios sum to 1 without them.
 
-[`vulcan.climate.map_composition`](../Reference/api/climate.md) applies the rule. The new mixing ratios sum to 1 in each layer. The run stops, with the pressure of the layer in the message, where:
+[`vulcan.climate.map_composition`](../Reference/api/climate.md) applies the rule. The new mixing ratios sum to 1 in each layer. A sum of the lacking gases may miss 1 by 10$^{-6}$, because input is rounded:
 
-- the lacking gases sum to more than 1 (by more than 10$^{-6}$, which allows for rounded input);
-- the lacking gases do not fill the layer, and VULCAN has none of the shared gases;
-- a mixing ratio is not a finite number, or one of a lacking gas is negative.
+- between 1 and 1 + 10$^{-6}$, they are divided by their sum, and the shared gases get 0;
+- between 1 - 10$^{-6}$ and 1 in a layer where VULCAN has none of the shared gases, they are divided by their sum.
+
+The run stops, with the pressure of the layer in the message, where:
+
+- the lacking gases sum to more than 1 + 10$^{-6}$;
+- they sum to less than 1 - 10$^{-6}$, and VULCAN has none of the shared gases;
+- a mixing ratio is negative or not a finite number.
 
 **Where this is checked.** [Numerical checks](../Validation/index.md#numerical-checks) names the test: argon keeps its mixing ratio over 10 updates.
