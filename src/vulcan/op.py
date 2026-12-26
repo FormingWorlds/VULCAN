@@ -2165,7 +2165,7 @@ def held_clouds(cfg, var, atm):
     return cloud_layers(cfg.hold_water_clouds, atm.pco, x)
 
 
-# Share of the saturation density from which condensation sets a gas back to its limit
+# Share of the saturation density from which a layer belongs to the cloud of a gas
 AT_SATURATION = 0.99
 
 
@@ -5413,9 +5413,10 @@ class Ros2(ODESolver):
                         pfix_indx = atm.conden_min_lev[sp]
                         sol[:pfix_indx, species.index(sp)] = var.fix_y[sp].copy()[:pfix_indx]
                         delta[:pfix_indx, species.index(sp)] = 0
-            else:  # condensation gives a saturated layer its limit after the step
+            else:  # condensation brings a saturated layer back to its limit after the step
                 for sp in self.cfg.condense_sp:
-                    delta[at_saturation(self.cfg, atm, sp, sol), species.index(sp)] = 0
+                    cloud = [at_saturation(self.cfg, atm, sp, n) for n in (y, sol)]
+                    delta[np.logical_or(*cloud), species.index(sp)] = 0
 
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
             max_indx = np.nanargmax(delta / sol, axis=1)
