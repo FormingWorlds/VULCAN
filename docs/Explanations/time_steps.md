@@ -36,6 +36,8 @@ With a [held cloud](held_water.md), the equation of the layer below the cloud ha
 
 The output file counts the last 2 cases as `linear_solve_repeats` and `steps_refused_by_solve`. Both are 0 in all columns of the [validation page](../Validation/rare_gases.md).
 
+A held cloud adds a small matrix to the solve for the water payment. VULCAN refuses the solution if the estimated relative error from forming that matrix exceeds $10^{-6}$, even if the residual is small.
+
 ## How the atoms are counted
 
 Chemistry moves atoms between gases and mixing moves gases between layers, but the number of atoms of an element in a closed column stays the same. VULCAN uses this as a test of each step. It counts the atoms of element a above 1 cm$^2$ of the surface:
@@ -54,9 +56,13 @@ The limit is `loss_eps`, 10$^{-6}$ of the atoms per step. It also sets the lengt
 
 ## What happens to a step
 
+Before it builds the network, VULCAN checks that both `rtol` and `loss_eps` are finite positive numbers.
+
 After each step VULCAN sets negative densities to 0, except those of the electrons below. Then it repeats the step with half the time step if one of these is true:
 
 - **The linear solve** was refused.
+- **A held cloud** has a layer at a mixing interface without a finite positive dry gas density at the second stage.
+- **A layer** has no gas, or a density, a gas total or a mixing ratio is not finite.
 - **The error of the time step** is above `rtol`.
 - **The atoms** of an element changed by `loss_eps` or more. This includes the atoms that appear when a negative density becomes 0.
 - **The layer below a held cloud** (`hold_water_clouds`) has less water than it must pay, see [the budget](held_water.md#the-budget).
@@ -64,7 +70,7 @@ After each step VULCAN sets negative densities to 0, except those of the electro
 
 The repeated step starts again from the densities and mixing ratios before it.
 
-A step of the length `dt_min` cannot become shorter. VULCAN then keeps the step if only its error is above `rtol`, and writes a warning. If the solve was refused, if atoms were lost, if a density is still negative or if the layer below a held cloud lacks water, the run stops with a message, because the result would be wrong. A density can only stay negative in a layer where the sum of the gas densities is negative.
+At `dt_min` VULCAN keeps the step with a warning only if the sole failure is a finite truncation error above `rtol`. In all other cases it stops.
 
 ## Light and layer heights
 

@@ -2203,6 +2203,7 @@ class ODESolver(object):
         # atoms of each element of `atom_list` in each species
         rows = compo[[compo_row.index(sp) for sp in species]]
         self.atoms = np.column_stack([rows[a] for a in self.cfg.atom_list]).astype(float)
+        self._composition = rows
         self.water_hold = None  # set by hold_water
 
     def hold_water(self, clouds, var, atm):
@@ -2220,8 +2221,8 @@ class ODESolver(object):
         """
         if clouds:
             water = species.index('H2O')
-            atoms = [[compo[compo_row.index(sp)][el] for el in ('H', 'O')] for sp in species]
-            atoms = np.array(atoms, dtype=float)
+            rows = self._composition
+            atoms = np.column_stack((rows['H'], rows['O'])).astype(float)
             self.water_hold = WaterHold(clouds, var, atm, water, atoms, self.cfg.use_moldiff)
 
     @staticmethod
@@ -4384,6 +4385,12 @@ class ODESolver(object):
 
         return dfdy
 
+    def _ratios(self, y, atm):
+        """Return ratios to gas density, including non-finite trials for the acceptance test."""
+        gas = y[:, atm.gas_indx] if self.cfg.non_gas_sp else y
+        with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
+            return y / np.vstack(np.sum(gas, axis=1))
+
     def clip(self, var, para, atm, pos_cut=0, nega_cut=-1):
         """
         Set small and slightly negative densities to zero and update the element totals.
@@ -4424,13 +4431,7 @@ class ODESolver(object):
 
         var = self.loss(var, atm, para)
 
-        # store y and ymix
-        # TEST condensation excluding non-gaseous species
-        if self.cfg.non_gas_sp:
-            var.y, var.ymix = y, var.y / np.vstack(np.sum(var.y[:, atm.gas_indx], axis=1))
-        else:
-            var.y, var.ymix = y, y / np.vstack(np.sum(y, axis=1))
-        # TEST condensation excluding non-gaseous species
+        var.y, var.ymix = y, self._ratios(y, atm)
 
         return var, para
 
@@ -4485,12 +4486,25 @@ class ODESolver(object):
         loss = np.fromiter(var.atom_loss.values(), float)
         return np.amax(np.abs(loss - np.fromiter(var.atom_loss_prev.values(), float)))
 
-    def step_ok(self, var, para, loss_eps=1e-1, rtol=0.6):
+    @staticmethod
+    def _valid_state(var, para, gas_indx):
+        """Check the linear solve, the densities [cm-3] and the ratios to the gas density."""
+        with np.errstate(over='ignore', invalid='ignore'):
+            gas = var.y[:, gas_indx].sum(axis=1)
+        return (
+            not para.solve_refused
+            and np.isfinite(para.delta)
+            and np.all(np.isfinite(var.y) & (var.y >= 0))
+            and np.all(np.isfinite(var.ymix))
+            and np.all(np.isfinite(gas) & (gas > 0))
+        )
+
+    def step_ok(self, var, para, loss_eps=1e-1, rtol=0.6, gas_indx=slice(None)):
         """
         Check whether the last step can be accepted.
 
-        It can if y >= 0, the truncation error is within `rtol`, and the relative element
-        loss changed by less than `loss_eps` over the step.
+        A valid state needs gas in every layer. The truncation error must be within `rtol`
+        and the relative element loss must change by less than `loss_eps` over the step.
 
         Parameters
         ----------
@@ -4502,13 +4516,17 @@ class ODESolver(object):
             Largest allowed change of `atom_loss` per step [dimensionless].
         rtol : float
             Largest allowed relative truncation error [dimensionless].
+        gas_indx : list of int or slice
+            Gas species, excluding particles.
 
         Returns
         -------
         bool
         """
         return bool(
-            np.all(var.y >= 0) and self.step_loss(var) < loss_eps and para.delta <= rtol
+            self._valid_state(var, para, gas_indx)
+            and self.step_loss(var) < loss_eps
+            and para.delta <= rtol
         )
 
     def step_reject(self, var, para, loss_eps=1e-1, rtol=0.6):
@@ -4535,8 +4553,7 @@ class ODESolver(object):
             True if the time step cannot be reduced, otherwise False.
         """
 
-        dry = self.water_hold is not None and self.water_hold.short  # `solver` sets delta = inf
-        if np.isinf(para.delta) and not dry:  # the linear system has no accurate solution
+        if np.isinf(para.delta) and not (self.water_hold and self.water_hold.short):
             para.refused_count += 1
 
         elif not para.delta <= rtol:  # truncation error above the tolerance, NaN, or no water
@@ -4563,7 +4580,7 @@ class ODESolver(object):
         var.dt = max(var.dt, self.cfg.dt_min)
         return False
 
-    def check_smallest_step(self, var, para):
+    def check_smallest_step(self, var, para, gas_indx=slice(None)):
         """
         Warn that a step rejected at the smallest time step is kept, or stop the run.
 
@@ -4574,21 +4591,24 @@ class ODESolver(object):
         var : store.Variables
             Reads `y` [cm-3], `t` and `dt` [s], `atom_loss` and `atom_loss_prev`.
         para : store.Parameters
-            Reads `delta`.
+            Reads `delta` and `solve_refused`.
+        gas_indx : list of int or slice
+            Gas species, excluding particles.
 
         Raises
         ------
         RuntimeError
-            If the linear solve was refused, if a density is negative, or if the step changes
+            If the state or the linear solve is invalid, or if the step changes
             the atoms of an element in the column by `Config.loss_eps` or more.
         """
         lost, lowest = self.step_loss(var), np.min(var.y)
-        if not (np.isfinite(para.delta) and lost < self.cfg.loss_eps and lowest >= 0):
+        if not (self._valid_state(var, para, gas_indx) and lost < self.cfg.loss_eps):
             raise RuntimeError(
                 f'VULCAN stops at t = {var.t:.3e} s: the smallest step, {var.dt:.1e} s, changes '
                 f'the atoms of the column by {lost:.1e} (limit {self.cfg.loss_eps:.1e}) with a '
                 f'truncation error of {para.delta:.1e} (inf: no accurate linear solve) and a '
-                f'smallest density {lowest:.1f} cm-3'
+                f'smallest density {lowest:.1f} cm-3. Each layer needs a positive gas density '
+                'and finite densities and mixing ratios.'
             )
         log.warning(
             'Step of %.1e s at the smallest time step kept with a truncation error of %.1e'
@@ -5276,6 +5296,19 @@ class Ros2(ODESolver):
         k1 = k1_flat.reshape(y.shape)
 
         yk2 = y + k1 / r
+        if hold is not None:
+            dry = yk2[:, atm.gas_indx].sum(axis=1) - yk2[:, hold.water]
+            adjacent = dry[np.r_[hold.interfaces, hold.interfaces + 1]]
+            if not np.all(np.isfinite(adjacent) & (adjacent > 0)):
+                if h <= self.cfg.dt_min:
+                    raise RuntimeError(
+                        'No finite positive dry gas density at the smallest step'
+                    )
+                hold._leak.fill(0.0)
+                hold.short = False
+                para.repeat_count += solve.repeats
+                para.delta = np.nan
+                return var, para
         df = chemdf(yk2, M, k).flatten() + diffdf(yk2, atm).flatten()
         if hold is not None:
             df = hold.tendency(yk2, atm, df)
@@ -5366,13 +5399,14 @@ class Ros2(ODESolver):
             )
 
         # `step_reject` counts an infinite error as a refused solve and shortens the step
+        para.solve_refused = solve.refused
         delta = np.inf if solve.refused else np.max(delta[sol > 0] / sol[sol > 0], initial=0.0)
-        if hold is not None and solve.refused:
-            hold.short = False  # the densities of a refused solve mean nothing
-        elif hold is not None:
-            hold.check_payment(sol, y, atm, accurate=delta <= self.cfg.rtol)
-            if hold.short:
-                delta = np.inf  # repeat the step
+        if hold is not None:
+            hold.short = False
+            if not solve.refused:
+                hold.check_payment(sol, y, atm, accurate=delta <= self.cfg.rtol)
+                if hold.short:
+                    delta = np.inf
 
         var.y = sol
 
@@ -5386,13 +5420,7 @@ class Ros2(ODESolver):
                     compo[compo_row.index(sp)]['e'] * var.y[:, species.index(sp)]
                 )
 
-        # # TEST condensation excluding non-gaseous species
-        if self.cfg.non_gas_sp:
-            var.ymix = var.y / np.vstack(np.sum(var.y[:, atm.gas_indx], axis=1))
-        else:
-            var.ymix = var.y / np.vstack(np.sum(var.y, axis=1))
-        # TEST condensation excluding non-gaseous species
-
+        var.ymix = self._ratios(var.y, atm)
         para.delta = delta
 
         return var, para
@@ -5570,21 +5598,22 @@ class Ros2(ODESolver):
         while True:
             var, para = getattr(self, para.solver_str)(var, atm, para)
 
-            # clipping small negative values and also calculating atomic loss (atom_loss)
-            var, para = self.clip(
-                var,
-                para,
-                atm,
-                pos_cut=self.cfg.pos_cut,
-                nega_cut=self.cfg.nega_cut,
-            )
-
-            if self.step_ok(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
-                break
-            elif self.step_reject(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
+            if not np.isnan(para.delta):
+                var, para = self.clip(
+                    var, para, atm, pos_cut=self.cfg.pos_cut, nega_cut=self.cfg.nega_cut
+                )
+                if self.step_ok(
+                    var,
+                    para,
+                    loss_eps=self.cfg.loss_eps,
+                    rtol=self.cfg.rtol,
+                    gas_indx=atm.gas_indx,
+                ):
+                    break
+            if self.step_reject(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
                 if self.water_hold is not None and self.water_hold.short:
                     raise RuntimeError(NO_WATER)
-                self.check_smallest_step(var, para)
+                self.check_smallest_step(var, para, atm.gas_indx)
                 break
 
         if self.water_hold is not None:  # also for a rejected step: its `ymix` stays

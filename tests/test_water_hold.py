@@ -470,6 +470,26 @@ def test_the_loss_of_the_deep_water_does_not_depend_on_the_layers(tmp_path):
 
 
 @pytest.mark.physics_invariant
+def test_diffusion_reaches_steady_state_above_a_held_cloud(tmp_path):
+    """With zero flux at the top, diffusion brings the gas above the cloud to the trap ratio."""
+
+    def water(p):
+        """Start with twice the equilibrium water abundance above the cloud."""
+        return np.where(p < CLOUD[1], 2.0, 1.0) * _water_profile(p)
+
+    integ, solver, var, atm, para, make = _start(
+        tmp_path, water, trun_min=1e2, dttry=1e5, dt_max=1e7, runtime=1e12
+    )
+    cloud = solver.water_hold.clouds[0]
+    target = var.ymix[cloud, H2O].copy()
+    assert var.ymix[-1, H2O] == pytest.approx(2 * target[-1])
+    integ(var, atm, para, make)
+    assert (para.end_case, para.refused_count) == (1, 0)
+    np.testing.assert_allclose(var.ymix[cloud, H2O], target, rtol=1e-12)
+    np.testing.assert_allclose(var.ymix[cloud[-1] + 1 :, H2O], target[-1], rtol=1e-3)
+
+
+@pytest.mark.physics_invariant
 def test_the_columns_keep_every_element_with_chemistry(tmp_path):
     """Chemistry in a hot cloud destroys water, and H, O and C stay in the column.
 
@@ -751,7 +771,7 @@ def test_a_refused_solve_does_not_count_as_a_layer_without_water(tmp_path, monke
     assert (len(answers), para.refused_count, para.delta_count) == (4, 1, 1)
 
 
-@pytest.mark.parametrize('dry', [1e12, 2.0**40])
+@pytest.mark.parametrize('dry', [1e12, 2.0**40, 1.9e12])
 @pytest.mark.parametrize('minimum', [0.1, 1.0])
 def test_escape_cannot_empty_a_layer_of_a_held_cloud(tmp_path, dry, minimum):
     """The constructed top flux removes all H2 in 1 s from a layer 1 cm thick."""
@@ -778,9 +798,10 @@ def test_escape_cannot_empty_a_layer_of_a_held_cloud(tmp_path, dry, minimum):
             _one_step(column, 1.0)
         return
     _one_step(column, 1.0)
-    assert var.dt == 0.5
+    # For the surviving fraction 1 - dt, the relative error is dt / (1 - dt).
+    assert var.dt == 0.125
     assert para.refused_count == 0
-    assert var.y[-1, H2] == pytest.approx(0.5 * dry, rel=1e-12)
+    assert var.y[-1, H2] == pytest.approx((1.0 - var.dt) * dry, rel=1e-12)
     assert var.ymix[-1, H2O] == pytest.approx(1e10 / (dry + 1e10), rel=1e-12)
     np.testing.assert_allclose(var.y[:, H2O].sum(), 1.02e12, rtol=1e-14)
 

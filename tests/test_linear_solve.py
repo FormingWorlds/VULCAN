@@ -302,7 +302,9 @@ def test_the_border_must_be_finite_before_factorisation(monkeypatch, bad):
     """The border has the same input requirement as the band."""
     monkeypatch.setattr(linear_solve, 'splu', lambda *args, **kw: pytest.fail('factorisation'))
     with pytest.raises(ValueError, match='infs or NaNs'):
-        _with_border(1.0, bad)
+        LinearSolve(
+            np.eye(3), 1, 0.0, _lapack(np.eye(3)), (np.array([0]), np.array([[0.0, 0.0, bad]]))
+        )
 
 
 @pytest.mark.parametrize('exchange', [False, True])

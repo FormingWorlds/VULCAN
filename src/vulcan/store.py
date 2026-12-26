@@ -447,6 +447,8 @@ class Parameters(object):
         Steps rejected because the element conservation changed too much.
     delta_count : int
         Steps rejected because of the truncation error.
+    solve_refused : bool
+        True if the linear solver refused the current step.
     refused_count : int
         Steps rejected because the linear system had no accurate solution.
     repeat_count : int
@@ -501,6 +503,7 @@ class Parameters(object):
         self.nega_count = 0
         self.loss_count = 0
         self.delta_count = 0
+        self.solve_refused = False
         self.refused_count = 0
         self.repeat_count = 0
         self.end_case = 0

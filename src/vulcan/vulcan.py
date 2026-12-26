@@ -23,6 +23,7 @@ import logging
 import os
 import sys
 import time
+from numbers import Real
 
 from vulcan import paths
 from vulcan.config import Config
@@ -149,6 +150,14 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     check_climate_config(vulcan_cfg, climate)
     check_condensation_config(vulcan_cfg)
     check_hold_config(vulcan_cfg, coupled=climate is not None or vulcan_cfg.agni_call_frq > 0)
+    for name in ('rtol', 'loss_eps'):
+        value = getattr(vulcan_cfg, name)
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, Real)
+            or not 0 < value < float('inf')
+        ):
+            raise ValueError(f'{name} must be finite and positive, got {value!r}')
 
     # make network?
     if make_network:

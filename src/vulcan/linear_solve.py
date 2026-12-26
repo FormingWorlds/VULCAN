@@ -12,6 +12,7 @@ from scipy.sparse.linalg import splu
 
 log = logging.getLogger('fwl.' + __name__)
 
+MAX_BORDER_ERROR = 1e-6  # Keep the error from forming the correction 10000 times below 1 %.
 MAX_RESIDUAL = 1e-12  # largest accepted residual of the equation of a gas in a layer
 
 
@@ -47,12 +48,20 @@ def _bordered(solve, rows, far):
     Raises
     ------
     np.linalg.LinAlgError
-        If the whole matrix is singular.
+        If the correction is singular or its estimated formation error exceeds the budget.
     """
     unit = np.zeros(far.T.shape)
     unit[rows, np.arange(rows.size)] = 1.0
     columns = solve(unit)
-    small = np.linalg.inv(np.eye(rows.size) + far @ columns)
+    identity = np.eye(rows.size)
+    small = np.linalg.inv(identity + far @ columns)
+    # The dot product and the addition of I can lose digits even for a scalar correction.
+    k = 1 + np.count_nonzero(far, axis=1).max()
+    ku = k * (np.finfo(float).eps / 2)
+    scale = np.linalg.norm(identity + abs(far) @ abs(columns), np.inf)
+    eta = ku / (1 - ku) * np.linalg.norm(small, np.inf) * scale
+    if not eta <= MAX_BORDER_ERROR / (1 + MAX_BORDER_ERROR):
+        raise np.linalg.LinAlgError('inaccurate border correction')
 
     def solve_whole(b):
         x = solve(b)
@@ -104,11 +113,13 @@ class LinearSolve:
         Raises
         ------
         ValueError
-            If a contains infs or NaNs.
+            If the band or the border contains infs or NaNs.
         """
         n = a.shape[0]
         row, column = _band_entries(n, nb)
         value = a[row, column]
+        if border is not None:
+            np.asarray_chkfinite(border[1])
         if not np.all(np.isfinite(value)):
             raise ValueError('array must not contain infs or NaNs')
         used = value != 0

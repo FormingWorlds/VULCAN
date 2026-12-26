@@ -3,14 +3,44 @@
 from __future__ import annotations
 
 import copy
+import math
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
-from vulcan import Config
+from vulcan import Config, run_vulcan
 from vulcan.climate import ClimateUpdate
-from vulcan.vulcan import check_climate_config, check_condensation_config, run_vulcan
+from vulcan.vulcan import check_climate_config, check_condensation_config
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
+
+
+@pytest.mark.parametrize('name', ['rtol', 'loss_eps'])
+@given(
+    value=st.one_of(
+        st.booleans(),
+        st.none(),
+        st.text(),
+        st.integers(),
+        st.floats(),
+        st.sampled_from([0, -1, math.nan, math.inf, -math.inf, 1e-300, 1e300]),
+    )
+)
+def test_step_tolerances_are_checked_before_the_network(name, value):
+    """Only finite positive numbers can reach network generation."""
+    cfg = Config()
+    setattr(cfg, name, value)
+    valid = type(value) in (float, int) and 0 < value < math.inf
+
+    def network(cfg):
+        """Stop before the chemistry files change."""
+        raise StopIteration(name)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr('vulcan.vulcan.make_all', network)
+        with pytest.raises(StopIteration if valid else ValueError, match=name):
+            run_vulcan(cfg)
 
 
 def _hook(pco, tco, species, ymix):

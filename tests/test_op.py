@@ -1248,6 +1248,43 @@ def _ready_for_acceptance(var, para, cfg):
     var.dt = 1.0e3
 
 
+@pytest.mark.parametrize('fault', ['empty', 'density', 'ratio', 'overflow', 'refused', 'error'])
+def test_invalid_states_fail_even_at_the_smallest_step(state, fault):
+    """Neither an infinite tolerance nor the time step floor permits an invalid state."""
+    cfg, var, atm, para = state
+    solver = op.Ros2(cfg)
+    _ready_for_acceptance(var, para, cfg)
+    if fault == 'empty':
+        var.y[0] = 0.0
+    elif fault == 'density':
+        var.y[0, 0] = np.inf
+    elif fault == 'ratio':
+        var.ymix[0, 0] = np.nan
+    elif fault == 'overflow':
+        var.y[0, :2] = np.finfo(float).max
+    elif fault == 'refused':
+        para.solve_refused = True
+    else:
+        para.delta = np.inf
+    assert not solver.step_ok(var, para, rtol=np.inf)
+    with pytest.raises(RuntimeError):
+        solver.check_smallest_step(var, para)
+
+
+def test_particles_alone_cannot_keep_a_layer_at_the_smallest_step(smallest_step, monkeypatch):
+    """A positive particle density cannot substitute for the missing gas."""
+    cfg, var, atm, para, solver = smallest_step
+    cfg.non_gas_sp, atm.gas_indx = [spec_list[0]], list(range(1, len(spec_list)))
+    _ready_for_acceptance(var, para, cfg)
+    cfg.dt_min = var.dt
+    var.y[0] = 0.0
+    var.y[0, 0] = 1.0
+    monkeypatch.setattr(solver, para.solver_str, lambda *args: (var, para))
+    monkeypatch.setattr(solver, 'clip', lambda *args, **kwargs: (var, para))
+    with pytest.raises(RuntimeError, match='gas'):
+        solver.one_step(var, atm, para)
+
+
 def test_step_ok_rejects_each_failure_mode(state):
     """A step is accepted only if y >= 0, the element budget is stable and delta <= rtol."""
     cfg, var, atm, para = state
@@ -1438,7 +1475,7 @@ def test_a_step_without_an_accurate_solve_is_halved_and_stops_at_dt_min(
 ):
     """Each refused solve halves the step; at `dt_min` the run stops, whatever the tolerance."""
     cfg, var, atm, para, solver = smallest_step
-    cfg.dt_min, cfg.rtol = 0.2 * var.dt, 1e9
+    cfg.dt_min, cfg.rtol = 0.2 * var.dt, np.inf
     monkeypatch.setattr(linear_solve, 'MAX_RESIDUAL', -1.0)  # no solution is accurate
     with pytest.raises(RuntimeError, match='no accurate linear solve'):
         solver.one_step(var, atm, para)
