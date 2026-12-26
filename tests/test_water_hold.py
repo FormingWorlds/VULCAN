@@ -390,7 +390,7 @@ def test_a_held_cloud_keeps_the_columns_and_the_ratios_of_the_dry_gases(
         if not dry_law:
             mixing = solver.water_hold._dry_mixing
             solver.water_hold._dry_mixing = lambda *a: tuple(0.0 * c for c in mixing(*a))
-            monkeypatch.setattr(op, 'mass_flow', lambda df, *_: (df, np.zeros((NZ, NZ))))
+            monkeypatch.setattr(op, 'mass_flow', lambda df, *_: (df, np.zeros((NZ, NZ)), 0.0))
         before, x0 = _columns(var.y, atm), var.ymix.copy()
         x = _run(column, 1e8)
         spread = np.ptp(x[:, CO] / x[:, dry].sum(axis=1)) / DRY['CO']
@@ -673,7 +673,7 @@ def _lossy(hold, lost):
     'lost, message',
     [
         ([0.01, 0, 0, 0, -0.01, 0, 0], 'changed the columns of H and O .*limit 1e-06'),
-        ([0, 0, 0.01, 0, 0, 0, -0.01], 'Transport gives layer 9 a mass of'),
+        ([0, 0, 0.01, 0, 0, 0, -0.01], 'Transport brings .* into layer 9'),
     ],
     ids=['tendency', 'mass-flow'],
 )
@@ -952,6 +952,28 @@ def test_particles_at_the_start_do_not_change_the_held_ratio(tmp_path):
     var.ymix = var.y / atm.n_0[:, None]
     with pytest.raises(ValueError, match='more than 90% of water'):
         op.held_clouds(cfg, var, atm)
+
+
+@pytest.mark.physics_invariant
+def test_a_fixed_reservoir_pays_the_water_that_mixes_and_reacts_in_the_cloud(tmp_path):
+    """The row of the lowest water also depends on layers outside the band of the matrix.
+
+    With mixing and chemistry in the cloud this part is not 0, and the budget counts it.
+    """
+    cloud = (1.01 * P_LAYERS[1], 0.9 * P_TOP)
+    settings = {'hold_water_clouds': [cloud], 'use_fix_sp_bot': {'H2O': 0.1}}
+    column = _start(tmp_path, chemistry=True, **settings)
+    hold, far, matrix = column[1].water_hold, [], column[1].water_hold.matrix
+
+    def recorded(*args):
+        matrix(*args)
+        far.append(np.abs(hold.far[0]).max())
+
+    hold.matrix = recorded
+    _one_step(column, 1e2)
+    assert far[0] > 0 and np.all(hold.far[0] == 0)
+    assert np.all(hold.drift < 1e-11 * hold.start_column)
+    assert column[2].ymix[0, H2O] == pytest.approx(0.1, rel=1e-12)
 
 
 @pytest.mark.physics_invariant

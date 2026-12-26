@@ -867,23 +867,100 @@ def test_ros2_is_second_order(mixed_state):
     assert errors[0] < 1e-6 and errors[-1] > 1e-12
 
 
-def test_a_fixed_bottom_ratio_is_reached_after_a_few_steps(state):
-    """The bottom layer is divided by its sum after the fixed value is set, so step 1 misses it.
+def test_a_fixed_bottom_ratio_holds_from_the_first_step(state):
+    """The fixed gas fills its share next to the gases that the step leaves in the layer.
 
-    From a layer of pure H2, 0.00894 of H2O becomes 0.00894 / 1.00894; the next steps close the gap.
+    0.00894 of the density of pure H2 would give 0.00894 / 1.00894 of H2O.
     """
     cfg, var, atm, para = state
     cfg.use_fix_sp_bot = {'H2O': 0.00894}
     var.k = {i: np.zeros(NZ) for i in range(1, nr + 1)}  # transport only
     var.ymix[:] = 0.0
     var.ymix[:, spec_list.index('H2')] = 1.0
-    solver, ratios = op.Ros2(cfg), []
-    for _ in range(3):
-        var.y, var.dt = atm.n_0[:, None] * var.ymix, 1e-8
-        solver.solver(var, atm, para)
-        ratios.append(var.ymix[0, spec_list.index('H2O')])
-    assert ratios[0] == pytest.approx(0.00894 / 1.00894, rel=1e-6)
-    assert ratios[2] == pytest.approx(0.00894, rel=1e-5)
+    var.y, var.dt = atm.n_0[:, None] * var.ymix, 1e-8
+    op.Ros2(cfg).solver(var, atm, para)
+    assert var.ymix[0, spec_list.index('H2O')] == pytest.approx(0.00894, rel=1e-12)
+
+
+def _matrix_and_rate(cfg, var, atm, para, monkeypatch):
+    """Matrix 1 / (r h) - J and first right-hand side of a step, which is then left out."""
+    seen = []
+
+    class Record:
+        repeats, refused = 0, False
+
+        def __init__(self, lhs, *_):
+            seen.append(lhs.copy())
+
+        def __call__(self, b):
+            seen.append(b.copy())
+            return np.zeros_like(b)
+
+    monkeypatch.setattr(op, 'LinearSolve', Record)
+    _ros2_step(cfg, var, atm, para, 1e3)
+    return seen[:2]
+
+
+@pytest.mark.physics_invariant
+def test_the_matrix_holds_the_flow_of_the_gas(mixed_state, monkeypatch):
+    """The flow moves every gas with the same matrix, which joins the matrix of the transport."""
+    cfg, var, atm, para = mixed_state
+    cfg.use_moldiff = False
+    matrix, _ = _matrix_and_rate(cfg, var, atm, para, monkeypatch)
+    var.dt = 1e3
+    transport = op.Ros2(cfg).lhs_jac_no_mol(var, atm)
+    change = op.Ros2(cfg).diffdf_no_mol(var.y, atm)
+    flow = op.mass_flow(change, var.y, atm, np.tile(atm.ms, (NZ, 1)))[1]
+    expected = transport - np.kron(flow, np.eye(ni))
+    np.testing.assert_allclose(matrix, expected, atol=1e-9 * np.abs(flow).max())
+    assert np.abs(flow).max() > 1e-3 * np.abs(transport - np.eye(NZ * ni) * transport).max()
+
+
+@pytest.mark.physics_invariant
+def test_the_matrix_follows_the_gas_that_replaces_a_deposited_gas(mixed_state, monkeypatch):
+    """Without mixing the block of the lowest layer is the derivative of its change.
+
+    The gas that goes to the ground draws gas through the bottom, more when there is more of it.
+    """
+    cfg, var, atm, para = mixed_state
+    cfg.use_moldiff, cfg.use_botflux = False, True
+    atm.Kzz, atm.vz = 0.0 * atm.Kzz, 0.0 * atm.vz
+    atm.bot_vdep = np.linspace(0.0, 5.0, ni)  # [cm s-1]
+    matrix, _ = _matrix_and_rate(cfg, var, atm, para, monkeypatch)
+    slope = np.zeros((ni, ni))
+    step = 1e-4 * var.y[0].max()
+    for i in range(ni):
+        ends = []
+        for sign in (1, -1):
+            other = copy.deepcopy(var)
+            other.y[0, i] += sign * step
+            ends.append(_matrix_and_rate(cfg, other, atm, para, monkeypatch)[1][:ni])
+        slope[:, i] = (ends[0] - ends[1]) / (2 * step)
+    c0 = 1 / ((1 + 0.5**0.5) * 1e3)
+    size = np.abs(slope).max()
+    np.testing.assert_allclose(c0 * np.eye(ni) - matrix[:ni, :ni], slope, atol=1e-6 * size)
+    off_diagonal = slope - np.diag(np.diag(slope))
+    assert np.abs(off_diagonal).max() > 1e-3 * size
+
+
+def test_the_flow_of_the_gas_does_not_see_the_chemistry(mixed_state, monkeypatch):
+    """Without transport the flow is exactly 0, although chemistry changes the dense layers.
+
+    Chemistry keeps the mass of a layer, but the round-off of its large rates must move no gas.
+    """
+    cfg, var, atm, para = mixed_state
+    cfg.use_moldiff = False
+    var.k = {i: np.full(NZ, 1e-40) for i in range(1, nr + 1)}
+    atm.Kzz, atm.vz, flow, seen = 0.0 * atm.Kzz, 0.0 * atm.vz, op.mass_flow, []
+
+    def record(change, *args):
+        seen.append(np.abs(change).max())
+        return flow(change, *args)
+
+    monkeypatch.setattr(op, 'mass_flow', record)
+    after, _ = _ros2_step(cfg, var, atm, para, 1.0)
+    assert seen == [0.0, 0.0]
+    assert 1e-6 < np.abs(after.y / var.y - 1).max() < 1
 
 
 @pytest.mark.physics_invariant

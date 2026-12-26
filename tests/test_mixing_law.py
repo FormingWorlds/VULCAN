@@ -39,6 +39,16 @@ RUNS = {  # name: column of `small_column.py` and its options
     'end_split': 'split_at_the_top:dt_max=1e10:runtime=2e11',
     'end_molecular': 'photochem:use_moldiff=True:dt_max=1e10:runtime=1e11',
     'end_uneven': 'uneven_helium:dt_max=1e10:runtime=2e11',
+    'from_below': 'hydrogen_from_below:dt_max=1e10:runtime=1e11',
+    'from_below_1e8': 'hydrogen_from_below:dt_max=1e8:runtime=1e10',
+    'supply_10': 'split_in_the_held_layer:dt_max=10.0:runtime=3e3',
+    'supply_1000': 'split_in_the_held_layer:dt_max=1e3:runtime=1e5',
+    'held_water': 'held_water',
+    'held_water_1e6': 'held_water:dt_max=1e6:runtime=3e8',
+    'held_below_trap': 'held_water_below_the_trap:dt_max=1e7',
+    'free_above_trap': 'held_water_below_the_trap',
+    'held_and_fixed': 'held_water_with_a_fixed_bottom',
+    'deposit': 'deposited_helium',
 }
 WONG = {'H2': '#0072B2', 'H': '#D55E00', 'He': '#009E73'}
 
@@ -261,6 +271,7 @@ def test_a_loss_at_the_top_enriches_the_gas_that_stays(run, validation_plot):
     validation_plot(figure, 'mixing_loss_at_the_top')
 
 
+@pytest.mark.physics_invariant
 def test_a_strong_loss_leaves_no_gas_negative(run):
     """1 ppm of He in 1 layer rises with the gas and stays positive in every layer.
 
@@ -366,3 +377,58 @@ def test_only_the_gas_that_condenses_is_filled_up_after_a_step(run):
     formed = np.abs(col.condenses * water_mass * col.last_step / rho)
     assert 1e-7 < formed.max() < 1e-4
     np.testing.assert_allclose(col.scaled[-1], formed.max(), rtol=0.01)
+
+
+@pytest.mark.physics_invariant
+def test_a_fixed_ratio_at_the_bottom_holds_for_every_length_of_the_steps(run):
+    """With 1 fixed gas the lowest layer is a reservoir: its ratio and the column are exact.
+
+    H leaves at the top and H2 comes from below. Then H2 splits in the fixed layer, which makes
+    more molecules of it, so that the other gas has to go. If the step set the density of H2 and
+    not its ratio, the ratio would end at 0.243 instead of 0.4 with steps of 1e3 s.
+    """
+    long, short = run('from_below'), run('from_below_1e8')
+    np.testing.assert_allclose(long.x, short.x, rtol=1e-6)
+    assert _gas(long, 'H', long.x)[-1] > 5 * _gas(long, 'H', long.x)[0]
+    split = [(run(f'supply_{dt}'), 0.4) for dt in (10, 1000)]
+    for col, ratio in ((long, 0.8), (short, 0.8), *split):
+        assert _gas(col, 'H2')[0] == pytest.approx(ratio, rel=1e-9)
+        assert np.abs(col.missing).max() < 1e-7
+    assert short.scaled[-1] < 1e-10
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('name', ['held_water', 'held_below_trap', 'held_and_fixed'])
+def test_the_other_gases_close_the_layers_with_held_water(run, name):
+    """Water of `fix_species` stays, so the other gases balance each other and nothing is scaled.
+
+    No gas crosses the ends of the first 2 columns, so H2 and He end with 1 ratio in every layer.
+    In the third one water is also fixed at the bottom and leaves at the top: the reservoir gives
+    it, and no atom is counted twice.
+    """
+    col = run(name)
+    water, dry = _gas(col, 'H2O'), _gas(col, 'He') / _gas(col, 'H2')
+    assert water[0] / water.min() > 1.005
+    assert np.ptp(dry) < 1e-6 * dry[0]
+    assert col.scaled[-1] < 1e-10 and np.abs(col.missing[-1]).max() < 1e-10
+    if name == 'held_below_trap':  # the water above mixes with the held layer below it
+        for other in (col, run('free_above_trap')):
+            share = _gas(other, 'H2O', other.y) * 18 / (other.y[:, :-1] @ other.mass[:-1])
+            np.testing.assert_allclose(share[24:], share[23], rtol=1e-3)
+            assert other.steps < 200
+    if name == 'held_water':
+        helium = _gas(run('held_water_1e6'), 'He')
+        np.testing.assert_allclose(_gas(col, 'He'), helium, rtol=1e-5)
+
+
+@pytest.mark.physics_invariant
+def test_a_main_gas_that_goes_to_the_ground_decays_exactly(run):
+    """He goes to the ground with the speed v: He / H2 in the lowest layer falls as exp(-v t / dz).
+
+    The gas that replaces it has the mixture of the layer, so it does not change this ratio.
+    """
+    col = run('deposit')
+    passed = col.time / col.heights[0]  # with v = 1 cm s-1
+    ratio = (_gas(col, 'He') / _gas(col, 'H2'))[0]
+    assert ratio == pytest.approx(0.15 / 0.85 * np.exp(-passed), rel=2e-3)
+    assert passed > 1.4 and np.abs(col.missing).max() < 1e-12

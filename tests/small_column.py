@@ -100,8 +100,10 @@ def condensing(folder, name, water=1e-3, **options):
     settings |= {'fix_species': [], 'use_relax': [], 'atom_list': ['H', 'O'], 'dt_max': 1e4}
     column = start(folder, name, **settings | options)
     _, var, atm, *_ = column
-    atm.Dzz[:], atm.r_p['H2O_l_s'] = 1e-3 / water, 0.2  # cm2 s-1, cm: growth of the grains
-    atm.sat_p['H2O'] = 0.2 * water * 20 ** np.linspace(1, 0, atm.pco.size) * atm.pco
+    # growth of the grains [cm2 s-1], [cm]
+    atm.Dzz[:, names().index('H2O')], atm.r_p['H2O_l_s'] = 1e-3 / water, 0.2
+    atm.sat_mix['H2O'] = 0.2 * water * 20 ** np.linspace(1, 0, atm.pco.size)
+    atm.sat_p['H2O'] = atm.sat_mix['H2O'] * atm.pco
     var.conden_re_list, var.Rf = [5], {5: 'H2O -> H2O_l_s'}
     return column
 
@@ -153,6 +155,62 @@ def loss_at_the_top(folder, name, **options):
     return column
 
 
+def hydrogen_from_below(folder, name, **options):
+    """As `loss_at_the_top`, but only the ratio of H2 is fixed in the lowest layer."""
+    return loss_at_the_top(folder, name, **{'use_fix_sp_bot': {'H2': 0.8}} | options)
+
+
+def split_in_the_held_layer(folder, name, **options):
+    """H2 splits with 1e-3 s-1 in the lowest layer, which has a fixed ratio of 0.4 of it."""
+    settings = {'const_mix': {'H2': 0.4, 'H': 0.6}, 'use_fix_sp_bot': {'H2': 0.4}}
+    column = joining(folder, name, **settings | options)
+    _, var, atm, *_ = column
+    var.k[3][:], var.k[4][0] = 0.0, 1e-3 / atm.M[0]
+    return column
+
+
+def held_water(folder, name, **options):
+    """As `condensing` with much water, which `fix_species` holds from 1e6 s on."""
+    held = {'fix_species': ['H2O', 'H2O_l_s'], 'fix_species_from_coldtrap_lev': False}
+    held |= {'stop_conden_time': 1e6, 'post_conden_rtol': 0.05, 'runtime': 1e9, 'dt_max': 1e17}
+    return condensing(folder, name, **{'water': 0.3} | held | options)
+
+
+def held_water_below_the_trap(folder, name, **options):
+    """Water falls from 30 % to 20 % at the cold trap, which holds it, and starts at 10 % above."""
+    trap = {'fix_species_from_coldtrap_lev': True, 'stop_conden_time': 0.0}
+    column = held_water(folder, name, **trap | options)
+    integ, var, atm, _, make_atm = column
+    atm.Dzz[:] = 0.0  # no ice grows
+    water = np.r_[np.linspace(0.3, 0.2, 26), np.full(14, 0.1)]
+    atm.sat_mix['H2O'] = np.r_[water[:26], np.ones(14)]
+    mix = {'H2': 0.85 * (1 - water), 'He': 0.15 * (1 - water), 'H2O': water}
+    var.ymix = np.transpose([mix.get(sp, 0 * water) for sp in names()])
+    var.y = atm.n_0[:, None] * var.ymix
+    integ.update_mu_dz(var, atm, make_atm)
+    return column
+
+
+def held_water_with_a_fixed_bottom(folder, name, **options):
+    """As `held_water`, with a fixed ratio at the bottom and a loss of water at the top."""
+    fixed = {'use_fix_sp_bot': {'H2O': 0.3}, 'use_topflux': True, 'runtime': 1e7}
+    column = held_water(folder, name, **fixed | options)
+    column[2].top_flux[names().index('H2O')] = -1e12
+    return column
+
+
+def deposited_helium(folder, name, **options):
+    """He is 15 % of the gas and goes to the ground with 1 cm/s; nothing mixes the layers."""
+    settings = {'nz': 3, 'P_b': 1e4, 'P_t': 1e2, 'Tiso': 1500.0, 'const_Kzz': 1e-20, 'gs': 1e3}
+    settings |= {'const_mix': {'H2': 0.85, 'He': 0.15}, 'use_botflux': True, 'rtol': 1e-3}
+    column = start(folder, name, **settings | options)
+    integ, _, atm, *_ = column
+    integ.update_mu_dz = lambda var, atm, make_atm: atm  # the heights stay
+    atm.bot_vdep[names().index('He')] = 1.0
+    integ.cfg.runtime = 1.4 * atm.dzi[0]
+    return column
+
+
 def strong_loss(folder, name, **options):
     """Hot H2 with 1 ppm of He in 1 layer that loses 2e17 H2 per cm2 and s at the top."""
     settings = {'nz': 40, 'P_b': 1e4, 'P_t': 2.0, 'Tiso': 2e3, 'const_Kzz': 1e10, 'gs': 2e3}
@@ -190,7 +248,7 @@ def names():
 def main(folder, *runs):
     """Compile the network and make each run."""
     folder = Path(folder)
-    ice = any(run.split(':')[1] == 'condensing' for run in runs)
+    ice = any(run.split(':')[1].startswith(('condensing', 'held_water')) for run in runs)
     (folder / 'network.txt').write_text(NETWORK + ICE * ice)
     cfg = vulcan.Config()
     cfg.network, cfg.use_photo = str(folder / 'network.txt'), False
@@ -201,12 +259,14 @@ def main(folder, *runs):
         name, column, *options = text.split(':')
         options = {k: ast.literal_eval(v) for k, v in (o.split('=') for o in options)}
         integ, var, atm, para, make_atm = globals()[column](folder, name, **options)
-        scaled, one_step, y_start = [], integ.odesolver.one_step, var.y.copy()
+        scaled, missing, y_start = [], [], var.y.copy()
+        one_step, atoms = integ.odesolver.one_step, integ.odesolver.atoms
 
         def step(var, atm, para):
-            """The real step; note by how much it changes the density of a layer."""
+            """The real step; note the change of the densities and the atoms without a source."""
             result = one_step(var, atm, para)
             scaled.append(np.abs(var.y[:, atm.gas_indx].sum(axis=1) / atm.n_0 - 1).max())
+            missing.append(layer_heights(atm) @ var.y @ atoms / var.column_atoms - 1)
             return result
 
         integ.odesolver.one_step = step
@@ -230,6 +290,7 @@ def main(folder, *runs):
             g=atm.gs,  # cm s-2
             top_flux=atm.top_flux,  # cm-2 s-1, below 0 for a loss
             scaled=scaled,
+            missing=missing,
             steps=para.count,
             time=var.t,  # s
             last_step=var.dt,  # s

@@ -70,7 +70,6 @@ def _read(path):
             atom_loss=dict(zip(ds['atom'][:], ds['atom_loss'][:])),
             steps=int(ds.steps),
             poor_solves=int(ds.linear_solve_repeats + ds.steps_refused_by_solve),
-            last_step=float(ds.dt_s),
             steady=int(ds.end_case) == 1,
         )
 
@@ -221,6 +220,7 @@ def _published_hd189():
     return table['pressure'] / 1e6, {sp: table[sp] for sp in table.dtype.names[1:]}
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_hd189733b_has_the_published_abundances_where_no_light_splits_h2(run, plot_of_run):
     """13 gases of HD 189733 b agree with the published table deeper than 1 mbar within 0.05 dex.
@@ -268,6 +268,7 @@ def test_hd189733b_has_the_published_abundances_where_no_light_splits_h2(run, pl
     plot_of_run(figure, 'hd189733b_abundances')
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_hd189733b_ends_in_one_state_for_each_step_limit(run, plot_of_run):
     """Free steps and steps of at most 3e5 s and 3e4 s give the same planet within 0.01 dex.
@@ -290,32 +291,33 @@ def test_hd189733b_ends_in_one_state_for_each_step_limit(run, plot_of_run):
         fig, ax = plt.subplots(figsize=(8.4, 4.6), layout='constrained')
         published, table = _published_hd189()
         shown = columns[0].pressure < 0.1
-        labels = ('free steps', r'at most 3$\times$10$^5$ s', r'at most 3$\times$10$^4$ s')
+        labels = (None, r'at most 3$\times$10$^5$ s', r'at most 3$\times$10$^4$ s')
         for sp in ('H2O', 'NH3', 'CO2'):
-            color = None
+            color, first_gas = None, sp == 'H2O'
             for col, label, (style, first) in zip(
-                columns, labels, (('-', 0), ('o', 0), ('s', 5))
+                columns, labels, (('-', 0), ('o', 0), ('s', 6))
             ):
-                some = slice(first, None, 2 if style == '-' else 10)
+                some = slice(first, None, 3 if style == '-' else 12)
                 (line,) = ax.loglog(
                     col.x[shown, col.species.index(sp)][some],
                     col.pressure[shown][some],
                     style,
                     ms=4,
                     color=color,
-                    label=f'{sp}, {label}',
+                    label=(label or sp) if first_gas or not label else None,
                 )
                 color = line.get_color()
             high = published < 0.1
             ax.loglog(
-                table[sp][high][::2],
-                published[high][::2],
+                table[sp][high][::3],
+                published[high][::3],
                 ':',
                 color=color,
-                label=f'{sp}, 2021',
+                label='published table' if first_gas else None,
             )
         ax.set(xlabel='Mixing ratio', ylabel='Pressure [bar]', xlim=(1e-11, 1e-2))
         ax.set_ylim(0.1, published.min())
+        ax.minorticks_off()
         fig.legend(loc='outside right upper', fontsize='small')
         return fig
 
@@ -364,8 +366,8 @@ def test_the_solve_keeps_the_atoms_of_each_column(run, plot_of_run):
     """
     counts = {}
     for name, col in zip(LABELS, run(*LABELS), strict=True):
-        # above 1e11 s the round-off of the rates exceeds 1/dt, and a refused step is halved
-        assert col.poor_solves == 0 or col.last_step > 1e11, name
+        # the free steps of HD 189733 b reach 1e12 s, where the round-off of the rates exceeds 1/dt
+        assert col.poor_solves <= (4 if name == 'hd189' else 0), name
         start, end = (_atoms_per_mass(col, x) for x in (col.x_start, col.x))
         second = {a: end[a] / start[a] - 1 for a in col.atom_loss}
         for count in (col.atom_loss, second):

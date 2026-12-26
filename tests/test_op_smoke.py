@@ -399,7 +399,7 @@ def test_a_fixed_bottom_mixing_ratio_holds_after_the_step(tmp_path):
     run = _start(tmp_path / 'fixed', use_fix_sp_bot={'H2O': x_fixed})
     _, var, atm, _ = run
     change = _step(run, 1e-2)
-    assert var.y[0, H2O] == pytest.approx(x_fixed * atm.n_0[0], rel=1e-12)
+    assert var.ymix[0, H2O] == pytest.approx(x_fixed, rel=1e-12)
     np.testing.assert_allclose(change[1:, H2O], free_change[1:, H2O], rtol=1e-6)
     assert np.all(change[1:, H2O] != 0)
 
