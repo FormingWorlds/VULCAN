@@ -1150,12 +1150,13 @@ def test_a_held_gas_supplies_at_most_a_tenth_of_its_elements(mixed_state, starte
     assert var.atom_sum['O'] == pytest.approx(var.y.sum(axis=0) @ solver.atoms[:, 1], rel=1e-12)
 
 
-def _condensing_step(mixed_state, saturated, **settings):
+def _condensing_step(mixed_state, saturated, when='end', **settings):
     """Step error of 1e-3 of H2O in H2 that is mixed, with saturation in the layers `saturated`.
 
-    After the step the vapour has 2 times its saturation density in these layers and half of it in
-    the others. Nothing condenses inside the step. `held` holds H2O below the layer with this
-    number; any other setting is a field of the configuration.
+    The vapour has 99.5 % of its saturation density in these layers `when` the step starts or
+    ends, and at most half of it in the others at both times. Nothing condenses inside the step.
+    `held` holds H2O below the layer with this number; any other setting is a field of the
+    configuration.
     """
     cfg, var, atm, para = copy.deepcopy(mixed_state)
     water = spec_list.index('H2O')
@@ -1175,27 +1176,31 @@ def _condensing_step(mixed_state, saturated, **settings):
     first = copy.deepcopy((var, atm, para))
     atm.sat_p['H2O'] = np.full(NZ, np.inf)
     op.Ros2(cfg).solver(var, atm, para)
-    ratio = np.where(np.isin(np.arange(NZ), saturated), 2.0, 0.5)
-    density = var.y[:, water] / ratio
+    density = {'start': first[0].y[:, water], 'end': var.y[:, water]}
+    limit = 2.0 * np.maximum(density['start'], density['end'])
+    limit = np.where(np.isin(np.arange(NZ), saturated), density[when] / 0.995, limit)
     var, atm, para = first
-    atm.sat_p['H2O'] = density * kb * atm.Tco
+    atm.sat_p['H2O'] = limit * kb * atm.Tco
     op.Ros2(cfg).solver(var, atm, para)
     return para.delta
 
 
 @pytest.mark.parametrize('cloud', [[], [0], [3, 4, 5], [1, 7], range(1, NZ), range(NZ)])
-def test_the_error_of_a_condensing_gas_counts_outside_the_cloud(mixed_state, cloud):
+@pytest.mark.parametrize('when', ['start', 'end'])
+def test_the_error_of_a_condensing_gas_counts_outside_the_cloud(mixed_state, cloud, when):
     """The error of a step is the largest one of the layers in which the gas is not saturated.
 
-    Condensation gives a saturated layer its limit after the step, so its error does not stay.
-    Above the cloud only mixing moves the gas, and nothing else sees that the step is too long.
+    Condensation brings a layer of the cloud back to its limit after the step, so its error does
+    not stay. Growth rates swing around the limit, so a layer belongs to the cloud if the gas is
+    saturated at the start or at the end of the step. Above the cloud only mixing moves the gas,
+    and nothing else sees that the step is too long.
     """
     layers = np.arange(NZ)
     each = [_condensing_step(mixed_state, np.delete(layers, i)) for i in layers]
     rest = _condensing_step(mixed_state, layers)  # the error of H2
     assert rest < 0.01 * np.median(each)
     expected = max([rest, *np.delete(each, list(cloud))])
-    assert _condensing_step(mixed_state, cloud) == pytest.approx(expected, rel=1e-12)
+    assert _condensing_step(mixed_state, cloud, when) == pytest.approx(expected, rel=1e-12)
     without = _condensing_step(mixed_state, [], use_condense=False)
     assert without == pytest.approx(max(each), rel=1e-12)
 
