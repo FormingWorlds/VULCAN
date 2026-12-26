@@ -83,10 +83,10 @@ def stored_column(cfg, column, folder, water=None, seed=None):
 def cold_steam(cfg, folder):
     """Set the config and write the temperature of the column in `agni_cold_steam.csv`.
 
-    AGNI rains out all water above saturation at once. The mixing is slow and the drops are small,
-    so that they take up the vapour faster than the mixing supplies it. The steps stay below 1/15
-    of the time in which the gas mixes over a layer, because VULCAN does not test the error of a
-    condensing gas.
+    The run starts with 50 % water in each layer. AGNI rains out all water above saturation at
+    once. The mixing is slow and the drops are small, so that they take up the vapour faster than
+    the mixing supplies it. The steps stay below 1/15 of the time in which the gas mixes over a
+    layer, because VULCAN does not test the error of a condensing gas.
     """
     pressure, temperature, _ = np.loadtxt(
         DATA / 'agni_cold_steam.csv', delimiter=',', skiprows=3
@@ -101,7 +101,7 @@ def cold_steam(cfg, folder):
     cfg.gs, cfg.Rp = 1000.0, 6.37e8  # cm s-2, cm
     cfg.dt_max = 5e5  # s
     cfg.ini_mix, cfg.const_mix = 'const_mix', {'H2': 0.5, 'H2O': 0.5}
-    cfg.use_ini_cold_trap, cfg.use_fix_sp_bot = True, {'H2O': 0.5}
+    cfg.use_fix_sp_bot = {'H2O': 0.5}
     cfg.atom_list = ['H', 'O', 'C']
     cfg.use_photo, cfg.use_condense, cfg.use_settling = False, True, True
     cfg.condense_sp = cfg.use_relax = ['H2O']

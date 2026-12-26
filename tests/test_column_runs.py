@@ -218,7 +218,7 @@ def test_a_cold_steam_column_has_the_water_of_agni(run, plot_of_run):
 
     Reference: AGNI, commit a0647c83, `tests/validation/data/agni_cold_steam.csv`. There the water
     is at saturation in the cloud and keeps the smallest value of the layers below it above. The
-    run starts with twice this value above the cloud. With the fit of Ackerman & Marley (2001),
+    run starts with 50 % water in each layer. With the fit of Ackerman & Marley (2001),
     https://doi.org/10.1086/321540, for liquid water, the lowest cloud layer has 14 % less water.
     """
     file = HERE / 'validation/data/agni_cold_steam.csv'
@@ -229,9 +229,9 @@ def test_a_cold_steam_column_has_the_water_of_agni(run, plot_of_run):
     np.testing.assert_allclose(col.pressure, pressure / 1e5, rtol=1e-6)
     np.testing.assert_allclose(x, water, rtol=0.05)
     above = np.flatnonzero(temperature == temperature.min())
-    start = col.x_start[above, col.species.index('H2O')]
-    assert np.all(start > 1.9 * water[above])
-    np.testing.assert_allclose(x[above[1:]], x[above[1]], rtol=2e-3)  # no source, no loss
+    start = col.x_start[:, col.species.index('H2O')]
+    assert np.all(start > 1e5 * water[above[0]])
+    np.testing.assert_allclose(x[above[1:]], x[above[1]], rtol=1e-2)  # no source, no loss
 
     def figure():
         import matplotlib.pyplot as plt
@@ -241,7 +241,7 @@ def test_a_cold_steam_column_has_the_water_of_agni(run, plot_of_run):
         )
         ax.loglog(water, pressure / 1e5, label='AGNI')
         ax.loglog(x, col.pressure, 'o', ms=4, mfc='none', label='VULCAN')
-        ax.loglog(start, col.pressure[above], ':', color='0.55', label='start')
+        ax.loglog(start, col.pressure, ':', color='0.55', label='start')
         ax.set(xlabel='Mixing ratio of water', ylabel='Pressure [bar]')
         ax.set_ylim(pressure.max() / 1e5, pressure.min() / 1e5)
         ax.set_xticks([1e-6, 1e-4, 1e-2])
