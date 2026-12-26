@@ -15,6 +15,7 @@ from functools import partial
 
 import numpy as np
 import pytest
+import scipy.integrate
 import scipy.linalg
 
 from vulcan import Config, build_atm, linear_solve, op, store
@@ -22,6 +23,7 @@ from vulcan.chem_funs import ni, nr, spec_list
 from vulcan.climate import ClimateUpdate
 from vulcan.paths import CROSS_DIR
 from vulcan.phy_const import Navo, kb
+from vulcan.water_hold import layer_heights
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -374,7 +376,6 @@ MOLDIFF_PATHS = [
     ('diffdf', 'lhs_jac_tot', {}),
     ('diffdf_settling', 'lhs_jac_settling', {'use_settling': True}),
 ]
-JAC_PATHS = MOLDIFF_PATHS + [('diffdf', 'lhs_jac_fix_all_bot', {})]
 
 
 def _molecular_only(cfg, atm, flags):
@@ -556,7 +557,7 @@ def test_molecular_flux_thermal_term_follows_eq2(mixed_state, rhs_name, lhs_name
         assert np.all(np.abs(new - old - expected) <= bound)
 
 
-JAC_CASES = [(*path, False) for path in JAC_PATHS] + [(*MOLDIFF_PATHS[1], True)]
+JAC_CASES = [(*path, False) for path in MOLDIFF_PATHS] + [(*MOLDIFF_PATHS[1], True)]
 
 
 @pytest.mark.physics_invariant
@@ -568,8 +569,7 @@ def test_molecular_jacobian_conserves_column_variable_gravity(
 
     The solver's Jacobian holds the total density fixed. A change of one density then moves
     molecules between layers but creates none, and couples no species. Chemistry is off, so
-    J = I/(r dt) - lhs. The solver matrix of `lhs_jac_fix_all_bot` has zero columns for the
-    bottom layer; the other columns are checked.
+    J = I/(r dt) - lhs.
     """
     cfg, var, atm, para = mixed_state
     _falling_gravity(atm)
@@ -592,11 +592,9 @@ def test_molecular_jacobian_conserves_column_variable_gravity(
     off_species = jac.copy()
     off_species[:, species, :, species] = 0.0
     assert not np.any(off_species)
-    first = 1 if lhs_name == 'lhs_jac_fix_all_bot' else 0
-    assert not np.any(lhs.reshape(NZ, ni, NZ, ni)[:, :, :first])
-    sums = np.tensordot(w, jac, axes=(0, 0))[:, first:]
-    gross = np.tensordot(w, np.abs(jac), axes=(0, 0))[:, first:]
-    moving = atm.Dzz[np.minimum(np.arange(first, NZ), NZ - 2)] > 0
+    sums = np.tensordot(w, jac, axes=(0, 0))
+    gross = np.tensordot(w, np.abs(jac), axes=(0, 0))
+    moving = atm.Dzz[np.minimum(np.arange(NZ), NZ - 2)] > 0
     assert np.all(np.isfinite(gross))
     assert np.all(np.einsum('lii->li', gross.transpose(1, 0, 2))[moving] > 0)
     assert np.all(np.abs(sums) <= 1e-13 * gross)
@@ -625,8 +623,7 @@ def test_jacobian_entries_match_rhs_coefficients(
     lhs = getattr(solver, lhs_name)(var, atm)
     jac = (np.eye(NZ * ni) / (R_ROS2 * var.dt) - lhs).reshape(NZ, ni, NZ, ni)
     base = rhs(var.y, atm)
-    first = 1 if lhs_name == 'lhs_jac_fix_all_bot' else 0
-    for layer in range(first, NZ):
+    for layer in range(NZ):
         for i in range(ni):
             donor = max((k for k in range(ni) if k != i), key=lambda k: var.y[layer, k])
             e = 0.5 * min(var.y[layer, i], var.y[layer, donor])
@@ -835,37 +832,39 @@ def _ros2_step(cfg, var, atm, para, dt):
     return v, p
 
 
-def test_ros2_is_second_order_against_matrix_exponential(mixed_state):
-    """One Ros2 step converges to the exact solution with local error O(dt^3).
+def test_ros2_is_second_order(mixed_state):
+    """One Ros2 step converges to the solution of the mixing law with local error O(dt^3).
 
-    With chemistry off, no advection and eddy diffusion only, the total density is
-    stationary, so dy/dt = D y with a constant matrix D. The exact solution is
-    expm(D dt) y0 (scipy.linalg.expm, independent of VULCAN). For a 2nd-order method,
-    halving dt reduces the one-step error by 2^3 = 8.
+    With chemistry off and eddy diffusion only, the flux through a face is
+    -K n mu d(n_i / rho)/dz, with the means of n and of the mean molar mass mu at the face. The
+    reference integrates this law with an explicit method of order 8 (scipy, DOP853). For a
+    2nd-order method, halving dt reduces the one-step error by 2^3 = 8.
     """
     cfg, var, atm, para = mixed_state
     cfg.use_moldiff = False
-    solver = op.Ros2(cfg)
-    # D is the transport Jacobian (validated against the RHS in another test)
-    c0 = 1.0 / (R_ROS2 * var.dt)
-    D = c0 * np.eye(NZ * ni) - solver.lhs_jac_no_mol(var, atm)
+    heights = layer_heights(atm)[:, None]
 
-    # the asymptotic regime needs |lambda_max| dt << 1; check it rather than assume it
-    lam_max = np.abs(np.linalg.eigvals(D)).max()
-    dts = (1250.0, 625.0, 312.5)
-    assert lam_max * dts[0] < 0.1
+    def law(_, flat):
+        y = flat.reshape(NZ, ni) * var.y.max()
+        n, rho = y.sum(axis=1), y @ atm.ms
+        face = 0.25 * (n[1:] + n[:-1]) * (rho[1:] / n[1:] + rho[:-1] / n[:-1])
+        up = -(atm.Kzz / atm.dzi * face)[:, None] * np.diff(y / rho[:, None], axis=0)
+        ends = np.zeros((1, ni))
+        change = -np.diff(np.concatenate([ends, up, ends]), axis=0) / heights
+        return change.ravel() / var.y.max()
 
+    start, dts = var.y.ravel() / var.y.max(), (1250.0, 625.0, 312.5)
+    tolerance = dict(method='DOP853', rtol=1e-13, atol=1e-16)
+    exact = scipy.integrate.solve_ivp(law, (0, dts[0]), start, t_eval=dts[::-1], **tolerance)
     errors = []
-    for dt in dts:
-        exact = scipy.linalg.expm(D * dt) @ var.y.flatten()
+    for dt, end in zip(dts, exact.y.T[::-1]):
         v, _ = _ros2_step(cfg, var, atm, para, dt)
-        errors.append(np.abs(v.y.flatten() - exact).max() / np.abs(exact).max())
+        errors.append(np.abs(v.y.ravel() / var.y.max() - end).max())
 
     ratios = np.array(errors[:-1]) / np.array(errors[1:])
-    # asymptotic ratio 8 (a 1st-order method gives 4, 3rd-order 16); higher-order terms
-    # still lower it by a few per cent at these steps
+    # asymptotic ratio 8 (a 1st-order method gives 4, 3rd-order 16)
     assert np.all((ratios > 7.0) & (ratios < 9.0)), ratios
-    assert errors[0] < 1e-8
+    assert errors[0] < 1e-6 and errors[-1] > 1e-12
 
 
 def test_a_fixed_bottom_ratio_is_reached_after_a_few_steps(state):
@@ -1032,10 +1031,11 @@ def test_mixing_between_layers_of_different_height_loses_no_atoms(mixed_state):
     The sum of the densities without heights changes by more than 1e-4 in the same step.
     """
     cfg, var, atm, para = mixed_state
+    cfg.use_moldiff = False
     _set_heights(atm)
     build_atm.InitialAbun(cfg).ele_sum(var)
     before = dict(var.atom_ini)
-    _step_and_clip(cfg, var, atm, para, 1e7)
+    _step_and_clip(cfg, var, atm, para, 3e5)
     for atom in cfg.atom_list:
         assert abs(var.atom_loss[atom]) < 1e-13
     assert max(abs(var.atom_sum[a] / before[a] - 1) for a in cfg.atom_list) > 1e-4
@@ -1083,7 +1083,7 @@ def test_the_net_charge_is_not_counted(mixed_state):
     """`solver` sets the electrons from the charges, so the element `e` has no budget."""
     cfg, var, atm, para = mixed_state
     cfg.atom_list, var.atom_loss['e'] = [*cfg.atom_list, 'e'], 0.0
-    solver = _step_and_clip(cfg, var, atm, para, 1e5)
+    solver = _step_and_clip(cfg, var, atm, para, 3e5)
     solver.atoms[spec_list.index('CO'), -1] = 1.0
     solver.loss(var, atm, para)
     assert var.atom_loss['e'] == 0
@@ -1135,7 +1135,7 @@ def test_a_held_gas_supplies_at_most_a_tenth_of_its_elements(mixed_state, starte
     With `fix_species_from_coldtrap_lev` it is held below the cold trap, layer 0 without one.
     """
     cfg, var, atm, para = mixed_state
-    solver = _step_and_clip(cfg, var, atm, para, 1e5)
+    solver = _step_and_clip(cfg, var, atm, para, 3e5)
     cfg.use_condense, cfg.fix_species = True, ['H2O']
     cfg.fix_species_from_coldtrap_lev, atm.conden_min_lev = trap is not None, {'H2O': trap}
     para.fix_species_start = started
@@ -1203,7 +1203,7 @@ def test_a_flux_that_takes_more_than_the_column_holds_is_refused(mixed_state, ta
 def test_an_element_in_loss_ex_keeps_its_loss(mixed_state):
     """`loss_ex` leaves an element out: its total and its loss stay as they are."""
     cfg, var, atm, para = mixed_state
-    solver = _step_and_clip(cfg, var, atm, para, 1e5)
+    solver = _step_and_clip(cfg, var, atm, para, 3e5)
     total = var.atom_sum['O']
     cfg.loss_ex = ['O']
     var.y = 0.9 * var.y

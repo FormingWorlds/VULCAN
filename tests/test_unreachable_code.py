@@ -29,11 +29,8 @@ EXCLUDED = {
         'def h2o_conden_relax(self, var, atm):',
         'def diffdf_settling_vm(self, y, atm):',
         'def lhs_jac_tot_vm(self, var, atm):',
-        'def lhs_jac_fix_all_bot(self, var, atm):',
-        'def lhs_jac_no_mol_fix_all_bot(self, var, atm):',
         'def lhs_jac_settling_vm(self, var, atm):',
         'else:  # vulcan_cfg.use_vm_mol :',
-        'def solver_fix_all_bot(self, var, atm, para):',
     ],
     'vulcan.py': ["if __name__ == '__main__':"],
 }

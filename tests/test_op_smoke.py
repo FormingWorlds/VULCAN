@@ -103,6 +103,11 @@ def _mean_height(var, atm):
     return _column(atm.zmco[:, None] * var.y, atm) / _column(var.y, atm)
 
 
+def _per_mass(y, atm):
+    """Molecules of each species in 1 g/mol of the gas of each layer."""
+    return y / (y @ atm.ms)[:, None]
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     'settings, dt',
@@ -110,10 +115,9 @@ def _mean_height(var, atm):
         ({}, 1.0),
         ({'use_moldiff': False}, 1.0),
         ({'use_settling': True}, 1.0),
-        ({'const_vz': 100.0}, 1.0),
         ({'use_photo': True}, 1e-6),
     ],
-    ids=['molecular-diffusion', 'eddy-diffusion-only', 'settling', 'wind', 'photolysis'],
+    ids=['molecular-diffusion', 'eddy-diffusion-only', 'settling', 'photolysis'],
 )
 def test_one_step_conserves_the_atoms_of_a_closed_column(tmp_path, settings, dt):
     """Chemistry and transport move atoms between species and layers and keep their number."""
@@ -180,17 +184,21 @@ def test_each_layer_gains_what_its_interfaces_carry(tmp_path, form):
 @pytest.mark.physics_invariant
 @each_transport_form
 def test_a_bottom_flux_adds_its_molecules_to_the_column(tmp_path, form):
-    """With an H2O flux of 1e18 cm-2 s-1 the column gains flux x time atoms of O and twice H.
+    """An H2O flux of 1e18 cm-2 s-1 enters, and gas of the lowest layer with the same mass leaves.
 
-    Round-off limits the check: the column holds 5.5e28 H atoms cm-2, so 1 part in 2^52 is 1.2e13.
+    The lowest layer keeps its mass, so the column gains the atoms of the water less those of
+    18 g of the mixture per mole of water. It loses carbon. Round-off limits the check: the
+    column holds 5.5e28 H atoms cm-2, so 1 part in 2^52 is 1.2e13.
     """
     run = _start(tmp_path, use_botflux=True, **TRANSPORT[form])
-    _, _, atm, _ = run
+    _, var, atm, _ = run
     atm.bot_flux[H2O] = 1e18
+    leaves = atm.ms[H2O] * _per_mass(var.y, atm)[0]
     change = _step(run, 1.0)
-    assert _column(change @ N_ATOMS['O'], atm) == pytest.approx(1e18, rel=1e-5)
-    assert _column(change @ N_ATOMS['H'], atm) == pytest.approx(2e18, rel=1e-5)
-    assert abs(_column(change @ N_ATOMS['C'], atm)) < 1e13
+    for element, atoms in (('O', 1.0), ('H', 2.0), ('C', 0.0)):
+        gained = 1e18 * (atoms - leaves @ N_ATOMS[element])
+        assert _column(change @ N_ATOMS[element], atm) == pytest.approx(gained, abs=2e13)
+    assert gained < -1e14  # carbon
 
 
 @pytest.mark.physics_invariant
@@ -199,8 +207,10 @@ def test_deposition_and_escape_remove_their_molecules(tmp_path, form):
     """Helium that sticks to the surface and escapes leaves the lowest and the highest layer.
 
     Helium does not react. Against a step without both, the lowest layer loses v y[0] dt and the
-    highest layer the escape flux x dt. During the step the neighbour layers refill
-    (K + D) dt / dz^2 of the loss, 6e-8 at the surface and up to 3e-6 at the top.
+    highest layer the escape flux x dt. Gas with the same mass and the mixture of the lowest
+    layer replaces both, so these losses count less by the mass fraction of helium. During the
+    step the neighbour layers refill (K + D) dt / dz^2 of the loss, 6e-8 at the surface and up to
+    3e-6 at the top.
     """
     change = {}
     for name in ('closed', 'open'):
@@ -208,21 +218,26 @@ def test_deposition_and_escape_remove_their_molecules(tmp_path, form):
         _, var, atm, _ = run
         if name == 'open':
             atm.bot_vdep[HE] = 0.5  # [cm s-1]
-            atm.top_flux[HE] = -1e15  # [cm-2 s-1]
+            atm.top_flux[HE] = -1e14  # [cm-2 s-1]
         deposited = 0.5 * var.y[0, HE]
+        helium = atm.ms[HE] * _per_mass(var.y, atm)[:, HE]
         change[name] = _step(run, 1.0)[:, HE]
     loss = _cell_heights(atm) * (change['closed'] - change['open'])
     lower, upper = slice(None, NZ // 2), slice(NZ // 2, None)
-    np.testing.assert_allclose(loss[lower] / deposited, np.eye(NZ)[0, lower], atol=2e-7)
-    np.testing.assert_allclose(loss[upper] / 1e15, np.eye(NZ)[-1, upper], atol=1e-5)
+    lost = np.eye(NZ) * (1 - helium[0])
+    np.testing.assert_allclose(loss[lower] / deposited, lost[0, lower], atol=2e-7)
+    # the gas that rises through a layer has the mixture of this layer or of the one below it
+    np.testing.assert_allclose(loss[upper] / 1e14, lost[-1, upper], atol=np.ptp(helium) + 1e-5)
+    assert helium[0] > 0.1 and np.ptp(helium) < 4e-4
 
 
 @pytest.mark.physics_invariant
 def test_settling_moves_the_falling_species_down(tmp_path):
-    """H2O that falls at v = 500 cm s-1 lowers its centre of mass, and only its own.
+    """H2O that falls at v = 500 cm s-1 lowers its centre of mass, and lifts the other gases.
 
-    Each interface j carries v y[j + 1] molecules one layer down, so the centre of mass falls by
-    v dt sum(y[j + 1] dz[j]) / N in a column of N molecules.
+    Each interface j carries v y[j + 1] molecules of H2O one layer down. As much mass of the mixed
+    gas goes up through it. The centre of mass moves by dt sum(flux dz) / N in a column of N
+    molecules.
     """
     height = []
     for name, settling in (('still', False), ('falling', True)):
@@ -230,47 +245,60 @@ def test_settling_moves_the_falling_species_down(tmp_path):
         _, var, atm, _ = run
         if settling:
             atm.vs[:, H2O] = -500.0
-            expected = -500.0 * (atm.dzi @ var.y[1:, H2O]) / _column(var.y[:, H2O], atm)
+            falls = -500.0 * var.y[1:, H2O]
+            share = _per_mass(var.y, atm)
+            flux = -atm.ms[H2O] * falls[:, None] * 0.5 * (share[1:] + share[:-1])
+            flux[:, H2O] += falls
+            expected = atm.dzi @ flux / _column(var.y, atm)
         _step(run, 1.0)
         height.append(_mean_height(var, atm))
     shift = height[1] - height[0]
-    assert shift[H2O] == pytest.approx(expected, rel=1e-3)
-    assert abs(shift[CO]) < 1e-2 * abs(shift[H2O])
+    assert shift[H2O] == pytest.approx(expected[H2O], rel=1e-3) and expected[H2O] < -20
+    for gas, limit in ((HE, 0.01), (CO, 0.05)):  # the chemistry changes CO in this time
+        assert shift[gas] == pytest.approx(expected[gas], rel=limit) and expected[gas] > 0
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('wind', [500.0, -500.0], ids=['up', 'down'])
 @each_transport_form
 def test_wind_carries_every_species_along(tmp_path, form, wind):
-    """A wind v [cm s-1] moves each centre of mass by v dt sum(y dz) / N, with y upwind."""
-    height = []
+    """A wind v [cm s-1] brings the mixture of the layer upstream into each layer.
+
+    As much mass of the mixture of the layer leaves sideways. So a gas changes only where its
+    mass fraction changes along the wind, by v dt rho[up] (w[up] - w) / dz with w = n_i / rho.
+    """
+    after = []
     for name, speed in (('still', 0.0), ('windy', wind)):
         run = _start(tmp_path / name, const_vz=speed, **TRANSPORT[form])
         _, var, atm, _ = run
-        below, above = (
-            wind * (atm.dzi @ y) / _column(var.y, atm) for y in (var.y[:-1], var.y[1:])
-        )
-        expected, wrong_side = (below, above) if wind > 0 else (above, below)
-        _step(run, 1.0)
-        height.append(_mean_height(var, atm))
-    shift = height[1] - height[0]
-    for species in (H2O, CO, HE):
-        assert shift[species] == pytest.approx(expected[species], rel=2e-3)
-        assert abs(wrong_side[species] / expected[species] - 1) > 0.1
+        share, rho = _per_mass(var.y, atm), (var.y @ atm.ms)[:, None]
+        after.append(_step(run, 1e-3))
+    rise = abs(wind) * 1e-3 * np.diff(share, axis=0)
+    from_below, from_above = np.zeros_like(share), np.zeros_like(share)
+    from_below[1:], from_above[:-1] = -rho[:-1] * rise, rho[1:] * rise
+    expected, wrong_side = (from_below, from_above)[:: 1 if wind > 0 else -1]
+    moved = _cell_heights(atm)[:, None] * (after[1] - after[0])
+    for gas in (H2O, CO):
+        size = np.abs(expected[:, gas]).max()
+        np.testing.assert_allclose(moved[:, gas], expected[:, gas], atol=2e-3 * size)
+        assert np.abs(wrong_side - expected)[:, gas].max() > 0.1 * size
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 @pytest.mark.parametrize('use_settling', [False, True])
 def test_molecular_diffusion_lets_the_heavy_gas_sink_at_the_known_rate(tmp_path, use_settling):
-    """In a mixed column of inert gases the top layer loses D y (m g / (R T) - 1/H) dt / dz of CO.
+    """In a mixed column of inert gases CO sinks out of the top layer at the known rate.
+
+    Molecular diffusion moves D n_i (1/H - m_i g / (R T)) of each gas, and the gas as a whole
+    carries the mass of these fluxes back.
 
     Reference: D of CH4 in H2 from Marrero and Mason (1972), Table 13,
     https://doi.org/10.1063/1.3253094, p D = 3.13e-5 T^1.765 atm cm2 s-1, scaled to CO with the
     square root of the reduced mass. All values belong to the interface below the top layer.
     `use_settling` with no falling species selects the settling form and must change nothing.
     """
-    dt, m_co = 100.0, 28.01  # [s], [g mol-1]
+    dt = 100.0  # [s]
     run = _start(tmp_path, use_settling=use_settling)
     _, var, atm, _ = run
     var.k = {i: np.zeros(NZ) for i in var.k}
@@ -279,9 +307,12 @@ def test_molecular_diffusion_lets_the_heavy_gas_sink_at_the_known_rate(tmp_path,
     var.y = atm.n_0[:, None] * x
     temperature, density, height = (0.5 * (a[-2] + a[-1]) for a in (atm.Tco, atm.n_0, atm.Hp))
     d_ch4 = 3.13e-5 * temperature**0.765 * atm_pressure * 10 / (k * 1e7) / density  # [cm2 s-1]
-    d_co = d_ch4 * np.sqrt((1 / m_co + 1 / 2.016) / (1 / 16.04 + 1 / 2.016))
-    weight = 0.5 * (atm.g[-2:] @ atm.n_0[-2:]) * m_co / (R * 1e7 * temperature)
-    flux = d_co * x[CO] * (density / height - weight)  # [cm-2 s-1], upward
+    mass = atm.ms  # [g mol-1]
+    diffusion = d_ch4 * np.sqrt((1 / mass + 1 / 2.016) / (1 / 16.04 + 1 / 2.016))
+    weight = 0.5 * (atm.g[-2:] @ atm.n_0[-2:]) * mass / (R * 1e7 * temperature)
+    fluxes = diffusion * x * (density / height - weight)  # [cm-2 s-1], upward
+    flux = fluxes[CO] - x[CO] / (x @ mass) * (mass @ fluxes)
+    assert abs(flux / fluxes[CO] - 1) > 0.05
     start = var.y[:, CO].copy()
     expected = flux * dt / atm.dzi[-1] / start[-1]
     assert -1e-3 < expected < -1e-4  # no density comes near 0
@@ -379,17 +410,18 @@ MAIN_GASES = {'H2O': 0.6, 'CO2': 0.2, 'CO': 0.1, 'H2': 0.1}
 @pytest.mark.parametrize(
     'temperature, steps, start, fixed, error',
     [
-        (1500.0, np.logspace(-6, 10, 17), {'H2': 0.99, 'CO': 0.01}, {'H2O': 0.00894}, 1.08e-3),
-        (2500.0, [1e-3] * 6, MAIN_GASES, MAIN_GASES, -2.04e-3),
+        (1500.0, np.logspace(-6, 10, 17), {'H2': 0.99, 'CO': 0.01}, {'H2O': 0.00894}, 0.0),
+        (2500.0, [1e-3] * 6, MAIN_GASES, MAIN_GASES, -0.0144),
     ],
     ids=['one-gas', 'all-main-gases'],
 )
-def test_fixed_bottom_ratios_end_slightly_off(
+def test_a_fixed_bottom_ratio_holds_in_a_hot_layer(
     tmp_path, temperature, steps, start, fixed, error
 ):
-    """At 100 bar a fixed ratio ends 0.1 % too high, or 0.2 % too low if all main gases are fixed.
+    """At 100 bar one fixed ratio holds; if all main gases are fixed, each one is 1.4 % too low.
 
-    In the second case each ratio is low by the share of the gases that the chemistry forms.
+    In the second case the fixed ratios have the sum 1 and leave no room for the gases that the
+    chemistry forms. These take 1.4 % of the layer.
     """
     solver, var, atm, para = _start(
         tmp_path,
@@ -405,5 +437,6 @@ def test_fixed_bottom_ratios_end_slightly_off(
         var.y = atm.n_0[:, None] * var.ymix
         solver.solver(var, atm, para)
     ratio = var.ymix[0, [spec_list.index(sp) for sp in fixed]]
-    np.testing.assert_allclose(ratio / list(fixed.values()) - 1.0, error, rtol=0.03)
+    off = ratio / list(fixed.values()) - 1.0
+    np.testing.assert_allclose(off, error, rtol=0.03, atol=1e-8)
     assert var.ymix[0].sum() == pytest.approx(1.0, rel=1e-12)

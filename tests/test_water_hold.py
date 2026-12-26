@@ -106,6 +106,12 @@ def _columns(density, atm):
     return layer_heights(atm) @ density
 
 
+def _columns_by_weight(density, atm):
+    """The same, with (difference of pressure) / g as the mass of each layer."""
+    weight = -np.diff(atm.pico) / GRAVITY * Navo  # [g mol-1 cm-2]
+    return weight @ (density / (density @ atm.ms)[:, None])
+
+
 def _uneven(column, seed=0):
     """Give every species an uneven profile, without a change of the held water."""
     _, solver, var, atm, _, _ = column
@@ -368,22 +374,23 @@ def test_water_above_the_trap_falls_by_the_flux_that_leaves_the_column(
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_a_held_cloud_keeps_the_columns_and_the_ratios_of_the_dry_gases(
-    tmp_path, validation_plot
+    tmp_path, monkeypatch, validation_plot
 ):
     """Without chemistry and without a flux at the ends, a cloud column stays as it starts.
 
     2 dry gases of the same mass with the same ratio in every layer have nothing to mix. With
-    the mixing law of the free layers, dry gas flows down out of the cloud, and the step back to
-    a fixed total density then takes deep water away.
+    the mixing law of the free layers and no flow of the gas, dry gas moves down out of the
+    cloud, and the step back to a fixed total density then takes deep water away.
     """
     dry = [CO, C2H4]
 
-    def change(dt_max, rule_2=True):
+    def change(dt_max, dry_law=True):
         column = _start(tmp_path, dttry=1e5, dt_max=dt_max)
         _, solver, var, atm, _, _ = column
-        if not rule_2:
+        if not dry_law:
             mixing = solver.water_hold._dry_mixing
             solver.water_hold._dry_mixing = lambda *a: tuple(0.0 * c for c in mixing(*a))
+            monkeypatch.setattr(op, 'mass_flow', lambda df, *_: (df, np.zeros((NZ, NZ))))
         before, x0 = _columns(var.y, atm), var.ymix.copy()
         x = _run(column, 1e8)
         spread = np.ptp(x[:, CO] / x[:, dry].sum(axis=1)) / DRY['CO']
@@ -395,7 +402,7 @@ def test_a_held_cloud_keeps_the_columns_and_the_ratios_of_the_dry_gases(
         assert np.all(np.abs(columns) < 1e-3)
         assert spread < 1e-3
         np.testing.assert_allclose(water, 1.0, atol=1e-3)
-    columns, _, lost, p = change(3e6, rule_2=False)
+    columns, _, lost, p = change(3e6, dry_law=False)
     assert columns[0] < -0.05
     assert np.all(columns[1:] > 5e-3)
 
@@ -423,15 +430,16 @@ def test_water_climbs_past_two_clouds_and_the_deep_gas_pays(tmp_path):
     """Water between 2 clouds comes from the lower trap, and the layers below pay the loss.
 
     Above each trap the profile is that of 1 cloud, x(p) = x_trap - F H k_B T / K (1/p - 1/p_trap).
-    The step to a fixed total density fills the gap with deep gas, so the column of water loses
-    F t (1 - x_deep).
+    Deep gas with the mass of the lost water enters through the bottom, so the column of water
+    loses F t (1 - w), with the mass fraction w of water in the deep gas.
     """
     flux = 3e13
-    steps = dict(dttry=1e5, dt_max=1e6, use_topflux=True)
+    steps = dict(dttry=1e3, dt_max=1e6, use_topflux=True, update_frq=1)
     column = _start(tmp_path, _two_cloud_water, hold_water_clouds=TWO_CLOUDS, **steps)
     _, solver, var, atm, _, _ = column
     atm.top_flux[H2O] = -flux
-    before = _columns(var.y, atm)[H2O]
+    before = _columns_by_weight(var.y, atm)[H2O]
+    deep = var.y[0, H2O] * atm.ms[H2O] / (var.y[0] @ atm.ms)
     x = _run(column, 1e8)[:, H2O]
     lower, upper = solver.water_hold.clouds
     p = atm.pco
@@ -440,8 +448,8 @@ def test_water_climbs_past_two_clouds_and_the_deep_gas_pays(tmp_path):
         trap, free = cloud[-1], slice(cloud[-1], end)
         law = x[trap] - flux * height * kb * T_GAS / KZZ * (1 / p[free] - 1 / p[trap])
         np.testing.assert_allclose(x[free], law, rtol=0.01)
-    assert _columns(var.y, atm)[H2O] - before == pytest.approx(
-        -flux * var.t * (1.0 - X_DEEP), rel=0.02
+    assert _columns_by_weight(var.y, atm)[H2O] - before == pytest.approx(
+        -flux * var.t * (1.0 - deep), rel=0.02
     )
     held = [*lower, *upper]
     np.testing.assert_allclose(x[held], _two_cloud_water(p)[held], rtol=1e-4)
@@ -503,25 +511,28 @@ def test_the_columns_keep_every_element_with_chemistry(tmp_path):
 def test_a_column_with_57_percent_of_water_keeps_its_budget(tmp_path):
     """In steam-rich gas the deep layers pay the loss at the top, and nothing else changes.
 
-    The step to a fixed total density fills the gap with deep gas, so the column of water loses
-    F t (1 - x_deep) and the dry gas gains as much.
+    Deep gas with the mass of the lost water enters through the bottom. So the column of water
+    loses F t (1 - w), with the mass fraction w of water in the deep gas, and the column of dry gas
+    gains the same mass.
     """
     flux, deep = 1.5e14, 0.57
     column = _start(
         tmp_path,
         lambda p: _water_profile(p, deep=deep),
-        dttry=1e5,
-        dt_max=1e7,
+        dttry=1e3,
+        dt_max=1e6,
         use_topflux=True,
+        update_frq=1,
     )
     _, solver, var, atm, _, _ = column
     atm.top_flux[H2O] = -flux
-    before = _columns(var.y, atm)
+    before = _columns_by_weight(var.y, atm)
+    share = var.y[0, H2O] * atm.ms[H2O] / (var.y[0] @ atm.ms)
     x = _run(column, 1e8)
-    change = _columns(var.y, atm) - before
-    lost = flux * var.t * (1.0 - deep)
+    change = _columns_by_weight(var.y, atm) - before
+    lost = flux * var.t * (1.0 - share)
     assert change[H2O] == pytest.approx(-lost, rel=0.05)  # 4 %: the gas above the trap adjusts
-    assert change[CO] + change[C2H4] == pytest.approx(lost, rel=0.05)
+    assert (change * atm.ms)[[CO, C2H4]].sum() == pytest.approx(lost * atm.ms[H2O], rel=0.05)
     np.testing.assert_allclose(x[:, CO] / x[:, C2H4], DRY['CO'] / DRY['C2H4'], rtol=1e-9)
     cloud = solver.water_hold.clouds[0]
     np.testing.assert_allclose(
@@ -536,7 +547,10 @@ def test_a_column_with_57_percent_of_water_keeps_its_budget(tmp_path):
 
 @pytest.mark.physics_invariant
 def test_the_budget_counts_the_fluxes_at_both_ends(tmp_path):
-    """Water that enters or leaves through the ends is no drift of the budget."""
+    """Water that enters or leaves through the ends is no drift of the budget.
+
+    Gas of the lowest layer with the same mass goes the other way through the bottom.
+    """
     column = _start(tmp_path, use_topflux=True, use_botflux=True)
     _, solver, var, atm, para, _ = column
     atm.top_flux[H2O], atm.bot_flux[H2O], atm.bot_vdep[H2O] = -3e13, 5e14, 1e-2
@@ -544,11 +558,12 @@ def test_the_budget_counts_the_fluxes_at_both_ends(tmp_path):
     gained = []
     for deposition in (atm.bot_vdep[H2O], 0.0):
         atm.bot_vdep[H2O], start = deposition, _columns(var.y, atm)[H2O]
+        share = var.y[0, H2O] * atm.ms[H2O] / (var.y[0] @ atm.ms)
         solver.solver(var, atm, para)
         gained.append(_columns(var.y, atm)[H2O] - start)
         assert np.all(np.abs(hold._step_drift) < 1e-11 * hold.start_column)
     assert gained[0] < -0.05 * start  # the deposition is the largest term
-    assert gained[1] == pytest.approx((5e14 - 3e13) * var.dt, rel=1e-7)
+    assert gained[1] == pytest.approx((5e14 - 3e13) * var.dt * (1 - share), rel=1e-3)
 
 
 @pytest.mark.physics_invariant
@@ -643,7 +658,7 @@ def test_a_budget_error_above_the_limit_stops_the_run(tmp_path, monkeypatch, dri
 
 def _lossy(hold, lost):
     """A rule 1 in which the layers below the clouds pay too little, by the parts in `lost`."""
-    give_back = hold._give_back
+    give_back = hold.give_back
 
     def lossy(water, heights):
         before = water[hold.below].copy()
@@ -663,7 +678,7 @@ def test_a_rule_that_loses_water_stops_the_run(tmp_path, monkeypatch):
     assert np.all(hold.error < 1e-14 * hold.start_column)
 
     lost = cycle([0.01, 0.0, -0.01])  # first stage, matrix, second stage
-    monkeypatch.setattr(hold, '_give_back', _lossy(hold, lost))
+    monkeypatch.setattr(hold, 'give_back', _lossy(hold, lost))
     with pytest.raises(RuntimeError, match='changed the columns of H and O .*limit 1e-06'):
         for _ in range(5):
             _one_step(column, 1e5)
@@ -674,7 +689,7 @@ def test_an_error_of_the_rule_counts_once(tmp_path, monkeypatch):
     column = _start(tmp_path)
     hold = column[1].water_hold
     with monkeypatch.context() as patch:
-        patch.setattr(hold, '_give_back', _lossy(hold, cycle([1e-6])))
+        patch.setattr(hold, 'give_back', _lossy(hold, cycle([1e-6])))
         _one_step(column, 1e5)
     error = hold.error.copy()
     assert np.all(error > 1e-14 * hold.start_column)
@@ -714,9 +729,11 @@ DRY_CLOUD = dict(const_Kzz=0.0, use_topflux=True, hold_water_clouds=[(CLOUD[0], 
 
 @pytest.mark.physics_invariant
 def test_a_step_that_overdraws_the_layer_below_is_repeated(tmp_path):
-    """The layer below a cloud pays no more water than it has, and the column loses F dt.
+    """The layer below a cloud pays no more water than it has.
 
     Nothing mixes, and the cloud reaches the top, so the layer below pays all that leaves there.
+    The gas that rises into this layer replaces the mass of the lost water and has the mass
+    fraction w of water, so the layer and the column lose F dt (1 - w).
     """
     column = _start(tmp_path, **DRY_CLOUD)
     _, solver, var, atm, para, _ = column
@@ -724,10 +741,12 @@ def test_a_step_that_overdraws_the_layer_below_is_repeated(tmp_path):
     supply = layer_heights(atm)[low] * var.y[low, H2O]  # [cm-2]
     atm.top_flux[H2O] = -supply / 1e6
     before = _columns(var.y, atm)[H2O]
+    lost = 0.8 * (1 - var.y[low - 1, H2O] * atm.ms[H2O] / (var.y[low - 1] @ atm.ms))
     _one_step(column, 1.6e6)
     assert (var.dt, para.delta_count) == (0.8e6, 1)
-    assert _columns(var.y, atm)[H2O] - before == pytest.approx(-0.8 * supply, rel=1e-9)
-    assert var.y[low, H2O] * layer_heights(atm)[low] == pytest.approx(0.2 * supply, rel=1e-9)
+    assert _columns(var.y, atm)[H2O] - before == pytest.approx(-lost * supply, rel=1e-9)
+    left = var.y[low, H2O] * layer_heights(atm)[low]
+    assert left == pytest.approx((1 - lost) * supply, rel=1e-9)
 
 
 @pytest.mark.parametrize('rtol', [0.25, np.inf])

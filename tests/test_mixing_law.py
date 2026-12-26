@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from scipy.optimize import brentq
 
 import vulcan
 from vulcan.paths import VULCAN_DIR
@@ -32,6 +33,8 @@ RUNS = {  # name: column of `small_column.py` and its options
     'loss': 'loss_at_the_top',
     'strong_loss': 'strong_loss',
     'uneven': 'uneven_helium',
+    'condensing': 'condensing:count_max=5000',
+    'joining': 'joining',
     # steps of up to 60 mixing times: in longer ones the round-off of the rates adds up
     'end_split': 'split_at_the_top:dt_max=1e10:runtime=2e11',
     'end_molecular': 'photochem:use_moldiff=True:dt_max=1e10:runtime=1e11',
@@ -323,3 +326,41 @@ def test_no_layer_is_set_back_at_the_end_state(run, name):
     scaled = run(name).scaled
     assert scaled[-1] < 1e-10
     assert scaled.max() > 1e-4
+
+
+@pytest.mark.physics_invariant
+def test_a_layer_in_which_hydrogen_joins_shrinks_at_its_pressure(run):
+    """2 H -> H2 at a fixed pressure follows dx/dt = -r x^2 (2 - x) for the mixing ratio x of H.
+
+    The layer loses volume, so H meets H more often than in a fixed volume, where
+    x = 2 / (2 + 2 r t). With r t = 1 the 2 answers are 17 % apart.
+    """
+    col = run('joining')
+    passed = 1e-3 * col.time  # r t
+
+    def rest(x):
+        """Integral of dx / (x^2 (2 - x)) from 1 to x, plus r t."""
+        return 0.5 * (1 - 1 / x) + 0.25 * np.log(x / (2 - x)) + passed
+
+    left = brentq(rest, 1e-3, 1.0)
+    np.testing.assert_allclose(_gas(col, 'H'), left, rtol=1e-3)
+    assert 1 / (1 + passed) / left > 1.15
+
+
+@pytest.mark.physics_invariant
+def test_only_the_gas_that_condenses_is_filled_up_after_a_step(run):
+    """A trace of water forms ice high up. The mixing closes, and the scaling adds the ice only.
+
+    Water and ice mix like one gas, so their sum is uniform. The gas that condenses in a step is no
+    part of the mixing law: the scaling replaces its mass by mixed gas. So a layer grows by the
+    factor (mass of the ice that forms in the step) / (mass of the layer), and by no more.
+    """
+    col = run('condensing')
+    gas = [i for i, sp in enumerate(col.species) if sp != 'H2O_l_s']
+    rho = col.y[:, gas] @ col.mass[gas]  # g mol-1 cm-3
+    ice, water = (_gas(col, sp, col.y) / rho for sp in ('H2O_l_s', 'H2O'))
+    assert ice[-1] > 0.1 * water[-1] and ice[0] < 1e-6 * water[0]
+    np.testing.assert_allclose((ice + water) / (ice + water)[0], 1.0, rtol=1e-3)
+    formed = np.abs(col.condenses * _gas(col, 'H2O', col.mass[None, :])[0] * 1e4 / rho)
+    assert 1e-7 < formed.max() < 1e-4
+    np.testing.assert_allclose(col.scaled[-1], formed.max(), rtol=0.01)

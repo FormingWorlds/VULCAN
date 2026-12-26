@@ -48,6 +48,7 @@ from vulcan.build_atm import (
 from vulcan.climate import max_relative_change, regrid_kzz, regrid_temperature
 from vulcan.config import Config
 from vulcan.linear_solve import LinearSolve
+from vulcan.mass_flow import mass_flow
 from vulcan.paths import CROSS_DIR
 from vulcan.phy_const import (  # hc is used to convert to the actinic flux
     Navo,
@@ -1170,6 +1171,8 @@ class Integration(object):
                         var.fix_y = {}
                         for sp in self.cfg.fix_species:
                             var.fix_y[sp] = np.copy(var.y[:, species.index(sp)])
+                            if sp not in self.cfg.non_gas_sp:  # as set below for each layer
+                                var.fix_y[sp] = atm.n_0 * var.ymix[:, species.index(sp)]
 
                             # record the cold trap levels
                             if self.cfg.fix_species_from_coldtrap_lev:
@@ -2171,9 +2174,8 @@ class ODESolver(object):
     Also holds the step acceptance tests, the radiative transfer and the photolysis rates.
     The `lhs_jac_*` methods return the matrix 1/(r h) I - J of the Rosenbrock step for the
     state flattened layer by layer (index j * ni + i), shape (nz ni, nz ni), with
-    r = 1 + 1/sqrt(2) and h the time step [s] (except the `*_fix_all_bot` variants, whose
-    bottom-layer columns are zero). Transport uses zero-flux boundaries except for the
-    fluxes set with `use_topflux` and `use_botflux`.
+    r = 1 + 1/sqrt(2) and h the time step [s]. Transport uses zero-flux boundaries except for
+    the fluxes set with `use_topflux` and `use_botflux`.
     """
 
     def __init__(self, vulcan_cfg: Config):
@@ -3696,284 +3698,6 @@ class ODESolver(object):
 
         return dfdy
 
-    def lhs_jac_fix_all_bot(self, var, atm):
-        """
-        Rosenbrock matrix like `lhs_jac_tot`, with no dependence on the bottom layer.
-
-        Not called by the current code: its only caller, `Ros2.solver_fix_all_bot`, is
-        unused. The columns of the bottom layer, its 1/(r h) diagonal included, are zero, so
-        the matrix is singular and `band_lu` raises LinAlgError.
-
-        Unlike `lhs_jac_tot`, it adds the diffusion-limited escape term for `Config.diff_esc`
-        on the top-layer diagonal and omits the `bot_vdep` deposition term.
-
-        Parameters
-        ----------
-        var : store.Variables
-            Reads `y` [cm-3], `k` and `dt` [s].
-        atm : store.AtmData
-            Atmospheric structure.
-
-        Returns
-        -------
-        np.ndarray
-            Shape (nz ni, nz ni).
-        """
-
-        nz = self.cfg.nz
-
-        y = var.y.copy()
-        # TEST condensation excluding non-gaseous species
-        if self.cfg.non_gas_sp:
-            ysum = np.sum(y[:, atm.gas_indx], axis=1)
-        else:
-            ysum = np.sum(y, axis=1)
-        # TEST condensation excluding non-gaseous species
-        dzi = atm.dzi.copy()
-        Kzz = atm.Kzz.copy()
-        Dzz = atm.Dzz.copy()
-        vz = atm.vz.copy()
-        alpha = atm.alpha.copy()
-        Tco = atm.Tco
-        mu, ms = atm.mu.copy(), atm.ms.copy()
-        g = atm.g
-
-        Ti = atm.Ti.copy()
-        Hpi = atm.Hpi.copy()
-
-        r = 1.0 + 1.0 / 2.0**0.5
-        c0 = 1.0 / (r * var.dt)
-        dfdy = neg_achemjac(y, atm.M, var.k, self.cfg.nz)
-        np.fill_diagonal(dfdy, c0 + np.diag(dfdy))
-        j_indx = []
-
-        for j in range(nz):
-            j_indx.append(np.arange(j * ni, j * ni + ni))
-
-        for j in range(1, nz - 1):
-            # excluding the buttom and the top cell
-            # at j level consists of ni species
-            dz_ave = 0.5 * (dzi[j - 1] + dzi[j])
-            dfdy[j_indx[j], j_indx[j]] -= (
-                -1.0
-                / dz_ave
-                * (
-                    Kzz[j] / dzi[j] * (ysum[j + 1] + ysum[j]) / 2.0
-                    + Kzz[j - 1] / dzi[j - 1] * (ysum[j - 1] + ysum[j]) / 2.0
-                )
-                / ysum[j]
-                - ((vz[j] > 0) * vz[j] - (vz[j - 1] < 0) * vz[j - 1]) / dz_ave
-            )
-            dfdy[j_indx[j], j_indx[j + 1]] -= (
-                1.0 / dz_ave * (Kzz[j] / dzi[j] * (ysum[j + 1] + ysum[j]) / (2.0 * ysum[j + 1]))
-                - ((vz[j] < 0) * vz[j]) / dz_ave
-            )
-            dfdy[j_indx[j], j_indx[j - 1]] -= (
-                1.0
-                / dz_ave
-                * (Kzz[j - 1] / dzi[j - 1] * (ysum[j - 1] + ysum[j]) / (2.0 * ysum[j - 1]))
-                + ((vz[j - 1] > 0) * vz[j - 1]) / dz_ave
-            )
-
-            # [j_indx[j], j_indx[j]] has size ni*ni
-            dfdy[j_indx[j], j_indx[j]] -= -1.0 / dz_ave * (
-                Dzz[j] / dzi[j] * (ysum[j + 1] + ysum[j]) / 2.0
-                + Dzz[j - 1] / dzi[j - 1] * (ysum[j - 1] + ysum[j]) / 2.0
-            ) / ysum[j] + 1.0 / (2.0 * dz_ave) * (
-                Dzz[j]
-                * (
-                    -1.0 / Hpi[j]
-                    + ms * g[j] / (Navo * kb * Ti[j])
-                    + alpha / Ti[j] * (Tco[j + 1] - Tco[j]) / dzi[j]
-                )
-                - Dzz[j - 1]
-                * (
-                    -1.0 / Hpi[j - 1]
-                    + ms * g[j] / (Navo * kb * Ti[j - 1])
-                    + alpha / Ti[j - 1] * (Tco[j] - Tco[j - 1]) / dzi[j - 1]
-                )
-            )
-            dfdy[j_indx[j], j_indx[j + 1]] -= 1.0 / dz_ave * (
-                Dzz[j] / dzi[j] * (ysum[j + 1] + ysum[j]) / (2.0 * ysum[j + 1])
-            ) + 1.0 / (2.0 * dz_ave) * Dzz[j] * (
-                -1.0 / Hpi[j]
-                + ms * g[j + 1] / (Navo * kb * Ti[j])
-                + alpha / Ti[j] * (Tco[j + 1] - Tco[j]) / dzi[j]
-            )
-            dfdy[j_indx[j], j_indx[j - 1]] -= 1.0 / dz_ave * (
-                Dzz[j - 1] / dzi[j - 1] * (ysum[j - 1] + ysum[j]) / (2.0 * ysum[j - 1])
-            ) - 1.0 / (2.0 * dz_ave) * Dzz[j - 1] * (
-                -1.0 / Hpi[j - 1]
-                + ms * g[j - 1] / (Navo * kb * Ti[j - 1])
-                + alpha / Ti[j - 1] * (Tco[j] - Tco[j - 1]) / dzi[j - 1]
-            )
-
-        # deposition velocity (off with fixed all BC)
-        # if self.cfg.use_botflux : dfdy[j_indx[0], j_indx[0]] -= -1.*atm.bot_vdep /dzi[0]
-
-        # diffusion-limited escape
-        if self.cfg.diff_esc:  # not empty list
-            diff_lim = np.zeros(ni)
-            for sp in self.cfg.diff_esc:
-                if y[-1, species.index(sp)] > 0:
-                    diff_lim[species.index(sp)] += (
-                        atm.top_flux[species.index(sp)] / y[-1, species.index(sp)]
-                    )
-            dfdy[j_indx[-1], j_indx[-1]] -= diff_lim  # negative
-
-        # Fix bottom BC
-        dfdy[:, j_indx[0]] = 0.0
-
-        dfdy[j_indx[0], j_indx[1]] -= (
-            1.0 / (dzi[0]) * (Kzz[0] / dzi[0]) * (ysum[1] + ysum[0]) / (2.0 * ysum[1])
-            - ((vz[0] < 0) * vz[0]) / dzi[0]
-        )
-        dfdy[j_indx[0], j_indx[1]] -= 1.0 / (dzi[0]) * (Dzz[0] / dzi[0]) * (
-            ysum[1] + ysum[0]
-        ) / (2.0 * ysum[1]) + 1.0 / (dzi[0]) * Dzz[0] / 2.0 * (
-            -1.0 / Hpi[0]
-            + ms * g[1] / (Navo * kb * Ti[0])
-            + alpha / Ti[0] * (Tco[1] - Tco[0]) / dzi[0]
-        )
-
-        dfdy[j_indx[nz - 1], j_indx[nz - 1]] -= (
-            -1.0
-            / (dzi[nz - 2])
-            * (Kzz[nz - 2] / dzi[nz - 2])
-            * (ysum[(nz - 1) - 1] + ysum[nz - 1])
-            / (2.0 * ysum[nz - 1])
-            + ((vz[-1] < 0) * vz[-1]) / dzi[-1]
-        )
-        dfdy[j_indx[nz - 1], j_indx[nz - 1]] -= -1.0 / (dzi[nz - 2]) * (
-            Dzz[nz - 2] / dzi[nz - 2]
-        ) * (ysum[nz - 1] + ysum[nz - 2]) / (2.0 * ysum[nz - 1]) - 1.0 / (dzi[-1]) * Dzz[
-            -1
-        ] / 2.0 * (
-            -1.0 / Hpi[-1]
-            + ms * g[-1] / (Navo * kb * Ti[-1])
-            + alpha / Ti[-1] * (Tco[-1] - Tco[-2]) / dzi[-1]
-        )
-        dfdy[j_indx[nz - 1], j_indx[(nz - 1) - 1]] -= (
-            1.0
-            / (dzi[nz - 2])
-            * (Kzz[nz - 2] / dzi[nz - 2])
-            * (ysum[(nz - 1) - 1] + ysum[nz - 1])
-            / (2.0 * ysum[(nz - 1) - 1])
-            + ((vz[-1] > 0) * vz[-1]) / dzi[-1]
-        )
-        dfdy[j_indx[nz - 1], j_indx[(nz - 1) - 1]] -= 1.0 / (dzi[nz - 2]) * (
-            Dzz[nz - 2] / dzi[nz - 2]
-        ) * (ysum[nz - 1] + ysum[nz - 2]) / (2.0 * ysum[(nz - 1) - 1]) - 1.0 / (dzi[-1]) * Dzz[
-            -1
-        ] / 2.0 * (
-            -1.0 / Hpi[-1]
-            + ms * g[-2] / (Navo * kb * Ti[-1])
-            + alpha / Ti[-1] * (Tco[-1] - Tco[-2]) / dzi[-1]
-        )
-
-        return dfdy
-
-    def lhs_jac_no_mol_fix_all_bot(self, var, atm):
-        """
-        Rosenbrock matrix as `lhs_jac_no_mol`, with no dependence on the bottom layer.
-
-        Not called by the current code: its only caller, `Ros2.solver_fix_all_bot`, is
-        unused. The columns of the bottom layer, its 1/(r h) diagonal included, are zero, so
-        the matrix is singular and `band_lu` raises LinAlgError.
-
-        Parameters
-        ----------
-        var : store.Variables
-            Reads `y` [cm-3], `k` and `dt` [s].
-        atm : store.AtmData
-            Atmospheric structure.
-
-        Returns
-        -------
-        np.ndarray
-            Shape (nz ni, nz ni).
-        """
-
-        nz = self.cfg.nz
-
-        y = var.y.copy()
-        # TEST condensation excluding non-gaseous species
-        if self.cfg.non_gas_sp:
-            ysum = np.sum(y[:, atm.gas_indx], axis=1)
-        else:
-            ysum = np.sum(y, axis=1)
-        # TEST condensation excluding non-gaseous species
-        dzi = atm.dzi.copy()
-        Kzz = atm.Kzz.copy()
-        vz = atm.vz.copy()
-        Tco = atm.Tco
-        mu, ms = atm.mu.copy(), atm.ms.copy()
-
-        r = 1.0 + 1.0 / 2.0**0.5
-        c0 = 1.0 / (r * var.dt)
-        dfdy = neg_achemjac(y, atm.M, var.k, self.cfg.nz)
-        np.fill_diagonal(dfdy, c0 + np.diag(dfdy))
-        j_indx = []
-
-        for j in range(nz):
-            j_indx.append(np.arange(j * ni, j * ni + ni))
-
-        for j in range(1, nz - 1):
-            # excluding the buttom and the top cell
-            # at j level consists of ni species
-            dz_ave = 0.5 * (dzi[j - 1] + dzi[j])
-            dfdy[j_indx[j], j_indx[j]] -= (
-                -1.0
-                / dz_ave
-                * (
-                    Kzz[j] / dzi[j] * (ysum[j + 1] + ysum[j]) / 2.0
-                    + Kzz[j - 1] / dzi[j - 1] * (ysum[j - 1] + ysum[j]) / 2.0
-                )
-                / ysum[j]
-                - ((vz[j] > 0) * vz[j] - (vz[j - 1] < 0) * vz[j - 1]) / dz_ave
-            )
-            dfdy[j_indx[j], j_indx[j + 1]] -= (
-                1.0 / dz_ave * (Kzz[j] / dzi[j] * (ysum[j + 1] + ysum[j]) / (2.0 * ysum[j + 1]))
-                - ((vz[j] < 0) * vz[j]) / dz_ave
-            )
-            dfdy[j_indx[j], j_indx[j - 1]] -= (
-                1.0
-                / dz_ave
-                * (Kzz[j - 1] / dzi[j - 1] * (ysum[j - 1] + ysum[j]) / (2.0 * ysum[j - 1]))
-                + ((vz[j - 1] > 0) * vz[j - 1]) / dz_ave
-            )
-
-        # dfdy[j_indx[0], j_indx[0]] -= -1./(dzi[0])*(Kzz[0]/dzi[0]) * (ysum[1]+ysum[0])/(2.*ysum[0]) -( (vz[0]>0)*vz[0] )/dzi[0]
-        # deposition velocity (off with fixed all BC)
-        # if self.cfg.use_botflux : dfdy[j_indx[0], j_indx[0]] -= -1.*atm.bot_vdep /dzi[0]
-
-        # Fix bottom BC
-        dfdy[:, j_indx[0]] = 0.0
-
-        dfdy[j_indx[0], j_indx[1]] -= (
-            1.0 / (dzi[0]) * (Kzz[0] / dzi[0]) * (ysum[1] + ysum[0]) / (2.0 * ysum[1])
-            - ((vz[0] < 0) * vz[0]) / dzi[0]
-        )
-
-        dfdy[j_indx[nz - 1], j_indx[nz - 1]] -= (
-            -1.0
-            / (dzi[nz - 2])
-            * (Kzz[nz - 2] / dzi[nz - 2])
-            * (ysum[(nz - 1) - 1] + ysum[nz - 1])
-            / (2.0 * ysum[nz - 1])
-            + ((vz[-1] < 0) * vz[-1]) / dzi[-1]
-        )
-        dfdy[j_indx[nz - 1], j_indx[(nz - 1) - 1]] -= (
-            1.0
-            / (dzi[nz - 2])
-            * (Kzz[nz - 2] / dzi[nz - 2])
-            * (ysum[(nz - 1) - 1] + ysum[nz - 1])
-            / (2.0 * ysum[(nz - 1) - 1])
-            + ((vz[-1] > 0) * vz[-1]) / dzi[-1]
-        )
-
-        return dfdy
-
     def lhs_jac_settling(self, var, atm):
         """
         Rosenbrock matrix as `lhs_jac_tot`, plus gravitational settling of particles.
@@ -5182,7 +4906,9 @@ class Ros2(ODESolver):
 
         The transport terms and matrix depend on `Config.use_moldiff` and `use_settling`.
         Species in `fix_species` and, with `use_ion`, the electron are kept out of the
-        update; the species in `use_fix_sp_bot` are reset to their bottom mixing ratios.
+        update. The species in `use_fix_sp_bot` do not change in the bottom layer during the
+        step, and are then set to their bottom mixing ratios.
+        `mass_flow` closes the mass of each layer in both stages.
         With `use_ion`, the electron density is then set by charge balance.
 
         With `use_fix_H2He`, once t > 1e6 s, it adds H2 and He to `Config.use_fix_sp_bot`,
@@ -5232,11 +4958,22 @@ class Ros2(ODESolver):
 
         r = 1.0 + 1.0 / 2.0**0.5
 
-        df = chemdf(y, M, k).flatten() + diffdf(y, atm).flatten()
+        hold, heights = self.water_hold, layer_heights(atm)
+
+        def rate(q):
+            """Change of the densities q [cm-3 s-1], and the matrix of `mass_flow` in it."""
+            chem = chemdf(q, M, k)
+            df = (chem + diffdf(q, atm)).ravel()
+            if hold is not None:
+                df = hold.tendency(q, atm, df)
+            made = chem[:, atm.gas_indx] @ atm.ms[atm.gas_indx]
+            df, flow = mass_flow(df.reshape(q.shape), q, atm, hold, made)
+            return df.ravel(), flow
+
+        df, flow = rate(y)
         lhs = jac_tot(var, atm)
-        hold = self.water_hold
+        lhs.reshape(nz, ni, nz, ni)[:, range(ni), :, range(ni)] -= flow
         if hold is not None:
-            df = hold.tendency(y, atm, df)
             hold.matrix(y, atm, lhs, 1.0 / (r * h))
 
         # Fixed species including only below the cold trap # TEST 2022
@@ -5263,6 +5000,14 @@ class Ros2(ODESolver):
             lhs[atm.fix_e_indx, :] = 0
             lhs[atm.fix_e_indx, atm.fix_e_indx] = 1.0 / (r * h)
 
+        bottom = self.fix_sp_bot_index
+        rows, supply = lhs[bottom], df[bottom]
+        if hold is not None and hold.pay[0] in bottom:  # its part outside the band
+            rows[bottom.index(hold.pay[0])] += hold.far[0]
+            hold.far[0] = 0.0
+        df[bottom], lhs[bottom] = 0, 0
+        lhs[bottom, bottom] = 1.0 / (r * h)
+
         solve = LinearSolve(
             lhs,
             ni,
@@ -5274,9 +5019,9 @@ class Ros2(ODESolver):
         k1 = k1_flat.reshape(y.shape)
 
         yk2 = y + k1 / r
-        df = chemdf(yk2, M, k).flatten() + diffdf(yk2, atm).flatten()
-        if hold is not None:
-            df = hold.tendency(yk2, atm, df)
+        df, flow_2 = rate(yk2)
+        supply = supply + df[bottom]
+        df[bottom] = 0
 
         # TEST condensation
         # Fixed species
@@ -5293,6 +5038,8 @@ class Ros2(ODESolver):
 
         sol = y + 3.0 / (2.0 * r) * k1 + 1 / (2.0 * r) * k2
         gain = self.boundary_gain(y, k1, k2, atm, h)
+        gain += 0.5 * h * heights @ (flow @ (y + k1 + k2) + flow_2 @ yk2)
+        gain[bottom] += 0.5 * h * heights[0] * (rows @ (k1 + k2).ravel() - supply)
         if hold is not None:
             hold.restore(sol, y, atm, gain, h)
 
@@ -5316,7 +5063,6 @@ class Ros2(ODESolver):
         ### for Hycean ###
 
         # setting particles on the surace = 0
-        heights = layer_heights(atm)
         if self.cfg.use_fix_sp_bot:  # if use_fix_sp_bot = {} (empty), it returns false
             fixed = self.fix_sp_bot_mix * atm.n_0[0]
             gain[self.fix_sp_bot_index] += heights[0] * (fixed - sol[0, self.fix_sp_bot_index])
@@ -5428,98 +5174,6 @@ class Ros2(ODESolver):
             )  # mean density in the step
             gain += h * (atm.bot_flux - atm.bot_vdep * deposited)
         return gain
-
-    def solver_fix_all_bot(self, var, atm, para):
-        """
-        Take one Rosenbrock step with the bottom-layer composition held fixed.
-
-        Not called by the current code: `naming_solver` always selects `solver`. It would
-        fail anyway, because the matrix from `lhs_jac_*_fix_all_bot` is singular and
-        `band_lu` raises LinAlgError.
-
-        Like `solver`, with the bottom mixing ratios reset after the step, but without
-        `fix_species`, `use_fix_sp_bot` or settling.
-
-        Parameters
-        ----------
-        var : store.Variables
-            Reads `y`, `ymix`, `dt` [s] and `k`; sets `y` [cm-3] and `ymix`.
-        atm : store.AtmData
-            Atmospheric structure.
-        para : store.Parameters
-            Sets `delta` [dimensionless].
-
-        Returns
-        -------
-        tuple
-            `(var, para)`.
-        """
-
-        nz = self.cfg.nz
-
-        y, ymix, h, k = var.y, var.ymix, var.dt, var.k
-        M, dzi, Kzz = atm.M, atm.dzi, atm.Kzz
-
-        # store the fixed bottom level
-        bottom = np.copy(ymix[0])
-
-        if self.cfg.use_moldiff:
-            diffdf = self.diffdf
-            jac_tot = self.lhs_jac_fix_all_bot
-        else:
-            diffdf = self.diffdf_no_mol
-            jac_tot = self.lhs_jac_no_mol_fix_all_bot
-
-        r = 1.0 + 1.0 / 2.0**0.5
-
-        df = chemdf(y, M, k).flatten() + diffdf(y, atm).flatten()
-        lhs = jac_tot(var, atm)
-
-        lhs_lu = self.band_lu(lhs, ni)
-        k1_flat = self.band_solve(lhs_lu, df)
-
-        k1 = k1_flat.reshape(y.shape)
-
-        yk2 = y + k1 / r
-        df = chemdf(yk2, M, k).flatten() + diffdf(yk2, atm).flatten()
-
-        rhs = df - 2.0 / (r * h) * k1_flat
-        k2 = self.band_solve(lhs_lu, rhs)
-        k2 = k2.reshape(y.shape)
-
-        sol = y + 3.0 / (2.0 * r) * k1 + 1 / (2.0 * r) * k2
-
-        # fixed the bottom layer to yini (in chemical EQ)
-        sol[0] = bottom * atm.n_0[0]
-
-        delta = np.abs(sol - yk2)
-        delta[ymix < self.mtol] = 0
-        delta[sol < self.atol] = 0
-
-        delta = np.amax(delta[sol > 0] / sol[sol > 0])
-
-        var.y = sol
-
-        # # TEST condensation excluding non-gaseous species
-        if self.cfg.non_gas_sp:
-            var.ymix = var.y / np.vstack(np.sum(var.y[:, atm.gas_indx], axis=1))
-        else:
-            var.ymix = var.y / np.vstack(np.sum(var.y, axis=1))
-        # TEST condensation excluding non-gaseous species
-
-        para.delta = delta
-
-        # use charge balance to obtain the number density of electrons (such that [ions] = [e])
-        if self.cfg.use_ion:
-            # clear e
-            var.y[:, species.index('e')] = 0
-            # set e such that the net chare is zero
-            for sp in var.charge_list:
-                var.y[:, species.index('e')] -= (
-                    compo[compo_row.index(sp)]['e'] * var.y[:, species.index(sp)]
-                )
-
-        return var, para
 
     def naming_solver(self, para):
         """

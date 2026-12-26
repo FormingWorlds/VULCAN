@@ -2,7 +2,8 @@
 
 usage: python small_column.py <folder> <run> [<run> ...], with a run `name:column[:option=value ...]`
 
-Each column is isothermal and has 1 reaction, H + H + M = H2 + M, with rates that the column sets.
+Each column is isothermal and has 1 reaction, H + H + M = H2 + M, with rates that the column sets. In
+the column `condensing`, water also forms ice.
 A run goes through the real loop of `op.Integration` and leaves `<folder>/<name>.npz`. The
 compiled network goes into the installed package, so a program needs its own copy of it.
 """
@@ -25,6 +26,10 @@ NETWORK = """# H2, H and He
 
 # 3-body and Disscoiation Reactions
 3 [ H + H + M -> H2 + M ] 1.0E-32 0.0 0.0
+"""
+ICE = """
+# condensation
+5 [ H2O -> H2O_l_s ]
 """
 JOIN, SPLIT = 1e-32, 1e-18  # H + H + M -> H2 + M [cm6 s-1] and its reverse [cm3 s-1]
 
@@ -57,10 +62,12 @@ def start(folder, name, **settings):
     make_atm, output = build_atm.Atm(cfg), op.Output(cfg)
     atm = make_atm.load_TPK(make_atm.f_pico(atm))
     make_atm.mol_diff(atm)
+    if cfg.use_condense:
+        make_atm.sp_sat(atm)
     ini = build_atm.InitialAbun(cfg)
     var = ini.ele_sum(ini.ini_y(var, atm))
     atm = make_atm.f_mu_dz(var, atm, output)
-    var.k = {i: np.zeros(cfg.nz) for i in range(1, 5)}
+    var.k = {i: np.zeros(cfg.nz) for i in range(1, 7)}
     solver = op.Ros2(cfg)
     solver.naming_solver(para)
     return op.Integration(solver, output, cfg), var, atm, para, make_atm
@@ -78,6 +85,34 @@ def split_at_the_top(folder, name, **options):
     column = start(folder, name, **settings)
     _, var, atm, *_ = column
     var.k[3][0], var.k[4][-1] = 1e-3 / atm.M[0] ** 2, 1e-3 / atm.M[-1]  # 1e-3 s-1 at the start
+    return column
+
+
+def condensing(folder, name, water=1e-3, **options):
+    """Water forms ice in the cold upper half, and the ice sublimes in the lower half.
+
+    The saturation ratio falls from 4 to 0.2 times the mixing ratio of the water, as in a gas that
+    cools upward. The grains take 1e5 s to grow, and the steps are shorter.
+    """
+    settings = {'nz': 40, 'P_b': 1e6, 'P_t': 1e3, 'Tiso': 250.0, 'const_Kzz': 1e8, 'gs': 1e3}
+    settings |= {'const_mix': {'H2': 0.9 - water, 'H2O': water, 'He': 0.1}, 'runtime': 3e7}
+    settings |= {'use_condense': True, 'condense_sp': ['H2O'], 'non_gas_sp': ['H2O_l_s']}
+    settings |= {'fix_species': [], 'use_relax': [], 'atom_list': ['H', 'O'], 'dt_max': 1e4}
+    column = start(folder, name, **settings | options)
+    _, var, atm, *_ = column
+    atm.Dzz[:], atm.r_p['H2O_l_s'] = 1e-3 / water, 0.2  # cm2 s-1, cm: growth of the grains
+    atm.sat_p['H2O'] = 0.2 * water * 20 ** np.linspace(1, 0, atm.pco.size) * atm.pco
+    var.conden_re_list, var.Rf = [5], {5: 'H2O -> H2O_l_s'}
+    return column
+
+
+def joining(folder, name, **options):
+    """Layers of H without mixing, in which H joins with a rate of 1e-3 s-1 at the start."""
+    settings = {'nz': 3, 'P_b': 1e4, 'P_t': 1e2, 'Tiso': 1500.0, 'const_Kzz': 1e-20, 'gs': 1e3}
+    settings |= {'const_mix': {'H': 1.0}, 'runtime': 1e3, 'dt_max': 2.0}
+    column = start(folder, name, **settings | options)
+    _, var, atm, *_ = column
+    var.k[3] = 1e-3 / atm.M**2
     return column
 
 
@@ -155,7 +190,8 @@ def names():
 def main(folder, *runs):
     """Compile the network and make each run."""
     folder = Path(folder)
-    (folder / 'network.txt').write_text(NETWORK)
+    ice = any(run.split(':')[1] == 'condensing' for run in runs)
+    (folder / 'network.txt').write_text(NETWORK + ICE * ice)
     cfg = vulcan.Config()
     cfg.network, cfg.use_photo = str(folder / 'network.txt'), False
     make_all(cfg)
@@ -170,7 +206,7 @@ def main(folder, *runs):
         def step(var, atm, para):
             """The real step; note by how much it changes the density of a layer."""
             result = one_step(var, atm, para)
-            scaled.append(np.abs(var.y.sum(axis=1) / atm.n_0 - 1).max())
+            scaled.append(np.abs(var.y[:, atm.gas_indx].sum(axis=1) / atm.n_0 - 1).max())
             return result
 
         integ.odesolver.one_step = step
@@ -188,10 +224,13 @@ def main(folder, *runs):
             dzi=atm.dzi,  # cm
             kzz=atm.Kzz,  # cm2 s-1
             split=var.k[4] * atm.M,  # s-1
+            # water to ice [cm-3 s-1], 0 in a network without ice
+            condenses=var.k[5] * var.y[:, -2] - var.k[6] * var.y[:, -1],
             kt=kb * atm.Tco[0],  # erg
             g=atm.gs,  # cm s-2
             scaled=scaled,
             steps=para.count,
+            time=var.t,  # s
             lowest=np.min([y.min() for y in var.y_time]),
             negative=para.nega_count,
         )

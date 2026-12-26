@@ -262,7 +262,7 @@ class WaterHold:
         )
         return speed * lower, speed * upper
 
-    def _give_back(self, water, heights):
+    def give_back(self, water, heights):
         """
         Rule 1: move the change of the held layers to the layer below the cloud, in place.
 
@@ -298,7 +298,7 @@ class WaterHold:
         flux = lower * y[k] - upper * y[k + 1]
         dn[k] -= flux / heights[k, None]
         dn[k + 1] += flux / heights[k + 1, None]
-        self._give_back(dn[:, self.water], heights)
+        self.give_back(dn[:, self.water], heights)
         self._leak += np.abs(heights @ (dn - free) @ self.atoms)
         return dn.ravel()
 
@@ -334,7 +334,7 @@ class WaterHold:
         held = np.concatenate(self.clouds)
         water = -lhs[rows]
         water[np.arange(nz), rows] += c0
-        self._give_back(water, heights)
+        self.give_back(water, heights)
         water[:, rows[held]] = 0.0  # held water does not change
         water *= -1.0
         water[np.arange(nz), rows] += c0

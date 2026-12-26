@@ -1,0 +1,285 @@
+"""Unit tests of `vulcan.mass_flow`: the flow of the gas that keeps the mass of each layer."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from vulcan import mass_flow as module
+from vulcan.mass_flow import mass_flow
+from vulcan.water_hold import WaterHold, layer_heights
+
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
+
+NZ = 8
+MASS = np.array([2.0, 1.0, 4.0, 18.0, 28.0, 98.0])  # g/mol; the last one is a condensate
+GAS, WATER, SOLID = [0, 1, 2, 3, 4], 3, 5
+TRACER = 2
+
+
+def _column(seed, speed=1e5, molecular=0.0, wind=0.0):
+    """Uneven column: atmosphere and number densities, with the mixing speed K / dz [cm s-1]."""
+    rng = np.random.default_rng(seed)
+    dzi = 10 ** rng.uniform(5.5, 6.5, NZ - 1)
+    atm = SimpleNamespace(
+        ms=MASS,
+        gas_indx=GAS,
+        dzi=dzi,
+        Kzz=speed * dzi * rng.uniform(0.5, 2.0, NZ - 1),
+        Dzz=molecular * dzi[:, None] * rng.uniform(0.2, 5.0, (NZ - 1, MASS.size)),
+        vz=wind * rng.uniform(-1.0, 1.0, NZ - 1),
+    )
+    n = 1e19 * np.exp(-0.7 * np.arange(NZ))
+    share = rng.dirichlet(np.ones(len(GAS)), NZ)
+    return atm, n[:, None] * np.c_[share, 1e-3 * rng.uniform(0, 1, NZ)]
+
+
+def _change(flux, atm):
+    """Change of the densities [cm-3 s-1] by the fluxes [cm-2 s-1] through the inner faces."""
+    ends = np.zeros((1, flux.shape[1]))
+    return -np.diff(np.concatenate([ends, flux, ends]), axis=0) / layer_heights(atm)[:, None]
+
+
+def _eddy_flux(y, atm):
+    """Flux of eddies that mix mole fractions, as in `op.ODESolver.diffdf_no_mol` [cm-2 s-1]."""
+    n = y[:, GAS].sum(axis=1)
+    x = y / n[:, None]
+    return -(atm.Kzz / atm.dzi * 0.5 * (n[1:] + n[:-1]))[:, None] * np.diff(x, axis=0)
+
+
+def _wind_flux(y, atm):
+    """Flux of a wind that carries the density of the layer from which it comes [cm-2 s-1]."""
+    return np.maximum(atm.vz, 0)[:, None] * y[:-1] + np.minimum(atm.vz, 0)[:, None] * y[1:]
+
+
+def _net_mass(change, atm):
+    """Mass of gas that each layer gains [g mol-1 cm-2 s-1]."""
+    return layer_heights(atm) * (change[:, GAS] @ MASS[GAS])
+
+
+def _size(change, atm):
+    """Largest mass of gas that moves into or out of a layer."""
+    return np.max(layer_heights(atm) * (np.abs(change[:, GAS]) @ MASS[GAS]))
+
+
+def _none_or(low, high):
+    """0, or a number between `low` and `high` with an even spread of its logarithm."""
+    return st.just(0.0) | st.floats(np.log(low), np.log(high)).map(np.exp)
+
+
+@pytest.mark.physics_invariant
+@given(
+    seed=st.integers(0, 2**32 - 1),
+    speed=_none_or(1e-3, 1e8),
+    molecular=_none_or(1e-3, 1e8),
+    wind=_none_or(1e-3, 1e6),
+    source=_none_or(1.0, 1e16),
+)
+@settings(max_examples=200, deadline=None)
+def test_no_layer_gains_mass(seed, speed, molecular, wind, source):
+    """Whatever moves or removes gas, the flow leaves each layer with the mass that it has.
+
+    The random changes stand for transport, chemistry with a condensate, and fluxes at both ends.
+    The product of the matrix with the densities is the added change.
+    """
+    atm, y = _column(seed, speed, molecular, wind)
+    change = _change(_eddy_flux(y, atm) + _wind_flux(y, atm), atm)
+    change += source * np.random.default_rng(seed + 1).normal(size=y.shape)
+    total, matrix = mass_flow(change, y, atm)
+    size = _size(change, atm) + _size(matrix @ y, atm)
+    assert np.all(np.abs(_net_mass(total, atm)) <= 1e-12 * size)
+    np.testing.assert_allclose(total - change, matrix @ y, atol=1e-12 * np.abs(total).max())
+
+
+@pytest.mark.physics_invariant
+def test_eddies_mix_mass_fractions():
+    """The flux through each face is -K rho d(n_i / rho)/dz, with rho = n x mean molar mass.
+
+    A tracer with the same mass fraction in every layer therefore stays, although its mole
+    fraction is uneven, so that fluxes that mix mole fractions move it.
+    """
+    atm, y = _column(3)
+    others = [i for i in GAS if i != TRACER]
+    y[:, TRACER] = 1e-3 * (y[:, others] @ MASS[others]) / (1 - 1e-3 * MASS[TRACER])
+    n, rho = y[:, GAS].sum(axis=1), y[:, GAS] @ MASS[GAS]
+    flux = _eddy_flux(y, atm)
+    total, _ = mass_flow(_change(flux, atm), y, atm)
+
+    n_face, mean_mass = 0.5 * (n[1:] + n[:-1]), 0.5 * ((rho / n)[1:] + (rho / n)[:-1])
+    fall = np.diff(y / rho[:, None], axis=0)
+    expected = -(atm.Kzz / atm.dzi * n_face * mean_mass)[:, None] * fall
+    size = _change(np.abs(flux), atm)
+    np.testing.assert_allclose(total, _change(expected, atm), atol=1e-11 * np.abs(size).max())
+    assert np.abs(total[:, TRACER]).max() < 1e-10 * np.abs(_change(flux, atm)[:, TRACER]).max()
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('top, bottom', [(-1e14, 0.0), (0.0, 1e14), (3e13, -1e14)])
+def test_fluxes_at_the_ends_pass_through_the_mixed_column(top, bottom):
+    """The mass that enters or leaves at an end leaves or enters through the bottom.
+
+    In a mixed column each face carries the gas that replaces the mass lost above it, so a layer
+    between the ends does not change. The end layers change by the gas of the flux, less its mass
+    in mixed gas.
+    """
+    atm, y = _column(5)
+    n = y[:, GAS].sum(axis=1)
+    y = n[:, None] * (y[0] / n[0])
+    per_mass = y[0] / (y[0, GAS] @ MASS[GAS])  # molecules of each gas in 1 g of the mixture
+    gas = np.eye(MASS.size)[WATER]
+    change = np.zeros_like(y)
+    change[-1] += top * gas / layer_heights(atm)[-1]
+    change[0] += bottom * gas / layer_heights(atm)[0]
+    total, matrix = mass_flow(change, y, atm)
+    replaced = gas - MASS[WATER] * per_mass
+    expected = np.zeros_like(y)
+    expected[-1] += top * replaced / layer_heights(atm)[-1]
+    expected[0] += bottom * replaced / layer_heights(atm)[0]
+    scale = 1e14 / layer_heights(atm).min()
+    np.testing.assert_allclose(total, expected, atol=1e-12 * scale)
+    through_the_bottom = -(top + bottom) * MASS[WATER] * per_mass
+    np.testing.assert_allclose(
+        layer_heights(atm) @ matrix @ y, through_the_bottom, atol=1e-12 * 1e14
+    )
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('direction', [1.0, -1.0], ids=['up', 'down'])
+@pytest.mark.parametrize('strength', [0.0, 0.5, 3.0, 1e3])
+def test_a_flow_of_any_strength_takes_gas_only_from_layers_that_have_it(direction, strength):
+    """With the mixing, no layer loses a gas that it does not have, and no gas is made.
+
+    `strength` is the mass flux relative to the largest one for which the mean of 2 layers at
+    their face keeps this property. At 0.5 the 2 layers have the same share in the flow.
+    """
+    atm, y = _column(7)
+    n, rho = y[:, GAS].sum(axis=1), y[:, GAS] @ MASS[GAS]
+    mu, speed = rho / n, 0.5 * (n[1:] + n[:-1]) * atm.Kzz / atm.dzi
+    limit = 2 * np.min(speed * np.minimum(mu[1:], mu[:-1]))
+    change = np.zeros_like(y)
+    # what enters or leaves at the top flows through every face
+    change[-1, WATER] = -direction * strength * limit / MASS[WATER] / layer_heights(atm)[-1]
+    _, matrix = mass_flow(change, y, atm)
+    i = np.arange(NZ - 1)
+    heights = layer_heights(atm)
+    from_below = matrix[i + 1, i] * heights[1:] + speed / n[:-1]
+    from_above = matrix[i, i + 1] * heights[:-1] + speed / n[1:]
+    assert np.all(from_below >= -1e-12 * speed / n[:-1])
+    assert np.all(from_above >= -1e-12 * speed / n[1:])
+    share = matrix[i + 1, i] * heights[1:] * rho[:-1], matrix[i, i + 1] * heights[:-1] * rho[1:]
+    flow = direction * strength * limit
+    np.testing.assert_allclose(share[0] - share[1], flow, atol=1e-9 * limit)
+    if 0 < strength < 1:
+        np.testing.assert_allclose(share[0], -share[1], rtol=1e-9)
+    if strength == 1e3:  # nearly all of it from upstream
+        upstream = share[0] if direction > 0 else -share[1]
+        np.testing.assert_allclose(upstream, flow, rtol=0.2)
+
+
+@pytest.mark.physics_invariant
+def test_the_mass_of_a_wind_leaves_sideways():
+    """A wind changes a mixed column in no layer, and it brings no gas through the bottom.
+
+    The wind carries every gas with the density of the layer from which it comes. Where it brings
+    more mass into a layer than it takes out, the difference leaves with the mixture of the layer.
+    """
+    atm, y = _column(11, wind=100.0)
+    n = y[:, GAS].sum(axis=1)
+    mixed = n[:, None] * (y[0] / n[0])
+    for density, same in ((mixed, True), (y, False)):
+        carried = _change(_wind_flux(density, atm), atm)
+        total, matrix = mass_flow(carried, density, atm)
+        sideways = -(carried[:, GAS] @ MASS[GAS]) / (density[:, GAS] @ MASS[GAS])
+        np.testing.assert_allclose(
+            matrix, np.diag(sideways), atol=1e-12 * np.abs(sideways).max()
+        )
+        assert (np.abs(total).max() < 1e-12 * np.abs(carried).max()) == same
+
+
+@pytest.mark.physics_invariant
+def test_the_flow_leaves_out_the_gas_that_condenses():
+    """Where water condenses, the flow is the one without this water, and the layer loses its mass.
+
+    If the flow replaced the mass as well, a layer that condenses fast would draw gas through the
+    whole column above it.
+    """
+    atm, y = _column(19)
+    transport = _change(_eddy_flux(y, atm), atm)
+    condensed = np.zeros_like(y)
+    condensed[4, WATER], condensed[4, SOLID] = -1e14, 1e14
+    made = condensed[:, GAS] @ MASS[GAS]
+    total, matrix = mass_flow(transport + condensed, y, atm, made=made)
+    alone, same = mass_flow(transport, y, atm)
+    size = _size(transport, atm)
+    np.testing.assert_allclose(matrix @ y, same @ y, atol=1e-12 * np.abs(transport).max())
+    np.testing.assert_allclose(total, alone + condensed, atol=1e-12 * np.abs(transport).max())
+    np.testing.assert_allclose(
+        _net_mass(total, atm), layer_heights(atm) * made, atol=1e-12 * size
+    )
+    assert np.abs(made * layer_heights(atm)).max() > 1e-6 * size
+
+
+def _held(y, atm, cloud):
+    """Rules of `WaterHold` for water in the layers `cloud`, with eddy mixing only."""
+    start = SimpleNamespace(y=y.copy(), ymix=y / y[:, GAS].sum(axis=1)[:, None])
+    atoms = np.zeros((MASS.size, 2))
+    atoms[WATER] = 2.0, 1.0
+    return WaterHold([np.array(cloud)], start, atm, WATER, atoms, use_moldiff=False)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('flux', [0.0, 1e13])
+def test_only_dry_gas_flows_through_a_held_cloud(flux):
+    """The water of the cloud stays, no layer gains mass, and mixed dry gas is at rest there.
+
+    Water leaves through the top. In the cloud it goes up by the rule of the rain, which brings
+    the same mass of water up through each face of the cloud, and dry gas takes its place on the
+    way down. The layer below the cloud pays the water.
+    """
+    atm, y = _column(13)
+    cloud = [3, 4, 5]
+    y[:, SOLID] = 0.0
+    x = np.r_[[0.5] * 3, 0.3, 0.1, 0.02, 0.02, 0.02]  # of water
+    n = y[:, GAS].sum(axis=1)
+    dry = np.array([0.6, 0.0, 0.1, 0.0, 0.3, 0.0])
+    y = n[:, None] * ((1 - x)[:, None] * dry)
+    y[:, WATER] = n * x
+    hold = _held(y, atm, cloud)
+    transport = _change(_eddy_flux(y, atm), atm)
+    transport[-1, WATER] -= flux / layer_heights(atm)[-1]
+    change = hold.tendency(y, atm, transport.ravel()).reshape(y.shape)
+    total, _ = mass_flow(change, y, atm, hold)
+    size = _size(np.abs(transport), atm)
+    heights = layer_heights(atm)
+    assert np.all(total[cloud, WATER] == 0)
+    assert np.all(np.abs(_net_mass(total, atm)) < 1e-12 * size)
+    dry_change = total[:, [0, 2, 4]] / dry[[0, 2, 4]]
+    assert np.ptp(dry_change, axis=1).max() < 1e-10 * np.abs(transport).max()
+    if flux == 0:
+        assert np.abs(total).max() < 1e-12 * np.abs(transport).max()
+    else:
+        # the dry gas goes down with the mass of the water that goes up through the cloud
+        lost = flux * MASS[WATER]
+        rho = y[:, GAS] @ MASS[GAS]
+        through = lost - lost * (y[5, WATER] / rho[5]) * MASS[WATER]
+        dry_mass = heights * (total[:, [0, 2, 4]] @ MASS[[0, 2, 4]])
+        assert dry_mass[-2:].sum() == pytest.approx(through, rel=1e-6)
+
+
+def test_a_flow_that_does_not_close_stops_the_run(monkeypatch):
+    """The routine compares its result with the mass that the layers exchange.
+
+    A density below 0 comes from a step that is too long. The error control repeats such a step.
+    """
+    atm, y = _column(17)
+    change = _change(_eddy_flux(y, atm), atm)
+    mass_flow(change, y, atm)
+    monkeypatch.setattr(module, 'MAX_NET_MASS', -1.0)
+    with pytest.raises(RuntimeError, match='A layer gains .* of the mass that layers exchange'):
+        mass_flow(change, y, atm)
+    y[2, TRACER] = -1.0
+    mass_flow(change, y, atm)
