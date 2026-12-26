@@ -32,6 +32,8 @@ Here k numbers the equations, $|A|$ holds the absolute values of the entries, an
 - Larger: VULCAN solves the system again with row exchange, keeps that solution if it passes the same test, and writes a warning.
 - Both too large: the step is refused, and VULCAN tries again with half the time step.
 
+With a [held cloud](held_water.md), the equation of the layer below the cloud has terms from all held layers. They are part of the check.
+
 The output file counts the last 2 cases as `linear_solve_repeats` and `steps_refused_by_solve`. Both are 0 in all columns of the [validation page](../Validation/rare_gases.md).
 
 ## How the atoms are counted
