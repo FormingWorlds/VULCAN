@@ -862,6 +862,30 @@ def test_a_step_accepted_at_the_shortest_time_step_is_checked(tmp_path, monkeypa
         _one_step(column, solver.cfg.dt_min)
 
 
+@pytest.mark.parametrize('start, end', [(0.5, 0.95), (0.95, 0.5)])
+def test_the_limit_on_steam_reads_the_step_that_is_kept(tmp_path, monkeypatch, start, end):
+    """A step kept at `dt_min` counts with its own composition, not with the one before it."""
+    column = _start(tmp_path, const_Kzz=0.0, dt_min=1.0)
+    _, solver, var, _, para, _ = column
+    low, solve = solver.water_hold.below[0], solver.solver
+
+    def with_steam(*args):
+        result = solve(*args)
+        var.ymix[low, H2O], var.y[low, H2O] = end, end * var.y[low].sum()
+        para.delta = 2.0 * solver.cfg.rtol
+        return result
+
+    monkeypatch.setattr(solver, 'solver', with_steam)
+    monkeypatch.setattr(solver, 'clip', lambda var, para, *args, **kwargs: (var, para))
+    var.ymix[low, H2O] = start
+    if end > 0.9:
+        with pytest.raises(RuntimeError, match='below a held cloud has more than 90% of water'):
+            _one_step(column, 1.0)
+    else:
+        _one_step(column, 1.0)
+    assert (var.ymix[low, H2O], var.dt, para.delta_count) == (end, 1.0, 1)
+
+
 @pytest.mark.physics_invariant
 def test_particles_at_the_start_do_not_change_the_held_ratio(tmp_path):
     """The held ratio counts the gas only, as the solver does, also without `use_condense`."""

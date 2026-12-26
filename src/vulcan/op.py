@@ -5357,6 +5357,7 @@ class Ros2(ODESolver):
         delta = np.inf if linear.refused else np.max(delta[sol > 0] / sol[sol > 0], initial=0.0)
         if hold is not None:
             hold.check_payment(sol, y, atm, accurate=delta <= self.cfg.rtol)
+            hold.short = hold.short and not linear.refused  # those densities mean nothing
             if hold.short:
                 delta = np.inf  # repeat the step
 
