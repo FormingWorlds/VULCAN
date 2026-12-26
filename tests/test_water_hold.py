@@ -673,18 +673,29 @@ def _lossy(hold, lost):
     return lossy
 
 
-def test_a_rule_that_loses_water_stops_the_run(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    'lost, message',
+    [
+        ([0.01, 0, 0, 0, -0.01, 0, 0], 'changed the columns of H and O .*limit 1e-06'),
+        ([0, 0, 0.01, 0, 0, 0, -0.01], 'Transport gives layer 9 a mass of'),
+    ],
+    ids=['tendency', 'mass-flow'],
+)
+def test_a_rule_that_loses_water_stops_the_run(tmp_path, monkeypatch, lost, message):
     """The run stops when the layer below pays 1 % too little in one stage of a step and 1 %
-    too much in the other one, and it goes on with the correct rule."""
+    too much in the other one, and it goes on with the correct rule.
+
+    `lost` has the calls of rule 1 in a step: the tendency and 2 passes of the mass flow in the
+    first stage, the matrix, and the same 3 calls in the second stage.
+    """
     column = _start(tmp_path)
     hold = column[1].water_hold
     for _ in range(5):
         _one_step(column, 1e5)
     assert np.all(hold.error < 1e-14 * hold.start_column)
 
-    lost = cycle([0.01, 0.0, -0.01])  # first stage, matrix, second stage
-    monkeypatch.setattr(hold, 'give_back', _lossy(hold, lost))
-    with pytest.raises(RuntimeError, match='changed the columns of H and O .*limit 1e-06'):
+    monkeypatch.setattr(hold, 'give_back', _lossy(hold, cycle(lost)))
+    with pytest.raises(RuntimeError, match=message):
         for _ in range(5):
             _one_step(column, 1e5)
 

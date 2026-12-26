@@ -273,7 +273,7 @@ def test_only_dry_gas_flows_through_a_held_cloud(flux):
 
 
 def test_a_flow_that_does_not_close_stops_the_run(monkeypatch):
-    """The routine compares its result with the mass that the layers exchange.
+    """The routine compares its result with the mass that moves in the layers.
 
     A density below 0 comes from a step that is too long. The error control repeats such a step.
     """
@@ -281,7 +281,29 @@ def test_a_flow_that_does_not_close_stops_the_run(monkeypatch):
     change = _change(_eddy_flux(y, atm), atm)
     mass_flow(change, y, atm)
     monkeypatch.setattr(module, 'MAX_NET_MASS', -1.0)
-    with pytest.raises(RuntimeError, match='A layer gains .* of the mass that layers exchange'):
+    with pytest.raises(RuntimeError, match='Transport gives layer . a mass of'):
         mass_flow(change, y, atm)
     y[2, TRACER] = -1.0
     mass_flow(change, y, atm)
+
+
+def test_an_error_in_a_thin_layer_stops_the_run():
+    """Mass that appears in the top layer stops the run, also when dense layers below move far more.
+
+    The rule of a held cloud makes this mass here, 1e-3 of what mixing moves in the layer. The
+    lowest layer moves 1e12 times more.
+    """
+    atm, y = _column(23)
+    y *= 10.0 ** -np.linspace(0, 14, NZ)[:, None]
+    change, thin = _change(_eddy_flux(y, atm), atm), []
+
+    def give_back(water, heights):
+        water[-1] += sum(thin)
+
+    hold = SimpleNamespace(interfaces=np.array([], int), water=WATER, give_back=give_back)
+    mass_flow(change, y, atm, hold)
+    moved = np.abs(change) @ np.where(np.arange(MASS.size) == SOLID, 0, MASS)
+    assert moved[0] > 1e12 * moved[-1] > 0
+    thin.append(1e-3 * moved[-1] / MASS[WATER])
+    with pytest.raises(RuntimeError, match='Transport gives layer 7 a mass of'):
+        mass_flow(change, y, atm, hold)
