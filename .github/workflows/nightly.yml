@@ -164,7 +164,7 @@ jobs:
           python -c "from juliacall import Main; Main.seval('1')"
 
       - name: Give the saturation curves of AGNI their data
-        run: cp AGNI/res/thermodynamics/*.nc AGNI_saturation/res/thermodynamics/
+        run: cp AGNI/res/thermodynamics/*.nc AGNI/res/thermodynamics/*.nc.chk AGNI_saturation/res/thermodynamics/
 
       - name: Test with AGNI and check that both tests passed
         env:
