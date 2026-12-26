@@ -13,7 +13,7 @@ permissions:
 env:
   OMP_NUM_THREADS: 1
   # The commits that PROTEUS uses: [tool.proteus.modules] in its pyproject.toml
-  AGNI_REF: 861d7a3375185b503f22cc6e0d6c4db2a920b46b
+  AGNI_REF: ecf205c50b742fa8ebdd8f77dd0dc747416caa3c
   SOCRATES_REF: c32965865c2c6bb1ba27b94e958a36982d74b0bf
 
 jobs:

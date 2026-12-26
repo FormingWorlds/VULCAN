@@ -43,7 +43,7 @@ The test of the default configuration (`integration`) deletes and writes `output
 
 ## When the tests run
 
-Each pull request to `main` that is no draft runs the unit and smoke tiers on Python 3.11, 3.12 and 3.13 (`tests.yaml`), with a limit of 10 minutes, and on Python 3.11 also the integration tests without the run of the default configuration. The nightly workflow (`nightly.yml`) runs the unit, smoke and integration tiers on Python 3.11 and 3.13, and the slow tier on Python 3.13 in 2 jobs. The first one runs the columns. The second one builds SOCRATES and AGNI at the commits that PROTEUS uses, and it fails when the test of the real AGNI does not pass, also when it is skipped. Both workflows use Linux only.
+Each pull request to `main` that is no draft runs the unit and smoke tiers on Python 3.11, 3.12 and 3.13 (`tests.yaml`), with a limit of 10 minutes, and on Python 3.11 also the integration tests without the run of the default configuration. The nightly workflow (`nightly.yml`) runs the unit, smoke and integration tiers on Python 3.11 and 3.13, and the slow tier on Python 3.13 in 2 jobs. The first one runs the columns. The second one builds SOCRATES and AGNI at the commits that PROTEUS uses, and it fails when the test of the real AGNI does not pass, also when it is skipped. Keep `SOCRATES_REF` and `AGNI_REF` in `nightly.yml` at the revisions in `pyproject.toml` on the `main` branch of PROTEUS. Both workflows use Linux only.
 
 ## Coverage
 
