@@ -408,6 +408,7 @@ MAIN_GASES = {'H2O': 0.6, 'CO2': 0.2, 'CO': 0.1, 'H2': 0.1}
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.filterwarnings('error:divide by zero')
 @pytest.mark.parametrize(
     'temperature, start, fixed',
     [
