@@ -8,7 +8,7 @@ from vulcan import Config
 from vulcan.climate import ClimateUpdate
 from vulcan.vulcan import check_climate_config
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 
 def _hook(pco, tco, species, ymix):

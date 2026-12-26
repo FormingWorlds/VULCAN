@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 DATA = Path(__file__).resolve().parent / 'validation' / 'data'
 META = 'vulcan_moldiff_long_runs_provenance.json'
