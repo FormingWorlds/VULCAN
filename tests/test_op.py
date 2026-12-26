@@ -2090,7 +2090,7 @@ def test_a_condensate_evaporates_no_further_than_saturation(state, monkeypatch, 
     before[:, spec_list.index('H2')] = 1.0 - before[:, vapour]
     before[:, solid] = np.where(np.arange(NZ) < 5, 1e-2, 1e-7)  # much ice, or too little
     relax = getattr(integ, f'{gas.lower()}_conden_evap_relax')
-    rate = atm.Dzz[0, vapour] * {'H2O': 18.0, 'NH3': 17.0}[gas] / Navo / 1e-4**2
+    rate = atm.Dzz[0, vapour] * {'H2O': 18.016, 'NH3': 17.031}[gas] / Navo / 1e-4**2
     rate *= 0.05 * saturation * atm.n_0[0]  # [s-1] in the lowest layer
     missing = 0.05 * saturation
     for dt, gained in [
@@ -2274,18 +2274,27 @@ def test_the_cold_trap_comes_from_the_mixing_ratio_of_the_step(
 
 @pytest.mark.parametrize('relaxed', [[], ['H2O'], ['NH3'], ['H2O', 'NH3']])
 @pytest.mark.parametrize(
-    'sp, reaction, mass', [('H2O', 'H2O -> H2O_l_s', 18.0), ('NH3', 'NH3 -> NH3_l', 17.0)]
+    'reaction, mass',
+    [
+        ('H2O -> H2O_l_s', 2 * 1.008 + 16.0),
+        ('NH3 -> NH3_l_s', 14.007 + 3 * 1.008),
+        ('H2SO4 -> H2SO4_l', 2 * 1.008 + 32.06 + 4 * 16.0),
+        ('S2 -> S2_l_s', 2 * 32.06),
+        ('S8 -> S8_l_s', 8 * 32.06),
+        ('C -> C_s', 12.011),
+    ],
 )
-def test_relaxation_replaces_the_growth_rate_of_the_listed_species_only(
-    state, monkeypatch, sp, reaction, mass, relaxed
+def test_particles_grow_by_the_formula_unless_their_gas_is_relaxed(
+    state, monkeypatch, reaction, mass, relaxed
 ):
-    """Particles grow at D m / (rho r^2) (n - n_sat) unless their own gas is in `use_relax`."""
+    """The rate is D m / (rho r^2) (n - n_sat), with m the sum of the atomic masses [g/mol]."""
     cfg, var, atm, _, integ, _ = _climate_setup(state)
-    gas = spec_list.index('H2O')  # stands for NH3 too, which the CHO network lacks
+    gas = spec_list.index('H2O')  # stands for the other gases, which the CHO network lacks
+    sp, condensate = reaction.split(' -> ')
     monkeypatch.setattr(op, 'species', [sp if n == gas else x for n, x in enumerate(spec_list)])
     cfg.condense_sp, cfg.use_relax = [sp], relaxed
     var.conden_re_list, var.Rf[1] = [1], reaction
-    atm.rho_p, atm.r_p = {f'{sp}_l_s': 1.0}, {f'{sp}_l_s': 1e-3}
+    atm.rho_p, atm.r_p = {condensate: 1.0}, {condensate: 1e-3}
     var.y[:, gas] = 1e-3 * atm.n_0
     saturated = 1e-3 * atm.n_0 * np.where(np.arange(NZ) < 4, 0.5, 2.0)  # [cm-3]
     atm.sat_p[sp] = saturated * kb * atm.Tco
@@ -2296,6 +2305,7 @@ def test_relaxation_replaces_the_growth_rate_of_the_listed_species_only(
         growth[:] = 0.0
     np.testing.assert_allclose(var.k[1], np.maximum(growth, 0.0), rtol=1e-9)
     np.testing.assert_allclose(var.k[2], np.maximum(-growth, 0.0), rtol=1e-9)
+    assert build_atm.compo['mass'][build_atm.compo_row.index(condensate)] == pytest.approx(mass)
 
 
 @pytest.mark.physics_invariant
