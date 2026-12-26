@@ -2242,7 +2242,7 @@ def test_a_main_gas_relaxes_to_saturation(state, monkeypatch, gas, mass, saturat
             after = (x[layer] - c) / (1.0 - c)
             if c == -ice:
                 assert ice < a * (s[layer] - after)
-            elif a == 1e15:
+            elif a > 1e6:
                 assert after == pytest.approx(s[layer], rel=1e-6)
             else:
                 assert c == pytest.approx(a * (after - s[layer]), rel=1e-6)
@@ -2508,7 +2508,7 @@ def test_each_step_has_the_condensation_rates_of_its_start(
     op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, make_atm, climate=climate)
     assert [held for held, _ in steps] == [False, False, False, stop < 1e9]
     assert any(np.any(rate != 0) for _, rate in steps)
-    if heating and stop == 1e9:  # the rates of the last climate update are those of the result
+    if heating and stop > 1e6:  # the rates of the last climate update are those of the result
         saturated = atm.sat_p['H2O'] / kb / atm.Tco
         excess = atm.Dzz[0, water] * (var.y[0, water] - saturated[0])
         known = excess * 18.016 / Navo / 1e-3**2
