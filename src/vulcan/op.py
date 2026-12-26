@@ -5413,7 +5413,8 @@ class Ros2(ODESolver):
                         pfix_indx = atm.conden_min_lev[sp]
                         sol[:pfix_indx, species.index(sp)] = var.fix_y[sp].copy()[:pfix_indx]
                         delta[:pfix_indx, species.index(sp)] = 0
-            else:  # condensation brings a saturated layer back to its limit after the step
+            elif var.t >= self.cfg.start_conden_time:
+                # condensation brings a saturated layer back to its limit after the step
                 for sp in self.cfg.condense_sp:
                     cloud = [at_saturation(self.cfg, atm, sp, n) for n in (y, sol)]
                     delta[np.logical_or(*cloud), species.index(sp)] = 0
