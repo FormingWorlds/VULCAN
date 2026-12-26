@@ -210,6 +210,7 @@ def test_rare_gases_balance_the_fast_reaction_pair_that_controls_them(run, plot_
     plot_of_run(figure, 'rare_gas_balance')
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_hd189733b_has_the_published_abundances(run, plot_of_run):
     """13 gases of HD 189733 b agree with the published table where they are above 1e-10.

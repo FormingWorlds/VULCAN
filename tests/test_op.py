@@ -1113,6 +1113,7 @@ def test_a_step_with_too_few_positive_ions_is_refused(
     assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=np.inf) == accepted
 
 
+@pytest.mark.physics_invariant
 def test_mixing_ratios_are_fractions_of_the_gas_without_the_condensate(mixed_state):
     """With `non_gas_sp`, the ratios of the gases of a layer add up to 1 and exclude the cloud."""
     cfg, var, atm, para = mixed_state
