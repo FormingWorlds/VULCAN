@@ -25,7 +25,7 @@ A gas condenses where its partial pressure is above its saturation pressure, the
     - Test id: `tests/test_saturation.py::test_water_has_the_saturation_pressure_of_the_standard`
     - Command: `pytest tests/test_saturation.py::test_water_has_the_saturation_pressure_of_the_standard` (add `--validation-plots` to write the plot pair)
     - Related tests:
-        - `tests/test_saturation.py::test_the_tables_have_the_pressures_of_agni`: H$_2$O, NH$_3$, H$_2$S, S$_2$ and S$_8$ against AGNI at 200 temperatures between the rows of the tables, to 0.1 %
+        - `tests/test_saturation.py::test_the_tables_have_the_pressures_of_agni`: H$_2$O, NH$_3$, H$_2$S, S$_2$ and S$_8$ against AGNI at 210 to 240 temperatures per gas between the rows of the tables, to 0.1 %
         - `tests/test_agni_run.py::test_the_saturation_tables_hold_the_values_of_agni`: the same 5 gases against AGNI itself, each night, to 0.1 %
         - `tests/test_saturation.py::test_steam_without_a_liquid_loses_nothing`: steam at 800, 1,048, 2,000 and 3,000 K keeps all its water
 

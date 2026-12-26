@@ -2280,7 +2280,8 @@ def test_the_cold_trap_comes_from_the_mixing_ratio_of_the_step(
     start = solver.after_step[:, [water, ice]].sum(axis=1)
     np.testing.assert_allclose(molecules, start, rtol=1e-10)
     np.testing.assert_array_equal(var.fix_y['H2O'], var.y[:, water])
-    molar_mass = var.ymix[:, [water, dry]] @ [18.016, 2.016]  # [g/mol]
+    # the gas also carries the weight of the ice
+    molar_mass = var.ymix[:, [water, ice, dry]] @ [18.016, 18.016, 2.016]  # [g/mol]
     np.testing.assert_allclose(atm.mu, molar_mass, rtol=1e-10)
 
 
@@ -2345,9 +2346,10 @@ def test_particles_grow_by_the_formula_unless_their_gas_is_relaxed(
         ({}, None),
     ],
 )
-def test_a_condensate_needs_a_size_and_a_density(state, settings, match):
+def test_a_condensate_needs_a_size_and_a_density(state, monkeypatch, settings, match):
     """A gas outside the network or a particle without data stops the run with its name."""
-    cfg, var, *_ = _climate_setup(state)
+    monkeypatch.setattr(op, 'species', [*spec_list, 'H2O_l_s'])
+    cfg, var, *_ = state
     cfg.use_condense, cfg.condense_sp, cfg.non_gas_sp = True, ['H2O'], ['H2O_l_s']
     cfg.r_p, cfg.rho_p = {'H2O_l_s': 1e-3}, {'H2O_l_s': 1.0}
     var.conden_re_list, var.Rf[1] = [1], 'H2O -> H2O_l_s'
@@ -2361,7 +2363,7 @@ def test_a_condensate_needs_a_size_and_a_density(state, settings, match):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('heating', [None, 1.0, 1.1])
+@pytest.mark.parametrize('heating', [None, 1.0, 1.02])
 @pytest.mark.parametrize('start, stop', [(0.0, 1e9), (1.5, 1e9), (0.0, 1.5)])
 def test_each_step_has_the_condensation_rates_of_its_start(
     state, monkeypatch, heating, start, stop
@@ -2372,7 +2374,9 @@ def test_each_step_has_the_condensation_rates_of_its_start(
     before `start_conden_time`, and keep their values from the step after which water is held.
     A climate that keeps the temperature changes nothing; one that heats changes D and n_sat.
     """
-    cfg, var, atm, para, _, make_atm = _climate_setup(state)
+    cfg, var, atm, para, integ, make_atm = _climate_setup(state)
+    warm = np.full(NZ, 450.0)  # [K]
+    integ.update_climate(lambda p, *_: ClimateUpdate(p, warm), var, atm, para, make_atm)
     water, ice = spec_list.index('H2O'), 'H2O_l_s'
     refresh = op.Integration._refresh_rates
 
@@ -2411,7 +2415,7 @@ def test_each_step_has_the_condensation_rates_of_its_start(
     solver, para.start_time = Step(cfg), 0.0
     climate = _isothermal_scaled(heating) if heating else None
     op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, make_atm, climate=climate)
-    assert [held for held, _ in steps] == [False, False, stop < 1e9, stop < 1e9]
+    assert [held for held, _ in steps] == [False, False, False, stop < 1e9]
     assert any(np.any(rate != 0) for _, rate in steps)
 
 

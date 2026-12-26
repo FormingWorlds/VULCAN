@@ -111,7 +111,7 @@ def test_agni_climate_keeps_the_temperature_and_returns_a_positive_kzz(tmp_path)
 def test_the_saturation_tables_hold_the_values_of_agni(tmp_path):
     """`tools/saturation_tables.jl` gives the stored tables again, within 0.1 % in each row.
 
-    VULCAN has the pressures of AGNI also at 200 temperatures per gas between the rows.
+    VULCAN has the pressures of AGNI also between the rows, and close to each bend.
     `AGNI_SATURATION` is the folder of a git checkout of AGNI with its thermodynamics data, and
     `AGNI_PROJECT` the folder of the installed packages (default: the same folder).
     """
@@ -133,5 +133,5 @@ def test_the_saturation_tables_hold_the_values_of_agni(tmp_path):
         np.testing.assert_allclose(10 ** (new[1] - old[1]), 1.0, rtol=1e-3, err_msg=gas)
         np.testing.assert_allclose(new[2], old[2], rtol=1e-3, err_msg=gas)  # heat [J kg-1]
         t, p = np.array([row[1:] for row in samples if row[0] == gas], dtype=float).T
-        assert len(t) == 200
+        assert len(t) >= 210
         np.testing.assert_allclose(saturation_pressure(gas, t), 10 * p, rtol=1e-3, err_msg=gas)

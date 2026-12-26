@@ -132,6 +132,6 @@ source term that VULCAN integrates.
 The full configuration is written separately to `vulcan_cfg.txt`.
 
 !!! note "Consistency of rate coefficients"
-    The photolysis rate coefficients belong to the composition at the start of the last step. With
-    `final_update_photo_frq` above 1 they can be older. With a climate model, every climate
+    The rate coefficients of photolysis and condensation belong to the composition at the start of the last step. With
+    `final_update_photo_frq` above 1 those of photolysis can be older. With a climate model, every climate
     update re-evaluates the rate coefficients at the new temperature.

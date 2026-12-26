@@ -79,23 +79,27 @@ def test_water_has_the_saturation_pressure_of_the_standard(validation_plot):
     validation_plot(figure, 'saturation_water')
 
 
-def _rows(gas):
-    """Temperature [K] and saturation pressure [Pa] in the rows of a table."""
-    temperature, log10_p, _ = np.loadtxt(TABLES / f'{gas}.csv', delimiter=',', skiprows=6).T
-    return temperature, 10**log10_p
-
-
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-@pytest.mark.parametrize('gas', LAST)
-def test_the_tables_have_the_pressures_of_agni(gas):
-    """At 200 temperatures between the rows the pressure is that of `get_Psat` within 0.1 %.
+@pytest.mark.parametrize(
+    'gas, bends',
+    [
+        ('H2O', [273.16]),
+        ('NH3', [195.495]),
+        ('H2S', [187.7]),
+        ('S2', [218.7, 398.0, 717.2, 1263.0]),
+        ('S8', [152.1, 398.0]),
+    ],
+)
+def test_the_tables_have_the_pressures_of_agni(gas, bends):
+    """Between the rows and near each bend the pressure is that of `get_Psat` within 0.1 %.
 
-    `tools/saturation_tables.jl` writes them, half of them near the bends of the curve.
+    `tools/saturation_tables.jl` writes the temperatures, 10 of them within 0.5 K of each bend [K].
     """
     lines = [x.split(',') for x in (DATA / 'agni_saturation.csv').read_text().splitlines()[2:]]
     temperature, known = np.array([x[1:] for x in lines if x[0] == gas], dtype=float).T
-    assert temperature.size == 200
+    assert temperature.size == 200 + 10 * len(bends)
+    assert all(np.sum(np.abs(temperature - bend) < 0.5) >= 10 for bend in bends)
     np.testing.assert_allclose(_saturation(gas, temperature), known, rtol=1e-3)
     assert np.isfinite(_saturation(gas, [LAST[gas]]))
     assert np.isposinf(_saturation(gas, [np.nextafter(LAST[gas], np.inf)]))
@@ -105,7 +109,8 @@ def test_the_tables_have_the_pressures_of_agni(gas):
 @pytest.mark.parametrize('gas', LAST)
 def test_the_heat_of_evaporation_is_constant_between_two_rows(gas):
     """ln p is linear in 1/T, also in gas colder than the first row."""
-    temperature, pressure = _rows(gas)
+    temperature, log10_p, _ = np.loadtxt(TABLES / f'{gas}.csv', delimiter=',', skiprows=6).T
+    pressure = 10**log10_p  # [Pa], temperature in K
     middle = 2 / (1 / temperature[1:] + 1 / temperature[:-1])
     expected = np.sqrt(pressure[1:] * pressure[:-1])
     np.testing.assert_allclose(_saturation(gas, middle), expected, rtol=1e-9)
@@ -118,6 +123,7 @@ def test_the_heat_of_evaporation_is_constant_between_two_rows(gas):
         assert cold < 0.01 * pressure[0]
 
 
+@pytest.mark.physics_invariant
 def test_the_pressure_rises_until_no_condensate_is_left():
     """It is above 0 and never falls with temperature; without a condensate it is infinite."""
     hypothesis = pytest.importorskip('hypothesis')
@@ -141,7 +147,10 @@ def test_the_pressure_rises_until_no_condensate_is_left():
 
 @pytest.mark.physics_invariant
 def test_graphite_has_the_pressure_of_its_heat_data():
-    """ln p = (G_graphite - G_C) / (R T) from the NASA polynomials, within 9 % up to 3500 K."""
+    """ln p = (G_graphite - G_C) / (R T) from the NASA polynomials, within 9 % up to 3500 K.
+
+    At 5000 K, above the range of the fit, the 2 are 33 % apart: the test can see such an error.
+    """
 
     def gibbs(species, t):
         """G / (R T), Eqs. 4 and 5 of McBride et al. (2002), NASA/TP-2002-211556."""
@@ -156,9 +165,11 @@ def test_graphite_has_the_pressure_of_its_heat_data():
         s = -a[0] / t**2 / 2 - a[1] / t + a[2] * np.log(t) + np.sum(a[3:7] * t**n / n) + a[9]
         return h - s
 
-    temperature = [500.0, 1000.0, 1500.0, 2000.0, 2500.0, 3000.0, 3500.0]
+    temperature = [500.0, 1000.0, 1500.0, 2000.0, 2500.0, 3000.0, 3500.0, 5000.0]
     known = [1e5 * np.exp(gibbs('C_graphite', t) - gibbs('C', t)) for t in temperature]  # [Pa]
-    np.testing.assert_allclose(_saturation('C', temperature), known, rtol=0.09)
+    ratio = _saturation('C', temperature) / known
+    np.testing.assert_allclose(ratio[:-1], 1.0, atol=0.09)
+    assert ratio[-1] == pytest.approx(1.33, abs=0.01)
 
 
 def test_a_gas_without_a_curve_is_refused():
@@ -179,6 +190,7 @@ def test_evaporation_has_no_jump_where_the_curve_ends(humidity):
     rate = supersaturation('H2O', np.zeros(3), limit, temperature, humidity)
     expected = -humidity * 220.64e6 / (kb * temperature)
     np.testing.assert_allclose(rate, expected, rtol=1e-4)
+    np.testing.assert_allclose(rate[1], rate[0], rtol=1e-4)
 
 
 @pytest.mark.parametrize('gas', LAST)

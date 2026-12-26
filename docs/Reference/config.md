@@ -147,7 +147,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `use_ini_cold_trap` | `False` | Lower the start composition of each species in `condense_sp` to its saturation mixing ratio, and give the layers above the cold trap the value of the trap. Needs `use_condense = True`. Not used with `ini_mix = 'table'` or `'vulcan_ini'`. |
 | `use_relax` | `[]` | Species that condense by relaxation in place of the growth rate: `'H2O'`, `'NH3'`, each also in `condense_sp`. Any other name is refused. Needs `use_condense = True` and `use_moldiff = True`. |
 | `condense_sp` | `[]` | Species allowed to condense (e.g. `'H2O'`, `'NH3'`, `'S2'`, `'S8'`). Each must be in the network and have a [saturation pressure](../Explanations/condensation.md#saturation-vapor-pressures). |
-| `non_gas_sp` | `[]` | Condensate (non-gaseous) species, excluded from gas-phase mixing ratios. |
+| `non_gas_sp` | `[]` | Condensate (non-gaseous) species, left out of the gas density. Each must be in the network, and each particle that forms must be in the list. |
 | `r_p` | `{'H2O_l_s': 5e-3}` | Particle radius (cm) per condensate; finite and positive. |
 | `rho_p` | `{'H2O_l_s': 1}` | Particle density (g cm$^{-3}$) per condensate; finite and positive. |
 | `humidity` | `1.0` | Fraction of the saturation pressure at which H$_2$O condenses; finite and positive. |

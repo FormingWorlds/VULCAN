@@ -78,11 +78,11 @@ with the heat of evaporation beside the pressure. VULCAN does not use the heat. 
 | H$_2$SO$_4$ | Ayers et al. (1980)[^cite-ayers1980], Eq. 5 for the pure acid | measured from 338 to 445 K |
 | C (graphite) | fit to data of NIST for the pressure of C atoms | 500 to 3500 K |
 
-- **Between 2 rows** VULCAN takes the logarithm of the pressure as linear in $1/T$. The rows are closer together where the curve bends, so this adds less than 0.01 % to the pressure.
+- **Between 2 rows** VULCAN takes the logarithm of the pressure as linear in $1/T$. The rows are closer together where the curve bends, so this adds at most 0.02 % to the pressure.
   In gas colder than 100 K it continues the curve with the heat of the first rows.
 - **H$_2$O below 190 K:** the ice equation of Wagner & Pruss (2002) holds from 190 K. The standard for colder ice, IAPWS release R14-08[^cite-iapws2011], gives a lower pressure:
   the curve is 0.9 % above it at 150 K, 11 % at 120 K and 41 % at 100 K.
-- **S$_2$ and S$_8$ in cold gas:** below 219 K for S$_2$ and 152 K for S$_8$ the curve stays at 10$^{-20}$ Pa, the lowest pressure of AGNI.
+- **S$_2$ and S$_8$ in cold gas:** below 218.7 K for S$_2$ and 152.1 K for S$_8$ the curve stays at 10$^{-20}$ Pa, the lowest pressure of AGNI.
 - **H$_2$SO$_4$** is an extrapolation outside its range. Eq. 33 of Kulmala & Laaksonen (1990)[^cite-kulmala1990] includes that the heat of vaporization is larger in colder gas.
   It gives 0.59 times the value of the code at 250 K and 0.22 times at 200 K.
 - **Graphite** agrees within 9 % with the NASA polynomials of C and graphite in `thermo/NASA9/` over the range of the table. The fit is 33 % too high at 5000 K.
@@ -128,8 +128,8 @@ the layers in which H$_2$S is held fixed.
 
 Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration) and applied within the transport operator:
 
-- `Integration.conden` updates the rate coefficients of condensation and evaporation at each step
-  with Eq. (20), and with the masses of `thermo/all_compose.txt`. It does so for each condensation reaction of the network: `H2O -> H2O_l_s`, `NH3 -> NH3_l_s`,
+- `Integration.conden` updates the rate coefficients of condensation and evaporation before each step
+  with Eq. (20), from the gas that the step starts with, and with the masses of `thermo/all_compose.txt`. It does so for each condensation reaction of the network: `H2O -> H2O_l_s`, `NH3 -> NH3_l_s`,
   `H2SO4 -> H2SO4_l`, `S2 -> S2_l_s`, `S8 -> S8_l_s` and `C -> C_s`. A reaction in `remove_list` stays off.
 - Settling enters the transport operator and Jacobian through the
   `diffdf_settling` / `lhs_jac_settling` variants when `use_settling` and `use_moldiff` are both `True`; the settling
@@ -161,8 +161,16 @@ sinks, the gas above then takes the ratio of the highest held layer, one layer b
   next smallest ratio. If this layer is higher up, the coldest layer is held, and it still limits the gas above. If it is lower down, the coldest
   layer is free, and the gas above takes the larger ratio of a layer further down.
 
-Non-gaseous (condensate) species are excluded when forming mixing ratios from number
-densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas phase only.
+### Limits
+
+- **A main gas that condenses.** Each layer has a fixed pressure. When condensation takes gas out of a layer, VULCAN fills the layer again with gas of the same composition,
+  and the particles stay. For a trace gas this changes nothing. When a main gas condenses, the column does not keep its atoms: 90 % steam at 300 K and 1 bar falls to its saturation
+  mixing ratio of 0.035, and the dry gas grows to 9.6 times its number. `atom_loss` does not show this, because it compares before the layer is filled again. Start from a saturated column
+  (`use_ini_cold_trap = True`), or take the cloud of a climate model with [`hold_water_clouds`](held_water.md).
+- **The steady state is that of the gas.** The test for a steady state leaves out the species in `non_gas_sp`. Where nothing carries the particles away, a cloud can still grow
+  when the gas is steady and the run ends.
+
+Mixing ratios are number densities divided by that of the gas, for a particle as well. The mean molar mass includes the particles, because the gas carries their weight.
 
 ### Relevant parameters
 

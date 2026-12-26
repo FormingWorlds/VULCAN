@@ -1118,6 +1118,10 @@ class Integration(object):
                 if self.cfg.use_ion:  # photoionisation rate
                     self.odesolver.compute_Jion(var, atm)
 
+            condensing = self._condensing(var, para)
+            if condensing:
+                var = self.conden(var, atm)
+
             # integrating one step
             var, para = self.odesolver.one_step(var, atm, para)
 
@@ -1141,16 +1145,20 @@ class Integration(object):
             #
             # # TEST 2025
 
-            # Condensation (needs to be after solver.one_step)
-            if self._condensing(var, para):
-                # updating the condensation rates
-                var = self.conden(var, atm)
-                ymix_unrelaxed = np.copy(var.ymix)
+            ymix_unrelaxed = np.copy(var.ymix)
+            if condensing:
                 if 'H2O' in self.cfg.use_relax:
                     var = self.h2o_conden_evap_relax(var, atm)
                 if 'NH3' in self.cfg.use_relax:
                     var = self.nh3_conden_evap_relax(var, atm)
 
+            if self.cfg.use_condense:
+                # hydrostatic balance of the gas; the particles keep their number
+                gas = var.y[:, atm.gas_indx]
+                var.y[:, atm.gas_indx] = gas * (atm.n_0 / gas.sum(axis=1))[:, None]
+                var.ymix = var.y / atm.n_0[:, None]
+
+            if condensing:
                 if self.cfg.fix_species and var.t > self.cfg.stop_conden_time:
                     if not para.fix_species_start:  # switch to run for the first time
                         para.fix_species_start = True
@@ -1207,11 +1215,7 @@ class Integration(object):
                 atm = self.update_phi_esc(var, atm)  # updating the diffusion-limited flux
 
             # MAINTAINING HYDROSTATIC BALANCE
-            if self.cfg.use_condense:
-                gas = var.y[:, atm.gas_indx]
-                var.y[:, atm.gas_indx] = gas * (atm.n_0 / gas.sum(axis=1))[:, None]
-                var.ymix = var.y / atm.n_0[:, None]
-            else:
+            if not self.cfg.use_condense:
                 # var.v_ratio = np.sum(var.y, axis=1) / atm.n_0 # how the volumn has changed while the P and number density are fixed
                 var.y = np.vstack(atm.n_0) * var.ymix
 
@@ -1319,8 +1323,6 @@ class Integration(object):
         self._refresh_densities(var, atm)
         self._refresh_rates(var, atm)
         self._refresh_transport(var, atm, make_atm)
-        if self._condensing(var, para):
-            self.conden(var, atm)
         if self.cfg.use_photo:
             self.odesolver.compute_tau(var, atm)
             self.odesolver.compute_flux(var, atm)
@@ -1341,7 +1343,7 @@ class Integration(object):
         return d_tmp
 
     def _condensing(self, var, para):
-        """Whether the condensation rates follow the gas: from its start until the gas is fixed."""
+        """Whether gas condenses in the step from `var.t`: from its start until the gas is held."""
         started = self.cfg.use_condense and var.t >= self.cfg.start_conden_time
         return started and not para.fix_species_start
 
@@ -1354,7 +1356,7 @@ class Integration(object):
     def _refresh_rates(self, var, atm):
         """Recompute the rate coefficients at the new temperature, as at the start of a run.
 
-        The condensation rates keep their values, which `conden` sets for the new temperature.
+        The condensation rates keep their values: `conden` sets them before the next step.
         """
         conden = {i: var.k[i] for re in var.conden_re_list for i in (re, re + 1)}
         var.conden_re_list = []
@@ -1864,7 +1866,7 @@ MAX_HELD_SUPPLY = 0.1
 
 def check_condensates(cfg, var):
     """
-    Refuse a condensing gas outside the network and a particle without a size or a density.
+    Refuse a condensing gas or a particle that a run cannot use.
 
     Parameters
     ----------
@@ -1876,18 +1878,23 @@ def check_condensates(cfg, var):
     Raises
     ------
     ValueError
-        If `condense_sp` has a gas that is not in the network, or if `r_p` or `rho_p` has no
-        positive number for a condensate of these gases or, with `use_settling`, for a species
-        in `non_gas_sp`.
+        If `condense_sp` or `non_gas_sp` has a species that is not in the network, if a particle
+        that forms is not in `non_gas_sp`, or if `r_p` or `rho_p` has no positive number for
+        a particle that forms or, with `use_settling`, for a species in `non_gas_sp`.
     """
-    if not cfg.use_condense:
-        return
-    for sp in cfg.condense_sp:
-        if sp not in species:
-            raise ValueError(f'condense_sp has {sp!r}, which is not in the network')
-    reactions = [var.Rf[re].split() for re in var.conden_re_list]
-    particles = [condensate for gas, _, condensate in reactions if gas in cfg.condense_sp]
-    for sp in particles + (cfg.non_gas_sp if cfg.use_settling else []):
+    particles = set(cfg.non_gas_sp) if cfg.use_settling else set()
+    if cfg.use_condense:
+        reactions = [var.Rf[re].split() for re in var.conden_re_list]
+        formed = {particle for gas, _, particle in reactions if gas in cfg.condense_sp}
+        formed |= {f'{gas}_l_s' for gas in cfg.use_relax}
+        for sp in sorted(formed - set(cfg.non_gas_sp)):
+            raise ValueError(f'{sp!r} forms but is not in non_gas_sp')
+        particles |= formed
+    for name in ('condense_sp', 'non_gas_sp'):
+        for sp in getattr(cfg, name) if cfg.use_condense or cfg.use_settling else ():
+            if sp not in species:
+                raise ValueError(f'{name} has {sp!r}, which is not in the network')
+    for sp in sorted(particles):
         for name in ('r_p', 'rho_p'):
             value = getattr(cfg, name).get(sp)
             if not is_positive(value):

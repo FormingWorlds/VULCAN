@@ -45,8 +45,8 @@ def saturation_pressure(gas: str, temperature: np.ndarray) -> np.ndarray:
     Saturation pressure over the liquid or the ice of a gas.
 
     A stored curve is interpolated as ln p against 1/T. Below its first row, 100 K, it goes on
-    with the slope of the first 2 rows, thus with a constant heat of sublimation. S2 below 219 K
-    and S8 below 152 K stay at 1e-19 dyn cm-2, the lowest pressure of AGNI.
+    with the slope of the first 2 rows, thus with a constant heat of sublimation. S2 below
+    218.7 K and S8 below 152.1 K stay at 1e-19 dyn cm-2, the lowest pressure of AGNI.
 
     Parameters
     ----------
