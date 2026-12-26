@@ -19,30 +19,37 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 
 @pytest.mark.parametrize('name', ['rtol', 'loss_eps'])
-@given(
-    value=st.one_of(
-        st.booleans(),
-        st.none(),
-        st.text(),
-        st.integers(),
-        st.floats(),
-        st.sampled_from([0, -1, math.nan, math.inf, -math.inf, 1e-300, 1e300]),
-    )
-)
-def test_step_tolerances_are_checked_before_the_network(name, value):
+def test_step_tolerances_are_checked_before_the_network(name):
     """Only finite positive numbers can reach network generation."""
-    cfg = Config()
-    setattr(cfg, name, value)
-    valid = type(value) in (float, int) and 0 < value < math.inf
+    hypothesis = pytest.importorskip('hypothesis')
+    from hypothesis import strategies as st
 
-    def network(cfg):
-        """Stop before the chemistry files change."""
-        raise StopIteration(name)
+    @hypothesis.given(
+        value=st.one_of(
+            st.booleans(),
+            st.none(),
+            st.text(),
+            st.integers(),
+            st.floats(),
+            st.sampled_from([0, -1, math.nan, math.inf, -math.inf, 1e-300, 1e300]),
+        )
+    )
+    def check(value):
+        """Check one value before the network changes."""
+        cfg = Config()
+        setattr(cfg, name, value)
+        valid = type(value) in (float, int) and 0 < value < math.inf
 
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr('vulcan.vulcan.make_all', network)
-        with pytest.raises(StopIteration if valid else ValueError, match=name):
-            run_vulcan(cfg)
+        def network(cfg):
+            """Stop before the chemistry files change."""
+            raise StopIteration(name)
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr('vulcan.vulcan.make_all', network)
+            with pytest.raises(StopIteration if valid else ValueError, match=name):
+                run_vulcan(cfg)
+
+    check()
 
 
 def _hook(pco, tco, species, ymix):
