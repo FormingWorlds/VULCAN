@@ -86,9 +86,9 @@ def test_water_has_the_saturation_pressure_of_the_standard(validation_plot):
     [
         ('H2O', [273.16]),
         ('NH3', [195.495]),
-        ('H2S', [187.7]),
-        ('S2', [218.7, 398.0, 717.2, 1263.0]),
-        ('S8', [152.1, 398.0]),
+        ('H2S', [126.2, 187.7]),
+        ('S2', [218.7, 413.1, 717.2, 1263.0]),
+        ('S8', [152.1, 413.1]),
     ],
 )
 def test_the_tables_have_the_pressures_of_agni(gas, bends):
@@ -127,7 +127,7 @@ def test_the_heat_of_evaporation_is_constant_between_two_rows(gas):
 def test_the_pressure_rises_until_no_condensate_is_left():
     """It is above 0 and never falls with temperature; without a condensate it is infinite.
 
-    Only at 413 K, where the 2 curves of S8 do not meet, it falls, by less than 1 %.
+    Only at 413 K, where the 2 curves of S8 do not meet, it falls, by 0.81 % in total.
     """
     hypothesis = pytest.importorskip('hypothesis')
     from hypothesis import strategies as st
@@ -152,6 +152,8 @@ def test_the_pressure_rises_until_no_condensate_is_left():
         falls = rows[1:, 0][np.diff(rows[:, 1]) < 0]  # [K]
         assert len(falls) == (3 if gas == 'S8' else 0)
         assert np.all((falls > 413.0) & (falls < 413.11))
+    solid, liquid = _saturation('S8', [413.0, 413.1])
+    assert liquid / solid == pytest.approx(0.9919, abs=2e-4)
 
 
 @pytest.mark.physics_invariant
@@ -288,18 +290,20 @@ def test_a_condensate_evaporates_in_gas_that_is_too_hot_for_it(steam):
 
 @pytest.mark.physics_invariant
 def test_the_evaporation_by_relaxation_takes_its_time(steam):
-    """A short step evaporates only a part of the ice, x -> x - s a / (1 + a).
+    """A short step evaporates only the part e = a (s - X + x) of the ice, for x to X of steam.
 
     Here s = n_c / n_0 with n_c the density at the critical pressure, a = dt / tau, and
-    1 / tau = D m / (rho r^2) n_c.
+    1 / tau = D m / (rho r^2) n_c. The steam from the ice makes X = (x + e) / (1 + e).
     """
     var, atm, integ, water, ice = steam(1.0, ice=0.05)
-    before = var.ymix[:4, ice].copy()
+    x, before = var.ymix[:4, [water, ice]].T
     critical = 220.64e6 / (kb * HOT[:4])  # [cm-3]
     tau = 0.8 * 1e-3**2 * Navo / 18.016 / critical  # [s]
     var.dt = 0.002 * tau[0]
     integ.h2o_conden_evap_relax(var, atm)
-    a = var.dt / tau
-    left = before - critical / atm.n_0[:4] * a / (1 + a)
-    np.testing.assert_allclose(var.ymix[:4, ice], left, rtol=1e-3)
+    left = var.ymix[:4, ice]
+    e = before - left
+    richer = (x + e) / (1 + e) - x
+    expected = var.dt / tau * (critical / atm.n_0[:4] - richer)
+    np.testing.assert_allclose(e, expected, rtol=2e-4)
     assert 0 < left[3] < 0.8 * before[3]

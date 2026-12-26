@@ -2102,7 +2102,8 @@ def test_a_condensate_evaporates_no_further_than_saturation(state, monkeypatch, 
         relax(var, atm)
         change = var.ymix - before
         assert change[0, vapour] == pytest.approx(gained, rel=1e-3)
-        assert np.all(var.ymix[:, vapour] <= saturation * (1.0 + 1e-12))
+        ratio = var.ymix[:, vapour] / var.ymix[:, atm.gas_indx].sum(axis=1)
+        assert np.all(ratio <= saturation * (1.0 + 1e-12))
         np.testing.assert_allclose(change[:, solid], -change[:, vapour], atol=1e-17)
         assert np.all(var.ymix[:, solid] >= 0.0)
     var.ymix, var.y, var.dt = before.copy(), before * atm.n_0[:, None], 1e12
@@ -2159,8 +2160,8 @@ def test_relaxation_follows_the_mixing_ratio_out_of_hydrostatic_balance(
         with np.errstate(divide='raise', invalid='raise'):
             getattr(integ, f'{gas.lower()}_conden_evap_relax')(var, atm)
         gain = np.minimum(missing * dt * rate / (1.0 + dt * rate), before[:, solid])
-        np.testing.assert_allclose(var.ymix[:, vapour] - before[:, vapour], gain, atol=1e-15)
-        np.testing.assert_allclose(var.ymix[:, solid] - before[:, solid], -gain, atol=1e-15)
+        for change in (var.ymix - before)[:, [vapour, solid]].T * [[1], [-1]]:
+            np.testing.assert_allclose(change, gain, rtol=1e-4, atol=1e-15)
         assert np.all(var.ymix[:, solid] >= 0.0)
     np.testing.assert_allclose(
         var.ymix[[0, 1, 3, 4], vapour], saturation[[0, 1, 3, 4]], rtol=1e-4
@@ -2187,7 +2188,7 @@ def test_relaxation_next_to_saturation_moves_no_gas_the_wrong_way(state, monkeyp
 def test_two_relaxed_gases_keep_the_molecules_of_each_other(state, monkeypatch):
     """Water that condenses raises the mixing ratio of NH3, and no molecule gets lost.
 
-    H2O falls from 0.5 to 0.1, so NH3 rises from 0.06 to 0.1, above its saturation of 0.08.
+    H2O falls from 0.5 to 0.1, so NH3 rises from 0.06 to 0.108, above its saturation of 0.08.
     """
     var, atm, integ, (water, ice, ammonia, frost) = _relaxed_gas(
         state, monkeypatch, 'H2O', 'NH3'
@@ -2205,8 +2206,66 @@ def test_two_relaxed_gases_keep_the_molecules_of_each_other(state, monkeypatch):
         np.testing.assert_allclose(
             var.y[:, group].sum(axis=1), before[:, group].sum(axis=1), rtol=1e-12
         )
-    np.testing.assert_allclose(var.y[:, ammonia] / gas, 0.08, rtol=1e-4)
+    np.testing.assert_allclose(before[:, ammonia] / gas, 0.108, rtol=1e-4)
+    left = var.y[:, atm.gas_indx].sum(axis=1)
+    np.testing.assert_allclose(var.y[:, ammonia] / left, 0.08, rtol=1e-4)
     assert np.all(var.y[:, frost] > before[:, frost])
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('gas, mass', [('H2O', 18.016), ('NH3', 17.031)])
+@pytest.mark.parametrize('saturation', [1e-3, 0.3, 0.9, 1.2])
+def test_a_main_gas_relaxes_to_saturation(state, monkeypatch, gas, mass, saturation):
+    """A gas that leaves makes the rest of the layer richer, and a long step ends at saturation.
+
+    With c the part of the gas that condenses, the mixing ratio becomes X = (x - c) / (1 - c). The
+    implicit step is c = a (X - s), with a = dt D m / (rho r^2) n_0 |x - s|. A gas can also be so
+    warm that s is above 1; then all of the condensate evaporates in a long step.
+    """
+    var, atm, integ, (vapour, solid) = _relaxed_gas(state, monkeypatch, gas)
+    # least at the top: NH3 can condense in all layers
+    s = saturation * (1.0 - 1e-3 * np.arange(NZ))
+    atm.sat_p[gas] = s * atm.pco
+    x = np.array([0.02, 0.2, 0.5, 0.8, 0.95, 0.99, 0.999, 0.9999, 0.35, 0.05])
+    ice = 5.0
+    diffusion = np.insert(atm.Dzz[:, vapour], 0, atm.Dzz[0, vapour])
+    speed = diffusion * mass / Navo / 1e-4**2 * atm.n_0 * np.abs(x - s)  # [s-1]
+    for a in (1e-6, 0.5, 1.0, 30.0, 1e15):
+        for layer in range(NZ):
+            var.ymix[:] = 0.0
+            var.ymix[:, vapour], var.ymix[:, solid] = x, ice
+            var.ymix[:, spec_list.index('H2')] = 1.0 - x
+            var.y, var.dt = var.ymix * atm.n_0[:, None], a / speed[layer]
+            getattr(integ, f'{gas.lower()}_conden_evap_relax')(var, atm)
+            c = var.ymix[layer, solid] - ice
+            assert x[layer] - var.ymix[layer, vapour] == pytest.approx(c, rel=1e-9, abs=1e-14)
+            after = (x[layer] - c) / (1.0 - c)
+            if c == -ice:
+                assert ice < a * (s[layer] - after)
+            elif a == 1e15:
+                assert after == pytest.approx(s[layer], rel=1e-6)
+            else:
+                assert c == pytest.approx(a * (after - s[layer]), rel=1e-6)
+            assert 0.0 <= var.ymix[layer, vapour] and c <= x[layer]
+
+
+@pytest.mark.physics_invariant
+def test_pure_steam_condenses_at_a_finite_rate_and_then_stops_the_run(state, monkeypatch):
+    """The mixing ratio stays 1, so the rate stays a (1 - s) until no gas is left.
+
+    A layer without a gas has no hydrostatic balance, so the run ends with an error.
+    """
+    var, atm, integ, (vapour, solid) = _relaxed_gas(state, monkeypatch, 'H2O')
+    atm.sat_p['H2O'] = 0.6 * atm.pco
+    rate = atm.Dzz[0, vapour] * 18.016 / Navo / 1e-4**2 * atm.n_0[0] * 0.4  # [s-1]
+    for a, condensed in ((0.1, 0.04), (2.5, 1.0), (1e6, 1.0)):
+        var.ymix[:] = 0.0
+        var.ymix[:, vapour] = 1.0
+        var.y, var.dt = var.ymix * atm.n_0[:, None], a / rate
+        integ.h2o_conden_evap_relax(var, atm)
+        assert var.ymix[0, solid] == pytest.approx(condensed, rel=1e-7)
+    with pytest.raises(ValueError, match='layer 0 has no gas left'):
+        integ.balance_gas(var, atm)
 
 
 @pytest.mark.physics_invariant
@@ -2227,7 +2286,8 @@ def test_ammonia_condenses_only_up_to_its_least_saturation_ratio(
         var.ymix[:, spec_list.index('H2')] = 1.0 - start * saturation
         var.y, var.dt = var.ymix * atm.n_0[:, None], 1e15
         getattr(integ, f'{gas.lower()}_conden_evap_relax')(var, atm)
-        np.testing.assert_allclose(var.ymix[:, vapour] / saturation, expected, rtol=1e-4)
+        ratio = var.ymix[:, vapour] / var.ymix[:, atm.gas_indx].sum(axis=1)
+        np.testing.assert_allclose(ratio / saturation, expected, rtol=1e-4)
         both = var.ymix[:, vapour] + var.ymix[:, solid]
         np.testing.assert_allclose(both, start * saturation + 1e-2, rtol=1e-12)
 
@@ -2254,7 +2314,8 @@ def test_the_cold_trap_comes_from_the_mixing_ratio_of_the_step(
     cfg.use_condense, cfg.condense_sp, cfg.fix_species = True, ['H2O'], ['H2O']
     cfg.fix_species_from_coldtrap_lev, cfg.use_relax = True, relaxed
     cfg.non_gas_sp, cfg.atom_list = ['H2O_l_s'], ['H']
-    cfg.stop_conden_time, cfg.count_max = -1.0, 0
+    cfg.stop_conden_time, cfg.count_max = -1.0, 1
+    cfg.update_frq, para.count = 1000, 1  # a step that condenses always updates the heights
 
     class Shifted(op.Ros2):
         def one_step(self, var, atm, para):
@@ -2341,6 +2402,9 @@ def test_particles_grow_by_the_formula_unless_their_gas_is_relaxed(
         (dict(condense_sp=[], r_p={}), None),
         (dict(use_condense=False, condense_sp=['NH3']), None),
         (dict(use_condense=False, use_settling=True, r_p={}), "r_p of 'H2O_l_s'"),
+        (dict(use_condense=False, use_settling=True, condense_sp=['NH3']), None),
+        (dict(use_condense=False, non_gas_sp=['typo']), None),
+        (dict(non_gas_sp=['H2O_l_s', 'H2O']), "'H2O' is in both condense_sp and non_gas_sp"),
         (dict(non_gas_sp=['H2O_l_s', 'typo']), "non_gas_sp has 'typo'"),
         (dict(non_gas_sp=[]), "'H2O_l_s' forms but is not in non_gas_sp"),
         (dict(use_relax=['NH3']), "'NH3_l_s' forms but is not in non_gas_sp"),
@@ -2373,7 +2437,7 @@ def test_each_step_has_the_condensation_rates_of_its_start(
     """Each step of 1 s gets the growth rate of the gas, the temperature and the time it starts from.
 
     A step takes a tenth of the water, which the hydrostatic balance then changes. The rates are 0
-    before `start_conden_time`, and keep their values from the step after which water is held.
+    before `start_conden_time` and in the steps that hold water.
     A climate that keeps the temperature changes nothing; one that heats changes D and n_sat.
     """
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
@@ -2406,7 +2470,7 @@ def test_each_step_has_the_condensation_rates_of_its_start(
             saturated = atm.sat_p['H2O'] / kb / atm.Tco
             diffusion = np.append(atm.Dzz[0, water], atm.Dzz[:, water])
             rate = diffusion * 18.016 / Navo / 1e-3**2 * (var.y[:, water] - saturated)
-            expected = steps[-1][1] if held else rate * (var.t >= start)
+            expected = rate * (var.t >= start and not held)
             steps.append((held, expected))
             np.testing.assert_allclose(var.k[1] - var.k[2], expected, rtol=1e-9)
             var.y[:, water] *= 0.9
@@ -2419,6 +2483,11 @@ def test_each_step_has_the_condensation_rates_of_its_start(
     op.Integration(solver, op.Output(cfg), cfg)(var, atm, para, make_atm, climate=climate)
     assert [held for held, _ in steps] == [False, False, False, stop < 1e9]
     assert any(np.any(rate != 0) for _, rate in steps)
+    if heating and stop == 1e9:  # the rates of the last climate update are those of the result
+        saturated = atm.sat_p['H2O'] / kb / atm.Tco
+        excess = atm.Dzz[0, water] * (var.y[0, water] - saturated[0])
+        known = excess * 18.016 / Navo / 1e-3**2
+        assert var.k[1][0] - var.k[2][0] == pytest.approx(known, rel=1e-9)
 
 
 @pytest.mark.physics_invariant

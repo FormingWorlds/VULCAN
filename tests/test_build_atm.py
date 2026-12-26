@@ -190,31 +190,58 @@ def test_water_has_a_saturation_pressure_at_every_temperature_around_melting():
 
 
 def _started(**settings):
-    """Mixing ratios of H2O at the start of a run with 3 layers, and their saturation values."""
+    """Mixing ratios of H2O at the start of a run with 3 layers, the atmosphere and the state."""
+    settings = dict(use_condense=True, condense_sp=['H2O']) | settings
     make_atm, atm = _layers(
-        [1000.0, 190.0, 1000.0],
-        use_condense=True,
-        condense_sp=['H2O'],
-        atom_list=['H', 'O', 'C', 'He'],
-        **settings,
+        [1000.0, 190.0, 1000.0], atom_list=['H', 'O', 'C', 'He'], **settings
     )
     cfg = make_atm.cfg
     atm.M = atm.n_0 = atm.pco / (kb * atm.Tco)
     make_atm.sp_sat(atm)
     var = build_atm.InitialAbun(cfg).ini_y(store.Variables(cfg), atm)
-    return var.ymix[:, spec_list.index('H2O')], atm
+    return var.ymix[:, spec_list.index('H2O')], atm, var
 
 
 def test_the_cold_trap_at_the_start_is_off_by_default():
     """Switched on, it dries the layer of the trap and the layers above it."""
     mix = {'const_mix': {'H2': 0.999, 'H2O': 0.001}, 'ini_mix': 'const_mix'}
-    x, _ = _started(**mix)
+    x, *_ = _started(**mix)
     np.testing.assert_allclose(x, 0.001, rtol=1e-12)
-    x, atm = _started(use_ini_cold_trap=True, **mix)
+    x, atm, _ = _started(use_ini_cold_trap=True, **mix)
     assert atm.sat_mix['H2O'][1] < 1e-3 / 2
-    np.testing.assert_allclose(x[1:], atm.sat_mix['H2O'][1], rtol=1e-3)
+    np.testing.assert_allclose(x[1:], atm.sat_mix['H2O'][1], rtol=1e-12)
     assert x[0] == pytest.approx(0.001, rel=1e-12)
     assert atm.conden_min_lev == {'H2O': 1}
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('water', [1e-3, 0.5, 0.9])
+def test_the_cold_trap_at_the_start_leaves_a_layer_at_its_pressure(water):
+    """The gas has the density p / (k T), a main gas ends at saturation, and He / H2 stays 0.25."""
+    mix = {'H2': 0.8 * (1 - water), 'He': 0.2 * (1 - water), 'H2O': water}
+    x, atm, var = _started(use_ini_cold_trap=True, ini_mix='const_mix', const_mix=mix)
+    np.testing.assert_allclose(var.y.sum(axis=1), atm.n_0, rtol=1e-12)
+    np.testing.assert_allclose(var.y, var.ymix * atm.n_0[:, None], rtol=1e-12)
+    np.testing.assert_allclose(x[1:], atm.sat_mix['H2O'][1], rtol=1e-12)
+    ratio = var.y[:, spec_list.index('He')] / var.y[:, spec_list.index('H2')]
+    np.testing.assert_allclose(ratio, 0.25, rtol=1e-12)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('condenses', [True, False])
+def test_a_particle_takes_no_part_in_the_gas_at_the_start(monkeypatch, condenses):
+    """The mixing ratios are divided by the sum of the gas, also when particles only fall."""
+    names = ['H2O_l_s' if sp == 'He' else sp for sp in spec_list]
+    monkeypatch.setattr(build_atm, 'species', names)
+    monkeypatch.setattr(store, 'spec_list', names)
+    x, atm, var = _started(
+        use_condense=condenses,
+        non_gas_sp=['H2O_l_s'],
+        ini_mix='const_mix',
+        const_mix={'H2': 0.999, 'H2O': 0.001, 'H2O_l_s': 0.25},
+    )
+    np.testing.assert_allclose(var.ymix[:, atm.gas_indx].sum(axis=1), 1.0, rtol=1e-12)
+    np.testing.assert_allclose(x, 0.001, rtol=1e-12)
 
 
 @pytest.mark.parametrize('ini_mix', ['vulcan_ini', 'table'])
@@ -228,7 +255,7 @@ def test_a_start_from_a_file_keeps_its_composition(tmp_path, ini_mix):
         y = np.zeros((3, len(spec_list)))
         y[:, spec_list.index('H2')], y[:, spec_list.index('H2O')] = 0.999 * n, 0.001 * n
         path.write_bytes(pickle.dumps({'variable': {'species': spec_list, 'y': y}}))
-    x, atm = _started(use_ini_cold_trap=True, ini_mix=ini_mix, vul_ini=str(path))
+    x, atm, _ = _started(use_ini_cold_trap=True, ini_mix=ini_mix, vul_ini=str(path))
     assert atm.sat_mix['H2O'][1] < 1e-3 / 2  # a cold trap would act in the middle layer
     np.testing.assert_allclose(x, 0.001, rtol=1e-12)
 

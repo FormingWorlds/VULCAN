@@ -168,15 +168,13 @@ def test_compiled_chemistry_gives_each_photolysis_reaction_its_own_rate(package,
 
 @pytest.mark.physics_invariant
 def test_a_column_of_steam_can_hold_its_water(package, first_run):
-    """90 % steam at 300 K relaxes for 1 step of 10 s, and the next 3 steps hold its water.
+    """90 % steam at 300 K condenses in part for 1 step, and the next 3 steps hold its water.
 
-    Held densities from before the hydrostatic balance would bring back another amount of water:
-    the second step then loses 24 % of an element and the run stops. The mean molar mass is the
-    mass of gas and ice for each molecule of gas. No particle falls, so each layer keeps its 0.45
-    atoms of O for 1 of H; a balance of the gas alone leaves 0.25.
+    The step of 0.3 s is near the relaxation time. A run that holds nothing goes on to saturation.
+    The mean molar mass is the mass of gas and ice for each molecule of gas. No particle falls, so
+    each layer keeps its 0.45 atoms of O for 1 of H; a balance of the gas alone leaves 0.25.
     """
-    result = package[1](
-        'held',
+    settings = dict(
         nz=6,
         P_b=1e6,
         P_t=5e5,
@@ -190,24 +188,33 @@ def test_a_column_of_steam_can_hold_its_water(package, first_run):
         condense_sp=['H2O'],
         use_relax=['H2O'],
         non_gas_sp=['H2O_l_s'],
-        r_p={'H2O_l_s': 1e-3},
+        r_p={'H2O_l_s': 1e-2},
         rho_p={'H2O_l_s': 1.0},
         stop_conden_time=-1,
         fix_species=['H2O'],
-        dttry=10.0,
-        count_max=3,
+        dttry=0.3,
     )
-    with netCDF4.Dataset(result) as ds:
-        ds.set_auto_mask(False)
-        assert ds.steps == 4
-        species, density = list(ds['species'][:]), ds['N_gas'][:]
-        mass, mean_mass = ds['molecular_mass'][:], ds['mean_molecular_weight'][:]
-        pressure, temperature = ds['p'][:], ds['tmp'][:]
-    water, ice = species.index('H2O'), species.index('H2O_l_s')
-    gas = pressure / kb / temperature
-    np.testing.assert_allclose(density.sum(axis=1) - density[:, ice], gas, rtol=1e-10)
-    np.testing.assert_allclose(mean_mass, density @ mass / gas, rtol=1e-6)
-    atoms = np.array([[compo[compo_row.index(sp)][el] for el in 'HO'] for sp in species], float)
-    hydrogen, oxygen = (density @ atoms).T
-    np.testing.assert_allclose(oxygen / hydrogen, 0.45, rtol=1e-6)
-    assert np.all((density[:, water] < 0.5 * gas) & (density[:, ice] > 0.1 * gas))
+    state = {}
+    for name, steps, more in (
+        ('start', 1, {}),
+        ('held', 4, {}),
+        ('free', 4, dict(stop_conden_time=1e30)),
+    ):
+        run = package[1](name, **(settings | more), count_max=steps - 1)
+        with netCDF4.Dataset(run) as ds:
+            ds.set_auto_mask(False)
+            assert ds.steps == steps
+            species, density = list(ds['species'][:]), ds['N_gas'][:]
+            mass, mean_mass = ds['molecular_mass'][:], ds['mean_molecular_weight'][:]
+            pressure, temperature = ds['p'][:], ds['tmp'][:]
+        water, ice = species.index('H2O'), species.index('H2O_l_s')
+        gas = pressure / kb / temperature
+        state[name] = density[:, water] / gas
+        np.testing.assert_allclose(density.sum(axis=1) - density[:, ice], gas, rtol=1e-10)
+        np.testing.assert_allclose(mean_mass, density @ mass / gas, rtol=1e-6)
+        atoms = [[compo[compo_row.index(sp)][el] for el in 'HO'] for sp in species]
+        hydrogen, oxygen = (density @ np.array(atoms, float)).T
+        np.testing.assert_allclose(oxygen / hydrogen, 0.45, rtol=1e-6)
+        assert np.all(density[:, ice] > 0.1 * gas)
+    np.testing.assert_allclose(state['held'], state['start'], rtol=1e-5)
+    assert np.all(state['free'] < 0.5 * state['start'])
