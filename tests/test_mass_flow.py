@@ -255,7 +255,7 @@ def test_only_dry_gas_flows_through_a_held_cloud(flux):
     transport[-1, WATER] -= flux / layer_heights(atm)[-1]
     change = hold.tendency(y, atm, transport.ravel()).reshape(y.shape)
     total, _ = mass_flow(change, y, atm, hold)
-    size = _size(np.abs(transport), atm)
+    size = _size(transport, atm)
     heights = layer_heights(atm)
     assert np.all(total[cloud, WATER] == 0)
     assert np.all(np.abs(_net_mass(total, atm)) < 1e-12 * size)

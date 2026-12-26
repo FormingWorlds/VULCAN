@@ -124,7 +124,7 @@ def test_mixing_brings_the_split_hydrogen_down_by_the_exact_law(run, plot_of_run
         )
         bar = col.pressure / 1e6
         ax.semilogy(law[between][::2], bar[between][::2], label='exact')
-        ax.semilogy(wrong[between][::2], bar[between][::2], '--', label='mixed mole fractions')
+        ax.semilogy(wrong[between][::2], bar[between][::2], '--', label='mixing by number')
         ax.semilogy(col.mean_mass[::2], bar[::2], 'o', ms=4, label='VULCAN')
         ax.set(xlabel='Mean molar mass [g/mol]', ylabel='Pressure [bar]')
         ax.set_ylim(bar.max(), bar.min())
@@ -237,7 +237,7 @@ def test_a_loss_at_the_top_enriches_the_gas_that_stays(run, validation_plot):
     col = run('loss')
     fraction = col.y * col.mass / (col.y @ col.mass)[:, None]
     density = col.y @ col.mass / Navo  # g cm-3
-    lost = 1e14 * _gas(col, 'H', col.mass[None, :])[0] / Navo  # g cm-2 s-1
+    lost = -col.top_flux @ col.mass / Navo  # g cm-2 s-1
     depth = np.r_[0, np.cumsum(col.dzi / (density[1:] + density[:-1]) * 2)]  # cm4 g-1
     helium = _gas(col, 'He', fraction)
     law = helium[0] * np.exp(lost / col.kzz[0] * depth)
@@ -270,7 +270,7 @@ def test_a_strong_loss_leaves_no_gas_negative(run):
     """
     col = run('strong_loss')
     density = col.y @ col.mass / Navo
-    lost = 2e17 * _gas(col, 'H2', col.mass[None, :])[0] / Navo
+    lost = -col.top_flux @ col.mass / Navo
     ratio = lost * col.dzi / (col.kzz * 0.5 * (density[1:] + density[:-1]))
     assert ratio[-1] > 20 and ratio[0] < 0.01
     helium = _gas(col, 'He')
@@ -298,7 +298,8 @@ def test_a_closed_column_keeps_its_hydrogen_and_helium(run, validation_plot):
         totals.append({el: weight @ per_gram @ n for el, n in atoms.items()})
     change = {el: totals[1][el] / totals[0][el] - 1 for el in atoms}
     assert all(abs(value) < 1e-5 for value in change.values()), change
-    moved = _gas(col, 'He') / (_gas(col, 'He', col.y_start) / col.y_start.sum(axis=1))
+    start = _gas(col, 'He', col.y_start) / col.y_start.sum(axis=1)
+    moved = _gas(col, 'He') / start
     assert moved.min() < 0.6 and moved.max() > 1.5  # the column did mix
 
     def figure():
@@ -306,7 +307,6 @@ def test_a_closed_column_keeps_its_hydrogen_and_helium(run, validation_plot):
 
         fig, ax = plt.subplots(figsize=(8.4, 4.2), layout='constrained')
         bar = col.pressure / 1e6
-        start = _gas(col, 'He', col.y_start) / col.y_start.sum(axis=1)
         ax.loglog(start, bar, '--', label='start')
         ax.loglog(_gas(col, 'He'), bar, label='end')
         ax.set(xlabel='Mixing ratio of He', ylabel='Pressure [bar]')
@@ -362,6 +362,7 @@ def test_only_the_gas_that_condenses_is_filled_up_after_a_step(run):
     ice, water = (_gas(col, sp, col.y) / rho for sp in ('H2O_l_s', 'H2O'))
     assert ice[-1] > 0.1 * water[-1] and ice[0] < 1e-6 * water[0]
     np.testing.assert_allclose((ice + water) / (ice + water)[0], 1.0, rtol=1e-3)
-    formed = np.abs(col.condenses * _gas(col, 'H2O', col.mass[None, :])[0] * 1e4 / rho)
+    water_mass = col.mass[col.species.index('H2O')]
+    formed = np.abs(col.condenses * water_mass * col.last_step / rho)
     assert 1e-7 < formed.max() < 1e-4
     np.testing.assert_allclose(col.scaled[-1], formed.max(), rtol=0.01)

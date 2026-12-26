@@ -1170,8 +1170,9 @@ class Integration(object):
 
                         var.fix_y = {}
                         for sp in self.cfg.fix_species:
-                            var.fix_y[sp] = np.copy(var.y[:, species.index(sp)])
-                            if sp not in self.cfg.non_gas_sp:  # as set below for each layer
+                            if sp in self.cfg.non_gas_sp:
+                                var.fix_y[sp] = np.copy(var.y[:, species.index(sp)])
+                            else:  # a gas keeps its mixing ratio in a layer of density n_0
                                 var.fix_y[sp] = atm.n_0 * var.ymix[:, species.index(sp)]
 
                             # record the cold trap levels
@@ -4908,7 +4909,8 @@ class Ros2(ODESolver):
         Species in `fix_species` and, with `use_ion`, the electron are kept out of the
         update. The species in `use_fix_sp_bot` do not change in the bottom layer during the
         step, and are then set to their bottom mixing ratios.
-        `mass_flow` closes the mass of each layer in both stages.
+        `mass_flow` closes the mass of each layer in both stages; what transport brings to a gas in
+        `fix_species` leaves as a condensate.
         With `use_ion`, the electron density is then set by charge balance.
 
         With `use_fix_H2He`, once t > 1e6 s, it adds H2 and He to `Config.use_fix_sp_bot`,
@@ -4967,12 +4969,12 @@ class Ros2(ODESolver):
             if hold is not None:
                 df = hold.tendency(q, atm, df)
             made = chem[:, atm.gas_indx] @ atm.ms[atm.gas_indx]
-            df, flow = mass_flow(df.reshape(q.shape), q, atm, hold, made)
-            return df.ravel(), flow
+            df, flow_matrix = mass_flow(df.reshape(q.shape), q, atm, hold, made)
+            return df.ravel(), flow_matrix
 
-        df, flow = rate(y)
+        df, flow_matrix = rate(y)
         lhs = jac_tot(var, atm)
-        lhs.reshape(nz, ni, nz, ni)[:, range(ni), :, range(ni)] -= flow
+        lhs.reshape(nz, ni, nz, ni)[:, range(ni), :, range(ni)] -= flow_matrix
         if hold is not None:
             hold.matrix(y, atm, lhs, 1.0 / (r * h))
 
@@ -5001,9 +5003,9 @@ class Ros2(ODESolver):
             lhs[atm.fix_e_indx, atm.fix_e_indx] = 1.0 / (r * h)
 
         bottom = self.fix_sp_bot_index
-        rows, supply = lhs[bottom], df[bottom]
-        if hold is not None and hold.pay[0] in bottom:  # its part outside the band
-            rows[bottom.index(hold.pay[0])] += hold.far[0]
+        bottom_rows, bottom_rate = lhs[bottom], df[bottom]
+        if hold is not None and hold.pay[0] in bottom:  # the water row, partly outside the band
+            bottom_rows[bottom.index(hold.pay[0])] += hold.far[0]
             hold.far[0] = 0.0
         df[bottom], lhs[bottom] = 0, 0
         lhs[bottom, bottom] = 1.0 / (r * h)
@@ -5019,8 +5021,8 @@ class Ros2(ODESolver):
         k1 = k1_flat.reshape(y.shape)
 
         yk2 = y + k1 / r
-        df, flow_2 = rate(yk2)
-        supply = supply + df[bottom]
+        df, flow_matrix_2 = rate(yk2)
+        bottom_rate = bottom_rate + df[bottom]
         df[bottom] = 0
 
         # TEST condensation
@@ -5038,8 +5040,9 @@ class Ros2(ODESolver):
 
         sol = y + 3.0 / (2.0 * r) * k1 + 1 / (2.0 * r) * k2
         gain = self.boundary_gain(y, k1, k2, atm, h)
-        gain += 0.5 * h * heights @ (flow @ (y + k1 + k2) + flow_2 @ yk2)
-        gain[bottom] += 0.5 * h * heights[0] * (rows @ (k1 + k2).ravel() - supply)
+        # sol - y = h / 2 (f(y) + f(yk2) + J (k1 + k2)): the part of the mass flow and of the fixed rows
+        gain += 0.5 * h * heights @ (flow_matrix @ (y + k1 + k2) + flow_matrix_2 @ yk2)
+        gain[bottom] += 0.5 * h * heights[0] * (bottom_rows @ (k1 + k2).ravel() - bottom_rate)
         if hold is not None:
             hold.restore(sol, y, atm, gain, h)
 

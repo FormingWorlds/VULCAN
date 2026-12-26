@@ -73,7 +73,7 @@ def start(folder, name, **settings):
     return op.Integration(solver, output, cfg), var, atm, para, make_atm
 
 
-def heat_reactions(var, atm):
+def set_rate_constants(var, atm):
     """Split and join H2 in every layer with fixed rate constants."""
     var.k[3], var.k[4] = np.full_like(atm.M, JOIN), np.full_like(atm.M, SPLIT)
 
@@ -130,7 +130,7 @@ def photochem(folder, name, **options):
     atm.n_0, atm.M, atm.g = n.copy(), n.copy(), grid['g_cm_s2'].copy()
     var.y = n[:, None] * var.ymix
     atm.dzi = np.full(n.size - 1, dz)
-    heat_reactions(var, atm)
+    set_rate_constants(var, atm)
     # masses and diffusion coefficients of that run: b_i = 1.52e18 (1/m_i + 1/mu)^0.5 T^0.5
     atm.ms = np.array([{'H2': 2.0, 'H': 1.0, 'He': 4.0}[sp] for sp in names()])
     if mol:
@@ -141,25 +141,25 @@ def photochem(folder, name, **options):
     return column
 
 
-def loss_at_the_top(folder, name, loss=1e14, **options):
-    """H leaves at the top with `loss` [cm-2 s-1]; the lowest layer is held."""
+def loss_at_the_top(folder, name, **options):
+    """1e14 atoms of H per cm2 and s leave at the top; the lowest layer is held."""
     settings = {'nz': 40, 'P_b': 1e4, 'P_t': 2.0, 'Tiso': 2e3, 'const_Kzz': 1e10, 'gs': 2e3}
     mix = {'H2': 0.8, 'He': 0.15, 'H': 0.05}
     settings |= {'const_mix': mix, 'use_fix_sp_bot': dict(mix), 'use_topflux': True}
     column = start(folder, name, **settings | {'runtime': 1e12} | options)
     _, var, atm, *_ = column
-    atm.top_flux[names().index('H')] = -loss
-    heat_reactions(var, atm)
+    atm.top_flux[names().index('H')] = -1e14
+    set_rate_constants(var, atm)
     return column
 
 
-def strong_loss(folder, name, loss=2e17, **options):
-    """Hot H2 with 1 ppm of He in 1 layer that loses `loss` [cm-2 s-1] of H2 at the top."""
+def strong_loss(folder, name, **options):
+    """Hot H2 with 1 ppm of He in 1 layer that loses 2e17 H2 per cm2 and s at the top."""
     settings = {'nz': 40, 'P_b': 1e4, 'P_t': 2.0, 'Tiso': 2e3, 'const_Kzz': 1e10, 'gs': 2e3}
     settings |= {'const_mix': {'H2': 1.0}, 'use_fix_sp_bot': {'H2': 1.0}, 'use_topflux': True}
     column = start(folder, name, **settings | {'runtime': 1e6} | options)
     _, var, atm, *_ = column
-    atm.top_flux[names().index('H2')] = -loss
+    atm.top_flux[names().index('H2')] = -2e17
     var.y[20, names().index('He')] = 1e-6 * atm.n_0[20]
     var.ymix = var.y / var.y.sum(axis=1)[:, None]
     return column
@@ -176,7 +176,7 @@ def uneven_helium(folder, name, **options):
     var.ymix = np.transpose([mix[sp] for sp in names()])
     var.y = atm.n_0[:, None] * var.ymix
     integ.update_mu_dz(var, atm, make_atm)
-    heat_reactions(var, atm)
+    set_rate_constants(var, atm)
     return column
 
 
@@ -228,10 +228,11 @@ def main(folder, *runs):
             condenses=var.k[5] * var.y[:, -2] - var.k[6] * var.y[:, -1],
             kt=kb * atm.Tco[0],  # erg
             g=atm.gs,  # cm s-2
+            top_flux=atm.top_flux,  # cm-2 s-1, below 0 for a loss
             scaled=scaled,
             steps=para.count,
             time=var.t,  # s
-            lowest=np.min([y.min() for y in var.y_time]),
+            last_step=var.dt,  # s
             negative=para.nega_count,
         )
         print(

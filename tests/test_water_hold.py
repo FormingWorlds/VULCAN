@@ -489,12 +489,8 @@ def test_the_columns_keep_every_element_with_chemistry(tmp_path):
     settings = dict(chemistry=True, nz=12, Tiso=1000.0, dttry=1e-3, rtol=0.3)
     column = _start(tmp_path, dry={'CO': 0.9, 'H2': 0.1}, **settings)
     _, solver, var, atm, _, _ = column
-    before, hold, step, moved = (
-        _columns_by_weight(var.y, atm),
-        solver.water_hold,
-        solver.one_step,
-        [],
-    )
+    before, moved = _columns_by_weight(var.y, atm), []
+    hold, step = solver.water_hold, solver.one_step
     cloud, x0 = hold.clouds[0], var.ymix[hold.clouds[0], H2O].copy()
 
     def checked(*args):

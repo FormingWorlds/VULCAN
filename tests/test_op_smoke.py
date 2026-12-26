@@ -198,7 +198,7 @@ def test_a_bottom_flux_adds_its_molecules_to_the_column(tmp_path, form):
     for element, atoms in (('O', 1.0), ('H', 2.0), ('C', 0.0)):
         gained = 1e18 * (atoms - leaves @ N_ATOMS[element])
         assert _column(change @ N_ATOMS[element], atm) == pytest.approx(gained, abs=2e13)
-    assert gained < -1e14  # carbon
+    assert 1e18 * (leaves @ N_ATOMS['C']) > 1e14  # the carbon that leaves
 
 
 @pytest.mark.physics_invariant

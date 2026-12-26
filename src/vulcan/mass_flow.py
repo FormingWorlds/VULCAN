@@ -74,8 +74,9 @@ def mass_flow(change, y, atm, hold=None, made=0.0) -> tuple[np.ndarray, np.ndarr
     ms = np.zeros(y.shape[1])
     ms[gas] = atm.ms[gas]
     n, rho = y[:, gas].sum(axis=1), y @ ms
-    mixing = (atm.Kzz + atm.Dzz[:, gas].min(axis=1)) / atm.dzi * (n[1:] + n[:-1])
-    mixing *= np.minimum(rho[1:] / n[1:], rho[:-1] / n[:-1])
+    # Largest mass flux that the mean of 2 layers carries, twice the mixing [g mol-1 cm-2 s-1]
+    limit = (atm.Kzz + atm.Dzz[:, gas].min(axis=1)) / atm.dzi * (n[1:] + n[:-1])
+    limit *= np.minimum(rho[1:] / n[1:], rho[:-1] / n[:-1])
     below, above = rho[:-1].copy(), rho[1:].copy()
     if hold is not None:
         below[hold.interfaces] -= (y * ms)[hold.interfaces, hold.water]
@@ -86,8 +87,9 @@ def mass_flow(change, y, atm, hold=None, made=0.0) -> tuple[np.ndarray, np.ndarr
     change, faces = change + matrix @ y, np.zeros((len(y) + 1, len(y)))
     moved = np.cumsum((heights * (np.abs(change) @ ms + np.abs(made)))[::-1])[::-1]
     for _ in range(1 if hold is None else 2):
+        # upward mass flux through the lower face of each layer [g mol-1 cm-2 s-1]
         flow = -np.cumsum((heights * (change @ ms - made))[::-1])[::-1]
-        mean = 0.5 * np.clip(flow[1:], -mixing, mixing)
+        mean = 0.5 * np.clip(flow[1:], -limit, limit)
         fast = flow[1:] - 2.0 * mean
         faces[0, 0] = flow[0] / rho[0]
         faces[i + 1, i] = (mean + np.maximum(fast, 0)) / below
