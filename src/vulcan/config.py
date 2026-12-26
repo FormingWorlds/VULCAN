@@ -11,8 +11,15 @@ Imports:
 from __future__ import annotations
 
 import os
+from numbers import Real
 
 from .paths import VULCAN_DIR
+
+
+def is_positive(value) -> bool:
+    """Whether a setting is a finite number above 0; a boolean is no number."""
+    number = isinstance(value, Real) and not isinstance(value, bool)
+    return number and 0 < value < float('inf')
 
 
 class Config:

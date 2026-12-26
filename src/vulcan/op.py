@@ -46,7 +46,7 @@ from vulcan.build_atm import (
     steam_viscosity,
 )
 from vulcan.climate import max_relative_change, regrid_kzz, regrid_temperature
-from vulcan.config import Config
+from vulcan.config import Config, is_positive
 from vulcan.linear_solve import LinearSolve
 from vulcan.paths import CROSS_DIR
 from vulcan.phy_const import (  # hc is used to convert to the actinic flux
@@ -1142,11 +1142,7 @@ class Integration(object):
             # # TEST 2025
 
             # Condensation (needs to be after solver.one_step)
-            if (
-                self.cfg.use_condense
-                and var.t >= self.cfg.start_conden_time
-                and not para.fix_species_start
-            ):
+            if self._condensing(var, para):
                 # updating the condensation rates
                 var = self.conden(var, atm)
                 ymix_unrelaxed = np.copy(var.ymix)
@@ -1212,8 +1208,9 @@ class Integration(object):
 
             # MAINTAINING HYDROSTATIC BALANCE
             if self.cfg.use_condense:
-                # var.v_ratio = np.sum(var.y[:,atm.gas_indx], axis=1) / atm.n_0
-                var.y[:, atm.gas_indx] = np.vstack(atm.n_0) * var.ymix[:, atm.gas_indx]
+                gas = var.y[:, atm.gas_indx]
+                var.y[:, atm.gas_indx] = gas * (atm.n_0 / gas.sum(axis=1))[:, None]
+                var.ymix = var.y / atm.n_0[:, None]
             else:
                 # var.v_ratio = np.sum(var.y, axis=1) / atm.n_0 # how the volumn has changed while the P and number density are fixed
                 var.y = np.vstack(atm.n_0) * var.ymix
@@ -1322,6 +1319,8 @@ class Integration(object):
         self._refresh_densities(var, atm)
         self._refresh_rates(var, atm)
         self._refresh_transport(var, atm, make_atm)
+        if self._condensing(var, para):
+            self.conden(var, atm)
         if self.cfg.use_photo:
             self.odesolver.compute_tau(var, atm)
             self.odesolver.compute_flux(var, atm)
@@ -1341,6 +1340,11 @@ class Integration(object):
         )
         return d_tmp
 
+    def _condensing(self, var, para):
+        """Whether the condensation rates follow the gas: from its start until the gas is fixed."""
+        started = self.cfg.use_condense and var.t >= self.cfg.start_conden_time
+        return started and not para.fix_species_start
+
     def _refresh_densities(self, var, atm):
         """Recompute the number densities at the new temperature, keeping the mixing ratios."""
         atm.M = atm.pco / (kb * atm.Tco)
@@ -1350,7 +1354,7 @@ class Integration(object):
     def _refresh_rates(self, var, atm):
         """Recompute the rate coefficients at the new temperature, as at the start of a run.
 
-        The condensation rates keep their present values; `conden` sets them every step.
+        The condensation rates keep their values, which `conden` sets for the new temperature.
         """
         conden = {i: var.k[i] for re in var.conden_re_list for i in (re, re + 1)}
         var.conden_re_list = []
@@ -1725,7 +1729,8 @@ class Integration(object):
         growth rate of a particle in the continuum regime, see `_growth` and `_excess`. The
         positive part is the condensation coefficient and the magnitude of the negative part the
         evaporation coefficient of the reverse reaction [s-1]. Both are zero for a species in
-        `Config.use_relax`, and keep their values for one that is not in `Config.condense_sp`.
+        `Config.use_relax` or a reaction in `Config.remove_list`, and keep their values for a
+        species that is not in `Config.condense_sp`.
 
         Parameters
         ----------
@@ -1741,7 +1746,7 @@ class Integration(object):
             `var`.
         """
         for re in var.conden_re_list:
-            gas, condensate = var.Rf[re].split(' -> ')
+            gas, _, condensate = var.Rf[re].split()
             if gas not in self.cfg.condense_sp:
                 continue
             if gas in self.cfg.use_relax:
@@ -1749,7 +1754,8 @@ class Integration(object):
             else:
                 density = var.y[:, species.index(gas)]
                 rate = self._growth(atm, gas, condensate) * self._excess(atm, gas, density)
-            var.k[re], var.k[re + 1] = np.maximum(rate, 0), np.maximum(-rate, 0)
+            for i, k in ((re, np.maximum(rate, 0)), (re + 1, np.maximum(-rate, 0))):
+                var.k[i] = k * (i not in self.cfg.remove_list)
         return var
 
     @staticmethod
@@ -1757,13 +1763,13 @@ class Integration(object):
         """Factor D m / (rho_p r_p^2) [cm3 s-1] of the growth rate of a particle in each layer."""
         diffusion = atm.Dzz[:, species.index(gas)]
         mass = compo['mass'][compo_row.index(gas)] / Navo  # [g]
-        size = atm.rho_p[condensate] * atm.r_p[condensate] ** 2
-        return np.insert(diffusion, 0, diffusion[0]) * mass / size
+        rho_r2 = atm.rho_p[condensate] * atm.r_p[condensate] ** 2  # [g cm-1]
+        return np.insert(diffusion, 0, diffusion[0]) * mass / rho_r2
 
     def _excess(self, atm, gas, density):
         """Density of a gas above its saturation density [cm-3], with `humidity` for H2O."""
-        sat_p = atm.sat_p[gas] * (self.cfg.humidity if gas == 'H2O' else 1.0)
-        return supersaturation(gas, density, sat_p, atm.Tco)
+        humidity = self.cfg.humidity if gas == 'H2O' else 1.0
+        return supersaturation(gas, density, atm.sat_p[gas], atm.Tco, humidity)
 
     def h2o_conden_evap_relax(self, var, atm):
         """
@@ -1854,6 +1860,38 @@ class Integration(object):
 
 # Fraction of an element in the column from which its change in a step with held gases is an error
 MAX_HELD_SUPPLY = 0.1
+
+
+def check_condensates(cfg, var):
+    """
+    Refuse a condensing gas outside the network and a particle without a size or a density.
+
+    Parameters
+    ----------
+    cfg : Config
+        Run configuration.
+    var : store.Variables
+        Reads the condensation reactions, `conden_re_list` and `Rf`.
+
+    Raises
+    ------
+    ValueError
+        If `condense_sp` has a gas that is not in the network, or if `r_p` or `rho_p` has no
+        positive number for a condensate of these gases or, with `use_settling`, for a species
+        in `non_gas_sp`.
+    """
+    if not cfg.use_condense:
+        return
+    for sp in cfg.condense_sp:
+        if sp not in species:
+            raise ValueError(f'condense_sp has {sp!r}, which is not in the network')
+    reactions = [var.Rf[re].split() for re in var.conden_re_list]
+    particles = [condensate for gas, _, condensate in reactions if gas in cfg.condense_sp]
+    for sp in particles + (cfg.non_gas_sp if cfg.use_settling else []):
+        for name in ('r_p', 'rho_p'):
+            value = getattr(cfg, name).get(sp)
+            if not is_positive(value):
+                raise ValueError(f'{name} of {sp!r} must be finite and positive, got {value!r}')
 
 
 def held_clouds(cfg, var, atm):

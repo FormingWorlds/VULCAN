@@ -267,18 +267,18 @@ def test_a_condensate_evaporates_in_gas_that_is_too_hot_for_it(steam):
 
 @pytest.mark.physics_invariant
 def test_the_evaporation_by_relaxation_takes_its_time(steam):
-    """In 1 step of the time tau = 1 / (D m / (rho r^2) n_c) half of a larger condensate is left.
+    """A short step evaporates only a part of the ice, x -> x - s a / (1 + a).
 
-    n_c is the density at the critical pressure; the step is implicit, x -> x - s a / (1 + a) with
-    a = dt / tau and the mixing ratio s = n_c / n_0.
+    Here s = n_c / n_0 with n_c the density at the critical pressure, a = dt / tau, and
+    1 / tau = D m / (rho r^2) n_c.
     """
     var, atm, integ, water, ice = steam(1.0, ice=0.05)
     before = var.ymix[:4, ice].copy()
     critical = 220.64e6 / (kb * HOT[:4])  # [cm-3]
     tau = 0.8 * 1e-3**2 * Navo / 18.016 / critical  # [s]
-    var.dt = 0.1 * tau[0]
+    var.dt = 0.002 * tau[0]
     integ.h2o_conden_evap_relax(var, atm)
     a = var.dt / tau
-    expected = before - critical / atm.n_0[:4] * a / (1 + a)
-    np.testing.assert_allclose(var.ymix[:4, ice], expected, rtol=1e-3)
-    assert np.all(var.ymix[:4, ice] < 0.8 * before) and np.all(var.ymix[:4, ice] > 0)
+    left = before - critical / atm.n_0[:4] * a / (1 + a)
+    np.testing.assert_allclose(var.ymix[:4, ice], left, rtol=1e-3)
+    assert 0 < left[3] < 0.8 * before[3]

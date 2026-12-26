@@ -23,10 +23,9 @@ import logging
 import os
 import sys
 import time
-from numbers import Real
 
 from vulcan import paths
-from vulcan.config import Config
+from vulcan.config import Config, is_positive
 from vulcan.logs import setup_logger
 from vulcan.make_chem_funs import make_all
 from vulcan.water_hold import check_hold_config
@@ -150,13 +149,9 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     check_climate_config(vulcan_cfg, climate)
     check_condensation_config(vulcan_cfg)
     check_hold_config(vulcan_cfg, coupled=climate is not None or vulcan_cfg.agni_call_frq > 0)
-    for name in ('rtol', 'loss_eps'):
+    for name in ('rtol', 'loss_eps', 'humidity'):
         value = getattr(vulcan_cfg, name)
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, Real)
-            or not 0 < value < float('inf')
-        ):
+        if not is_positive(value):
             raise ValueError(f'{name} must be finite and positive, got {value!r}')
 
     # make network?
@@ -229,7 +224,8 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
     # storing the initial total number of atmos
     data_var = ini_abun.ele_sum(data_var)
 
-    # layers of held water; a wrong cloud stops the run before `Output` deletes old results
+    # a wrong condensate or cloud stops the run before `Output` deletes old results
+    op.check_condensates(vulcan_cfg, data_var)
     clouds = op.held_clouds(vulcan_cfg, data_var, data_atm)
 
     # for plotting and printing

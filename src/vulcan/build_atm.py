@@ -29,7 +29,7 @@ from vulcan import plot
 from vulcan.config import Config
 from vulcan.paths import COM_FILE, FASTCHEM_DIR
 from vulcan.phy_const import Navo, au, kb, r_sun
-from vulcan.saturation import LAWS, TABLES, saturation_pressure
+from vulcan.saturation import saturation_pressure
 
 from .chem_funs import ni  # number of species and reactions in the network
 from .chem_funs import spec_list as species
@@ -1375,10 +1375,8 @@ class Atm(object):
 
         Raises
         ------
-        IOError
+        OSError
             If a species has no saturation data.
         """
         for sp in self.cfg.condense_sp:
-            if sp not in (*TABLES, *LAWS):
-                raise IOError(f'No saturation data for {sp}, see vulcan.saturation')
             atm.sat_p[sp] = saturation_pressure(sp, atm.Tco)

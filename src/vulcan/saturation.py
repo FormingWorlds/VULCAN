@@ -45,7 +45,8 @@ def saturation_pressure(gas: str, temperature: np.ndarray) -> np.ndarray:
     Saturation pressure over the liquid or the ice of a gas.
 
     A stored curve is interpolated as ln p against 1/T. Below its first row, 100 K, it goes on
-    with the slope of the first 2 rows, thus with a constant heat of sublimation.
+    with the slope of the first 2 rows, thus with a constant heat of sublimation. S2 below 219 K
+    and S8 below 152 K stay at 1e-19 dyn cm-2, the lowest pressure of AGNI.
 
     Parameters
     ----------
@@ -59,19 +60,30 @@ def saturation_pressure(gas: str, temperature: np.ndarray) -> np.ndarray:
     np.ndarray
         Saturation pressure [dyn cm-2]; infinite above the last temperature of a stored curve,
         where the gas has no condensate.
+
+    Raises
+    ------
+    OSError
+        If the gas has neither a stored curve nor a law.
     """
     temperature = np.asarray(temperature, dtype=float)
     if gas in LAWS:
         return LAWS[gas](temperature)
+    if gas not in TABLES:
+        raise OSError(f'No saturation data for {gas}, see vulcan.saturation')
     rows, ln_p = _table(gas)
-    x = -1.0 / temperature
-    slope = (ln_p[1] - ln_p[0]) / (1.0 / rows[0] - 1.0 / rows[1])
-    ln_p = np.interp(x, -1.0 / rows, ln_p) + slope * np.minimum(x + 1.0 / rows[0], 0.0)
+    x, grid = -1.0 / temperature, -1.0 / rows
+    slope = (ln_p[1] - ln_p[0]) / (grid[1] - grid[0])
+    ln_p = np.interp(x, grid, ln_p) + slope * np.minimum(x - grid[0], 0.0)
     return np.where(temperature > rows[-1], np.inf, np.exp(ln_p))
 
 
 def supersaturation(
-    gas: str, density: np.ndarray, sat_p: np.ndarray, temperature: np.ndarray
+    gas: str,
+    density: np.ndarray,
+    sat_p: np.ndarray,
+    temperature: np.ndarray,
+    humidity: float = 1.0,
 ) -> np.ndarray:
     """
     Density of a gas minus its saturation density, which drives growth and evaporation.
@@ -89,6 +101,8 @@ def supersaturation(
         Saturation pressure [dyn cm-2], infinite where the gas has no condensate.
     temperature : np.ndarray
         Temperature [K].
+    humidity : float, optional
+        Fraction of the saturation pressure at which the gas condenses.
 
     Returns
     -------
@@ -99,4 +113,4 @@ def supersaturation(
     if hot.any():
         density = np.where(hot, 0.0, density)
         sat_p = np.where(hot, np.exp(_table(gas)[1][-1]), sat_p)
-    return density - sat_p / kb / temperature
+    return density - sat_p * humidity / kb / temperature
