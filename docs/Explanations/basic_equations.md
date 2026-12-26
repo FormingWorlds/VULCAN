@@ -127,21 +127,35 @@ and `dt_var_max`) and the step itself to $[10^{-8},\ 10^{18}]$ s (`dt_min`, `dt_
 with $\mathcal{E} > \mathrm{rtol}$ is rejected and retried with a smaller stepsize. The atoms of each
 element are a second limit on the step, see [time steps and the linear solve](time_steps.md).
  
-Steady state is declared in [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration.conv)
-from the long-term relative variation, following the criteria of Tsai et al. (2017)[^cite-tsai2017],
-evaluated over a look-back window from $f\tau$ to the current integration time $\tau$ (with $f$
-set by `st_factor`):
+## When a run counts as steady
+
+When have the gases stopped changing, so that a run can end? VULCAN compares each gas now with the same gas at half of the model time, and ends the run when the change over this last half is small. The model time is the time that passes in the atmosphere, not the time on the computer.
+
+Tsai et al. (2017)[^cite-tsai2017] define the change in their Eq. 10. k is the present step at the time $t_{\text{k}}$ in s, $n_{\text{i},\text{j},\text{k}}$ the density of gas i in layer j in cm$^{-3}$, and k' the step at the start of the window:
 
 $$\Delta\hat{n} \equiv \max_{\text{i},\text{j}} \frac{|n_{\text{i},\text{j},\text{k}} - n_{\text{i},\text{j},\text{k}'}|}{n_{\text{i},\text{j},\text{k}}},
 \qquad \Delta t \equiv t_{\text{k}} - t_{\text{k}'} \tag{8}$$
- 
-where $\text{k}'$ is the timestep at $f\tau$. Species with mixing ratios below `mtol_conv` or number
-densities below `atol` are excluded from the maximum so that negligible trace species do not
-trigger it spuriously. Convergence requires both $\Delta\hat{n}$ and its rate
-$\Delta\hat{n}/\Delta t$ to fall below either the primary thresholds (`yconv_cri`, `slope_cri`)
-or the relaxed thresholds (`yconv_min`, `slope_min`), where the relaxed slope adapts to the
-local vertical-diffusion timescale, $\sim \min_{\text{j}} K_{zz,\text{j}}/(0.1\,H_{p,\text{j}})^2$. With photochemistry
-enabled, both conditions additionally require the actinic-flux change to fall below `flux_cri`.
+
+k' is the last step at or before the time $f\,t_{\text{k}}$. The fraction $f$ is `st_factor`, 0.5 by default. Only the time counts, not the number of steps, because the steps of a stiff solver can become very short while the gases still change.
+
+**Example.** A gas falls as $e^{-t/\tau}$ towards 0, with the relaxation time $\tau$. Between $t/2$ and $t$ it changes by $e^{t/(2\tau)} - 1$ of its present density. At $t = \tau$ this is 65 %, so the run goes on. A window of only the last 0.4 % of the time would give 0.4 %, and the gas would look steady while it still falls.
+
+The run ends when both $\Delta\hat{n}$ and the slope $\Delta\hat{n}/\Delta t$ are below 1 of these 2 pairs of limits:
+
+- **The strict pair:** `yconv_cri` (0.01) and `slope_cri` (10$^{-4}$ s$^{-1}$), the values of Tsai et al. (2017), Eq. 11.
+- **The relaxed pair:** `yconv_min` (0.1) and a slope that follows the slowest vertical mixing, $\min_{\text{j}} K_{zz,\text{j}}/(0.1\,H_{p,\text{j}})^2$, held between 10$^{-10}$ and 10$^{-8}$ s$^{-1}$. $K_{zz}$ is the mixing coefficient in cm$^2$ s$^{-1}$ and $H_p$ the scale height in cm.
+
+**Where this is checked.** [Steady state](../Validation/steady_state.md).
+
+### What else decides the end of a run
+
+- **Rare gases** below the mixing ratio `mtol_conv` or the density `atol`, the gases in `conver_ignore`, and condensates do not count.
+- **With photochemistry** the light must also have changed by less than `flux_cri` between its last 2 calculations.
+- **At the start** a run goes on for at least `count_min` steps and `trun_min` seconds, and until it has a step at or before $f\,t_{\text{k}}$.
+- **A [climate update](proteus_coupling.md#climate-coupling-during-the-chemistry)** that changes the temperature by more than `agni_T_rtol` starts the window again. The whole window must lie after it, so with $f$ = 0.5 the model time must double. `count_min` steps must also pass. A smaller update does not start the window again, and the test then counts its change of the density like a change by the chemistry.
+- **A run that never becomes steady** ends at `runtime` or `count_max`, with a warning and an [`end_case`](../Reference/output.md#global-attributes) of 2 or 3. Some cold columns with sulfur are such a case: their gases [swing](time_steps.md#when-to-distrust-a-result).
+
+The test is [`op.Integration.conv`](../Reference/api/op.md#vulcan.op.Integration.conv). In a PROTEUS run only VULCAN decides whether the chemistry is steady. PROTEUS reads `end_case` and logs a warning for a run without a steady state.
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
 [^cite-chamberlain1987]: J. W. Chamberlain, D. M. Hunten, *Theory of Planetary Atmospheres: An Introduction to Their Physics and Chemistry*, 2nd ed., International Geophysics Series, 36, Academic Press, 1987. [SciX](https://scixplorer.org/abs/1987InGeo..36.....C/abstract).

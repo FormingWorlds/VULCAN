@@ -56,7 +56,7 @@ The limit is `loss_eps`, 10$^{-6}$ of the atoms per step. It also sets the lengt
 
 ## What happens to a step
 
-Before it builds the network, VULCAN checks that both `rtol` and `loss_eps` are finite positive numbers.
+Before it builds the network, VULCAN checks that both `rtol` and `loss_eps` are finite positive numbers, and that `st_factor` lies between 0 and 1.
 
 After each step VULCAN sets negative densities to 0, except those of the electrons below. Then it repeats the step with half the time step if one of these is true:
 
@@ -84,7 +84,7 @@ A larger number saves some time per step, but it counts steps, not seconds. Near
 - **A gas that holds less than 10$^{-6}$ of the atoms of each of its elements** can become 0 in a step that counts, because the limit is on the atoms of the element. The next steps form it again. All atoms that a run gained this way are part of `atom_loss`.
 - **A surface with fixed gases** (`use_fix_sp_bot`). VULCAN does not test the error of the time step in the lowest layer. Compare with a run with a small `dt_max` when this layer matters.
 - **`atom_loss` above 10$^{-4}$** for an element means that the run took many steps after its steady state. Look at the time and the number of steps.
-- **The run ended at a limit** (`end_case` 2, 3 or 4): it has no steady state.
+- **The run ended at a limit** (`end_case` 2, 3 or 4): it has no [steady state](basic_equations.md#when-a-run-counts-as-steady).
 - **A gas swings.** In some cold columns the sulfur gases rise and fall for a very long time. Long steps can damp such a swing. To test a steady state, start again from it with short steps (`dt_max` = 10$^3$ s) and see if it stays.
 - **Condensation with long steps** (`use_condense`). The rate of condensation keeps its value during a step. Where water condenses within seconds, long steps make it swing around saturation. In a test with the default column, water in a cloud layer went from 0.2 to 1.9 times saturation once the steps were longer than about 16 s, and stayed at 1.02 times saturation with `dt_max` = 1 s. Compare with a run with a small `dt_max`.
 - **Hot planets with strong ultraviolet light.** After each step VULCAN sets the total density of each layer back to its hydrostatic value. In the upper atmosphere of HD 189733 b the end state then depends on the length of the steps, see the known limit on the page [HD 189733 b](../Validation/hd189733b.md).

@@ -216,9 +216,10 @@ the chemistry reaches a steady state. After each call it:
    the scale heights and the photolysis rates at the new temperature;
 4. if the update changed the temperature by more than `agni_T_rtol` in some layer, restarts
    from the initial step size `dttry`, because such a change starts a fast chemical
-   transient, and tests for a steady state only on the steps after it. A smaller change
-   does neither, so frequent updates of a climate that has settled do not hold the run
-   back.
+   transient, and tests for a steady state only on the steps after it. The
+   [window of this test](basic_equations.md#when-a-run-counts-as-steady) is the last half of
+   the model time, so the time must double before the run can end. A smaller change does
+   neither, so frequent updates of a climate that has settled do not hold the run back.
 
 The run ends when a steady state is reached and the climate update made at that steady
 state changes the temperature by no more than `agni_T_rtol` in any layer. The chemistry and

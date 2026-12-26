@@ -182,13 +182,12 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `yconv_cri` | `0.01` | Threshold on the long-term relative change of mixing ratios. |
-| `slope_cri` | `1e-4` | Threshold on the rate of that change. |
+| `yconv_cri` | `0.01` | Threshold on the relative change of the mixing ratios since `st_factor` times the model time. |
+| `slope_cri` | `1e-4` | Threshold on the rate of that change (s$^{-1}$). |
 | `yconv_min` | `0.1` | Relaxed convergence threshold (paired with an internal minimum slope). |
 | `flux_cri` | `0.1` | Threshold on the actinic-flux change for convergence (photochemistry runs). |
 | `flux_atol` | `1.0` | Actinic-flux floor below which changes are ignored (photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$). |
-| `st_factor` | `0.5` | Fraction of the runtime used as the convergence look-back window. |
-| `conv_step` | `500` | Maximum number of steps to look back for convergence. |
+| `st_factor` | `0.5` | The gases are compared with their state at this fraction of the model time, above 0 and below 1. See [when a run counts as steady](../Explanations/basic_equations.md#when-a-run-counts-as-steady). |
 | `conver_ignore` | `[]` | Species excluded from the convergence test (e.g. sinkless species like HC$_3$N). |
 
 ---
