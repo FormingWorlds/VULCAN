@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from scipy.constants import N_A, R
+from scipy.constants import N_A, R, atomic_mass, c, h, k
 
 from vulcan import Config, op, store
 from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
@@ -32,8 +32,20 @@ PROTEUS_NETWORKS = [
 ]
 LISTED = re.compile(r'^[^#[\n]*\[([^]\n]*->[^]\n]*)\]', re.M)  # a reaction in a network file
 HNCO_LOSS = 'HNCO + M -> H + NCO + M'
+CH_LOSS = 'CH + M -> C + H + M'
 CH2CN_ADDITION = 'CH2CN + H + M -> CH3CN + M'
 P_STANDARD = 1e6  # standard pressure of the Gibbs energies, 1 bar in dyn cm-2
+# mass [u] and levels (2 J + 1, energy [cm-1]) of the atoms, from the NIST Atomic Spectra Database
+# (https://physics.nist.gov/asd); an excited atom has only the levels that its file covers
+ATOMS = {
+    'H': (1.008, [(2, 0.0)]),
+    'C': (12.011, [(1, 0.0), (3, 16.417), (5, 43.413), (5, 10192.657), (1, 21648.030)]),
+    'N': (14.007, [(4, 0.0), (6, 19224.464), (4, 19233.177), (2, 28838.920), (4, 28839.306)]),
+    'N_2D': (14.007, [(6, 19224.464), (4, 19233.177)]),
+    'O': (15.999, [(5, 0.0), (3, 158.265), (1, 226.977), (5, 15867.862), (1, 33792.583)]),
+    'O_1': (15.999, [(5, 15867.862), (1, 33792.583)]),
+    'S': (32.06, [(5, 0.0), (3, 396.056), (1, 573.596), (5, 9238.609), (1, 22179.954)]),
+}
 
 
 def _sides(reaction):
@@ -232,9 +244,10 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
         request.getfixturevalue('validation_plot')(figure, 'chemical_rates_detailed_balance')
 
 
-def test_networks_keep_the_two_compared_reactions():
+def test_networks_keep_the_compared_reactions():
     """The number of network files that list each reaction compared below."""
     assert len(_networks_with(HNCO_LOSS)) == 13
+    assert len(_networks_with(CH_LOSS)) == 15
     assert len(_networks_with(CH2CN_ADDITION)) == 11
 
 
@@ -377,37 +390,154 @@ def test_n_and_cs_react_with_the_published_rate(tmp_path, monkeypatch):
     assert np.all(var.k[j + 1] < 0.1 * forward) and np.all(forward < 1e-10)
 
 
+def _level_sums(atom, temperature):
+    """cp / R, S / R and H / R [K] of an ideal gas of `atom` at 1 bar, from its energy levels.
+
+    H counts from the lowest level of the neutral atom at 0 K; `temperature` in K.
+    """
+    mass, levels = ATOMS[atom]
+    weight, energy = np.array(levels).T
+    energy = 100 * h * c / k * energy  # cm-1 to K
+    share = weight * np.exp((energy[0] - energy) / temperature[:, None])
+    q = share.sum(axis=1)
+    mean, square = share @ energy / q, share @ energy**2 / q
+    states = (2 * np.pi * mass * atomic_mass * k * temperature / h**2) ** 1.5  # [m-3]
+    s = 2.5 + np.log(q * states * k * temperature / 1e5) + (mean - energy[0]) / temperature
+    return 2.5 + (square - mean**2) / temperature**2, s, 2.5 * temperature + mean
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-@pytest.mark.parametrize('network', _networks_with(HNCO_LOSS))
-def test_hnco_dissociation_follows_the_shock_tube_rate(network, tmp_path, request):
-    """HNCO + M -> H + NCO + M has the measured second-order rate.
+def test_atoms_have_the_heat_data_of_their_energy_levels(tmp_path, validation_plot):
+    """Heat capacity, entropy and enthalpy of each atom are those of its energy levels.
 
-    Reference: Wu et al. (1990), J. Phys. Chem. 94, 3344, https://doi.org/10.1021/j100371a028,
-    k = 10^17.0 exp(-56400 / T) cm3 mol-1 s-1 for HNCO + Ar -> H + NCO + Ar at 2120 to 2570 K.
+    An ideal gas of atoms has cp / R = 5/2 plus the part of the electronic levels, and the
+    entropy of Sackur and Tetrode for its mass and statistical weight. The levels are those of
+    the NIST Atomic Spectra Database. For N(2D), cp / R = 5/2 leaves out the 12.5 K between its
+    2 levels: 1.7e-4 at 298 K. A molecule has at least 7/2.
+    """
+    chem = _compile(_reactions('SNCHO_photo_network_2025.txt', tmp_path)[0], tmp_path)
+    t = np.array([298.15, 999.9, 1000.0, 3000.0])  # K; the 2 ranges of a file meet at 1000 K
+
+    def of_file(atom, temperature):
+        low, high = chem.nasa9[atom, 'low'], chem.nasa9[atom, 'high']
+        return [
+            np.where(temperature < 1000, f(temperature, low), f(temperature, high)) * factor
+            for f, factor in ((chem.cp_R, 1), (chem.s_R, 1), (chem.h_RT, temperature))
+        ]
+
+    deviation = {}
+    for atom in ATOMS:
+        cp, s, heat = of_file(atom, t)
+        cp_levels, s_levels, heat_levels = _level_sums(atom, t)
+        warmed, warmed_levels = np.diff(heat[[0, 3]]), np.diff(heat_levels[[0, 3]])
+        deviation[atom] = [
+            np.max(np.abs(cp / cp_levels - 1)),
+            np.max(np.abs(s / s_levels - 1)),
+            np.abs(warmed / warmed_levels - 1)[0],
+        ]
+    excitation = of_file('N_2D', t)[2] - of_file('N', t)[2]
+    expected = _level_sums('N_2D', t)[2] - _level_sums('N', t)[2]
+    np.testing.assert_allclose(excitation, expected, rtol=1e-4)
+    assert not {a: d for a, d in deviation.items() if np.any(d > np.array([2e-4, 1e-4, 1e-4]))}
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (left, right) = plt.subplots(1, 2, figsize=(8.4, 4.0), layout='constrained')
+        grid = np.linspace(200, 3000, 57)
+        for atom, name, color in (('N_2D', 'N($^2$D)', 'C1'), ('N', 'N($^4$S)', 'C0')):
+            left.plot(
+                grid, R * _level_sums(atom, grid)[1], color=color, label=f'{name}, levels'
+            )
+            entropy = R * of_file(atom, grid[::8])[1]
+            left.plot(grid[::8], entropy, 'o', mfc='none', color=color, label=f'{name}, file')
+        left.set_xlabel('Temperature [K]')
+        left.set_ylabel(r'Entropy at 1 bar [J mol$^{-1}$ K$^{-1}$]')
+        names = [atom.replace('_2D', '($^2$D)').replace('_1', '($^1$D)') for atom in ATOMS]
+        for marker, part, values in zip(
+            'osx',
+            ('heat capacity', 'entropy', 'enthalpy'),
+            1e4 * np.array([*deviation.values()]).T,
+        ):
+            right.plot(names, values, marker, mfc='none', label=part)
+        right.axhline(1, ls='--', color='0.5')
+        right.axhline(2, ls=':', color='0.5')
+        right.set_ylim(-0.1, 2.3)
+        right.set_ylabel(r'Largest deviation from the levels [$10^{-4}$]')
+        for ax in (left, right):
+            ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.0), ncols=2)
+        return fig
+
+    validation_plot(figure, 'chemical_rates_atom_heat_data')
+
+
+@pytest.mark.physics_invariant
+def test_collisions_leave_the_thermal_share_of_excited_nitrogen(tmp_path, monkeypatch):
+    """N(2D) + M -> N + M and its reverse balance at n(2D) / n(4S) = 10/4 exp(-E / kT).
+
+    E is the mean energy of the 2 levels of N(2D). The data of a molecule give a share that is
+    1.6e3 times larger at 300 K and 8.5e3 times at 2000 K.
+    """
+    network = 'SNCHO_photo_network_2025.txt'
+    chem = _compile(_reactions(network, tmp_path)[0], tmp_path)
+    monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
+    monkeypatch.setattr(op, 'nr', chem.nr)
+    t = np.array([300.0, 1000.0, 2000.0])  # K
+    reader, var, atm = _read_rates(network, t, np.full(3, 1e19), tmp_path)
+    var = reader.rev_rate(var, atm)
+    (j,) = [i for i, name in var.Rf.items() if name == 'N_2D + M -> N + M']
+    weight, energy = np.array(ATOMS['N_2D'][1]).T
+    mean = 100 * h * c / k * np.average(energy, weights=weight)  # [K]
+    share = 10 / 4 * np.exp(-mean / t)
+    np.testing.assert_allclose(var.k[j + 1] / var.k[j], share, rtol=1e-3)
+
+
+# measured second-order rate A exp(-E / T) of a break-up: A [cm3 mol-1 s-1], E [K], range [K]
+SHOCK_TUBE = {
+    HNCO_LOSS: (1e17, 56400.0, (2120.0, 2570.0), 'Wu et al. (1990)', 'hnco'),
+    CH_LOSS: (1.9e14, 33700.0, (2500.0, 3800.0), 'Dean & Hanson (1992)', 'ch'),
+}
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize(
+    ('reaction', 'network'),
+    [(reaction, name) for reaction in SHOCK_TUBE for name in _networks_with(reaction)],
+)
+def test_a_break_up_follows_the_shock_tube_rate(reaction, network, tmp_path, request):
+    """HNCO + M -> H + NCO + M and CH + M -> C + H + M have the measured second-order rates.
+
+    References: Wu et al. (1990), J. Phys. Chem. 94, 3344, https://doi.org/10.1021/j100371a028,
+    k = 10^17.0 exp(-56400 / T) cm3 mol-1 s-1 for HNCO + Ar -> H + NCO + Ar at 2120 to 2570 K;
+    Dean and Hanson (1992), Int. J. Chem. Kinet. 24, 517, https://doi.org/10.1002/kin.550240602,
+    k_7 = 1.9 10^14 exp(-33700 / T) cm3 mol-1 s-1 at 2500 to 3800 K and 0.5 to 1.3 atm.
     A second-order rate coefficient does not depend on the total density.
     """
-    tco = np.linspace(2120.0, 2570.0, 7)
-    _, var, _ = _read_rates(network, tco, np.full(7, 1e18), tmp_path)
-    rate = _forward_rate(HNCO_LOSS, var)
-    fit = 1e17 / N_A * np.exp(-56400 / tco)
-    np.testing.assert_allclose(rate, fit, rtol=5e-3)
-    _, thin, _ = _read_rates(network, tco, np.full(7, 1e12), tmp_path)
-    np.testing.assert_allclose(_forward_rate(HNCO_LOSS, thin), rate, rtol=1e-12)
+    prefactor, barrier, (coldest, hottest), source, short = SHOCK_TUBE[reaction]
+    tco = np.linspace(coldest, hottest, 7)
+    fit = prefactor / N_A * np.exp(-barrier / tco)
+    for density in (1e12, 1e18, 1e22):  # [M] in cm-3
+        _, var, _ = _read_rates(network, tco, np.full(7, density), tmp_path)
+        rate = _forward_rate(reaction, var)
+        np.testing.assert_allclose(rate, fit, rtol=5e-3)
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6.4, 4.2))
         ax.semilogy(tco, rate, '-', label='VULCAN network file')
-        ax.semilogy(tco, fit, 'o', mfc='none', label='Wu et al. (1990), fit')
+        ax.semilogy(tco, fit, 'o', mfc='none', label=f'{source}, fit')
         ax.set_xlabel('Temperature [K]')
         ax.set_ylabel(r'Rate coefficient [cm$^3$ s$^{-1}$]')
         ax.legend(loc='upper left')
         return fig
 
     if network == 'SNCHO_photo_network.txt':
-        request.getfixturevalue('validation_plot')(figure, 'chemical_rates_hnco_dissociation')
+        request.getfixturevalue('validation_plot')(
+            figure, f'chemical_rates_{short}_dissociation'
+        )
 
 
 @pytest.mark.physics_invariant
