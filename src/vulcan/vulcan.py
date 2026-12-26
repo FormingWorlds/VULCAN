@@ -25,6 +25,8 @@ import sys
 import time
 from numbers import Real
 
+import numpy as np
+
 from vulcan import paths
 from vulcan.config import Config
 from vulcan.logs import setup_logger
@@ -122,6 +124,48 @@ def check_condensation_config(vulcan_cfg: Config) -> None:
                     f'fix_species has {sp!r}, which is neither a gas in condense_sp nor a '
                     'condensate in non_gas_sp'
                 )
+
+
+# longest step for growth rates, as a share of the time in which eddies mix the cold trap
+GROWTH_STEP_SHARE = 0.04
+
+
+def check_growth_step(vulcan_cfg: Config, data_var, data_atm) -> None:
+    """
+    Warn if the steps can be too long for a gas that condenses with growth rates.
+
+    A growth rate keeps its old value during a step. In long steps the gas swings around its limit,
+    and the layers above the cold trap get a wrong amount. `GROWTH_STEP_SHARE` comes from columns
+    of steam and H2 (docs/Explanations/condensation.md, "Long steps").
+
+    Parameters
+    ----------
+    vulcan_cfg : Config
+        Run configuration; reads `use_condense`, `condense_sp`, `use_relax` and `dt_max` [s].
+    data_var : store.Variables
+        Reads `Rf` and `conden_re_list`, the condensation reactions of the network.
+    data_atm : store.AtmData
+        Reads `sat_p` and `pco` [dyn cm-2], `dzi` [cm] and `Kzz` [cm2 s-1].
+    """
+    if not vulcan_cfg.use_condense:
+        return
+    with_reaction = {data_var.Rf[i].split(' -> ')[0] for i in data_var.conden_re_list}
+    growing = (with_reaction & set(vulcan_cfg.condense_sp)) - set(vulcan_cfg.use_relax)
+    with np.errstate(divide='ignore'):
+        mixing = data_atm.dzi**2 / data_atm.Kzz  # s, between 2 layers
+    longest = {}
+    for sp in growing:
+        trap = int(np.argmin(data_atm.sat_p[sp] / data_atm.pco))
+        longest[sp] = GROWTH_STEP_SHARE * float(np.min(mixing[max(trap - 1, 0) : trap + 1]))
+    too_long = sorted(sp for sp, step in longest.items() if vulcan_cfg.dt_max > step)
+    if too_long:
+        log.warning(
+            f'{", ".join(too_long)}: condensation with growth rates needs steps of at most '
+            f'{min(longest.values()):.2g} s, {GROWTH_STEP_SHARE:g} of the time in which eddies '
+            f'mix the cold trap, and dt_max is {vulcan_cfg.dt_max:.2g} s. The gas above the '
+            'cloud can be wrong by a factor of 3 or more; see "Long steps" in '
+            'docs/Explanations/condensation.md'
+        )
 
 
 def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
@@ -281,6 +325,7 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
             climate = AgniClimate(vulcan_cfg, data_atm, data_var)
         if climate is not None:
             integ.update_climate(climate, data_var, data_atm, data_para, make_atm)
+        check_growth_step(vulcan_cfg, data_var, data_atm)
         integ(data_var, data_atm, data_para, make_atm, climate=climate)
     finally:
         if own_climate and climate is not None:
