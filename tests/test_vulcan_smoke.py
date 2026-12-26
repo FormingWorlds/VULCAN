@@ -10,6 +10,7 @@ import pytest
 
 from vulcan import Config, op, run_vulcan
 from vulcan.chem_funs import spec_list
+from vulcan.climate import ClimateUpdate
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
@@ -87,6 +88,27 @@ def test_a_run_holds_the_water_of_a_cloud(tmp_path, caplog):
     np.testing.assert_allclose(water[7:9], start[7:9], rtol=1e-8)  # free: 2e-7 and 5e-7 less
     assert water[9] > 10 * start[9]
     assert 'Water held in 2 layers' in caplog.text
+
+
+def test_a_run_checks_the_growth_steps_with_the_mixing_of_the_climate(tmp_path, monkeypatch):
+    """`run_vulcan` calls `check_growth_step` after the first climate update has set `Kzz`."""
+
+    def climate(pco, Tco, species, ymix):
+        return ClimateUpdate(p=pco, tmp=Tco, p_kzz=pco, kzz=np.full(10, 3e8))
+
+    def stop(cfg, var, atm):
+        assert atm.dzi.shape == (9,) and np.all(atm.dzi > 0)
+        np.testing.assert_allclose(atm.Kzz, 3e8, rtol=1e-12)
+        assert var.conden_re_list == []  # the default network has no condensation
+        raise InterruptedError('checked')
+
+    monkeypatch.setattr('vulcan.vulcan.check_growth_step', stop)
+    cfg = Config()
+    cfg.nz, cfg.Kzz_prof = 10, 'climate'
+    cfg.output_dir, cfg.plot_dir = f'{tmp_path}/', f'{tmp_path}/plot/'
+    cfg.plot_TP = False
+    with pytest.raises(InterruptedError, match='checked'):
+        run_vulcan(cfg, make_network=False, climate=climate)
 
 
 def test_a_cloud_that_cannot_be_held_keeps_the_old_results(tmp_path):

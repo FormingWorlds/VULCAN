@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import copy
 import math
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from vulcan import Config, run_vulcan
 from vulcan.climate import ClimateUpdate
-from vulcan.vulcan import check_climate_config, check_condensation_config
+from vulcan.vulcan import check_climate_config, check_condensation_config, check_growth_step
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -171,3 +173,99 @@ def test_condensation_settings_that_can_work_are_accepted(settings):
     before = copy.deepcopy(vars(cfg))
     assert check_condensation_config(cfg) is None
     assert vars(cfg) == before
+
+
+# s, longest good step for each gas of `_mixed_column`: 0.04 of the shorter time beside its trap
+LONGEST = {'H2O': 0.04 * 4e6, 'S8': 0.04 * 4e5}
+
+
+def _mixed_column(trap=None, kzz=(5e4, 1e5, 1e6, 1e5, 1e8)):
+    """
+    What `check_growth_step` reads of a column with 6 layers: H2O and S8 condense.
+
+    The trap of H2O is layer 3 and that of S8 layer 1, unless `trap` names 1 layer for both. Eddies
+    mix the 5 pairs of layers in 8e5, 4e5, 4e6, 4e7 and 100 s.
+    """
+    pco = np.array([1e7, 1e6, 1e5, 1e4, 1e3, 1e2])
+    ratio = {'H2O': [10, 1, 0.1, 0.01, 0.02, 0.05], 'S8': [1e-3, 1e-5, 1e-4, 1e-3, 1e-2, 0.1]}
+    if trap is not None:
+        ratio = dict.fromkeys(ratio, np.where(np.arange(6) == trap, 1e-6, 1e-3))
+    var = SimpleNamespace(Rf={0: 'H2O -> H2O_l_s', 2: 'S8 -> S8_l_s'}, conden_re_list=[0, 2])
+    return var, SimpleNamespace(
+        pco=pco,
+        sat_p={sp: np.array(x) * pco for sp, x in ratio.items()},
+        dzi=np.array([2e5, 2e5, 2e6, 2e6, 1e5]),
+        Kzz=np.array(kzz),
+    )
+
+
+def _growth_warnings(caplog, settings, column):
+    """The warnings of `check_growth_step` for the settings; `dt_max` stays as it is."""
+    cfg = Config()
+    for key, val in (CONDENSING | settings).items():
+        setattr(cfg, key, val)
+    before = cfg.dt_max
+    caplog.clear()
+    check_growth_step(cfg, *column)
+    assert cfg.dt_max == before
+    return [r.getMessage() for r in caplog.records if r.levelname == 'WARNING']
+
+
+BOTH = dict(condense_sp=['S8', 'H2O'])
+
+
+@pytest.mark.parametrize(
+    'settings, gases, longest',
+    [
+        ({}, 'H2O', '1.6e+05'),
+        (dict(dt_max=1.01 * LONGEST['H2O']), 'H2O', '1.6e+05'),
+        (dict(dt_max=LONGEST['H2O']), None, None),
+        (dict(use_relax=['H2O']), None, None),
+        (BOTH | dict(use_relax=['H2O']), 'S8', '1.6e+04'),
+        (BOTH, 'H2O, S8', '1.6e+04'),
+        (BOTH | dict(dt_max=LONGEST['H2O']), 'S8', '1.6e+04'),
+        (BOTH | dict(dt_max=LONGEST['S8']), None, None),
+        (dict(condense_sp=['H2S']), None, None),
+        (dict(use_condense=False), None, None),
+    ],
+    ids=[
+        'growth',
+        'just-above',
+        'at-the-limit',
+        'relaxed',
+        'one-relaxed',
+        'two',
+        'long-for-one',
+        'short-for-both',
+        'no-reaction',
+        'no-condensation',
+    ],
+)
+def test_long_steps_with_growth_rates_give_one_warning(caplog, settings, gases, longest):
+    """The warning names the gases without relaxation, `dt_max` and the longest good step."""
+    text = _growth_warnings(caplog, settings, _mixed_column())
+    assert len(text) == (gases is not None)
+    if gases:
+        assert text[0].startswith(f'{gases}: ')
+        assert f'at most {longest} s, 0.04 of the time' in text[0]
+        assert (
+            f'dt_max is {(CONDENSING | settings).get("dt_max", Config().dt_max):.2g} s'
+            in text[0]
+        )
+
+
+@pytest.mark.parametrize(
+    'trap, longest', [(0, 0.04 * 8e5), (5, 0.04 * 100)], ids=['bottom', 'top']
+)
+def test_a_cold_trap_at_the_end_of_the_column_has_one_side(caplog, trap, longest):
+    """The lowest and the highest layer mix with 1 neighbour, whose time sets the longest step."""
+    column = _mixed_column(trap)
+    assert not _growth_warnings(caplog, dict(dt_max=0.99 * longest), column)
+    assert len(_growth_warnings(caplog, dict(dt_max=1.01 * longest), column)) == 1
+
+
+def test_a_cold_trap_without_eddies_has_no_limit_on_growth_steps(caplog):
+    """Without eddy mixing no gas passes the cold trap; mixing on 1 side of it still counts."""
+    assert not _growth_warnings(caplog, {}, _mixed_column(kzz=(5e4, 1e5, 0.0, 0.0, 1e8)))
+    text = _growth_warnings(caplog, {}, _mixed_column(kzz=(5e4, 1e5, 0.0, 1e5, 1e8)))
+    assert len(text) == 1 and 'at most 1.6e+06 s' in text[0]
