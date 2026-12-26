@@ -10,6 +10,7 @@ import copy
 import logging
 import os
 import pickle
+import re
 from functools import partial
 
 import numpy as np
@@ -2100,3 +2101,32 @@ def test_ion_species_are_listed_once_in_file_order(state, tmp_path):
     var = op.ReadRate(cfg).read_rate(var, atm)
     assert var.ion_sp == list(dict.fromkeys(_ION_SPECIES))
     assert var.photo_sp[0] == 'H2O'  # the photo section is read as before
+
+
+def test_photo_reactions_are_numbered_by_row(state, tmp_path):
+    """The rate of a photolysis or ionisation branch goes to the row that lists it.
+
+    The generated chemistry counts the rows of the network; the numbers printed in the file
+    are only written there, and here every row prints 7.
+    """
+    cfg, _, atm, _ = state
+    with open(cfg.network) as f:
+        text = f.read().rstrip('\n') + '\n' + _ION_SECTION.format(*[7] * len(_ION_SPECIES))
+    rows = [line for line in text.splitlines() if line.strip() and line[0] != '#']
+    network = tmp_path / 'network.txt'
+    network.write_text(re.sub(r'^ *\d* *\[', '7 [', text, flags=re.M))
+    cfg.network = str(network)
+    var = store.Variables(cfg)  # built before use_ion: the electron is not in this network
+    cfg.use_ion = True
+    var = op.ReadRate(cfg).read_rate(var, atm)
+    first_photo = next(i for i, row in enumerate(rows) if '[ H2O -> H + OH ' in row)
+    first_ion = len(rows) - len(_ION_SPECIES)
+    for index, start, stop in (
+        (var.pho_rate_index, first_photo, first_ion),
+        (var.ion_rate_index, first_ion, len(rows)),
+    ):
+        branches = [row.partition(']')[2].split()[:2] for row in rows[start:stop]]
+        forward = range(2 * start + 1, 2 * stop, 2)  # forward reactions are 1, 3, 5, ...
+        assert index == {(sp, int(n)): i for (sp, n), i in zip(branches, forward, strict=True)}
+    # the printed number of each row is kept as it is
+    assert var.Rindx == {2 * row + 1: 7 for row in range(len(rows))}

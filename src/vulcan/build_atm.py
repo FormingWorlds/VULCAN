@@ -47,6 +47,9 @@ type_list.append('float')
 compo = np.genfromtxt(COM_FILE, names=True, dtype=type_list)
 compo_row = list(compo['species'])
 
+# FastChem's names of propyne and allene, where the networks have other ones
+FASTCHEM_NAMES = {'CH3CCH': 'CH3C2H', 'CH2CCH2': 'C3H4'}
+
 
 def steam_viscosity(temperature: np.ndarray) -> np.ndarray:
     """
@@ -412,9 +415,10 @@ class InitialAbun(object):
                     )  # this also changes data_var.y because the address of y array has passed to y_ini
                     # print(sp,y_ini[:,species.index(sp)]/gas_tot)
                     continue
-                if sp in fc.dtype.names:
+                column = FASTCHEM_NAMES.get(sp, sp)
+                if column in fc.dtype.names:
                     y_ini[:, species.index(sp)] = (
-                        fc[sp] * gas_tot
+                        fc[column] * gas_tot
                     )  # this also changes data_var.y because the address of y array has passed to y_ini
 
                 else:

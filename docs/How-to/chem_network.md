@@ -15,7 +15,7 @@ The shipped networks live in **`thermo/`**. The default is
 covers and how it is used:
 
 - **Element prefix**: the elements the network spans, e.g. `CHO` (C, H, O), `NCHO` (adds N),
-  `SNCHO` (adds S), `PHO` (P, H, O), `TiSNCHO` (N-C-H-O plus TiO/VO kinetics). The file's first comment line states this explicitly (e.g. `# VULCAN S-N-C-H-O network…`).
+  `SNCHO` (adds S), `PHO` (P, H, O), `TiSNCHO` (N-C-H-O plus TiO/VO kinetics).
 - **`_photo_` vs `_thermo_`**: `photo` networks include a photochemistry section;
   `thermo` networks are thermochemistry-only (no photodissociation).
 - **`_full`**: a more complete set than the standard variant (e.g.
@@ -23,7 +23,7 @@ covers and how it is used:
 - **`_lowT`**: extended with low-temperature rate fits (pair these with
   `use_lowT_limit_rates` in `config.py`).
 - **Target/variant suffixes**: `_Jupiter`, `_earth`, `_oxidising`, `_DMS`, `_C3`, `_2024`,
-  `_2025`, etc. denote application- or version-specific variants.
+  `_2025`, etc. denote application- or version-specific variants. [The two sulfur networks of PROTEUS](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus) compares `SNCHO_photo_network.txt` and `SNCHO_photo_network_2025.txt`.
 
 The main networks, grouped by element coverage:
 
@@ -42,9 +42,18 @@ Additional variants live in `thermo/Test_networks/`. The other files in `thermo/
 (thermodynamic polynomials), and `photo_cross/` (UV cross sections).
 
 !!! tip "Confirm a network's elements before using it"
-    Always read the chosen network's first comment line (and `thermo/README.md`) to confirm
-    which elements it actually spans, then set `atom_list` to match (see below). The element
-    prefix is a reliable guide, but the header is authoritative.
+    Set `atom_list` to the elements of the reacting species in the file (see below). The prefix
+    does not name all of them: `TiSNCHO_photo_network.txt` also holds vanadium. Look up the
+    species in `thermo/all_compose.txt`, which has 1 column per element. The first comment line
+    is no guide: `SNCHO_photo_network.txt` and 3 other `SNCHO` networks call themselves N-C-H-O.
+
+    Two gases that do not react are special. List helium only to start from equilibrium with
+    your own `He_H` (`use_solar = False`); without the entry, FastChem takes the solar value.
+    With `use_solar = False` each element of `atom_list` except hydrogen needs its ratio to
+    hydrogen: `Config` has no `Ti_H` and no `V_H`, so set these 2 yourself for the titanium network.
+    Leave out the argon of `NCHO_earth_photo_network.txt`: FastChem has none, and the check of
+    the element totals fails for an element that starts at zero. This network has no helium
+    either, so set `scat_sp = ['H2']`: the default also names `He`, and the run then stops with an error.
 
 ---
 
@@ -98,6 +107,13 @@ and `C` (the activation term) expressed in kelvin. Example:
 
 !!! note "Reactions are auto-numbered"
     VULCAN **rewrites the network file in place** on each run, prefixing every reaction with a managed integer index (`read_network` in `make_chem_funs.py`). Any leading number you type is overwritten, so just write the `[ ... ] A B C` line and let the code handle indexing. Forward reactions receive odd numbers (1, 3, 5, …).
+
+    With `-n` the file is only read, and the position of a reaction in the file counts, not its printed number. The reactions must stand in the same order as in the file that was compiled, each with a number in front. VULCAN does not check the order.
+
+!!! warning "Stored results of runs with `-n`"
+    In VULCAN 26.12.02 and earlier, a run with `-n` can hold wrong rate coefficients of photolysis and photoionisation reactions, because the printed number of such a reaction was taken for its position. This needs a network file with other printed numbers than the compiled one, for example a shipped file that `git checkout` put back. With `SNCHO_photo_network_2025.txt` all 61 photolysis reactions then have a wrong coefficient: that of H2O → H + OH is zero, and each of the others has the coefficient of the reaction above it. A run without `-n` is not affected.
+
+    To check a stored NetCDF file, look at `reaction_type`. A file is affected when a photolysis reaction of the network, for example `H2O -> H + OH`, has the type `thermal` and no second entry of the same equation has the type `photolysis`. Some networks list one equation as a thermal and as a photolysis reaction, such as `H2O2 -> OH + OH` in `CRAHCNO_network_v3.txt`. Correct labels are no proof: when only numbers inside the photolysis section are exchanged, every label is right and the coefficients are wrong. In doubt, run again without `-n`.
 
 ### Reaction sections
 
