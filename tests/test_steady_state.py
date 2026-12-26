@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -17,6 +18,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 EVEN = np.linspace(0.005, 1.0, 200)  # times of the steps, as fractions of the run
 STALLED = np.r_[np.linspace(0.004, 0.5, 125), np.linspace(0.996, 1.0, 501)]
+COLD_COLUMN = Path(__file__).parent / 'validation/data/cold_column_sulfur.npz'
 RUN_TIMES = np.array([0.01, 0.03, 0.12, 0.6, 1.0, 2.0])  # in relaxation times of the gas
 
 
@@ -85,6 +87,57 @@ def test_a_relaxing_gas_is_steady_when_the_last_half_of_the_run_says_so(validati
         return fig
 
     validation_plot(figure, 'steady_state_relaxing_gas')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_gas_in_a_burst_is_not_steady(validation_plot):
+    """Sulfur of a cold column stays at 5 times its earlier amount for 5300 steps, then falls.
+
+    The data are the steps of a VULCAN run. No step of the burst is steady: at half of the time
+    there was little sulfur. Over the last 100 steps most steps of the burst change by less than
+    the limit of 5 % that PROTEUS sets.
+    """
+    with np.load(COLD_COLUMN) as data:
+        times, sulfur, first = data['t'], data['x'].astype(float), int(data['first_step'])
+    burst = np.flatnonzero((sulfur > 8e-6) & (times > 4e7))
+    burst = np.arange(burst[0], burst[-1] + 1)
+    assert sulfur[burst].min() > 2.5 * sulfur[times <= times[burst[-1]] / 2].max()
+    assert sulfur[-100:].max() < 0.5 * sulfur[burst].min()  # it does not last
+
+    steps = np.r_[burst[::200], burst[-1], 2802 - first]  # a stop at 2802 with 100 steps
+    runs = [_conv(times[: i + 1], sulfur[: i + 1], yconv_cri=0.05) for i in steps]
+    half = np.searchsorted(times, times / 2, side='right') - 1
+    last_half = np.abs(sulfur / sulfur[half] - 1) * sulfur[half] / sulfur
+    last_steps = np.abs(sulfur[99:] - sulfur[:-99]) / sulfur[99:]
+    np.testing.assert_allclose([run.change for run in runs], last_half[steps], rtol=1e-6)
+    assert min(run.change for run in runs) > 0.8
+    assert not any(run.steady for run in runs)
+    assert np.mean(last_steps[burst - 99] < 0.05) > 0.6
+    assert last_steps[2802 - first - 99] < 0.05
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (top, low) = plt.subplots(2, 1, figsize=(8.4, 4.8), sharex=True)
+        line = np.r_[np.setdiff1d(np.arange(times.size), burst)[::12], burst[::150]]
+        line = np.union1d(line, np.arange(times.size - 20, times.size))
+        top.plot(times[line] / 1e7, 1e6 * sulfur[line], '-', label='sulfur')
+        line = line[half[line] >= 0]
+        low.semilogy(times[line] / 1e7, 100 * last_half[line], '-', label='last half')
+        line = line[last_steps[line - 99] > 0]
+        low.semilogy(times[line] / 1e7, 100 * last_steps[line - 99], '.', label='100 steps')
+        low.axhline(5.0, color='0.55', ls='--', label='limit')
+        top.set_ylabel('S [ppm]')
+        low.set(xlabel='Model time [$10^7$ s]', ylabel='Change of S [%]', ylim=(1e-2, 1e5))
+        for ax, label in ((top, 'step 2802'), (low, None)):
+            ax.axvline(times[2802 - first] / 1e7, color='0.55', ls=':', label=label)
+            legend = ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), fontsize='small')
+        fig.tight_layout()
+        assert not legend.get_window_extent().overlaps(low.get_window_extent())
+        return fig
+
+    validation_plot(figure, 'steady_state_cold_column')
 
 
 @pytest.mark.parametrize(

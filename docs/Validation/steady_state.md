@@ -39,6 +39,35 @@ the limit up to 2 relaxation times, where the gas still falls.
         - `test_each_limit_alone_keeps_the_run_going`: the change, its rate and the light, each alone
         - `test_the_window_starts_at_the_last_step_before_a_fraction_of_the_time`: random times of the steps, fractions and climate updates, with Hypothesis
 
+## A burst of sulfur is not a steady state
+
+**Why this check exists.** In some cold atmospheres the sulfur gases swing: they stay at one level for a long time, then jump to another. During a jump the solver takes very many
+short steps. The run then seems to stand still, although the atmosphere has just changed.
+
+**What it tests.** We use the steps of a real VULCAN run. The atmosphere comes from PROTEUS at 1.13 Myr: 2.2 bar of CO$_2$, CO, N$_2$, H$_2$O and H$_2$, with 894 K at the bottom and 180 K at
+the coldest layer. At 0.6 mbar, atomic sulfur jumps from 2 ppm to 11 ppm, stays there for 5,295 steps, and falls back. We ask VULCAN at 29 steps of this burst whether the run is steady,
+with the limit of 5 % that PROTEUS sets.
+
+**How we know the right answer.** We have the rest of the run. The burst ends after 1.0 $\times$ 10$^7$ s, so no moment of it is a steady state.
+
+**Why it matters.** A run that stops inside the burst gives PROTEUS 5 times too much sulfur at this height.
+
+![Atomic sulfur in a cold column, and its change over the last half of the run and over the last 100 steps](../assets/validation/steady_state_cold_column.svg#only-light){ width="80%" }
+![Atomic sulfur in a cold column, and its change over the last half of the run and over the last 100 steps](../assets/validation/steady_state_cold_column_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The top panel shows the sulfur against the model time. The bottom panel shows how much it changed, on a logarithmic axis. The solid line is the change over the last
+half of the run, which VULCAN uses. It stays above 85 % during the whole burst, far above the dashed limit. The dots are the change over the last 100 steps. Most dots of the burst lie below the
+limit, and at the dotted line all gases of the column do. After the burst the solid line dips below the limit twice. The run still goes on there, because the test needs every gas and others
+still change.
+
+This column has no steady state within 10$^8$ s. VULCAN then stops at the limit of the model time and says so with a warning.
+
+??? info "Test details"
+    - Reference: the steps of the same run after the burst, `tests/validation/data/cold_column_sulfur.npz` (network `SNCHO_photo_network_2025.txt`, `rtol` 0.9, 46 layers)
+    - Tolerance: 1e-6 for the change; no step of the burst may count as steady
+    - Test id: `tests/test_steady_state.py::test_a_gas_in_a_burst_is_not_steady`
+    - Command: `pytest tests/test_steady_state.py::test_a_gas_in_a_burst_is_not_steady` (add `--validation-plots` to write the plot pair)
+
 ## A new climate starts the test again
 
 **Why this check exists.** VULCAN can ask a climate model for a new temperature during a run. At a higher temperature each layer holds less gas at the same pressure, so all
