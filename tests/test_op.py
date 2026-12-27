@@ -2327,15 +2327,34 @@ def test_a_layer_of_held_gas_needs_free_gas_to_fill_it(state, monkeypatch, free,
     var.y *= atm.n_0[:, None]
     integ.balance_gas(var, atm, para)
     np.testing.assert_allclose(var.y[:, water] / atm.n_0, 0.6, rtol=1e-12)
-    pure = (
-        np.array([1.0, 0.0, 0.5]) * atm.n_0[1]
-    )  # held steam alone is balanced and keeps its ice
+    pure = np.array([1.0, 0.0, 0.5]) * atm.n_0[1]  # held steam alone is balanced, with its ice
     var.y[1, [water, spec_list.index('H2'), ice]] = pure
     integ.balance_gas(var, atm, para)
     np.testing.assert_allclose(var.y[1, [water, ice]], pure[[0, 2]], rtol=1e-12)
     var.y[2, [spec_list.index('H2'), ice]] = np.array([free, particles]) * atm.n_0[2]
     with pytest.raises(ValueError, match='layer 2 has no gas left'):
         integ.balance_gas(var, atm, para)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('held, balanced', [(1.0 + 4e-16, True), (1.5, False)])
+def test_held_gas_that_fills_a_layer_leaves_no_negative_gas(state, monkeypatch, held, balanced):
+    """Held water with the density of its layer, up to round-off, leaves no room for other gas;
+    1.5 times this density stops the run."""
+    var, atm, integ, (water, ice) = _relaxed_gas(state, monkeypatch, 'H2O')
+    integ.cfg.fix_species, para = ['H2O'], store.Parameters(integ.cfg)
+    para.fix_species_start = True
+    atm.fix_sp_indx['H2O'] = np.arange(water, var.y.size, len(spec_list))
+    var.y = np.zeros_like(var.y)
+    var.y[:, [water, spec_list.index('H2'), ice]] = held, 1e-3, 1e-3
+    var.y *= atm.n_0[:, None]
+    if balanced:
+        integ.balance_gas(var, atm, para)
+        assert np.all(var.y >= 0.0)
+        np.testing.assert_allclose(var.y[:, water], held * atm.n_0, rtol=1e-12)
+    else:
+        with pytest.raises(ValueError, match='layer 0 has no gas left'):
+            integ.balance_gas(var, atm, para)
 
 
 @pytest.mark.physics_invariant
