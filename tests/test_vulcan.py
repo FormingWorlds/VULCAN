@@ -180,28 +180,33 @@ WEAK = (1e4, 5e4, 1e4, 1e4, 1e9)  # [cm2 s-1]
 STRONG = (1e12,) * 5
 
 
-def _cloudy_column(kzz=WEAK, trap=None, falling=True):
+def _cloudy_column(kzz=WEAK, trap=None, falling=True, warmer=1.0):
     """
     What `check_growth_step` reads of a column with 6 layers: H2O and S8 condense.
 
     The trap of H2O is layer 3 and that of S8 layer 1, unless `trap` names 1 layer for both.
     Drops of H2O fall through the 5 pairs of layers from the ground up in 2e5, 2e5, 1e6, 2e6 and
-    50 s, and those of S8 in 1e5, 2e5, 2e6, 2e6 and 50 s.
+    50 s, and those of S8 in 1e5, 2e5, 2e6, 2e6 and 50 s. `warmer` multiplies the saturation
+    pressures, and `sat_mix` is at most 1, as `build_atm.saturation_mixing_ratio` makes it.
     """
-    sat_mix = {
+    ratio = {
         'H2O': [1, 0.1, 1e-2, 1e-4, 2e-4, 5e-4],
         'S8': [1e-3, 1e-7, 1e-6, 1e-5, 1e-4, 0.1],
     }
     if trap is not None:
-        sat_mix = dict.fromkeys(sat_mix, np.where(np.arange(6) == trap, 1e-6, 1e-3))
+        ratio = dict.fromkeys(ratio, np.where(np.arange(6) == trap, 1e-6, 1e-3))
     dzi = np.array([2e5, 2e5, 2e6, 2e6, 1e5])
     vs = np.zeros((5, len(SPECIES)))
     if falling:
         vs[:, SPECIES.index('H2O_l_s')] = -dzi / [2e5, 2e5, 1e6, 2e6, 50]
         vs[:, SPECIES.index('S8_l_s')] = -dzi / [1e5, 2e5, 2e6, 2e6, 50]
     var = SimpleNamespace(Rf={0: 'H2O  ->\tH2O_l_s', 2: 'S8 -> S8_l_s'}, conden_re_list=[0, 2])
-    sat_mix = {sp: np.array(x) for sp, x in sat_mix.items()}
-    return var, SimpleNamespace(sat_mix=sat_mix, dzi=dzi, vs=vs, Kzz=np.array(kzz))
+    pco = np.geomspace(1e6, 1e4, 6)  # [dyn cm-2]
+    sat_p = {sp: warmer * np.array(x) * pco for sp, x in ratio.items()}
+    sat_mix = {sp: np.minimum(1.0, x / pco) for sp, x in sat_p.items()}
+    return var, SimpleNamespace(
+        sat_mix=sat_mix, sat_p=sat_p, pco=pco, dzi=dzi, vs=vs, Kzz=np.array(kzz)
+    )
 
 
 @pytest.fixture
@@ -255,26 +260,28 @@ def test_growth_rates_give_one_warning_where_eddies_hold_the_drops_up(
 @pytest.mark.parametrize(
     'column, warns',
     [
-        (dict(kzz=(1e4, 5e4, 1.3e6, 1e4, 1e4)), False),
-        (dict(kzz=(1e4, 5e4, 1.4e6, 1e4, 1e4)), True),
-        (dict(kzz=(1e4, 5e4, 1e4, 6.5e5, 1e4)), False),
-        (dict(kzz=(1e4, 5e4, 1e4, 6.9e5, 1e4)), True),
+        (dict(kzz=(1e4, 5e4, 1.329e6, 1e4, 1e4)), False),
+        (dict(kzz=(1e4, 5e4, 1.337e6, 1e4, 1e4)), True),
+        (dict(kzz=(1e4, 5e4, 1e4, 6.645e5, 1e4)), False),
+        (dict(kzz=(1e4, 5e4, 1e4, 6.689e5, 1e4)), True),
         (dict(kzz=(1e12, 1e12, 1e4, 1e4, 1e12)), False),
         (dict(kzz=(1e12, 1e12, 1e12, 1e12, 0), trap=5), False),
         (dict(kzz=(0, 1e12, 1e12, 1e12, 1e12), trap=0), False),
         (dict(falling=False), True),
         (dict(kzz=(0, 0, 0, 0, 0)), False),
+        (dict(kzz=(1e4, 5e4, 1.337e6, 1e4, 1e4), warmer=1e5), True),
     ],
     ids=[
-        'below-the-trap-3.1',
-        'below-the-trap-2.9',
-        'above-the-trap-3.1',
-        'above-the-trap-2.9',
+        'below-the-trap-3.01',
+        'below-the-trap-2.99',
+        'above-the-trap-3.01',
+        'above-the-trap-2.99',
         'far-from-the-trap',
         'trap-at-the-top',
         'trap-at-the-ground',
         'no-settling',
         'no-eddies',
+        'saturation-above-the-gas-pressure',
     ],
 )
 def test_eddies_must_mix_the_cold_trap_slower_than_the_drops_fall(
@@ -286,3 +293,11 @@ def test_eddies_must_mix_the_cold_trap_slower_than_the_drops_fall(
     """
     assert len(growth_warnings({}, _cloudy_column(**column))) == warns
     assert not growth_warnings(dict(use_relax=['H2O']), _cloudy_column(**column))
+
+
+@pytest.mark.parametrize('kzz, gases', [(8.9e4, None), (1.5e5, 'S8'), (1.5e6, 'S8')])
+def test_each_gas_has_the_fall_of_its_own_drops(growth_warnings, kzz, gases):
+    """Drops of S8 fall through its trap in half the time of those of H2O."""
+    text = growth_warnings(BOTH, _cloudy_column(kzz=(kzz, 5e4, 1e4, 1e4, 1e9)))
+    assert len(text) == (gases is not None)
+    assert not gases or text[0].startswith(f'{gases} can have')

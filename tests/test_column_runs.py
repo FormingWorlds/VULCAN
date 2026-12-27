@@ -233,6 +233,7 @@ def test_water_above_the_cloud_has_the_limit_of_the_cold_trap(run, plot_of_run):
     water = {name: col.x[:, col.species.index('H2O')] for name, col in runs.items()}
     assert law == pytest.approx(2.13e-6, rel=0.01)
     for name, col in runs.items():
+        assert water[name][trap] == pytest.approx(law, rel=0.01)
         np.testing.assert_allclose(water[name][trap:], law, rtol=limits[name])
         assert col.steady
         assert col.x_start[-1, col.species.index('H2O')] == pytest.approx(0.5, rel=1e-3)
