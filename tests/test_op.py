@@ -2293,6 +2293,24 @@ def test_pure_steam_condenses_at_a_finite_rate_and_then_stops_the_run(state, mon
 
 
 @pytest.mark.physics_invariant
+def test_a_layer_needs_a_millionth_of_its_molecules_as_gas(state, monkeypatch):
+    """A layer with 0.99e6 particles for each gas molecule gets n_0, one with 1.01e6 stops the run."""
+    var, atm, integ, (_, ice) = _relaxed_gas(state, monkeypatch, 'H2O')
+    para, gas = store.Parameters(integ.cfg), atm.n_0[3] / 1e6
+    for share in (0.99e6, 1.01e6):
+        var.y = np.zeros_like(var.y)
+        var.y[:, spec_list.index('H2')] = atm.n_0
+        var.y[3, [spec_list.index('H2'), ice]] = gas, share * gas
+        if share > 1e6:
+            with pytest.raises(ValueError, match='layer 3 has no gas left'):
+                integ.balance_gas(var, atm, para)
+        else:
+            integ.balance_gas(var, atm, para)
+            np.testing.assert_allclose(var.y[:, atm.gas_indx].sum(axis=1), atm.n_0, rtol=1e-12)
+            assert var.y[3, ice] == pytest.approx(share * atm.n_0[3], rel=1e-12)
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('gas, highest', [('H2O', NZ - 1), ('NH3', 4)])
 def test_ammonia_condenses_only_up_to_its_least_saturation_ratio(
     state, monkeypatch, gas, highest
