@@ -72,6 +72,11 @@ from .chem_funs import symjac as achemjac
 log = logging.getLogger('fwl.' + __name__)
 
 
+def mean_exp(depth):
+    """Mean of exp(-t) for t from 0 to `depth`, which is 1 for a depth of 0."""
+    return np.divide(-np.expm1(-depth), depth, out=np.ones_like(depth), where=depth != 0)
+
+
 def safe_rm(fpath: str) -> bool:
     """
     Remove a file, or a folder with its contents.
@@ -4766,24 +4771,27 @@ class ODESolver(object):
             # adding the layer above at the end of species loop
             var.tau[j] += var.tau[j + 1]
 
-    # Lines like chi = zeta_m**2*tran**2 - zeta_p**2 doing large np 2D array multiplication
-    # can be sped up with cython
     def compute_flux(self, var, atm):
         """
         Compute the direct and diffuse stellar flux and the actinic flux in each layer.
 
-        The direct beam follows Beer's law along the zenith angle `Config.sl_angle`; the
-        diffuse flux comes from a two-stream solution with isotropic Rayleigh scattering and
-        no upward diffuse flux at the bottom. Each call solves the equations of all layers
-        together, so the result does not depend on the light of the last call.
+        The direct beam follows Beer's law along the zenith angle `Config.sl_angle`; the diffuse
+        flux is the exact solution of the two-stream equations for all layers together, without
+        diffuse flux into the column at the top or the bottom. With the diffuse flux up U and down
+        D, the beam B, the optical depth t from the top, the albedo w, the asymmetry factor g,
+        mu = cos(sl_angle) and e = `Config.edd`, the equations are
 
-        The actinic flux is the mean of all light over the layer. With this mean the gas uses the
-        photons that enter the layer and do not leave it: F_net(top) - F_net(bottom) =
-        (1 - w0) dtau J. The solution of the two-stream equations in the layer gives
-        J = J_b (1 - m^2) / (1 - q m^2) + A [F_down(top) + F_up(bottom) + (g_p F_b(bottom) +
-        g_m F_b(top)) / mu], with q = (1 - w0) (1 - w0 g), m = mu / edd, x = sqrt(q) dtau / edd,
-        A = (1 - exp(-x)) / (x edd (zeta_p + zeta_m exp(-x))), and the direct beam F_b with its
-        mean J_b = J_top (1 - exp(-s)) / s for the optical depth s along the beam.
+            d(U + D)/dt = ((1 - w g) (U - D) + w g B) / e
+            d(U - D)/dt = (1 - w) (U + D) / e - w B / mu
+            dB/dt = -B / mu
+
+        A layer of the optical depth dt sends back the share `reflects` of the diffuse flux that
+        enters it, lets the share `passes` through, and sends `up` and `down` out of the beam. In
+        it, diffuse light fades as exp(-x) and the beam as exp(-s). All terms are positive for
+        g = 0, and none has a pole where x = s. `docs/Explanations/photochemistry.md` derives them.
+
+        The actinic flux is the mean of (U + D) / e + B / mu over the layer. With this mean the gas
+        uses the photons that the layer keeps: F_net(top) - F_net(bottom) = (1 - w) dt J.
 
         Parameters
         ----------
@@ -4795,28 +4803,11 @@ class ODESolver(object):
         atm : store.AtmData
             Not used.
         """
-        # change it to stagerred grids
-        # top: stellar flux
-        # bottom BC: zero upcoming flux
-
-        # Note!!! Matej's mu is defined in the outgoing hemisphere so his mu<0
-        # My cos[sl_angle] is always 0<=mu<=1
-        # Converting my mu to Matej's mu (e.g. 45 deg -> 135 deg)
-
-        nz = self.cfg.nz
-
-        mu_ang = -1.0 * np.cos(self.cfg.sl_angle)
-        edd = self.cfg.edd
-        tau = var.tau
-
-        # delta_tau (length nz) is used in the transmission function
-        delta_tau = tau - np.roll(
-            tau, -1, axis=0
-        )  # np.roll(tau,-1,axis=0) are the upper layers
-        delta_tau = delta_tau[:-1]
+        nz, nbins = self.cfg.nz, len(var.bins)
+        mu, edd = np.cos(self.cfg.sl_angle), self.cfg.edd
+        delta_tau = var.tau[:-1] - var.tau[1:]  # layer 0 is the lowest one
 
         # single-scattering albedo
-        nbins = len(var.bins)
         tot_abs, tot_scat = np.zeros((nz, nbins)), np.zeros((nz, nbins))
         for sp in dict.fromkeys(var.photo_sp + var.ion_sp):  # the absorbers of compute_tau
             cross = var.cross_T[sp] if sp in self.cfg.T_cross_sp else var.cross[sp]
@@ -4832,97 +4823,62 @@ class ODESolver(object):
         # to avoit w0=1
         w0 = np.minimum(w0, 1.0 - 1.0e-8)
 
-        # sflux: the direct beam; dflux: diffusive flux
-        """ Beer's law for the intensity"""
-        var.sflux = var.sflux_top * np.exp(-1.0 * tau / np.cos(self.cfg.sl_angle))
-        # converting the intensity to flux for the raditive transfer calculation
-        dir_flux = (
-            var.sflux * np.cos(self.cfg.sl_angle)
-        )  # need to convert to diffuse flux in the RT definition so it can covert back to total intensity with eps
+        # the direct beam at the interfaces, per area across it and per area of the surface
+        var.sflux = var.sflux_top * np.exp(-1.0 * var.tau / mu)
+        beam = mu * var.sflux
 
-        # scattering
-        # the transmission function (length nz)
-        if ag0 == 0:  # to save memory
-            tran = np.exp(-1.0 / edd * (1.0 - w0) ** 0.5 * delta_tau)  # 2D: nz * nbins
-            zeta_p = 0.5 * (1.0 + (1.0 - w0) ** 0.5)
-            zeta_m = 0.5 * (1.0 - (1.0 - w0) ** 0.5)
-            ll = -1.0 * w0 / (1.0 / mu_ang**2 - 1.0 / edd**2 * (1.0 - w0))
-            g_p = 0.5 * (ll * (1.0 / edd + 1.0 / mu_ang))
-            g_m = 0.5 * (ll * (1.0 / edd - 1.0 / mu_ang))
+        # diffuse light in a layer; 2D: nz * nbins
+        ani = 1.0 - w0 * ag0
+        root = np.sqrt((1.0 - w0) / ani)
+        x, s = root * ani * delta_tau / edd, delta_tau / mu
+        tran = np.exp(-x)
+        zeta_p = 0.5 * (1.0 + root)
+        zeta_m = 0.5 * w0 * (1.0 - ag0) / (ani * (1.0 + root))  # 0.5 * (1 - root)
+        echo = -zeta_m * np.expm1(-2.0 * x)
+        denom = root + zeta_m * echo  # zeta_p**2 - (zeta_m * tran) ** 2
+        reflects, passes = zeta_p * echo / denom, root * tran / denom
+        var.zeta_m, var.zeta_p, var.tran = zeta_m, zeta_p, tran
 
-        else:
-            tran = np.exp(-1.0 / edd * ((1.0 - w0 * ag0) * (1.0 - w0)) ** 0.5 * delta_tau)
-            zeta_p = 0.5 * (1.0 + ((1.0 - w0) / (1 - w0 * ag0)) ** 0.5)
-            zeta_m = 0.5 * (1.0 - ((1.0 - w0) / (1 - w0 * ag0)) ** 0.5)
-            ll = ((1.0 - w0) * (1 - w0 * ag0) - 1.0) / (
-                1.0 / mu_ang**2 - 1.0 / edd**2 * (1.0 - w0) * (1 - w0 * ag0)
-            )
-            g_p = 0.5 * (
-                ll * (1.0 / edd + 1 / (mu_ang * (1.0 - w0 * ag0)))
-                + w0 * ag0 * mu_ang / (1.0 - w0 * ag0)
-            )
-            g_m = 0.5 * (
-                ll * (1.0 / edd - 1 / (mu_ang * (1.0 - w0 * ag0)))
-                - w0 * ag0 * mu_ang / (1.0 - w0 * ag0)
-            )
+        # diffuse light that comes from the beam: means over the layer of exp(-t (x + s) / dt)
+        # and of exp(-t x / dt) exp(-(dt - t) s / dt)
+        along, against = mean_exp(x + s), np.exp(-np.minimum(x, s)) * mean_exp(np.abs(x - s))
+        back, ahead = 1.0 / mu - ag0 * root / edd, 1.0 / mu + ag0 * root / edd
+        scattered = 0.5 * w0 * delta_tau * beam[1:]
+        up = scattered / denom * (back * zeta_p * along - ahead * zeta_m * tran * against)
+        down = scattered / denom * (ahead * zeta_p * against - back * zeta_m * tran * along)
 
-        # to avoit zero denominator
-        ll = np.minimum(ll, 1.0e10)
-        ll = np.maximum(ll, -1.0e10)
-
-        # 2D: nz * nbins
-        chi = zeta_m**2 * tran**2 - zeta_p**2
-        xi = zeta_p * zeta_m * (1.0 - tran**2)
-        phi = (zeta_m**2 - zeta_p**2) * tran
-
-        # 2D: nz * nbins
-        i_u = phi * g_p * dir_flux[:-1] - (xi * g_m + chi * g_p) * dir_flux[1:]
-        i_d = phi * g_m * dir_flux[1:] - (chi * g_m + xi * g_p) * dir_flux[:-1]
-        # sflux[1:] are all the layers above and sflux[:-1] are all the layers abelow
-
-        var.zeta_m = zeta_m
-        var.zeta_p = zeta_p
-        var.tran = tran
-
-        # u = reflect * d + source for the diffuse flux up (u) and down (d) at each interface,
-        # from the bottom (no light comes up) to the top; then d from the top (none comes in)
-        reflect, source = np.zeros_like(dir_flux), np.zeros_like(dir_flux)
-        passed, added = np.zeros_like(chi), np.zeros_like(chi)  # d[j] = passed * d[j+1] + added
+        # U = reflect * D + source at each interface, from the bottom (no light comes up) to the
+        # top; then D from the top (no diffuse light comes in)
+        reflect, source = np.zeros_like(beam), np.zeros_like(beam)
+        passed, added = np.zeros_like(x), np.zeros_like(x)  # D[j] = passed * D[j+1] + added
         for j in range(nz):
-            below = chi[j] + xi[j] * reflect[j]
-            passed[j] = phi[j] / below
-            added[j] = (i_d[j] / mu_ang - xi[j] * source[j]) / below
-            reflect[j + 1] = (phi[j] * reflect[j] * passed[j] - xi[j]) / chi[j]
-            source[j + 1] = phi[j] * (reflect[j] * added[j] + source[j]) + i_u[j] / mu_ang
-            source[j + 1] /= chi[j]
+            again = 1.0 / (1.0 - reflects[j] * reflect[j])  # light that goes back and forth
+            passed[j] = passes[j] * again
+            added[j] = (down[j] + reflects[j] * source[j]) * again
+            reflect[j + 1] = reflects[j] + passes[j] * reflect[j] * passed[j]
+            source[j + 1] = up[j] + passes[j] * (reflect[j] * added[j] + source[j])
+        var.dflux_d[nz] = 0.0
         for j in range(nz - 1, -1, -1):
             var.dflux_d[j] = passed[j] * var.dflux_d[j + 1] + added[j]
         var.dflux_u = reflect * var.dflux_d + source
 
-        # the average flux from the direct beam
-        # !!! WITHOUT multiplied by the cos zenith angle (flux per unit area perpendicular to the direction of propagationat) !!!
-        # its mean over a layer: the light that the layer takes out, divided by the depth s
-        s = delta_tau / -mu_ang
-        ave_dir_flux = var.sflux[1:] * np.divide(
-            -np.expm1(-s), s, out=np.ones_like(s), where=s != 0
-        )
-        # the mean of all light over a layer, exact also without absorption or optical depth
-        q = (1.0 - w0) * (1.0 - w0 * ag0)
-        x = q**0.5 * delta_tau / edd
-        ave_diffuse = np.divide(-np.expm1(-x), x, out=np.ones_like(x), where=x != 0) / (
-            edd * (zeta_p + zeta_m * tran)
-        )
-        entering = var.dflux_d[1:] + var.dflux_u[:-1]
-        scattered = (g_p * dir_flux[:-1] + g_m * dir_flux[1:]) / mu_ang
-        tot_flux = ave_dir_flux * (1.0 - (mu_ang / edd) ** 2) / (1.0 - q * (mu_ang / edd) ** 2)
-        tot_flux += ave_diffuse * (entering + scattered)
+        # the mean over the layer of the beam, of the diffuse light that enters, and of the
+        # diffuse light that comes from the beam in the layer itself
+        mean_x, mean_s = mean_exp(x), mean_exp(s)
+        curve = (2.0 - s * mean_s) * mean_x - 2.0 * against
+        curve = np.divide(curve, x + s, out=np.zeros_like(x), where=x + s > 0)
+        inner = scattered * (mean_s * mean_x / mu + ani / edd * curve)
+        inner += 0.5 * w0 * ag0 * root / (1.0 - w0) * (along - against) * beam[1:]
+        tot_flux = mean_x * (var.dflux_d[1:] + var.dflux_u[:-1]) + inner
+        tot_flux /= edd * (zeta_p + zeta_m * tran)
+        tot_flux += mean_s * var.sflux[1:]
 
         # store the previous actinic flux into prev_aflux
         var.prev_aflux = np.copy(var.aflux)
         # converting to the actinic flux and storing the current flux
         var.aflux = tot_flux / (hc / var.bins)
         # the change of the actinic flux: 0 without a value above flux_atol, NaN with a NaN
-        bright = ~(var.aflux <= self.cfg.flux_atol)
+        bright = ~(var.aflux <= self.cfg.flux_atol) | np.isnan(var.prev_aflux)
         change = np.abs(var.aflux - var.prev_aflux)[bright] / var.aflux[bright]
         var.aflux_change = np.max(change, initial=0.0)
 
