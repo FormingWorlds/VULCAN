@@ -147,37 +147,44 @@ def test_a_rejected_step_gives_back_its_state_or_has_the_smallest_length(
         np.testing.assert_array_equal(var.ymix, kept['ymix'])
 
 
-densities = st.floats(0, 1e25)  # [cm-3]
-
-
 @pytest.mark.physics_invariant
 @examples
 @given(
-    density=densities,
-    limit=st.one_of(densities, st.just(np.inf)),
+    share=st.one_of(st.sampled_from([0.985, 0.9899, 0.9901, 0.995]), st.floats(0, 3)),
+    solid=st.floats(0, 1),
+    fill=st.floats(0.5, 2),
+    limit=st.floats(1e-5, 1e25),  # [cm-3]
+    others=st.floats(0, 1e25),  # [cm-3]
     temperature=st.floats(50, 5000),
-    humidity=st.floats(0, 2),
+    humidity=st.floats(0.01, 2),
     gas=st.sampled_from(['H2O', 'CO2']),
 )
-def test_a_gas_is_at_saturation_from_99_percent_of_its_limit(
-    density, limit, temperature, humidity, gas
+def test_a_cloud_has_99_percent_of_its_limit_in_gas_and_particles(
+    share, solid, fill, limit, others, temperature, humidity, gas
 ):
     """The limit is p_sat / (k T), times the humidity for H2O only, and it has no upper bound.
 
-    Pure steam with p < 0.99 p_sat is a dry gas: the limit is not cut at the density of the layer.
+    `share` of it is in the layer after its gas has the density n_0 again, `solid` of this in
+    particles, for which He stands. The step left the gas with n_0 / `fill`. Pure steam with
+    p < 0.99 p_sat is a dry gas: the limit is not cut at the density of the layer.
     """
     y = np.zeros((1, ni))
-    y[0, spec_list.index(gas)] = density
+    present = share * limit * (humidity if gas == 'H2O' else 1.0) / fill
+    y[0, spec_list.index(gas)] = (1 - solid) * present
+    y[0, spec_list.index('He')] = solid * present
+    y[0, spec_list.index('H2')] = others + 1.0
+    gases = [i for i in range(ni) if i != spec_list.index('He')]
     atm = SimpleNamespace(
-        sat_p={gas: np.array([limit]) * kb * temperature}, Tco=np.array([temperature])
+        sat_p={gas: np.array([limit]) * kb * temperature},
+        Tco=np.array([temperature]),
+        n_0=fill * y[:, gases].sum(axis=1),
+        gas_indx=gases,
     )
     cfg = Config()
     cfg.humidity = humidity
-    share = humidity if gas == 'H2O' else 1.0
-    with np.errstate(invalid='ignore'):  # no limit at a humidity of 0 has no meaning
-        result = op.at_saturation(cfg, atm, gas, y)
-        assert result.shape == (1,)
-        if density > 0.9901 * limit * share:
-            assert result[0]
-        if not density >= 0.9899 * limit * share:
-            assert not result[0]
+    cloud = op.cloud_after_step(cfg, atm, gas, 'He', y)
+    assert cloud.shape == (1,)
+    if share > 0.9900001 or share < 0.9899999:
+        assert cloud[0] == (share > 0.99)
+    atm.sat_p[gas][0] = np.inf
+    assert not op.cloud_after_step(cfg, atm, gas, 'He', y)[0]
