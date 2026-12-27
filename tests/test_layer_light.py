@@ -205,26 +205,106 @@ def test_the_scattered_share_belongs_to_the_optical_depth(photo, ion, by_tempera
     assert not by_temperature or np.abs(albedo - scattered / cold).max() > 0.1
 
 
-@pytest.mark.physics_invariant
-@pytest.mark.parametrize('nz, calls, excess', [(30, 400, 0.0902), (100, 900, 0.0079)])
-def test_scattered_light_gives_too_many_photons_in_thick_layers(nz, calls, excess):
-    """In a column that scatters 95 % of the light the photons used exceed those absorbed.
+def _scattering(absorbed, scattered, angle, parts=1, limit=1e-13):
+    """Light in layers with the given optical depths, with the star at `angle` [degrees].
 
-    The diffuse flux in a layer is the mean of its 2 edges, so thinner layers have less excess.
-    The light absorbed is the net flux that enters at the top, less the one that leaves at the
-    bottom.
+    `absorbed` and `scattered` have 1 row per layer and 1 value per bin of `BINS`; `parts` divides
+    each layer into equal thinner ones. The calls repeat until the light changes by less than
+    the fraction `limit` in a call.
+
+    Returns
+    -------
+    SimpleNamespace
+        Per layer and bin [cm-2 s-1 nm-1]: the actinic flux `flux`, the photons `used` with it, and
+        those `absorbed`: the net flux at the top of the layer less the one at its bottom.
+        `entering` is the light at the top of the column, per cm2 of the surface.
     """
     cfg = Config()
-    cfg.nz, cfg.sl_angle, cfg.scat_sp, cfg.T_cross_sp = nz, 0.0, ['H2'], []
-    y, dz, _ = _column(nz)
-    water, hydrogen = np.full(BINS.size, 1.5e-20), np.full(BINS.size, 2.85e-22)  # [cm2]
+    cfg.nz, cfg.sl_angle = len(absorbed) * parts, np.deg2rad(angle)
+    cfg.scat_sp, cfg.T_cross_sp = ['H2'], ['H2O']
+    y = np.zeros((cfg.nz, ni))
+    y[:, spec_list.index('H2')] = np.repeat(scattered.max(axis=1), parts)
+    y[:, spec_list.index('H2O')] = 1.0
+    share = scattered.max(axis=0) / scattered.max()
+    np.testing.assert_allclose(scattered, scattered.max(axis=1, keepdims=True) * share)
+    warm = np.repeat(absorbed, parts, axis=0)
     var = _light(
-        cfg, y, dz, calls, photo_sp=['H2O'], cross={'H2O': water}, cross_scat={'H2': hydrogen}
+        cfg,
+        y,
+        np.full(cfg.nz, 1 / parts),
+        photo_sp=['H2O'],
+        cross_T={'H2O': warm},
+        cross_scat={'H2': share},
     )
-    used = (var.aflux[:, 0] * water[0] * y[:, spec_list.index('H2O')] * dz).sum()
-    net = (var.sflux + var.dflux_d - var.dflux_u)[:, 0] * BINS[0] / hc
-    assert used / (net[-1] - net[0]) == pytest.approx(1 + excess, abs=2e-4)
-    assert net[-1] < 0.6 * var.sflux[-1, 0] * BINS[0] / hc  # a good part leaves at the top
+    solver = op.Ros2(cfg)
+    for _ in range(20000):
+        if var.aflux_change < limit:
+            break
+        solver.compute_flux(var, None)
+    assert var.aflux_change < limit
+    photons = BINS / hc
+    beam = np.cos(cfg.sl_angle) * var.sflux
+    net = (beam + var.dflux_d - var.dflux_u) * photons
+    return SimpleNamespace(
+        flux=var.aflux,
+        used=var.aflux * warm / parts,
+        absorbed=np.diff(net, axis=0),
+        entering=beam[-1] * photons,
+    )
+
+
+def _cases():
+    """Optical depths of 30 layers for absorption and for scattering, from the bottom to the top."""
+    thin = np.geomspace(1e4, 1e-6, 30)[:, None] * np.ones(BINS.size)
+    colour = np.geomspace(0.01, 1.0, BINS.size)
+    wet = np.where(np.arange(30) < 24, 1e4, 1.0)[:, None]  # a dry gas on a wet one
+    cloud = np.where(abs(np.arange(30) - 20) < 3, 20.0, 1e-3)[:, None]
+    return {
+        'constant composition': (0.05 * thin, 0.95 * thin * colour),
+        'dry gas on a wet one': (1e-4 * wet * thin, 1e-2 * thin * colour),
+        'cloud that scatters': (1e-2 * thin, cloud * colour),
+    }
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('angle', [0.0, 48.0, 80.0])
+@pytest.mark.parametrize('case', _cases())
+def test_a_layer_that_scatters_uses_the_photons_it_absorbs(case, angle):
+    """The gas uses the net flux that a layer keeps, whatever the share of scattered light."""
+    c = _scattering(*_cases()[case], angle)
+    np.testing.assert_allclose(c.used, c.absorbed, rtol=1e-10, atol=1e-12 * c.entering.max())
+    total = c.used.sum(axis=0)
+    np.testing.assert_allclose(total, c.absorbed.sum(axis=0), rtol=1e-10)
+    assert np.all(total < c.entering)
+    assert np.all(c.flux > 0)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('angle', [0.0, 48.0, 80.0])
+def test_the_light_of_a_layer_is_the_mean_of_its_parts(angle):
+    """A thick layer has the mean light of 20 thinner ones, also with a mix of both processes."""
+    rng = np.random.default_rng(4)
+    absorbed = 10 ** rng.uniform(-3, 0.7, (5, BINS.size))
+    scattered = rng.uniform(0.1, 3, (5, 1)) * np.geomspace(1e-3, 1, BINS.size)
+    whole, parts = (_scattering(absorbed, scattered, angle, n) for n in (1, 20))
+    mean = parts.flux.reshape(5, 20, -1).mean(axis=1)
+    np.testing.assert_allclose(whole.flux, mean, rtol=1e-8)
+    assert (absorbed + scattered).max() > 4
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('angle', [0.0, 60.0, 80.0])
+def test_the_light_has_no_jump_when_the_absorption_goes_to_0(angle):
+    """The light changes by less than 1 % between depths that differ by 1.5 times or less.
+
+    In 1 case the optical depth of a layer goes to 0, in the other its absorption.
+    """
+    small = np.geomspace(1e-17, 1e-3, BINS.size)
+    for absorbed, scattered in ((0.5 * small, 0.5 * small), (small, 0 * small + 0.3)):
+        c = _scattering(np.tile(absorbed, (3, 1)), np.tile(scattered, (3, 1)), angle)
+        light = c.flux / c.entering
+        assert np.abs(np.diff(light, axis=1) / light[:, 1:]).max() < 0.01
+        np.testing.assert_allclose(light[:, 0], light[:, 1], rtol=1e-6)
 
 
 @pytest.mark.physics_invariant
