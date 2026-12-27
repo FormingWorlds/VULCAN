@@ -33,6 +33,7 @@ PROTEUS_NETWORKS = [
 LISTED = re.compile(r'^[^#[\n]*\[([^]\n]*->[^]\n]*)\]', re.M)  # a reaction in a network file
 HNCO_LOSS = 'HNCO + M -> H + NCO + M'
 CH_LOSS = 'CH + M -> C + H + M'
+CH_FORMATION = 'C + H + M -> CH + M'
 CH2CN_ADDITION = 'CH2CN + H + M -> CH3CN + M'
 P_STANDARD = 1e6  # standard pressure of the Gibbs energies, 1 bar in dyn cm-2
 # mass [u] and levels (2 J + 1, energy [cm-1]) of the atoms, from the NIST Atomic Spectra Database
@@ -127,6 +128,21 @@ def _forward_rate(reaction, var):
     assert len(numbers) == 1, reaction
     assert numbers[0] < var.stop_rev_indx, 'no reverse rate'
     return var.k[numbers[0]]
+
+
+def _rate(reaction, network, tco, density, tmp_path, monkeypatch):
+    """Rate coefficient of `reaction`, which the network lists in this or the other direction."""
+    chem = _compile(_reactions(network, tmp_path)[0], tmp_path)
+    monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
+    monkeypatch.setattr(op, 'nr', chem.nr)
+    reader, var, atm = _read_rates(network, tco, density, tmp_path)
+    var = reader.rev_rate(var, atm)
+    listed = {i: _sides(name) for i, name in var.Rf.items() if i < var.stop_rev_indx}
+    left, right = _sides(reaction)
+    (number,) = [i for i, sides in listed.items() if sides == (left, right)] + [
+        i + 1 for i, sides in listed.items() if sides == (right, left)
+    ]
+    return var.k[number]
 
 
 @pytest.mark.physics_invariant
@@ -258,7 +274,7 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
 def test_networks_keep_the_compared_reactions():
     """The number of network files that list each reaction compared below."""
     assert len(_networks_with(HNCO_LOSS)) == 13
-    assert len(_networks_with(CH_LOSS)) == 15
+    assert len(CH_NETWORKS) == 15
     assert len(_networks_with(CH2CN_ADDITION)) == 11
 
 
@@ -581,6 +597,26 @@ def test_a_break_up_follows_the_shock_tube_rate(reaction, network, tmp_path, req
         request.getfixturevalue('validation_plot')(
             figure, f'chemical_rates_{short}_dissociation'
         )
+
+
+# the network files with the break-up of CH or its reverse
+CH_NETWORKS = sorted(_networks_with(CH_LOSS) + _networks_with(CH_FORMATION))
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.filterwarnings('ignore:overflow encountered in exp')  # K of other bonds, 100 K
+@pytest.mark.parametrize('network', CH_NETWORKS)
+def test_c_and_h_join_more_slowly_than_they_collide(network, tmp_path, monkeypatch):
+    """C + H + M -> CH + M stays below the rate of collisions from 100 to 4000 K.
+
+    The rate coefficient times [M] is the one of C + H as 2 bodies. It must stay below
+    2e-9 cm3 s-1, the largest rate coefficient that Agundez (2025), Sect. 2.1.1,
+    https://doi.org/10.48550/arXiv.2506.11658, allows for 2 neutral gases.
+    """
+    pressure, tco = np.meshgrid([1e6, 1e3, 1e-1], np.geomspace(100.0, 4000.0, 25))  # [dyn cm-2]
+    tco, density = tco.ravel(), (pressure / kb / tco).ravel()
+    joined = _rate(CH_FORMATION, network, tco, density, tmp_path, monkeypatch) * density
+    assert np.all((joined > 0) & (joined < 2e-9))
 
 
 @pytest.mark.physics_invariant
