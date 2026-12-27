@@ -1155,7 +1155,7 @@ def cloudy(mixed_state, monkeypatch):
     """Transport of 1e-3 of H2O and CO in H2, with particles that no gas law moves.
 
     CO stands for NH3, and He and CH4 stand for the particles of H2O and NH3, which the CHO
-    network lacks. Nothing condenses inside the step: the 2 growth rates of `Rf` act on nothing.
+    network lacks. Nothing condenses inside the step, see `_growth_rates`.
     """
     cfg, var, atm, para = mixed_state
     names = {'CO': 'NH3', 'He': 'H2O_l_s', 'CH4': 'NH3_l_s'}
@@ -1174,6 +1174,15 @@ def cloudy(mixed_state, monkeypatch):
     var.ymix[:, spec_list.index('H2')] = 0.0  # leaves out the error of H2, see `_errors`
     var.dt = 1e5
     return cfg, var, atm, para
+
+
+def _growth_rates(var, gas, rate=1.0, evaporation=0.0):
+    """Give `gas` the 2 rate coefficients of condensation after the last ones of the network.
+
+    `chemdf` does not read them, so they act on nothing.
+    """
+    var.conden_re_list, var.Rf = [nr + 1], {nr + 1: f' {gas}  ->\t{gas}_l_s '}
+    var.k[nr + 1], var.k[nr + 2] = np.full(NZ, rate), np.full(NZ, evaporation)
 
 
 def _step(cloudy, limits=None, **settings):
@@ -1209,16 +1218,15 @@ def _errors(cloudy, gas, first=0):
     return errors
 
 
-def _limits(cloudy, gas, cloud, share=1.0):
+def _limits(cloudy, gas, cloud):
     """Saturation densities that put exactly the layers `cloud` into the cloud of `gas`.
 
-    After the step the gas and its particles have 99.2 % of the limit there and 98.8 % elsewhere;
-    `share` is the part of the particles that counts.
+    After the step the gas and its particles have 99.2 % of the limit there and 98.8 % elsewhere.
     """
     y, _ = _step(cloudy)
     _, _, atm, _ = cloudy
     y = y * (atm.n_0 / y[:, atm.gas_indx].sum(axis=1))[:, None]
-    both = y[:, op.species.index(gas)] + share * y[:, op.species.index(f'{gas}_l_s')]
+    both = y[:, op.species.index(gas)] + y[:, op.species.index(f'{gas}_l_s')]
     return both / np.where(np.isin(np.arange(NZ), cloud), 0.992, 0.988)
 
 
@@ -1235,7 +1243,7 @@ def test_the_error_of_a_condensing_gas_counts_outside_its_cloud(cloudy, growth):
     """
     _, var, _, _ = cloudy
     if growth:
-        var.conden_re_list, var.Rf = [1], {1: ' H2O  ->\tH2O_l_s '}
+        _growth_rates(var, 'H2O')
     settings = {} if growth else RELAXATION
     water = _errors(cloudy, 'H2O')
     var.ymix[:, op.species.index('NH3')] = 0.0  # leaves out the error of NH3
@@ -1244,6 +1252,82 @@ def test_the_error_of_a_condensing_gas_counts_outside_its_cloud(cloudy, growth):
         expected = np.delete(water, list(cloud)).max(initial=0.0)
         assert delta == pytest.approx(expected, rel=1e-9), cloud
     assert delta == 0  # the last cloud fills the column
+
+
+@pytest.mark.parametrize('rate, evaporation', [(1e-30, 0.0), (0.0, 1e-30), (0.0, 0.0)])
+def test_growth_rates_of_zero_hide_no_error(cloudy, rate, evaporation):
+    """Nothing condenses in a layer in which both rates are 0, whatever the network lists.
+
+    So it is with NH3 of the Jupiter network, and with every gas without molecular diffusion.
+    """
+    _, var, _, _ = cloudy
+    var.ymix[:, op.species.index('NH3')] = 0.0  # leaves out the error of NH3
+    water, idle = _errors(cloudy, 'H2O'), np.arange(NZ) % 3 == 1
+    _growth_rates(var, 'H2O')
+    var.k[nr + 1][idle], var.k[nr + 2][idle] = rate, evaporation
+    _, delta = _step(cloudy, {'H2O': np.full(NZ, 1.0)})
+    assert delta == pytest.approx(0.0 if rate + evaporation else water[idle].max(), rel=1e-9)
+
+
+@pytest.fixture
+def growing(cloudy, monkeypatch):
+    """Column of 50 % steam in H2 that grows drops in each layer, at the rates of `conden`.
+
+    The CHO network has no condensation, so the terms of H2O <-> H2O_l_s are added to its
+    tendencies and its Jacobian here. The limit is a mixing ratio of 0.45 in each layer, and the
+    drops fall at 10 cm s-1.
+    """
+    cfg, var, atm, para = cloudy
+    gas, drop, h2 = (op.species.index(sp) for sp in ('H2O', 'H2O_l_s', 'H2'))
+    chemdf, jacobian = op.chemdf, op.neg_achemjac
+
+    def tendency(y, M, k):
+        grown = k[nr + 1] * y[:, gas] - k[nr + 2] * y[:, drop]
+        df = chemdf(y, M, k)
+        df[:, gas] -= grown
+        df[:, drop] += grown
+        return df
+
+    def negative_jacobian(y, M, k, nz):
+        lhs = jacobian(y, M, k, nz)
+        i = np.arange(nz) * ni
+        for column, rate in ((gas, k[nr + 1]), (drop, -k[nr + 2])):
+            lhs[i + gas, i + column] += rate
+            lhs[i + drop, i + column] -= rate
+        return lhs
+
+    monkeypatch.setattr(op, 'chemdf', tendency)
+    monkeypatch.setattr(op, 'neg_achemjac', negative_jacobian)
+    cfg.use_settling = True
+    atm.vs[:, drop] = -10.0
+    var.ymix[:] = 0.0
+    var.ymix[:, gas] = var.ymix[:, h2] = 0.5
+    var.y = atm.n_0[:, None] * var.ymix
+    var.ymix[:, h2] = 0.0  # leaves out the error of H2, see `_errors`
+    atm.sat_p['H2O'] = 0.45 * atm.n_0 * kb * atm.Tco
+    atm.rho_p, atm.r_p = {'H2O_l_s': 1.0}, {'H2O_l_s': 1e-3}
+    var.conden_re_list, var.Rf = [nr + 1], {nr + 1: 'H2O -> H2O_l_s'}
+    op.Integration(op.Ros2(cfg), None, cfg).conden(var, atm)
+    return cfg, var, atm, para
+
+
+def test_a_layer_that_grows_drops_and_loses_them_keeps_its_error(growing):
+    """A layer whose drops fall out in the step is no cloud, although water condenses there.
+
+    Half of the gas condenses, so the balance then gives the gas twice its density. The drops keep
+    theirs: with twice the drops every layer would count as a cloud.
+    """
+    _, var, atm, _ = growing
+    water, drop = (op.species.index(sp) for sp in ('H2O', 'H2O_l_s'))
+    var.dt, limit = 1e7, 0.45 * atm.n_0
+    assert np.all(var.k[nr + 1] > 0) and np.all(var.k[nr + 2] == 0)
+    end, delta = _step(growing, {'H2O': limit})
+    fill = atm.n_0 / end[:, atm.gas_indx].sum(axis=1)
+    cloud = fill * end[:, water] + end[:, drop] >= 0.99 * limit
+    np.testing.assert_array_equal(np.flatnonzero(cloud), [0])
+    assert np.all(fill * (end[:, water] + end[:, drop]) > 1.3 * limit)
+    errors = _errors(growing, 'H2O')
+    assert delta == pytest.approx(errors[1:].max(), rel=1e-6)
 
 
 def test_a_layer_without_enough_particles_keeps_its_error(cloudy):
@@ -1298,7 +1382,7 @@ def test_ammonia_above_its_cold_trap_has_no_limit(cloudy, trap):
     _, var, atm, _ = cloudy
     var.ymix[:, spec_list.index('H2O')] = 0.0  # leaves out the error of H2O
     gas, ice = (op.species.index(sp) for sp in ('NH3', 'NH3_l_s'))
-    var.conden_re_list, var.Rf = [1], {1: 'NH3 -> NH3_l_s'}
+    _growth_rates(var, 'NH3')
     settings = {'condense_sp': ['NH3'], 'use_relax': ['NH3']}
     errors, above = _errors(cloudy, 'NH3'), np.arange(NZ) > trap
     end, _ = _step(cloudy)
