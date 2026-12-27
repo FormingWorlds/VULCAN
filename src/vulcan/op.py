@@ -1898,10 +1898,9 @@ class Integration(object):
         # the root of the equation for c with the sign of the excess, without cancellation
         b = 1.0 + a * (1.0 - x + excess)
         root = np.sqrt(np.maximum(b**2 - 4.0 * a * excess, 0.0))
-        q = (b + np.copysign(root, b)) / 2.0
-        condensed = np.where(
-            b > 0, a * excess / q, q
-        )  # below 0 where the condensate evaporates
+        q = (b + np.where(b > 0, root, -root)) / 2.0
+        # below 0 where the condensate evaporates
+        condensed = np.where(b > 0, a * excess / q, q)
         condensed[top + 1 :] = np.minimum(condensed[top + 1 :], 0.0)
         condensed = np.maximum(condensed, -var.ymix[:, solid])  # no more than there is
         var.ymix[:, vapour] -= condensed
