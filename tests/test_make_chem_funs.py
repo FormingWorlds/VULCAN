@@ -6,11 +6,12 @@ import importlib.util
 import inspect
 import re
 import shutil
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
 import pytest
-from scipy.constants import N_A, R
+from scipy.constants import N_A, R, calorie
 
 from vulcan import Config, op, store
 from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
@@ -21,6 +22,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 THERMO = Path(THERMO_DIR)
 NETWORKS = sorted(path.name for path in THERMO.glob('*network*.txt'))
+# with the network of Venus in `thermo/Test_networks/`, which `ReadRate` cannot read
+ALL_NETWORKS = sorted(p.relative_to(THERMO).as_posix() for p in THERMO.rglob('*network*.txt'))
 # the networks that `atmos_chem.vulcan.network` of PROTEUS can select
 PROTEUS_NETWORKS = [
     'CHO_photo_network.txt',
@@ -125,6 +128,59 @@ def test_third_body_is_a_reactant_and_a_product(network):
     _, marker, irreversible = text.partition('# reverse stops')
     assert marker
     assert [r for r in LISTED.findall(irreversible) if 'M' in _sides(r)[0]] == []
+
+
+def _atoms(species):
+    """Number of atoms of each element in a species, from its name, such as `CH2_1` or `HNCO`."""
+    formula = species.partition('_')[0]
+    assert re.fullmatch(r'([A-Z][a-z]?\d*)+', formula), species
+    atoms = Counter()
+    for element, number in re.findall(r'([A-Z][a-z]?)(\d*)', formula):
+        atoms[element] += int(number or 1)
+    return atoms
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('network', ALL_NETWORKS)
+def test_each_reaction_keeps_its_atoms(network):
+    """Both sides of each reaction, photolysis included, hold the same atoms."""
+
+    def atoms(side):
+        return sum((_atoms(s) for s in side if s not in ('M', 'hv')), Counter())
+
+    listed = LISTED.findall((THERMO / network).read_text())
+    assert len(listed) > 100
+    changed = [r for r in listed if len({frozenset(atoms(s).items()) for s in _sides(r)}) > 1]
+    assert changed == []
+
+
+# species of 2 networks that `all_compose.txt` lacks, so that VULCAN cannot run these networks
+WITHOUT_COMPOSITION = {
+    'PHO_full_photo_network.txt': 22,
+    'SNCHO_DMS_photo_network_Tsai2024.txt': 4,
+}
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('network', ALL_NETWORKS)
+def test_the_composition_table_agrees_with_the_species_names(network):
+    """`all_compose.txt` has the atoms of each species of a network, and its mass within 0.3 %."""
+    header, *rows = (THERMO / 'all_compose.txt').read_text().splitlines()
+    elements = header.split()[1:-2]
+    # VULCAN takes the first row of a species
+    fields = [row.split() for row in reversed(rows) if row.strip()]
+    table = {name: [float(x) for x in numbers] for name, *numbers in fields}
+    listed = LISTED.findall((THERMO / network).read_text())
+    species = {s for r in listed for side in _sides(r) for s in side} - {'M', 'hv'}
+    assert len(species - set(table)) == WITHOUT_COMPOSITION.get(network, 0)
+    for name in species & set(table):
+        *numbers, charge, mass = table[name]
+        atoms = _atoms(name)
+        assert dict(zip(elements, numbers)) == {e: atoms[e] for e in elements}, name
+        assert charge == 0
+        single = sum(n * table[element][-1] for element, n in atoms.items())
+        if name != 'NH3_l_s':  # the table gives ammonia ice the mass of NH2
+            assert mass == pytest.approx(single, rel=3e-3), name
 
 
 @pytest.mark.physics_invariant
@@ -256,8 +312,8 @@ LISTED_TWICE = {
         'OH + CH2 -> H2O + CH',
         'OH + CN -> HCN + O',
     ],
-    # 2 sources for the same rate, 2016HIC/LOI70-75 and KIDA
-    'SNCHO_photo_network_C3.txt': ['C2H2 + C -> C3 + H2'],
+    # the channels to cyclic and to linear C3H, which are 1 species in this file
+    'SNCHO_photo_network_C3.txt': ['C2H2 + C -> C3H + H'],
     # each line is written twice, with the same rate
     'TiSNCHO_photo_network.txt': [
         'TiO + M -> Ti + O + M',
@@ -311,6 +367,68 @@ def test_only_the_last_marker_ends_the_reversible_reactions():
     text = '[ A -> B ]\n# reverse stops\n[ B -> A ]\n# reverse stops\n[ A -> B ]\n'
     assert _listed_twice(text) == ['B -> A']
     assert _listed_twice(text + '# reverse stops\n') == ['B -> A', 'A -> B']
+
+
+def _listed_rate(network, reaction, temperature):
+    """Sum of A T^n exp(-E / T) [cm3 s-1] over the lines of a file with a two-body reaction."""
+    rate = np.zeros_like(temperature)
+    for line in (THERMO / network).read_text().splitlines():
+        listed = LISTED.match(line)
+        if listed and _sides(listed[1]) == _sides(reaction):
+            factor, power, barrier = map(float, line[listed.end() :].split()[:3])
+            rate += factor * temperature**power * np.exp(-barrier / temperature)
+    return rate
+
+
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize(
+    'reaction, number, temperature, published',
+    [
+        # Wang et al. (1991), p. 157, 300 to 3500 K, https://doi.org/10.1002/kin.550230206
+        (
+            'CN + CO2 -> CO + NCO',
+            15,
+            [300.0, 1000.0, 3500.0],
+            lambda t: 6.07e-18 * t**2.16 * np.exp(-13530 / t),
+        ),
+        # fit to 298 to 3460 K in the NIST Kinetics Database, record 2004LU/WU8271-8278
+        (
+            'S + O2 -> SO + O',
+            8,
+            [298.0, 1000.0, 3460.0],
+            lambda t: 1.50e-13 * (t / 298) ** 2.11 * np.exp(6070 / (R * t)),
+        ),
+        # Perry & Melius (1985), p. 644, https://doi.org/10.1016/S0082-0784(85)80553-1
+        (
+            'HCN + O -> NCO + H',
+            15,
+            [500.0, 1000.0, 2500.0],
+            lambda t: 3.3e-16 * t**1.47 * np.exp(-7500 * calorie / (R * t)),
+        ),
+        # Hickson et al. (2016), p. 11 of arXiv:1607.01175, channels 1a and 1b, then 1c
+        (
+            'C2H2 + C -> C3H + H',
+            1,
+            [52.0, 150.0, 296.0],
+            lambda t: 1.2e-10 * (t / 298) ** -0.18 + 1.2e-11 * (t / 298) ** 1.08,
+        ),
+        (
+            'C2H2 + C -> C3 + H2',
+            1,
+            [52.0, 150.0, 296.0],
+            lambda t: 1.7e-10 * (t / 298) ** -0.08,
+        ),
+    ],
+)
+def test_every_network_lists_the_published_rate(reaction, number, temperature, published):
+    """Each file with a reaction gives its published rate; `CRAHCNO` networks have their own."""
+    temperature = np.array(temperature)
+    rates = {
+        n: _listed_rate(n, reaction, temperature) for n in ALL_NETWORKS if 'CRAHCNO' not in n
+    }
+    ratios = {n: rate / published(temperature) for n, rate in rates.items() if rate.any()}
+    assert len(ratios) == number
+    assert {n: r for n, r in ratios.items() if np.any(np.abs(r - 1) > 0.01)} == {}
 
 
 @pytest.mark.physics_invariant
