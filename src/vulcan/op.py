@@ -2182,15 +2182,15 @@ def condensing_gases(cfg, var):
 
     Returns
     -------
-    list of tuple of str
-        Gas and particles. A gas of `condense_sp` without a reaction is not in it: nothing
-        condenses it during a run.
+    list of tuple
+        Gas, particles and the number of the reaction, None for a gas that relaxes. A gas of
+        `condense_sp` without a reaction is not in it: nothing condenses it during a run.
     """
-    pairs = [(gas, f'{gas}_l_s') for gas in cfg.use_relax]
+    pairs = [(gas, f'{gas}_l_s', None) for gas in cfg.use_relax]
     for re in var.conden_re_list:
         gas, particle = (name.strip() for name in var.Rf[re].split('->'))
         if gas in cfg.condense_sp and gas not in cfg.use_relax:
-            pairs.append((gas, particle))
+            pairs.append((gas, particle, re))
     return pairs
 
 
@@ -2200,13 +2200,15 @@ def cloud_after_step(cfg, atm, gas, particle, y):
 
     The limit is the saturation density p_sat / (k T), for H2O times `Config.humidity`. A layer
     reaches it if the gas and its particles together have at least `AT_SATURATION` of it: too
-    much gas condenses, and particles replace the gas that is missing. NH3 that relaxes does not
-    condense above its cold trap, see `Integration.nh3_conden_evap_relax`.
+    much gas condenses, and particles replace the gas that is missing. After the step the gases
+    of the layer get back the density n_0. Particles keep theirs, but relaxation comes before
+    and works with mixing ratios. NH3 that relaxes does not condense above its cold trap, see
+    `Integration.nh3_conden_evap_relax`.
 
     Parameters
     ----------
     cfg : Config
-        Run configuration.
+        Reads `humidity` and `use_relax`.
     atm : store.AtmData
         Reads `sat_p` [dyn cm-2], `Tco` [K], `n_0` [cm-3] and `gas_indx`.
     gas, particle : str
@@ -2222,8 +2224,10 @@ def cloud_after_step(cfg, atm, gas, particle, y):
     limit = atm.sat_p[gas] / kb / atm.Tco
     if gas == 'H2O':
         limit = limit * cfg.humidity
-    fill = atm.n_0 / y[:, atm.gas_indx].sum(axis=1)  # the gas gets back its density n_0
-    vapour, solid = (fill * y[:, species.index(sp)] for sp in (gas, particle))
+    fill = atm.n_0 / y[:, atm.gas_indx].sum(axis=1)
+    vapour, solid = fill * y[:, species.index(gas)], y[:, species.index(particle)]
+    if gas in cfg.use_relax:
+        solid = fill * solid
     cloud = vapour + solid >= AT_SATURATION * limit
     if gas == 'NH3' and gas in cfg.use_relax:
         above = np.arange(limit.size) > np.argmin(limit / atm.n_0)
@@ -5447,8 +5451,10 @@ class Ros2(ODESolver):
                         sol[:pfix_indx, species.index(sp)] = var.fix_y[sp].copy()[:pfix_indx]
                         delta[:pfix_indx, species.index(sp)] = 0
             elif var.t >= self.cfg.start_conden_time:
-                for gas, particle in condensing_gases(self.cfg, var):
+                for gas, particle, re in condensing_gases(self.cfg, var):
                     cloud = cloud_after_step(self.cfg, atm, gas, particle, sol)
+                    if re is not None:  # nothing condenses where both growth rates are 0
+                        cloud &= (k[re] > 0) | (k[re + 1] > 0)
                     delta[cloud, species.index(gas)] = 0
 
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:

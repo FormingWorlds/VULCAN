@@ -150,8 +150,8 @@ def check_growth_step(vulcan_cfg: Config, data_var, data_atm) -> None:
     from .op import condensing_gases
 
     held_up = []
-    for gas, drop in condensing_gases(vulcan_cfg, data_var):
-        if gas in vulcan_cfg.use_relax:
+    for gas, drop, re in condensing_gases(vulcan_cfg, data_var):
+        if re is None:  # relaxation
             continue
         trap = int(np.argmin(data_atm.sat_p[gas] / data_atm.pco))
         sides = slice(max(trap - 1, 0), trap + 1)  # the edges below and above the trap
