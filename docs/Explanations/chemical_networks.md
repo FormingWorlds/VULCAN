@@ -21,6 +21,8 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 `thermo/CHO_photo_network.txt`) and `config.atom_list`. The reaction files live under
 `thermo/` in the repository.
 
+VULCAN cannot run `SNCHO_photo_network_C3.txt` as supplied because `all_compose.txt` lacks an entry for C$_3$.
+
 ## The two sulfur networks of PROTEUS
 
 Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the default of PROTEUS. `SNCHO_photo_network.txt` is the older file, for repeats of earlier runs.
@@ -70,26 +72,20 @@ We compared 3 rates in 2 atmospheres of PROTEUS that are rich in CO$_2$:
 - (b) the same prefactor without the barrier, $2.19 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$,
 - (c) the line of the original file.
 
-The first atmosphere has a surface at 1688 K and 105 bar. Every gas above a mixing ratio of 10$^{-12}$ agrees within 0.4 % between the 3 rates, in every layer.
+How much CS survives in the upper atmosphere? Rate (c) removes much more CS than either (a) or (b). All runs use the same [rate of C + H + M](#the-rate-of-c-h-m-is-an-estimate). The table gives CS mixing ratios at the centres of 2 layers.
 
-The second atmosphere has a surface at 895 K and 2.2 bar, and is near 200 K at 1 mbar. For (a) and (b) we made 3 runs each. Their start amounts differ by 10$^{-12}$ of their value. The table gives the lowest and the highest mixing ratio of these runs after 10$^8$ s, at 0.92 mbar, the layer nearest to 1 mbar:
+| Surface temperature and pressure | Layer pressure | (a) | (b) | (c) |
+|---|---|---|---|---|
+| 1688 K, 105 bar | 1.22 microbar | 5.55 × 10$^{-10}$ | 5.55 × 10$^{-10}$ | 2.72 × 10$^{-17}$ |
+| 894 K, 2.2 bar | 0.38 mbar | 1.64 × 10$^{-11}$ | 1.81 × 10$^{-11}$ | 6.63 × 10$^{-14}$ |
 
-| Gas | (a), 3 runs | (b), 3 runs | (c), 1 run |
-|---|---|---|---|
-| CS | 1.9 to 3.4 × 10$^{-11}$ | 2.0 to 3.9 × 10$^{-11}$ | 2.1 × 10$^{-11}$ |
-| CS$_2$ | 6.3 to 7.0 × 10$^{-8}$ | 6.7 to 7.0 × 10$^{-8}$ | 6.5 × 10$^{-8}$ |
-| S | 4.8 to 7.8 × 10$^{-7}$ | 4.6 to 7.7 × 10$^{-7}$ | 6.6 × 10$^{-7}$ |
-| S$_4$ | 0.7 to 6.4 × 10$^{-11}$ | 0.5 to 5.9 × 10$^{-11}$ | 2.7 × 10$^{-11}$ |
-| SO$_2$ | 2.8 to 4.3 × 10$^{-12}$ | 3.1 to 4.3 × 10$^{-12}$ | 3.8 × 10$^{-12}$ |
-| COS | 1.0 to 1.9 × 10$^{-6}$ | 0.9 to 1.8 × 10$^{-6}$ | 1.6 × 10$^{-6}$ |
-| N | 1.7 to 2.6 × 10$^{-17}$ | 1.7 to 2.9 × 10$^{-17}$ | 4.2 × 10$^{-21}$ |
-| CN | 3.9 to 4.1 × 10$^{-24}$ | 4.2 × 10$^{-24}$ | 1.4 × 10$^{-21}$ |
-
-In every gas above 10$^{-12}$ the ranges of (a) and (b) overlap or lie within 2.2 % of each other, in every layer, so these runs cannot tell the 2 rates apart. Rate (c) destroys CS in the layers just above, where N is more abundant: at 0.38 mbar it leaves 3.6 × 10$^{-15}$ of CS, against 1.1 to 1.5 × 10$^{-11}$ with (a) and (b).
+The 3 runs of the first atmosphere met the steady state criterion. The second atmosphere reached the time limit in all 7 runs. For (a) and (b), we varied the initial densities by up to 10$^{-12}$ of their values. The 3 results for each rate agree to the digits shown. We ran (c) once. The last steps ended at different times between 1.04 × 10$^8$ and 1.10 × 10$^8$ s. These values cannot establish a steady abundance.
 
 ### Gases without a steady value
 
-In the second atmosphere, S, S$_2$, S$_3$, S$_4$, SH, SO, COS and CS swing without end between about 4 and 0.3 mbar, from little to much S$_4$ and back. The last values depend on where the run stops: at 0.74 mbar the 3 runs with (a) end a factor of 3.8 apart in COS, 3.4 in S and 69 in S$_4$. The chemistry causes this: S$_2$ makes more S$_2$ through S$_2$ + S$_2$ + M → S$_4$ + M, S$_4$ + S → S$_2$ + S$_3$ and S$_3$ + S → 2 S$_2$. For a usable value, set `dt_max = 1e3` (s) and `save_evolution = True`, and take the mean over at least 3 swings. The swings disappear when S$_2$ + S$_2$ + M is 16 times slower, as in Zahnle et al. (2016)[^cite-zahnle2016] at 200 K. We tested this atmosphere only.
+In a separate test of the second atmosphere, we computed C + H + M from the reverse of the CH break-up fit with a finite high-pressure limit. The sulfur gases oscillated between about 4 and 0.3 mbar. The reactions S$_2$ + S$_2$ + M → S$_4$ + M, S$_4$ + S → S$_2$ + S$_3$ and S$_3$ + S → 2 S$_2$ let S$_2$ make more S$_2$. The oscillations disappeared when the first reaction was 16 times slower, as in Zahnle et al. (2016)[^cite-zahnle2016] at 200 K.
+
+To check for oscillations, set `dt_max = 1e3` (s) and `save_evolution = True`. If the gases oscillate, take the mean over at least 3 cycles.
 
 ### The rate of C + H + M is an estimate
 
@@ -114,7 +110,7 @@ where $T$ is in K and M is any collision partner. There is no barrier. VULCAN us
 
 ### What the rate of C + H + M changes
 
-Which gases does this rate change? We compared it with the reverse of the fit in 3 atmospheres of PROTEUS. In the third one, with a surface at 1424 K and 281 bar and 285 K or more in every layer, no gas above a mixing ratio of 10$^{-10}$ changes by more than 0.1 %. The table gives the other 2. Each entry is the mixing ratio with the reverse of the fit → with the rate of the file:
+Which gases does this rate change? We compared it with the reverse of the fit in 3 atmospheres of PROTEUS. In the third one, with a surface at 1424 K and 281 bar and 285 K or more in every layer, no gas above a mixing ratio of 10$^{-10}$ changes by more than 0.1 %. The arrow points from the mixing ratio with the reverse of the fit to the value with the rate of the file. We interpolate the logarithm of each mixing ratio in the logarithm of pressure.
 
 | Atmosphere | Pressure | CS | CS$_2$ | H$_2$CS | H$_2$CO |
 |---|---|---|---|---|---|
@@ -124,6 +120,7 @@ Which gases does this rate change? We compared it with the reverse of the fit in
 | surface at 1987 K and 105 bar | 1 mbar, 206 K | 8.7 × 10$^{-14}$ → 9.7 × 10$^{-14}$ | 6.9 × 10$^{-11}$ → 1.3 × 10$^{-10}$ | 2.2 × 10$^{-10}$ in both | 3.7 × 10$^{-8}$ in both |
 |  | 0.01 mbar, 236 K | 1.1 × 10$^{-10}$ → 7.1 × 10$^{-10}$ | 1.6 × 10$^{-10}$ → 5.6 × 10$^{-10}$ | 3.2 × 10$^{-9}$ in both | 3.6 × 10$^{-8}$ in both |
 |  | 1 microbar, 225 K | 2.7 × 10$^{-10}$ → 3.6 × 10$^{-9}$ | 1.8 × 10$^{-10}$ → 6.5 × 10$^{-10}$ | 5.6 × 10$^{-9}$ in both | 3.7 × 10$^{-8}$ → 3.6 × 10$^{-8}$ |
+| surface at 1424 K and 281 bar | 1 microbar, 285 K | 3.2 × 10$^{-10}$ in both | 1.3 × 10$^{-6}$ in both | 1.3 × 10$^{-7}$ in both | 1.2 × 10$^{-8}$ in both |
 
 ### Why the CS abundance rises
 
