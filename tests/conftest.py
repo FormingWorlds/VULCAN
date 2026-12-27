@@ -23,7 +23,10 @@ def pytest_collection_modifyitems(items):
     for item in items:
         tiers = [mark.name for mark in item.iter_markers() if mark.name in LIMITS]
         limits = [(mark.args, mark.kwargs) for mark in item.iter_markers('timeout')]
-        if len(tiers) != 1 or limits != [((LIMITS[tiers[0]],), {})]:
+        seconds = LIMITS[tiers[0]] if len(tiers) == 1 else None
+        if tiers == ['smoke'] and item.path.name == 'test_network_start.py':
+            seconds = 120
+        if seconds is None or limits != [((seconds,), {})]:
             raise pytest.UsageError(f'{item.nodeid}: tiers {tiers}, time limits {limits}')
 
 

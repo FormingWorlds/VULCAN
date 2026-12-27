@@ -17,7 +17,8 @@ import vulcan
 from vulcan.build_atm import compo, compo_row
 from vulcan.paths import THERMO_DIR, VULCAN_DIR
 
-pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
+# The first run compiles the sulfur network before it takes a step.
+pytestmark = [pytest.mark.smoke, pytest.mark.timeout(120)]
 
 NETWORK = 'SNCHO_photo_network_2025.txt'
 
