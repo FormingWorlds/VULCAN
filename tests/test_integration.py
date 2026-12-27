@@ -11,9 +11,9 @@ import pytest
 
 from vulcan import Config, run_vulcan
 
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(300)]
 
-@pytest.mark.integration
-@pytest.mark.timeout(1800)
+
 def test_default_config_run_creates_default_outputs():
     repo_root = Path(__file__).resolve().parents[1]
     fastchem_bin = repo_root / 'fastchem_vulcan' / 'fastchem'

@@ -14,7 +14,7 @@ from vulcan.climate import (
     regrid_temperature,
 )
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 # A climate grid from 1e8 to 1e2 dyn cm-2 (100 bar to 0.1 mbar), ordered top down as AGNI is
 P_CLIM = np.logspace(2, 8, 25)

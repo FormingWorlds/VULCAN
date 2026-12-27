@@ -332,14 +332,16 @@ class AtmData(object):
     bot_vdep : np.ndarray
         Deposition velocity at the bottom boundary, shape (ni,) [cm s-1]; the surface loss
         is `bot_vdep * y[0]`.
-    bot_fix_sp : np.ndarray
-        Fixed bottom mixing ratios read by `Atm.BC_flux`, shape (ni,) [dimensionless]. The
-        solver takes the fixed values from `Config.use_fix_sp_bot` instead.
     sat_p : dict
         Saturation vapour pressure per condensing species, shape (nz,) [dyn cm-2].
     sat_mix : dict
         Saturation mixing ratio `sat_p / pco` per condensing species, capped at 1 and
         scaled by `Config.humidity` for H2O, shape (nz,) [dimensionless].
+    conden_min_lev : dict
+        Cold trap per condensing species, the index of the saturated layer with the smallest
+        saturation mixing ratio. Once `fix_species` acts with `fix_species_from_coldtrap_lev`,
+        the species is held in the layers below this index: nz for a non-gaseous species and 0
+        for a gas that is nowhere saturated.
     gas_indx : list of int
         Species indices that are not in `Config.non_gas_sp`.
     fix_sp_indx : dict
@@ -395,12 +397,10 @@ class AtmData(object):
         self.bot_vdep = np.zeros(
             ni
         )  # the deposition velocity at the bottom boundary (surface sink)
-        self.bot_fix_sp = np.zeros(
-            ni
-        )  # the fixed mixing ratios for certain species at the bottom boundary
 
         self.sat_p = {}
         self.sat_mix = {}
+        self.conden_min_lev = {}
         # excluding non-gaseous species while computing ymix from y
         self.gas_indx = [_ for _ in range(ni) if spec_list[_] not in vulcan_cfg.non_gas_sp]
 

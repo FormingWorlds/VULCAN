@@ -26,6 +26,8 @@ from vulcan.chem_funs import spec_list
 from vulcan.climate import ClimateUpdate
 from vulcan.phy_const import au, r_sun
 
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(300)]
+
 ELEMENTS = ('H', 'O', 'C', 'He')
 
 
@@ -139,7 +141,6 @@ def _assert_matches_equilibrium(run, x_eq):
     np.testing.assert_allclose(x[mask], x_eq[mask], rtol=1e-2)
 
 
-@pytest.mark.integration
 def test_fastchem_equilibrium_is_a_fixed_point_of_the_kinetics(equilibrium_runs):
     """Started at FastChem's equilibrium, the forward and reverse kinetics leave it unchanged.
 
@@ -150,7 +151,6 @@ def test_fastchem_equilibrium_is_a_fixed_point_of_the_kinetics(equilibrium_runs)
     _assert_matches_equilibrium(from_eq, x_eq)
 
 
-@pytest.mark.integration
 def test_kinetics_relax_to_fastchem_equilibrium(equilibrium_runs):
     """From a well-mixed CH4/H2O start with no CO, the kinetics reach FastChem's equilibrium.
 
@@ -164,7 +164,6 @@ def test_kinetics_relax_to_fastchem_equilibrium(equilibrium_runs):
     _assert_matches_equilibrium(from_mix, x_eq)
 
 
-@pytest.mark.integration
 def test_equilibrium_satisfies_detailed_balance(equilibrium_runs):
     """At thermochemical equilibrium each reversible reaction is individually balanced.
 
@@ -203,7 +202,6 @@ def test_equilibrium_satisfies_detailed_balance(equilibrium_runs):
     assert n_checked >= 100
 
 
-@pytest.mark.integration
 def test_repeated_run_in_one_process_is_bitwise_identical(equilibrium_runs, tmp_path):
     """A second run with an identical, fresh config reproduces the first exactly.
 
@@ -229,7 +227,6 @@ def photochem_run(tmp_path_factory):
     return cfg, _run(cfg)
 
 
-@pytest.mark.integration
 def test_photochemical_run_converges_to_a_valid_state(photochem_run):
     """The run converges, mixing ratios sum to one, densities are non-negative and the
     column is in hydrostatic balance (n_i = n_0 * x_i in every layer)."""
@@ -241,7 +238,6 @@ def test_photochemical_run_converges_to_a_valid_state(photochem_run):
     np.testing.assert_allclose(var['y'], atm['n_0'][:, None] * var['ymix'], rtol=1e-12)
 
 
-@pytest.mark.integration
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_top_of_atmosphere_flux_is_diluted_stellar_spectrum(photochem_run, validation_plot):
@@ -290,7 +286,6 @@ def test_top_of_atmosphere_flux_is_diluted_stellar_spectrum(photochem_run, valid
     validation_plot(figure, 'toa_flux_diluted_stellar_spectrum')
 
 
-@pytest.mark.integration
 def test_direct_beam_is_attenuated_with_depth(photochem_run):
     """Optical depth grows downward, so the direct beam never increases with depth, and
     photolysis rates are non-negative everywhere and positive at the top."""
@@ -312,7 +307,6 @@ def test_direct_beam_is_attenuated_with_depth(photochem_run):
 BAD_RUN = dict(nz=8, ini_mix='const_mix', use_photo=False, count_max=20)
 
 
-@pytest.mark.integration
 def test_short_isothermal_run_completes(tmp_path):
     """Control for the invalid-input tests: the same short set-up with T = 1000 K runs and
     stops at the step limit, so the failures below are caused by the bad value alone."""
@@ -322,7 +316,6 @@ def test_short_isothermal_run_completes(tmp_path):
     assert np.all(np.isfinite(run['variable']['y']))
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize('tiso', [0.0, -100.0])
 def test_non_positive_temperature_raises(tmp_path, tiso):
     """A temperature <= 0 K is rejected when the atmosphere is built, before any rate
@@ -333,7 +326,6 @@ def test_non_positive_temperature_raises(tmp_path, tiso):
     assert not (tmp_path / 'example.pkl').exists()
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     'setting, error',
     [({'ini_mix': 'bogus'}, OSError), ({'atm_type': 'bogus'}, ValueError)],
@@ -362,7 +354,6 @@ class _StepClimate:
         return ClimateUpdate(p=pco, tmp=tmp)
 
 
-@pytest.mark.integration
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('call_frq', [0, 50], ids=['at-steady-state', 'every-50-steps'])
 def test_climate_update_moves_the_kinetics_to_the_new_equilibrium(tmp_path, call_frq):
