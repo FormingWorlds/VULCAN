@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from scipy.linalg import expm
 
 from vulcan import Config, op
 from vulcan.chem_funs import ni, spec_list
@@ -22,8 +23,7 @@ def _light(cfg, y, dz, calls=1, star=STAR, **gases):
 
     `gases` has the gases that light splits (`photo_sp`) or ionises (`ion_sp`), and the cross
     sections [cm2] `cross`, `cross_T` (one row per layer) and `cross_scat`. `star` is the light at
-    the top [erg cm-2 s-1 nm-1]. Each of the `calls` of `compute_flux` follows the scattered light
-    1 time down and 1 time up through the column.
+    the top [erg cm-2 s-1 nm-1], and `calls` the number of times that `compute_flux` runs.
     """
     no_gases = {'photo_sp': [], 'ion_sp': [], 'cross': {}, 'cross_T': {}, 'cross_scat': {}}
     flux = {name: np.zeros((cfg.nz + 1, BINS.size)) for name in ('tau', 'dflux_u', 'dflux_d')}
@@ -205,19 +205,19 @@ def test_the_scattered_share_belongs_to_the_optical_depth(photo, ion, by_tempera
     assert not by_temperature or np.abs(albedo - scattered / cold).max() > 0.1
 
 
-def _scattering(absorbed, scattered, angle, parts=1, limit=1e-13):
+def _scattering(absorbed, scattered, angle, parts=1):
     """Light in layers with the given optical depths, with the star at `angle` [degrees].
 
     `absorbed` and `scattered` have 1 row per layer and 1 value per bin of `BINS`; `parts` divides
-    each layer into equal thinner ones. The calls repeat until the light changes by less than
-    the fraction `limit` in a call.
+    each layer into equal thinner ones. `compute_flux` runs 1 time.
 
     Returns
     -------
     SimpleNamespace
         Per layer and bin [cm-2 s-1 nm-1]: the actinic flux `flux`, the photons `used` with it, and
         those `absorbed`: the net flux at the top of the layer less the one at its bottom.
-        `entering` is the light at the top of the column, per cm2 of the surface.
+        `entering` is the light at the top of the column, per cm2 of the surface. Per edge and bin
+        [erg cm-2 s-1 nm-1]: the scattered light `up` and `down`, and the direct `beam`.
     """
     cfg = Config()
     cfg.nz, cfg.sl_angle = len(absorbed) * parts, np.deg2rad(angle)
@@ -236,12 +236,6 @@ def _scattering(absorbed, scattered, angle, parts=1, limit=1e-13):
         cross_T={'H2O': warm},
         cross_scat={'H2': share},
     )
-    solver = op.Ros2(cfg)
-    for _ in range(20000):
-        if var.aflux_change < limit:
-            break
-        solver.compute_flux(var, None)
-    assert var.aflux_change < limit
     photons = BINS / hc
     beam = np.cos(cfg.sl_angle) * var.sflux
     net = (beam + var.dflux_d - var.dflux_u) * photons
@@ -250,6 +244,9 @@ def _scattering(absorbed, scattered, angle, parts=1, limit=1e-13):
         used=var.aflux * warm / parts,
         absorbed=np.diff(net, axis=0),
         entering=beam[-1] * photons,
+        up=var.dflux_u,
+        down=var.dflux_d,
+        beam=beam,
     )
 
 
@@ -264,6 +261,53 @@ def _cases():
         'dry gas on a wet one': (1e-4 * wet * thin, 1e-2 * thin * colour),
         'cloud that scatters': (1e-2 * thin, cloud * colour),
     }
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('angle', [0.0, 48.0, 80.0])
+@pytest.mark.parametrize('g', [0.0, -0.3, 0.8])
+def test_1_call_solves_the_scattered_light_of_the_whole_column(g, angle, monkeypatch):
+    """1 call gives the light at the edges that 1 dense linear system for the column gives.
+
+    The system comes from the 2-stream equations, not from their solution in the code. U and D are
+    the scattered light up and down, B the direct beam, t the optical depth downwards, w the
+    albedo, g the asymmetry factor and e the Eddington coefficient:
+
+        d(U + D)/dt = ((1 - w g) (U - D) + w g B) / e
+        d(U - D)/dt = (1 - w) (U + D) / e - w B / mu
+        dB/dt = -B / mu
+
+    A matrix exponential takes (U, D, B) from the top of a layer to its bottom.
+    """
+    monkeypatch.setattr(op, 'ag0', g)
+    # no layer is within 0.5 % of (1 - w) (1 - w g) (mu / e)^2 = 1, where round-off errors grow
+    rng = np.random.default_rng(114)
+    colour = np.geomspace(1e-3, 1.0, BINS.size)
+    scattered = rng.uniform(0.05, 1.5, (40, 1)) * colour[::-1]
+    absorbed = 10 ** rng.uniform(-4, 0, (40, 1)) * colour
+    c = _scattering(absorbed, scattered, angle)
+    nz, mu, e = 40, np.cos(np.deg2rad(angle)), Config().edd
+    sums = np.array([[1, 1, 0], [1, -1, 0], [0, 0, 1]])  # U + D, U - D and B
+    for k in range(BINS.size):
+        system, known = np.eye(3 * (nz + 1)), np.zeros(3 * (nz + 1))
+        for j in range(nz):  # the last 3 rows: D and B at the top, and U = 0 at the bottom
+            depth = absorbed[j, k] + scattered[j, k]
+            w = scattered[j, k] / depth
+            slope = [
+                [0, (1 - w * g) / e, w * g / e],
+                [(1 - w) / e, 0, -w / mu],
+                [0, 0, -1 / mu],
+            ]
+            layer = np.linalg.solve(sums, expm(depth * np.array(slope)) @ sums)
+            system[3 * j : 3 * j + 3, 3 * j + 3 : 3 * j + 6] = -layer
+        system[3 * nz] = np.eye(3 * (nz + 1))[0]
+        known[-1] = c.beam[-1, k]
+        up, down, beam = np.linalg.solve(system, known).reshape(-1, 3).T
+        np.testing.assert_allclose(c.up[:, k], up, rtol=1e-10, atol=1e-14 * known[-1])
+        np.testing.assert_allclose(c.down[:, k], down, rtol=1e-10, atol=1e-14 * known[-1])
+        np.testing.assert_allclose(c.beam[:, k], beam, rtol=1e-10, atol=1e-14 * known[-1])
+    np.testing.assert_allclose(c.used, c.absorbed, rtol=1e-10, atol=1e-12 * c.entering.max())
+    assert np.any(c.up[-1] > 0.7 * c.beam[-1])  # so light changes its direction many times
 
 
 @pytest.mark.physics_invariant
