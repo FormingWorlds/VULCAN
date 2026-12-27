@@ -175,58 +175,70 @@ def test_condensation_settings_that_can_work_are_accepted(settings):
     assert vars(cfg) == before
 
 
-# s, longest good step for each gas of `_mixed_column`: 0.04 of the shorter time beside its trap
-LONGEST = {'H2O': 0.04 * 4e6, 'S8': 0.04 * 4e5}
+# s, the drops of `_cloudy_column` fall through the cold trap of the gas in this time
+FALL = {'H2O': 1e6, 'S8': 1e5}
+SPECIES = ['H2', 'H2O', 'S8', 'S8_l_s', 'H2O_l_s']
 
 
-def _mixed_column(trap=None, kzz=(5e4, 1e5, 1e6, 1e5, 1e8)):
+def _cloudy_column(trap=None, kzz=(1e4, 5e4, 1e4, 1e4, 1e9), falling=True):
     """
     What `check_growth_step` reads of a column with 6 layers: H2O and S8 condense.
 
-    The trap of H2O is layer 3 and that of S8 layer 1, unless `trap` names 1 layer for both. Eddies
-    mix the 5 pairs of layers in 8e5, 4e5, 4e6, 4e7 and 100 s.
+    The trap of H2O is layer 3 and that of S8 layer 1, unless `trap` names 1 layer for both. From
+    the ground up, eddies mix the 5 pairs of layers in 4e6, 8e5, 4e8, 4e8 and 10 s. Drops of H2O
+    fall through them in 2e5, 2e5, 1e6, 2e6 and 50 s, and those of S8 in 1e5, 2e5, 2e6, 2e6 and
+    50 s.
     """
-    pco = np.array([1e7, 1e6, 1e5, 1e4, 1e3, 1e2])
-    ratio = {'H2O': [10, 1, 0.1, 0.01, 0.02, 0.05], 'S8': [1e-3, 1e-5, 1e-4, 1e-3, 1e-2, 0.1]}
+    sat_mix = {
+        'H2O': [1, 0.1, 1e-2, 1e-4, 2e-4, 5e-4],
+        'S8': [1e-3, 1e-7, 1e-6, 1e-5, 1e-4, 0.1],
+    }
     if trap is not None:
-        ratio = dict.fromkeys(ratio, np.where(np.arange(6) == trap, 1e-6, 1e-3))
+        sat_mix = dict.fromkeys(sat_mix, np.where(np.arange(6) == trap, 1e-6, 1e-3))
+    dzi = np.array([2e5, 2e5, 2e6, 2e6, 1e5])
+    vs = np.zeros((5, len(SPECIES)))
+    if falling:
+        vs[:, SPECIES.index('H2O_l_s')] = -dzi / [2e5, 2e5, 1e6, 2e6, 50]
+        vs[:, SPECIES.index('S8_l_s')] = -dzi / [1e5, 2e5, 2e6, 2e6, 50]
     var = SimpleNamespace(Rf={0: 'H2O -> H2O_l_s', 2: 'S8 -> S8_l_s'}, conden_re_list=[0, 2])
-    return var, SimpleNamespace(
-        pco=pco,
-        sat_p={sp: np.array(x) * pco for sp, x in ratio.items()},
-        dzi=np.array([2e5, 2e5, 2e6, 2e6, 1e5]),
-        Kzz=np.array(kzz),
-    )
+    sat_mix = {sp: np.array(x) for sp, x in sat_mix.items()}
+    return var, SimpleNamespace(sat_mix=sat_mix, dzi=dzi, vs=vs, Kzz=np.array(kzz))
 
 
-def _growth_warnings(caplog, settings, column):
-    """The warnings of `check_growth_step` for the settings; `dt_max` stays as it is."""
-    cfg = Config()
-    for key, val in (CONDENSING | settings).items():
-        setattr(cfg, key, val)
-    before = cfg.dt_max
-    caplog.clear()
-    check_growth_step(cfg, *column)
-    assert cfg.dt_max == before
-    return [r.getMessage() for r in caplog.records if r.levelname == 'WARNING']
+@pytest.fixture
+def growth_warnings(caplog, monkeypatch):
+    """Call `check_growth_step` with settings and a column; the warnings, `dt_max` unchanged."""
+    monkeypatch.setattr('vulcan.chem_funs.spec_list', SPECIES)
+
+    def warnings(settings, column):
+        cfg = Config()
+        for key, val in (CONDENSING | settings).items():
+            setattr(cfg, key, val)
+        before = cfg.dt_max
+        caplog.clear()
+        check_growth_step(cfg, *column)
+        assert cfg.dt_max == before
+        return [r.getMessage() for r in caplog.records if r.levelname == 'WARNING']
+
+    return warnings
 
 
 BOTH = dict(condense_sp=['S8', 'H2O'])
 
 
 @pytest.mark.parametrize(
-    'settings, gases, longest',
+    'settings, gases',
     [
-        ({}, 'H2O', '1.6e+05'),
-        (dict(dt_max=1.01 * LONGEST['H2O']), 'H2O', '1.6e+05'),
-        (dict(dt_max=LONGEST['H2O']), None, None),
-        (dict(use_relax=['H2O']), None, None),
-        (BOTH | dict(use_relax=['H2O']), 'S8', '1.6e+04'),
-        (BOTH, 'H2O, S8', '1.6e+04'),
-        (BOTH | dict(dt_max=LONGEST['H2O']), 'S8', '1.6e+04'),
-        (BOTH | dict(dt_max=LONGEST['S8']), None, None),
-        (dict(condense_sp=['H2S']), None, None),
-        (dict(use_condense=False), None, None),
+        ({}, 'H2O: at most 1e+06 s'),
+        (dict(dt_max=1.01 * FALL['H2O']), 'H2O: at most 1e+06 s'),
+        (dict(dt_max=FALL['H2O']), None),
+        (dict(use_relax=['H2O']), None),
+        (BOTH | dict(use_relax=['H2O']), 'S8: at most 1e+05 s'),
+        (BOTH, 'H2O: at most 1e+06 s, S8: at most 1e+05 s'),
+        (BOTH | dict(dt_max=FALL['H2O']), 'S8: at most 1e+05 s'),
+        (BOTH | dict(dt_max=FALL['S8']), None),
+        (dict(condense_sp=['H2S']), None),
+        (dict(use_condense=False), None),
     ],
     ids=[
         'growth',
@@ -241,31 +253,39 @@ BOTH = dict(condense_sp=['S8', 'H2O'])
         'no-condensation',
     ],
 )
-def test_long_steps_with_growth_rates_give_one_warning(caplog, settings, gases, longest):
-    """The warning names the gases without relaxation, `dt_max` and the longest good step."""
-    text = _growth_warnings(caplog, settings, _mixed_column())
+def test_long_steps_with_growth_rates_give_one_warning(growth_warnings, settings, gases):
+    """The warning names `dt_max` and, for each gas without relaxation, the fall time at its trap."""
+    text = growth_warnings(settings, _cloudy_column())
     assert len(text) == (gases is not None)
     if gases:
-        assert text[0].startswith(f'{gases}: ')
-        assert f'at most {longest} s, 0.04 of the time' in text[0]
-        assert (
-            f'dt_max is {(CONDENSING | settings).get("dt_max", Config().dt_max):.2g} s'
-            in text[0]
-        )
+        dt_max = (CONDENSING | settings).get('dt_max', Config().dt_max)
+        assert text[0].startswith(f'dt_max = {dt_max:.2g} s is too long')
+        assert f'({gases})' in text[0]
+
+
+@pytest.mark.parametrize('trap, fall', [(0, 2e5), (5, 50)], ids=['bottom', 'top'])
+def test_a_cold_trap_at_the_end_of_the_column_has_one_side(growth_warnings, trap, fall):
+    """Drops fall out of the lowest and into the highest layer; the time of this pair counts."""
+    column = _cloudy_column(trap, kzz=(1e4, 5e4, 1e4, 1e4, 1e4))
+    assert not growth_warnings(dict(dt_max=0.99 * fall), column)
+    text = growth_warnings(dict(dt_max=1.01 * fall), column)
+    assert len(text) == 1 and f'H2O: at most {fall:.2g} s' in text[0]
 
 
 @pytest.mark.parametrize(
-    'trap, longest', [(0, 0.04 * 8e5), (5, 0.04 * 100)], ids=['bottom', 'top']
+    'column, warns',
+    [
+        (dict(kzz=(1e4, 5e4, 1.3e6, 1e4, 1e4)), False),
+        (dict(kzz=(1e4, 5e4, 1.4e6, 1e4, 1e4)), True),
+        (dict(kzz=(1e4, 5e4, 1e4, 1.4e6, 1e4)), True),
+        (dict(falling=False), True),
+        (dict(kzz=(0, 0, 0, 0, 0)), False),
+    ],
+    ids=['3.1-times', '2.9-times', 'above-the-trap', 'no-settling', 'no-eddies'],
 )
-def test_a_cold_trap_at_the_end_of_the_column_has_one_side(caplog, trap, longest):
-    """The lowest and the highest layer mix with 1 neighbour, whose time sets the longest step."""
-    column = _mixed_column(trap)
-    assert not _growth_warnings(caplog, dict(dt_max=0.99 * longest), column)
-    assert len(_growth_warnings(caplog, dict(dt_max=1.01 * longest), column)) == 1
-
-
-def test_a_cold_trap_without_eddies_has_no_limit_on_growth_steps(caplog):
-    """Without eddy mixing no gas passes the cold trap; mixing on 1 side of it still counts."""
-    assert not _growth_warnings(caplog, {}, _mixed_column(kzz=(5e4, 1e5, 0.0, 0.0, 1e8)))
-    text = _growth_warnings(caplog, {}, _mixed_column(kzz=(5e4, 1e5, 0.0, 1e5, 1e8)))
-    assert len(text) == 1 and 'at most 1.6e+06 s' in text[0]
+def test_no_step_is_good_when_eddies_hold_the_drops_up(growth_warnings, column, warns):
+    """Eddies must need more than 3 times as long as the falling drops to pass the cold trap."""
+    text = growth_warnings(dict(dt_max=1.0), _cloudy_column(**column))
+    assert len(text) == warns
+    if warns:
+        assert '(H2O: no step known to be good)' in text[0]
