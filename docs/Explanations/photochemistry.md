@@ -1,8 +1,6 @@
 # Computing photochemistry
 
-Stellar radiation drives disequilibrium chemistry through photodissociation. VULCAN computes
-the wavelength-dependent radiation field, then integrates it against absorption cross sections
-to obtain photolysis rates (Section 2.4 of Tsai et al. (2021)[^cite-tsai2021]).
+How does starlight change the gas of an atmosphere? When a molecule absorbs a photon, it can split. This is photodissociation, and it drives the gas away from chemical equilibrium. VULCAN computes how much light of each wavelength reaches each layer. With the absorption cross sections of the gases, this gives the photolysis rates (Section 2.4 of Tsai et al. (2021)[^cite-tsai2021]).
 
 ## Photodissociation
 
@@ -37,7 +35,7 @@ and converted to total intensity using the first Eddington coefficient $\bar\eps
 
 $$J_\mathrm{diff}(z,\lambda) = \frac{F_\mathrm{diff}(z,\lambda)}{\bar\epsilon}, \qquad \bar\epsilon = 0.5 \tag{18}$$
 
-Here $F_\mathrm{diff}$ is the sum of the scattered light up and down through a horizontal surface.
+Here $F_\mathrm{diff}$ is the sum of the scattered light up and down through a horizontal surface. VULCAN computes all light as energy [erg cm$^{-2}$ s$^{-1}$ nm$^{-1}$] and changes it to photons at the end: it divides $J$ by the energy $hc/\lambda$ of 1 photon.
 
 ### Light that scatters many times
 
@@ -72,23 +70,27 @@ with $J_\mathrm{top}$ the beam at the top of the layer and $s$ the optical depth
 
     $$r = \frac{\zeta_+\zeta_-(1 - T^2)}{N}, \qquad p = \frac{(\zeta_+^2 - \zeta_-^2)\,T}{N}$$
 
-    **Light from the beam.** How much of the light that the beam loses at the depth $t$ leaves at the top? The way of the light can be reversed. So this share is the scattered light at $t$, up and down, when 1 unit of it enters at the top: $h(t) = (\zeta_+ e^{-kt} - \zeta_- T\,e^{-k(\Delta\tau-t)})/N$. The beam scatters $\omega F_\mathrm{b}\,\mathrm{d}t/\mu$, half of it up. The sum over the layer gives the light $S_\uparrow$ that leaves at the top, and in the same way $S_\downarrow$ at the bottom:
+    **Light from the beam.** At the depth $t$ the beam scatters the light $\omega F_\mathrm{b}\,\mathrm{d}t/\mu$. How much of it leaves at the top? The way of the light can be reversed. When 1 unit of scattered light enters at the top, the light at $t$, up and down together, is
+
+    $$h(t) = \frac{\zeta_+ e^{-kt} - \zeta_- T\,e^{-k(\Delta\tau-t)}}{N}$$
+
+    So, of the light that scatters at $t$, the share $h(t)/2$ leaves at the top; the half comes from the 2 directions in which it can start. The sum over the layer gives the light $S_\uparrow$ that leaves at the top, and in the same way $S_\downarrow$ at the bottom:
 
     $$S_\uparrow = \frac{\omega\,\Delta\tau\,F_\mathrm{b,top}}{2\mu N}\,(\zeta_+ a - \zeta_- T\,b), \qquad S_\downarrow = \frac{\omega\,\Delta\tau\,F_\mathrm{b,top}}{2\mu N}\,(\zeta_+ b - \zeta_- T\,a)$$
 
-    $$a = m(x+s), \qquad b = e^{-\min(x,s)}\,m(|x-s|), \qquad m(y) = \frac{1-e^{-y}}{y}$$
+    $$a = m(x+s), \qquad b = e^{-\min(x,s)}\,m(|x-s|), \qquad m(y) = \frac{1-e^{-y}}{y}, \qquad m(0) = 1$$
 
-    **The mean light.** The mean of the beam, of the scattered light that enters the layer, and of the light that the beam scatters in the layer itself add up to
+    **The mean light.** The mean has 3 parts: the beam, the scattered light that enters the layer, and the light $I$ that the beam scatters in the layer itself. As energy it is
 
     $$\bar J = \frac{F_\mathrm{b,top}}{\mu}\,m(s) + \frac{m(x)\,(F_{\downarrow,\mathrm{top}} + F_{\uparrow,\mathrm{bottom}}) + I}{\bar\epsilon\,(\zeta_+ + \zeta_- T)}$$
 
     $$I = \frac{\omega\,\Delta\tau\,F_\mathrm{b,top}}{2}\left[\frac{m(s)\,m(x)}{\mu} + \frac{(1 + e^{-s})\,m(x) - 2b}{\bar\epsilon\,(x+s)}\right]$$
 
-    **Why this form.** The solution is often written with the factor $1/(1 - (1-\omega)\mu^2/\bar\epsilon^2)$. This factor has no limit where the beam and the scattered light fade at the same rate, $x = s$. For a star 60 degrees from the vertical, each gas that scatters little is close to this point, and a computer then loses digits. The mean $b$ has no such point: it is $e^{-s}$ there. For light that scatters mostly forwards or backwards (`ag0` in `phy_const.py`), `compute_flux` has 1 more term in $S_\uparrow$, $S_\downarrow$ and $I$.
+    **Why this form.** The solution is often written with the factor $1/(1 - (1-\omega)\mu^2/\bar\epsilon^2)$. This factor has no limit where the beam and the scattered light fade at the same rate, $x = s$. For a star 60 degrees from the vertical, each gas that scatters little is close to this point, and a computer then loses digits. The mean $b$ has no such point: it is $e^{-s}$ there. A layer without gas has $x + s = 0$, and $I$ is 0. Gases scatter as much forwards as backwards. For an asymmetry factor other than 0 (`ag0` in `phy_const.py`), `compute_flux` has 1 more term in $S_\uparrow$, $S_\downarrow$ and $I$, but the two-stream equations can then give light below 0.
 
 ### Why not the mean of the 2 edges?
 
-For the beam, the mean of the 2 edges is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. For scattered light the factor has no upper limit. Where a dry gas lies on a wet one, the first wet layer is thick. With 10$^{-6}$ of water above 0.1 bar, 1 % below, a cross section of $8\times10^{-21}$ cm$^2$ and 30 layers, a column would use 340 times the light that enters it.
+The mean of the light at the 2 edges is too large, and the more so the thicker the layer is. For the beam, it is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. For scattered light the factor has no upper limit. Where a dry gas lies on a wet one, the first wet layer is thick. With 10$^{-6}$ of water above 0.1 bar, 1 % below, a cross section of $8\times10^{-21}$ cm$^2$ and 30 layers, a column would use 340 times the light that enters it.
 
 In PROTEUS, AGNI computes the heat that a layer gets from the difference of the fluxes at its 2 edges, so the heat is also the light that the layer absorbs. JANUS takes the heating rates that its radiation code SOCRATES returns. The light of VULCAN drives the chemistry only and does not heat the gas.
 
