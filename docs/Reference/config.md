@@ -145,7 +145,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `use_condense` | `False` | Enable condensation/evaporation. |
 | `use_settling` | `False` | Enable gravitational particle settling. With a species in `non_gas_sp`, a run without `use_moldiff = True` is refused. |
 | `use_ini_cold_trap` | `False` | Lower the start composition of each species in `condense_sp` to its saturation mixing ratio, and give the layers above the cold trap the value of the trap. Needs `use_condense = True`. Not used with `ini_mix = 'table'` or `'vulcan_ini'`. |
-| `use_relax` | `[]` | Species that condense by relaxation in place of the growth rate: `'H2O'`, `'NH3'`, each also in `condense_sp`. Any other name is refused. Needs `use_condense = True` and `use_moldiff = True`. A gas in `condense_sp` that is not in this list uses growth rates and needs [short steps](../Explanations/condensation.md#long-steps). |
+| `use_relax` | `[]` | Species that condense by relaxation in place of the growth rate: `'H2O'`, `'NH3'`, each also in `condense_sp`. Any other name is refused. Needs `use_condense = True` and `use_moldiff = True`. A gas in `condense_sp` that is not in this list uses growth rates, which need drops that [fall faster than the eddies mix](../Explanations/condensation.md#long-steps). |
 | `condense_sp` | `[]` | Species allowed to condense (e.g. `'H2O'`, `'NH3'`, `'S2'`, `'S8'`). |
 | `non_gas_sp` | `[]` | Condensate (non-gaseous) species, excluded from gas-phase mixing ratios. |
 | `r_p` | `{'H2O_l_s': 5e-3}` | Particle radius (cm) per condensate. |
@@ -198,7 +198,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | Parameter | Default | Description |
 |---|---|---|
 | `dttry` | `1e-6` | Initial time step (s). |
-| `dt_min`, `dt_max` | `1e-8`, `1e18` | Bounds on the time step (s). A gas that condenses with growth rates needs a smaller `dt_max`, see [long steps](../Explanations/condensation.md#long-steps). |
+| `dt_min`, `dt_max` | `1e-8`, `1e18` | Bounds on the time step (s). |
 | `dt_var_min`, `dt_var_max` | `0.5`, `2.0` | Per-step shrink/grow factors. |
 | `trun_min` | `1e2` | Minimum simulated time (s) before convergence is allowed. |
 | `runtime` | `1e22` | Maximum simulated time (s). |
