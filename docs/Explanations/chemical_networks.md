@@ -116,7 +116,7 @@ with the temperature $T$ in K. It has no barrier. VULCAN computes the opposite d
 |  | 0.01 mbar, 236 K | 1.1 × 10$^{-10}$ → 7.1 × 10$^{-10}$ | 1.6 × 10$^{-10}$ → 5.6 × 10$^{-10}$ | 3.2 × 10$^{-9}$ in both | 3.6 × 10$^{-8}$ in both |
 |  | 1 microbar, 225 K | 2.7 × 10$^{-10}$ → 3.6 × 10$^{-9}$ | 1.8 × 10$^{-10}$ → 6.5 × 10$^{-10}$ | 5.6 × 10$^{-9}$ in both | 3.7 × 10$^{-8}$ → 3.6 × 10$^{-8}$ |
 
-Why does CS rise? Near the top, light splits CO into C and O, and mixing carries the carbon atoms down. With the reverse of the fit, nearly all of them join with H on the way. With the rate of the file they react with H$_2$S and COS instead, which makes CS. CO, H$_2$O, CO$_2$, CH$_4$, H$_2$, N$_2$ and HCN change by less than 0.01 % where they are above 10$^{-6}$, and NH$_3$, H$_2$S and COS by at most 0.1 %.
+Why does CS rise? Near the top, light splits CO into C and O, and mixing carries the carbon atoms down. With the reverse of the fit, nearly all of them join with H on the way. With the rate of the file they react with H$_2$S and COS instead, which makes CS. In the second atmosphere the change reaches further: CS$_2$ rises by 28 % even at 1 bar, and at 1 microbar C$_2$H$_4$ falls from 5.0 × 10$^{-9}$ to 2.1 × 10$^{-9}$. CO, H$_2$O, CO$_2$, CH$_4$, H$_2$, N$_2$ and HCN change by less than 0.01 % where they are above 10$^{-6}$, and NH$_3$, H$_2$S and COS by at most 0.1 %.
 
 **Known limits.**
 
