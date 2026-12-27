@@ -130,10 +130,10 @@ def check_growth_step(vulcan_cfg: Config, data_var, data_atm) -> None:
     """
     Warn if a gas that condenses with a growth rate can be wrong above its cold trap.
 
-    A growth rate keeps its old value during a step. If the gas falls below its limit, its drops
-    bring it back, and the control of the step sees a layer whose drops are gone. Neither works
-    where eddies hold the drops up: they mix the cold trap in less than 3 times the time in which
-    the drops fall through it (docs/Explanations/condensation.md, "Long steps").
+    A growth rate stays constant during a step. Eddies can keep drops in a layer even
+    when the gas falls below saturation. Warn if the initial mixing time at either edge
+    of the trap is less than 3 times the fall time. This ratio sets no bound on the
+    error above the trap (docs/Explanations/condensation.md, "Long steps").
 
     Parameters
     ----------
