@@ -458,7 +458,7 @@ class ReadRate(object):
                     columns = li.split()
                     Rindx[i] = int(line.partition('[')[0].strip())
                     # columns[0]: the species being dissocited; branch index: columns[1]
-                    pho_rate_index[(columns[0], int(columns[1]))] = Rindx[i]
+                    pho_rate_index[(columns[0], int(columns[1]))] = i
 
                     # store the number of branches
                     var.n_branch[columns[0]] = int(columns[1])
@@ -479,7 +479,7 @@ class ReadRate(object):
                     columns = li.split()
                     Rindx[i] = int(line.partition('[')[0].strip())
                     # columns[0]: the species being dissocited; branch index: columns[1]
-                    ion_rate_index[(columns[0], int(columns[1]))] = Rindx[i]
+                    ion_rate_index[(columns[0], int(columns[1]))] = i
 
                     # store the number of branches
                     var.ion_branch[columns[0]] = int(columns[1])

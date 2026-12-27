@@ -148,7 +148,8 @@ H$_2$, N$_2$, O$_2$, and CO$_2$ in the current atmosphere.
 |---|---|---|
 | `'CHO'` | `CHO_photo_network.txt` or `CHO_thermo_network.txt` | H, O, C |
 | `'NCHO'` | `NCHO_photo_network.txt` or `NCHO_thermo_network.txt` | H, O, C, N |
-| `'SNCHO'` | `SNCHO_photo_network.txt` (always) | H, O, C, N, S |
+| `'SNCHO'` | `SNCHO_photo_network_2025.txt` (always) | H, O, C, N, S |
+| `'SNCHO_2024'` | `SNCHO_photo_network.txt` (always) | H, O, C, N, S |
 
 ---
 
