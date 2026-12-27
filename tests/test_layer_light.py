@@ -220,7 +220,8 @@ def _scattering(absorbed, scattered, angle, parts=1):
         Per layer and bin, in units of the photons that enter the column per cm2 of the surface:
         the actinic flux `flux`, the photons `used` with it, and those `kept`: the net flux at the
         top of the layer less the one at its bottom. Per edge and bin, in the same units: the
-        scattered light `up` and `down`, and the direct `beam`. `zeta_p` holds the albedo.
+        scattered light `up` and `down`, and the direct `beam`. `zeta_p` is (1 + sqrt(1 - w)) / 2
+        with the albedo w.
     """
     cfg = Config()
     cfg.nz, cfg.sl_angle = len(absorbed) * parts, np.deg2rad(angle)
@@ -240,10 +241,9 @@ def _scattering(absorbed, scattered, angle, parts=1):
         cross_T={'H2O': warm},
         cross_scat={'H2': share},
     )
-    entering = np.cos(cfg.sl_angle) * STAR
-    beam, up, down = (
-        x / entering for x in (np.cos(cfg.sl_angle) * var.sflux, var.dflux_u, var.dflux_d)
-    )
+    mu = np.cos(cfg.sl_angle)
+    entering = mu * STAR
+    beam, up, down = mu * var.sflux / entering, var.dflux_u / entering, var.dflux_d / entering
     flux = var.aflux * hc / BINS / entering
     return SimpleNamespace(
         flux=flux,
@@ -281,9 +281,10 @@ def _dense(absorbed, scattered, angle, g):
     for k in range(BINS.size):
         depth = absorbed[:, k] + scattered[:, k]
         w = np.minimum(scattered[:, k] / depth, 1 - 1e-8)  # the largest albedo of the code
+        share = np.maximum(absorbed[:, k] / depth, 1e-8)  # 1 - w without a loss of digits
         slope = np.zeros((nz, 4, 4))
-        slope[:, 0, 1:3] = np.stack([1 - w * g, w * g], axis=1) / e
-        slope[:, 1, 0], slope[:, 1, 2] = (1 - w) / e, -w / mu
+        slope[:, 0, 1], slope[:, 0, 2] = (1 - w * g) / e, w * g / e
+        slope[:, 1, 0], slope[:, 1, 2] = share / e, -w / mu
         slope[:, 2:, 2] = -1 / mu, 1 / mu
         slope[:, 3, 0] = 1 / e
         layer = np.linalg.solve(sums, expm(depth[:, None, None] * slope) @ sums)
@@ -302,7 +303,8 @@ def _columns(angle):
     """Optical depths of 40 layers for absorption and for scattering.
 
     With `equal decay` the beam and the scattered light of each layer fade at the same rate:
-    (1 - w) (mu / e)^2 = 1 for the albedo w. With a star below 60 degrees no albedo does this.
+    (1 - w) (mu / e)^2 = 1 for the albedo w. More than 60 degrees from the vertical no star does
+    this, and `equal decay` has w = 0.5 there.
     """
     rng = np.random.default_rng(3)
     ones, colour = np.ones((40, BINS.size)), np.geomspace(1e-3, 1.0, BINS.size)
@@ -314,8 +316,8 @@ def _columns(angle):
     return {
         'both': (10 ** rng.uniform(-4, 0, (40, 1)) * colour, layers * colour[::-1]),
         'equal decay': (fade * layers * ones, (1 - fade) * layers * ones),
-        'hardly any scattering': (layers / 3 * ones, layers * np.geomspace(1e-18, 1e-3, 32)),
-        'hardly any absorption': (np.geomspace(1e-17, 1e-3, 32) * ones, 0.3 * ones),
+        'hardly any scattering': (layers / 3 * ones, layers * 1e-15 * colour**5),
+        'hardly any absorption': (1e-17 * colour**-5 * ones, 0.3 * ones),
         'thin layers': (2e-8 * thin, thin),
         'cloud': (wet * ones, cloud * ones),
     }
@@ -325,9 +327,7 @@ def _cases():
     """Optical depths of 30 layers for absorption and for scattering, from the bottom to the top."""
     thin = np.geomspace(1e4, 1e-6, 30)[:, None] * np.ones(BINS.size)
     colour = np.geomspace(0.01, 1.0, BINS.size)
-    wet = np.where(np.arange(30) < 8, 1e4, 1.0)[
-        :, None
-    ]  # the first wet layer has a depth of 39
+    wet = np.where(np.arange(30) < 8, 1e4, 1.0)[:, None]  # depth 39 in the first wet layer
     cloud = np.where(abs(np.arange(30) - 20) < 3, 20.0, 1e-3)[:, None]
     return [
         pytest.param(0.05 * thin, 0.95 * thin * colour, id='constant composition'),
@@ -353,6 +353,25 @@ def test_1_call_solves_the_scattered_light_of_the_whole_column(case, g, angle, m
     np.testing.assert_allclose(c.flux, flux, rtol=1e-10)
     assert g > 0 or min(c.up.min(), c.down.min()) >= 0
     assert case != 'both' or np.any(c.up[-1] > 0.7)  # light changes its direction many times
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize('nz', [1, 40])
+def test_a_thick_cloud_that_absorbs_hardly_any_light(nz):
+    """A beam at 60 degrees gives the same light as light that already comes from all sides.
+
+    There mu is equal to the Eddington coefficient. So the light that goes up at the top and all
+    the light that comes down at the bottom follow from the 2-stream equations without a beam. With
+    the absorbed share a of the depth t, x = 2 sqrt(a) t and d = (1 + a) sinh(x) + 2 sqrt(a) cosh(x)
+    these are (1 - a) sinh(x) / d and 2 sqrt(a) / d.
+    """
+    depth, share = np.geomspace(1, 1e5, BINS.size), np.geomspace(1e-6, 2e-8, BINS.size)
+    c = _scattering(*(np.tile(x * depth / nz, (nz, 1)) for x in (share, 1 - share)), 60.0)
+    x = 2 * np.sqrt(share) * depth
+    d = (1 + share) * np.sinh(x) + 2 * np.sqrt(share) * np.cosh(x)
+    np.testing.assert_allclose(c.up[-1], (1 - share) * np.sinh(x) / d, rtol=1e-10)
+    np.testing.assert_allclose(c.down[0] + c.beam[0], 2 * np.sqrt(share) / d, rtol=1e-10)
 
 
 @pytest.mark.physics_invariant
@@ -402,8 +421,9 @@ def test_a_layer_that_scatters_uses_the_photons_it_absorbs(absorbed, scattered, 
     """The gas uses the net flux that a layer keeps, whatever the share of scattered light."""
     c = _scattering(absorbed, scattered, angle)
     np.testing.assert_allclose(c.used, c.kept, rtol=1e-10, atol=1e-12)
-    np.testing.assert_allclose(c.used.sum(axis=0), c.kept.sum(axis=0), rtol=1e-10)
-    assert np.all(c.used.sum(axis=0) < 1)
+    total = c.used.sum(axis=0)
+    np.testing.assert_allclose(total, c.kept.sum(axis=0), rtol=1e-10)
+    assert np.all(total < 1)
     assert np.all(c.flux >= 0)  # 0 only where a depth of 1e4 leaves no light
     edges = (c.up + c.down) / Config().edd + c.beam / np.cos(np.deg2rad(angle))
     mean = absorbed * (edges[1:] + edges[:-1]) / 2
@@ -463,20 +483,28 @@ def test_the_light_stays_the_same_when_the_gas_does(star):
 
 @pytest.mark.physics_invariant
 def test_the_change_of_the_light_is_the_largest_one_of_the_bright_bins():
-    """The last light counts only in the change, and only where there is light now.
+    """The last light counts only in the change, and only where there is light above `flux_atol`.
 
-    The column is clear, so each layer gets the light of the star. 2 bins change by 0.75 and 0.5 of
-    their new value; 1 has less than `flux_atol` = 1 photon cm-2 s-1 nm-1 now.
+    The column is clear, so each layer gets the light of the star. In 1 layer the light falls from
+    5 to 1 times its new value, in another it grows by a half; a third had 100 times the light in
+    a bin that has exactly `flux_atol` now.
     """
     cfg = Config()
     cfg.nz, cfg.scat_sp, cfg.T_cross_sp = 3, [], []
-    before, now = np.full((2, BINS.size), 1000.0)  # [photons cm-2 s-1 nm-1]
-    before[[3, 7, 20]], now[[3, 7, 20]] = (5.0, 1.0, 3.0), (0.5, 4.0, 2.0)
-    var = _light(cfg, np.zeros((3, ni)) + 1.0, np.ones(3), before * hc / BINS)
-    var.dflux_u[:] = var.dflux_d[:] = 1.0  # no light that an earlier call left counts
-    _shine(cfg, var, now * hc / BINS)
-    np.testing.assert_allclose(var.aflux, np.tile(now, (3, 1)), rtol=1e-12)
-    assert var.aflux_change == pytest.approx(0.75, rel=1e-12)
+    var = _light(cfg, np.ones((3, ni)), np.ones(3))
+    light = STAR * BINS / hc  # [photons cm-2 s-1 nm-1]
+    np.testing.assert_allclose(var.aflux, np.tile(light, (3, 1)), rtol=1e-12)
+    cfg.flux_atol = var.aflux[0, 0]
+    now = var.aflux.copy()
+    var.aflux[1, 7], var.aflux[0, 20], var.aflux[2, 0] = (
+        5 * now[1, 7],
+        now[0, 20] / 2,
+        100 * now[2, 0],
+    )
+    var.dflux_u[:] = var.dflux_d[:] = 1.0  # light that an earlier call left
+    _shine(cfg, var, STAR)
+    np.testing.assert_array_equal(var.aflux, now)
+    assert var.aflux_change == pytest.approx(4.0, rel=1e-12)
 
 
 @pytest.mark.physics_invariant

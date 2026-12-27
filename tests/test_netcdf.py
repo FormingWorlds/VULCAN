@@ -175,6 +175,7 @@ def test_write_netcdf_roundtrip(tmp_path):
 
         # radiation fields
         np.testing.assert_allclose(ds['wavelength'][:], var.bins)
+        ds.set_auto_mask(False)  # so a missing value is a number that differs
         np.testing.assert_allclose(ds['ba_ACTINIC'][:], var.aflux)
         for name, data in (
             ('ba_D_DIRECT', var.sflux),
@@ -184,6 +185,7 @@ def test_write_netcdf_roundtrip(tmp_path):
         ):
             assert ds[name].dimensions == ('level', 'wavelength')
             np.testing.assert_allclose(ds[name][:], data)
+        ds.set_auto_mask(True)
 
         # Kzz is defined only on interior interfaces
         kzz = ds['Kzz'][:]
