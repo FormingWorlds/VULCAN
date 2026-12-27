@@ -51,6 +51,36 @@ compo_row = list(compo['species'])
 FASTCHEM_NAMES = {'CH3CCH': 'CH3C2H', 'CH2CCH2': 'C3H4'}
 
 
+def steam_viscosity(temperature: np.ndarray) -> np.ndarray:
+    """
+    Dynamic viscosity of steam in the limit of low density.
+
+    Eq. 11 of the IAPWS release R12-08 (2008), https://iapws.org/relguide/viscosity.html. The
+    release holds from 273.16 to 1173.15 K; this term stays reasonable from 250 to 2500 K and
+    is negative below 134 K.
+
+    Parameters
+    ----------
+    temperature : np.ndarray
+        Temperature [K].
+
+    Returns
+    -------
+    np.ndarray
+        Viscosity [g cm-1 s-1].
+
+    Raises
+    ------
+    ValueError
+        If a temperature is below 250 K or NaN.
+    """
+    if not np.all(temperature >= 250.0):
+        raise ValueError('The viscosity of steam needs a temperature of 250 K or more')
+    t = temperature / 647.096  # critical temperature [K]
+    series = 1.67752 + 2.20462 / t + 0.6366564 / t**2 - 0.241605 / t**3
+    return 100.0 * np.sqrt(t) / series * 1e-5  # micropascal second to g cm-1 s-1
+
+
 def saturation_mixing_ratio(cfg: Config, atm, sp: str) -> np.ndarray:
     """
     Saturation mixing ratio of a condensing species on each layer.
@@ -76,6 +106,25 @@ def saturation_mixing_ratio(cfg: Config, atm, sp: str) -> np.ndarray:
     if sp == 'H2O':
         sat_mix = sat_mix * cfg.humidity
     return sat_mix
+
+
+def cold_trap_level(sat_mix: np.ndarray, saturated: np.ndarray) -> int:
+    """
+    Cold trap of a gas: the lowest layer with its smallest saturation mixing ratio.
+
+    Parameters
+    ----------
+    sat_mix : np.ndarray
+        Saturation mixing ratio, shape (nz,) [dimensionless].
+    saturated : np.ndarray
+        True in the layers where the gas is saturated, at least 1; the others do not count.
+
+    Returns
+    -------
+    int
+        Index of the layer.
+    """
+    return int(np.argmin(np.where(saturated, sat_mix, np.inf)))
 
 
 class InitialAbun(object):
@@ -317,7 +366,7 @@ class InitialAbun(object):
         """
         Set the initial number densities and mixing ratios for `Config.ini_mix`.
 
-        With `Config.use_condense` and `use_ini_cold_trap` (not for `ini_mix = 'table'`),
+        With `Config.use_condense` and `use_ini_cold_trap` (not for `ini_mix = 'table'` or 'vulcan_ini'),
         each condensing species is capped at saturation and held at its cold-trap value
         above the cold trap.
 
@@ -451,7 +500,7 @@ class InitialAbun(object):
                 data_atm.sat_mix[sp] = saturation_mixing_ratio(self.cfg, data_atm, sp)
 
                 if self.cfg.use_ini_cold_trap:
-                    if self.cfg.ini_mix != 'table' and self.cfg.ini_mix != 'vul_ini':
+                    if self.cfg.ini_mix != 'table' and self.cfg.ini_mix != 'vulcan_ini':
                         # the level where condensation starts
                         conden_bot = np.argmax(
                             data_atm.n_0 * data_atm.sat_mix[sp]
@@ -467,15 +516,11 @@ class InitialAbun(object):
                             data_var.y[:, species.index(sp)],
                         )
 
-                        if list(
-                            data_var.y[conden_status, species.index(sp)]
-                        ):  # if it condenses
-                            min_sat = np.amin(
-                                data_atm.sat_mix[sp][conden_status]
-                            )  # the mininum value of the saturation p within the saturation region
-                            conden_min_lev = np.where(data_atm.sat_mix[sp] == min_sat)[0][0]
-
-                            data_atm.conden_min_lev = conden_min_lev
+                        if conden_status.any():  # if it condenses
+                            conden_min_lev = cold_trap_level(
+                                data_atm.sat_mix[sp], conden_status
+                            )
+                            data_atm.conden_min_lev[sp] = conden_min_lev
 
                             log.debug(
                                 sp
@@ -1009,9 +1054,10 @@ class Atm(object):
         Set the terminal (Stokes) settling velocity of the non-gaseous species.
 
         vs = -2/9 rho_p r_p^2 g / eta on each interface, with g averaged over the two layers
-        and eta = a T^n / (b + T) [g cm-1 s-1] the dynamic viscosity of the `Config.atm_base`
-        gas in the layer above, from Cloutman (Table 1); CO2 uses the N2 values. Called by
-        `f_mu_dz` and again after each climate update.
+        and eta [g cm-1 s-1] the dynamic viscosity of the `Config.atm_base` gas in the layer
+        above: a T^n / (b + T) with the values of Cloutman (2000), Table 1, for N2, H2 and O2,
+        and `steam_viscosity` for H2O. CO2 uses the N2 values. Called by `f_mu_dz` and again
+        after each climate update.
 
         Parameters
         ----------
@@ -1023,10 +1069,14 @@ class Atm(object):
         Raises
         ------
         ValueError
-            If a non-gaseous species has no particle radius or density.
+            If a non-gaseous species has no particle radius or density, or falls through steam
+            colder than 250 K.
         NameError
             If `Config.atm_base` is not N2, H2, CO2, H2O or O2.
         """
+        if not self.cfg.non_gas_sp:
+            return
+
         # TESTing settling velocity
         # based on L. D. Cloutman: A Database of Selected Transport Coefficients for Combustion Studies (Table 1.)
         if self.cfg.atm_base == 'N2':
@@ -1035,23 +1085,22 @@ class Atm(object):
             b = 86.54
         elif self.cfg.atm_base == 'H2':
             na = 1.67
-            a = 1.936e-6
+            a = 1.963e-6
             b = 2.187
         elif self.cfg.atm_base == 'CO2':
             log.warning('NO CO2 viscosity yet! (using N2 instead)')
             na = 1.52
             a = 1.186e-5
             b = 86.54
-        elif self.cfg.atm_base == 'H2O':
-            na = 1.5
-            a = 1.6e-5
-            b = 0
         elif self.cfg.atm_base == 'O2':
             na = 1.46
             a = 2.294e-5
             b = 164.4
 
-        dmu = a * data_atm.Tco**na / (b + data_atm.Tco)  # g cm-1 s-1 dynamic viscosity
+        if self.cfg.atm_base == 'H2O':
+            dmu = steam_viscosity(data_atm.Tco)
+        else:
+            dmu = a * data_atm.Tco**na / (b + data_atm.Tco)  # g cm-1 s-1 dynamic viscosity
 
         for sp in self.cfg.non_gas_sp:
             try:
@@ -1281,14 +1330,20 @@ class Atm(object):
 
         With `use_topflux`, `top_BC_flux_file` gives a species and its flux per line. With
         `use_botflux`, `bot_BC_flux_file` gives a species, its flux and its deposition
-        velocity; with `use_fix_sp_bot`, the fourth column of that file is the fixed
-        mixing ratio.
+        velocity; further columns are ignored. The solver takes fixed mixing ratios from
+        `Config.use_fix_sp_bot`.
 
         Parameters
         ----------
         atm : store.AtmData
-            Sets `top_flux` and `bot_flux` [cm-2 s-1] (positive into the atmosphere),
-            `bot_vdep` [cm s-1] and `bot_fix_sp` [dimensionless].
+            Sets `top_flux` and `bot_flux` [cm-2 s-1] (positive into the atmosphere) and
+            `bot_vdep` [cm s-1].
+
+        Raises
+        ------
+        ValueError
+            If a species is not in the network, or a row of `bot_BC_flux_file` has fewer than
+            3 columns.
         """
         # read in the const top BC
         if self.cfg.use_topflux:
@@ -1305,18 +1360,9 @@ class Atm(object):
             with open(self.cfg.bot_BC_flux_file) as f:
                 for line in f.readlines():
                     if not line.startswith('#') and line.strip():
-                        li = line.split()
-                        atm.bot_flux[species.index(li[0])] = li[1]
-                        atm.bot_vdep[species.index(li[0])] = li[2]
-
-        # using fixed-mixing-ratio BC
-        if self.cfg.use_fix_sp_bot:
-            log.info('Using the prescribed fixed bottom mixing ratios.')
-            with open(self.cfg.bot_BC_flux_file) as f:
-                for line in f.readlines():
-                    if not line.startswith('#') and line.strip():
-                        li = line.split()
-                        atm.bot_fix_sp[species.index(li[0])] = li[3]
+                        sp, flux, velocity = line.split()[:3]
+                        atm.bot_flux[species.index(sp)] = flux
+                        atm.bot_vdep[species.index(sp)] = velocity
 
     # TEST condensation
     def sp_sat(self, atm):
@@ -1324,7 +1370,7 @@ class Atm(object):
         Set the saturation vapour pressure of each species in `Config.condense_sp`.
 
         Fits by species: H2O over ice and water (Ackerman & Marley 2001), NH3 (Weast 1971),
-        H2SO4 (Ayers), S2 and S8 (Zahnle 2017, refitted from Lyons 2008), C (NIST) and
+        H2SO4 (Ayers et al. 1980), S2 and S8 (Zahnle 2017, refitted from Lyons 2008), C (NIST) and
         H2S over ice and liquid (Giauque & Blue 1936).
 
         Parameters
@@ -1354,7 +1400,7 @@ class Atm(object):
 
             if sp == 'H2O':
                 # T is in C
-                T -= 273.0
+                T = T - 273.0
                 # from Seinfeld & Pandis 2006, P in mbar in the book
                 # a_water = (
                 #     6.107799961,
@@ -1390,7 +1436,7 @@ class Atm(object):
                 w3 = 257.87
 
                 saturate_p = (T < 0) * (c0 * np.exp((c1 * T + T**2 / c2) / (T + c3))) + (
-                    T > 0
+                    T >= 0
                 ) * (w0 * np.exp((w1 * T + T**2 / w2) / (T + w3)))
 
                 atm.sat_p[sp] = saturate_p
@@ -1406,9 +1452,8 @@ class Atm(object):
                 atm.sat_p[sp] = saturate_p * 1.0e6
 
             elif sp == 'H2SO4':
-                # change to Kulmala later
-                p_ayers = np.e ** (-10156.0 / T + 16.259)  # in atm
-                atm.sat_p[sp] = p_ayers * 1.01325 * 1e6  # arm to cgs
+                p_ayers = np.e ** (-10156.0 / T + 16.259)  # atm, Eq. 5
+                atm.sat_p[sp] = p_ayers * 1.01325 * 1e6  # atm to cgs
 
             elif sp == 'S2':
                 atm.sat_p[sp] = np.zeros(nz)
@@ -1440,9 +1485,9 @@ class Atm(object):
                 atm.sat_p[sp] = np.exp(a + b / (atm.Tco + c))
 
             elif sp == 'H2S':
-                # from Giauque and Blue(1936) in cmHg (adoped in Atreya's book)
+                # from Giauque and Blue (1936) in cm Hg (adopted in Atreya's book)
                 h2s_ice_log10 = -1329.0 / T + 9.28588 - 0.0051263 * T  # 164.9 <= T <= 187.6
                 h2s_l_log10 = -1145.0 / T + 7.94746 - 0.00322 * T  # 187.6 < T <= 213.2
 
                 saturate_p = 10 ** ((T <= 187.6) * h2s_ice_log10 + (T > 187.6) * h2s_l_log10)
-                atm.sat_p[sp] = saturate_p * 0.001333 * 1.0e6
+                atm.sat_p[sp] = saturate_p * 1.01325e6 / 76.0  # 76 cm Hg are 1 atm

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from scipy.constants import N_A
+from scipy.constants import N_A, R
 
 from vulcan import Config, op, store
 from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
@@ -204,7 +204,8 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
         assert np.isfinite([k_forward, k_reverse, stored[j]]).all()
         k_expected = k_forward * (k[j + 1] / k[j])[::-1]
         np.testing.assert_allclose(k_reverse, k_expected, rtol=1e-12)
-        if var.Rf[j] != 'OH + CH3 + M -> CH3OH + M':  # `k_fun` lacks its broadening factor
+        # never take the rate of OH + CH3 + M from `k_fun`: it lacks the broadening factor
+        if var.Rf[j] != 'OH + CH3 + M -> CH3OH + M':
             np.testing.assert_allclose(k_forward, stored[j][::-1], rtol=1e-12)
     assert np.min(forward) > 0
     np.testing.assert_allclose(forward, mass_action, rtol=1e-12)
@@ -286,7 +287,12 @@ def _listed_twice(text):
 def test_no_network_lists_a_reversible_reaction_twice(network):
     """VULCAN computes the reverse of each reaction, so a second entry counts its rate twice."""
     text = (THERMO / network).read_text()
-    assert sorted(_listed_twice(text)) == LISTED_TWICE.get(network, [])
+    known = LISTED_TWICE.get(network, [])
+    assert sorted(_listed_twice(text)) == known
+    # the first reaction once more, just above the last marker: every line between them is read
+    first, end = LISTED.search(text), text.rindex('\n# reverse stops')
+    added = f'{text[:end]}\n{first.group()}{text[end:]}'
+    assert sorted(_listed_twice(added)) == sorted([*known, ' '.join(first[1].split())])
 
 
 @pytest.mark.parametrize(
@@ -304,6 +310,7 @@ def test_only_the_last_marker_ends_the_reversible_reactions():
     """A repeated reaction between 2 `# reverse stops` lines counts, one below the last does not."""
     text = '[ A -> B ]\n# reverse stops\n[ B -> A ]\n# reverse stops\n[ A -> B ]\n'
     assert _listed_twice(text) == ['B -> A']
+    assert _listed_twice(text + '# reverse stops\n') == ['B -> A', 'A -> B']
 
 
 @pytest.mark.physics_invariant
@@ -328,6 +335,52 @@ def test_forward_rate_reaches_both_density_limits(tmp_path):
         np.testing.assert_allclose(stored.k[i], expected, rtol=1e-5)
 
 
+def _gibbs_over_rt(species, temperature):
+    """G / (R T) of a species from the coefficients of its NASA-9 file, temperature in K."""
+    a = np.loadtxt(THERMO / 'NASA9' / f'{species}.txt').ravel()
+    a = a[:10] if temperature < 1000 else a[10:]
+    n = np.arange(1, 5)
+    powers = temperature**n
+    h = -a[0] / temperature**2 + a[1] * np.log(temperature) / temperature + a[2]
+    h += np.sum(a[3:7] * powers / (n + 1)) + a[8] / temperature
+    s = -a[0] / temperature**2 / 2 - a[1] / temperature + a[2] * np.log(temperature)
+    s += np.sum(a[3:7] * powers / n) + a[9]
+    return h - s
+
+
+@pytest.mark.physics_invariant
+def test_n_and_cs_react_with_the_published_rate(tmp_path, monkeypatch):
+    """The 2025 network gives N + CS -> S + CN the rate of reaction 7456 of UMIST Rate22.
+
+    That rate is 3.80e-11 (T / 300 K)^0.5 exp(-1160 K / T) cm3 s-1 (Millar et al. (2024),
+    A&A 682, A109, https://doi.org/10.1051/0004-6361/202346908), an estimate and no measurement.
+    The reverse rate is the forward rate over the equilibrium constant. The reaction releases
+    35.5 kJ/mol (Ruscic and Bross (2024), Active Thermochemical Tables 1.202,
+    https://doi.org/10.17038/CSE/2440256), so the reverse is slow; an entry S + CN -> N + CS
+    without a barrier would make N + CS faster than collisions allow, about 1e-10 cm3 s-1.
+    """
+    network = 'SNCHO_photo_network_2025.txt'
+    assert _networks_with('N + CS -> S + CN') == [network]
+    assert network not in _networks_with('S + CN -> N + CS')
+    chem = _compile(_reactions(network, tmp_path)[0], tmp_path)
+    monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
+    monkeypatch.setattr(op, 'nr', chem.nr)
+    temperature = np.array([200.0, 300.0, 2000.0])  # K
+    reader, var, atm = _read_rates(network, temperature, np.full(3, 1e19), tmp_path)
+    var = reader.rev_rate(var, atm)
+    forward = _forward_rate('N + CS -> S + CN', var)
+    # the file has 3 digits of the prefactor; without the barrier 300 K gives 3.8e-11
+    np.testing.assert_allclose(forward, [9.394e-14, 7.953e-13, 5.493e-11], rtol=3e-3)
+
+    j = next(i for i, name in var.Rf.items() if _sides(name) == _sides('N + CS -> S + CN'))
+    g = {sp: [_gibbs_over_rt(sp, t) for t in temperature] for sp in ('N', 'CS', 'S', 'CN')}
+    log_k = np.array(g['N']) + g['CS'] - g['S'] - g['CN']
+    np.testing.assert_allclose(var.k[j + 1], forward / np.exp(log_k), rtol=1e-9)
+    heat = R * (log_k[0] - log_k[1]) / (1 / 200.0 - 1 / 300.0)  # J/mol, van 't Hoff
+    assert heat == pytest.approx(35.5e3, abs=1e3)
+    assert np.all(var.k[j + 1] < 0.1 * forward) and np.all(forward < 1e-10)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 @pytest.mark.parametrize('network', _networks_with(HNCO_LOSS))
@@ -336,12 +389,15 @@ def test_hnco_dissociation_follows_the_shock_tube_rate(network, tmp_path, reques
 
     Reference: Wu et al. (1990), J. Phys. Chem. 94, 3344, https://doi.org/10.1021/j100371a028,
     k = 10^17.0 exp(-56400 / T) cm3 mol-1 s-1 for HNCO + Ar -> H + NCO + Ar at 2120 to 2570 K.
+    A second-order rate coefficient does not depend on the total density.
     """
     tco = np.linspace(2120.0, 2570.0, 7)
     _, var, _ = _read_rates(network, tco, np.full(7, 1e18), tmp_path)
     rate = _forward_rate(HNCO_LOSS, var)
     fit = 1e17 / N_A * np.exp(-56400 / tco)
     np.testing.assert_allclose(rate, fit, rtol=5e-3)
+    _, thin, _ = _read_rates(network, tco, np.full(7, 1e12), tmp_path)
+    np.testing.assert_allclose(_forward_rate(HNCO_LOSS, thin), rate, rtol=1e-12)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -375,6 +431,8 @@ def test_ch2cn_hydrogen_addition_follows_kinetics(network, tmp_path, request):
     second_order = _forward_rate(CH2CN_ADDITION, var).reshape(tco.shape) * density
     lindemann = k_0 * density / (1 + k_0 * density / k_inf)
     np.testing.assert_allclose(second_order, np.broadcast_to(lindemann, tco.shape), rtol=1e-6)
+    np.testing.assert_allclose(second_order[:, 0], k_0 * density[0], rtol=1e-5)
+    np.testing.assert_allclose(second_order[:, -1], k_inf, rtol=1e-5)
 
     def figure():
         import matplotlib.pyplot as plt
