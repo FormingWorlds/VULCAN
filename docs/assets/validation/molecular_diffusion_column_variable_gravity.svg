@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_op.py::test_molecular_diffusion_conserves_column_variable_gravity; command: pytest tests/test_op.py::test_molecular_diffusion_conserves_column_variable_gravity --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "log"], "categories": [null, null], "lines": [[41, 1.008, 78.114, 29.71831707317073, 5.485802439024393, -15.0, -15.0, -15.0, -8.12358310701334e-16], [41, 1.008, 78.114, 29.71831707317073, 5.485802439024393, -15.0, -15.0, -15.0, -8.12358310701334e-16], [41, 1.008, 78.114, 29.71831707317073, 5.485802439024393, -4.009859826906915, -2.0795460308633102, -2.748041747410856, 0.00985538407429171], [2, 0.0, 1.0, 0.5, 0.5, -13.0, -13.0, -13.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_op.py::test_molecular_diffusion_conserves_column_variable_gravity; command: pytest tests/test_op.py::test_molecular_diffusion_conserves_column_variable_gravity --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "log"], "categories": [null, null], "lines": [[41, 1.008, 78.114, 29.71831707317073, 5.485802439024393, -15.0, -15.0, -15.0, -8.12358310701334e-16], [41, 1.008, 78.114, 29.71831707317073, 5.485802439024393, -15.0, -15.0, -15.0, -8.12358310701334e-16], [41, 1.008, 78.114, 29.71831707317073, 5.485802439024393, -4.009859826906915, -2.0806731091346746, -2.7480692371247915, 0.009827894360356], [2, 0.0, 1.0, 0.5, 0.5, -13.0, -13.0, -13.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1266,7 +1266,7 @@ L 2.5 2.5
      <use xlink:href="#mb55dba81f8" x="229.306779" y="69.797651" style="fill: #e0a32e; stroke: #e0a32e"/>
      <use xlink:href="#mb55dba81f8" x="152.102091" y="60.002257" style="fill: #e0a32e; stroke: #e0a32e"/>
      <use xlink:href="#mb55dba81f8" x="143.647115" y="63.033535" style="fill: #e0a32e; stroke: #e0a32e"/>
-     <use xlink:href="#mb55dba81f8" x="100.690866" y="53.39639" style="fill: #e0a32e; stroke: #e0a32e"/>
+     <use xlink:href="#mb55dba81f8" x="100.690866" y="53.41193" style="fill: #e0a32e; stroke: #e0a32e"/>
     </g>
    </g>
    <g id="line2d_26">

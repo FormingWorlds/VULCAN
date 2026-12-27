@@ -307,6 +307,7 @@ def test_the_boundary_file_of_the_earth_works_with_fixed_mixing_ratios(monkeypat
     assert not np.any(atm.bot_flux) and not np.any(atm.bot_vdep)
 
 
+@pytest.mark.physics_invariant
 def test_helium_keeps_its_own_thermal_diffusion_factor_in_hydrogen():
     """In H2, helium has a factor of 0.145 and every heavier gas has 0.25.
 
@@ -317,6 +318,6 @@ def test_helium_keeps_its_own_thermal_diffusion_factor_in_hydrogen():
     atm.n_0[:] = 1e15
     make_atm.mol_diff(atm)
     factors = dict(zip(spec_list, atm.alpha))
-    assert factors.pop('He') == 0.145
-    assert (factors.pop('H'), factors.pop('H2')) == (-0.1, 0.0)
+    own = [factors.pop(name) for name in ('He', 'H', 'H2')]
+    np.testing.assert_allclose(own, [0.145, -0.1, 0.0], rtol=1e-12)
     assert set(factors.values()) == {0.25}
