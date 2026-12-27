@@ -34,6 +34,7 @@ RUNS = {  # name: column and options of `column_run.py`
     'default_free': ('default',),
     'default_short': ('default', 'dt_max=3e3'),
     'hd189': ('hd189',),
+    'hd189_300': ('hd189', 'nz=300'),
 }
 LABELS = {  # of the runs in the plot of the atoms
     'steam_1': '57 % water',
@@ -208,6 +209,45 @@ def test_rare_gases_balance_the_fast_reaction_pair_that_controls_them(run, plot_
         return fig
 
     plot_of_run(figure, 'rare_gas_balance')
+
+
+def _dex(table, col, low, high):
+    """Largest difference in dex of each gas of `table` from a run, at pressures `low` to `high` [bar].
+
+    It counts only where the table has more than 1e-10 of the gas.
+    """
+    band = (table['pressure'] >= 1e6 * low) & (table['pressure'] < 1e6 * high)
+    at, largest = np.log(table['pressure'][band] / 1e6), {}
+    for sp in table.dtype.names[1:]:
+        x = np.log10(np.maximum(col.x[:, col.species.index(sp)], 1e-99))
+        x = np.interp(at, np.log(col.pressure[::-1]), x[::-1])
+        reference = np.log10(np.maximum(table[sp][band], 1e-99))
+        largest[sp] = np.abs(x - reference)[reference > -10].max(initial=0.0)
+    return largest
+
+
+@pytest.mark.reference_pinned
+def test_300_layers_of_hd189733b_have_the_gases_of_600_layers(run):
+    """At pressures below 1 microbar 13 gases agree within 0.20 dex with a stored run.
+
+    The temperature rises there within a few layers. The published table, with 150 layers, is
+    more than 0.30 dex away from the stored run with 600.
+    """
+    stored, published = (
+        np.genfromtxt(HERE / 'validation/data' / name, names=True, delimiter=',', skip_header=2)
+        for name in ('hd189_600_layers.csv', 'hd189_tsai2021.csv')
+    )
+    (col,) = run('hd189_300')
+    assert col.steady
+    largest = _dex(stored, col, 0.0, 1e-6)
+    assert np.max(list(largest.values())) < 0.20, largest
+    assert np.count_nonzero(list(largest.values())) >= 8
+    table = SimpleNamespace(
+        pressure=published['pressure'] / 1e6,
+        species=published.dtype.names[1:],
+        x=np.stack([published[sp] for sp in published.dtype.names[1:]], axis=1),
+    )
+    assert max(_dex(stored, table, 0.0, 1e-6).values()) > 0.30
 
 
 @pytest.mark.reference_pinned

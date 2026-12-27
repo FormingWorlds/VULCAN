@@ -31,6 +31,7 @@ This tab lists the tests that compare VULCAN with an independent result: a publi
 | [Long runs](rare_gases.md#the-end-state-does-not-depend-on-the-length-of-the-steps) | Free steps and short steps | `tests/test_column_runs.py::test_the_end_state_does_not_depend_on_the_length_of_the_steps` | end state of the same column | slow tier; plot pair |
 | [Long runs](rare_gases.md#a-run-keeps-the-atoms-of-its-column) | Atoms of 9 runs | `tests/test_column_runs.py::test_the_solve_keeps_the_atoms_of_each_column` | conservation of the atoms, counted in 2 ways | slow tier; plot pair |
 | [Abundance profiles](hd189733b.md#the-main-gases-have-the-published-abundances) | 13 gases of HD 189733 b | `tests/test_column_runs.py::test_hd189733b_has_the_published_abundances` | table of Tsai et al. (2021)[^cite-tsai2021] | slow tier; plot pair |
+| [Thinner layers](hd189733b.md#the-main-gases-have-the-published-abundances) | 13 gases of HD 189733 b at pressures below 1 microbar | `tests/test_column_runs.py::test_300_layers_of_hd189733b_have_the_gases_of_600_layers` | run with 600 layers | slow tier |
 
 ## Numerical checks
 
