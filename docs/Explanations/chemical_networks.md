@@ -25,7 +25,7 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 
 Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the default of PROTEUS. `SNCHO_photo_network.txt` is the older file, for repeats of earlier runs.
 
-The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. The copy here differs in 2 reactions, see [N + CS](#the-rate-of-n-cs-is-an-estimate) and [CH + M](#reactions-without-a-high-density-limit). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
+The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. The copy here differs in 2 reactions, see [N + CS](#the-rate-of-n-cs-is-an-estimate) and [C + H + M](#the-rate-of-c-h-m-is-an-estimate). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
 
 The 2025 file adds 26 reactions, among them the chemistry of thioformaldehyde (H$_2$CS), and it treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). 6 reactions stand only in the older file (M is a collision partner, any other molecule of the gas):
 
@@ -46,7 +46,7 @@ In hot, deep gas the H$_2$CS reactions keep CS and CS$_2$ close to equilibrium w
 
 - **C$_3$H$_4$ and SH.** The last row of the table is a real reaction (Zeng et al. (2016)[^cite-zeng2016]). Without it, SH does not destroy propyne and allene. How much this changes their amounts is not tested.
 - **Source of the CS$_2$ rate.** The file names "KIDA/Alzueta+19" for SH + CS → CS$_2$ + H. Alzueta et al. (2019)[^cite-alzueta2019] form CS$_2$ from HCS with S or S$_2$ and do not give this rate. The opposite direction that follows from it is about half of the rate measured in a shock tube, see [the validation case](../Validation/chemical_rates.md#cs2-is-lost-to-hydrogen-within-a-factor-of-2-of-the-measured-rate).
-- **An estimated rate.** We know of no measurement of N + CS → S + CN. See [The rate of N + CS is an estimate](#the-rate-of-n-cs-is-an-estimate).
+- **2 estimated rates.** We know of no measurement of N + CS → S + CN, and of none of C + H + M → CH + M. See [The rate of N + CS is an estimate](#the-rate-of-n-cs-is-an-estimate) and [The rate of C + H + M is an estimate](#the-rate-of-c-h-m-is-an-estimate).
 - **Start from equilibrium.** FastChem has no data for H$_2$CS, so a run with `ini_mix = 'eq'` starts without it. The log names each species that FastChem lacks.
 - **Water.** The file lets H$_2$O condense. This acts only with `use_condense`, see [Condensation and rainout](condensation.md).
 
@@ -91,6 +91,41 @@ In every gas above 10$^{-12}$ the ranges of (a) and (b) overlap or lie within 2.
 
 In the second atmosphere, S, S$_2$, S$_3$, S$_4$, SH, SO, COS and CS swing without end between about 4 and 0.3 mbar, from little to much S$_4$ and back. The last values depend on where the run stops: at 0.74 mbar the 3 runs with (a) end a factor of 3.8 apart in COS, 3.4 in S and 69 in S$_4$. The chemistry causes this: S$_2$ makes more S$_2$ through S$_2$ + S$_2$ + M → S$_4$ + M, S$_4$ + S → S$_2$ + S$_3$ and S$_3$ + S → 2 S$_2$. For a usable value, set `dt_max = 1e3` (s) and `save_evolution = True`, and take the mean over at least 3 swings. The swings disappear when S$_2$ + S$_2$ + M is 16 times slower, as in Zahnle et al. (2016)[^cite-zahnle2016] at 200 K. We tested this atmosphere only.
 
+### The rate of C + H + M is an estimate
+
+How fast do a carbon and a hydrogen atom join in cold gas? We know of no measurement. The 15 network files with this reaction give C + H + M → CH + M, where M is any collision partner, the rate coefficient
+
+$$k = \frac{1.411 \times 10^{-29}}{T}\ \mathrm{cm^6\,s^{-1}},$$
+
+with the temperature $T$ in K. It has no barrier. VULCAN computes the opposite direction, the break-up of CH, from this rate and the equilibrium constant.
+
+**Where the number comes from.** Only the break-up is measured. Dean & Hanson (1992)[^cite-dean1992] studied it behind shock waves in argon at 2500 to 3800 K and 0.5 to 1.3 atm. Their fit (abstract and Table I, reaction 7) is $3.16 \times 10^{-10} \exp(-33700\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$ per molecule. The factor $1.411 \times 10^{-29}$ makes the break-up equal to this fit at 3150 K, the middle of the measured range. The break-up is then 23 % slower than the fit at 2500 K and 11 % faster at 3800 K.
+
+**The 1/T is a choice.** The 2 atoms fly apart again unless M takes some of their energy. Slow atoms stay together longer, so they join more often in cold gas. The measured rate of H + H + Ar → H$_2$ + Ar falls in a similar way, as $T^{-0.8}$ between 77 and 298 K (Trainor et al. (1973)[^cite-trainor1973], values of the NIST Chemical Kinetics Database). The results do not depend on this choice. We tried 3 other forms, which give 1.1 × 10$^{-33}$ to 5.8 × 10$^{-31}$ cm$^6$ s$^{-1}$ at 180 K, against 7.8 × 10$^{-32}$ here. No gas above a mixing ratio of 10$^{-10}$ changed by more than 0.0001 % in the 2 atmospheres of the table below.
+
+**Why the files do not list the break-up.** The barrier of the fit, 33,700 K, is lower than the energy of the bond, 40,570 K in the heat data at 298 K. VULCAN would compute C + H + M from the fit and the equilibrium constant, and this rate grows without limit in cold gas. At 200 K and 1 bar it reaches 5 cm$^3$ s$^{-1}$ for 2 atoms. Agúndez (2025)[^cite-agundez2025] allows at most 2 × 10$^{-9}$ cm$^3$ s$^{-1}$ for a reaction of 2 neutral gases, a value at the upper end of the rates of collisions.
+
+**What the rate changes.** We compared both forms in 3 atmospheres of PROTEUS. In the third one, with a surface at 1424 K and 281 bar and 285 K or more in every layer, no gas above a mixing ratio of 10$^{-10}$ changes by more than 0.1 %. The table gives the other 2. Each entry is the mixing ratio with the reverse of the fit → with the rate of the file:
+
+| Atmosphere | Pressure | CS | CS$_2$ | H$_2$CS | H$_2$CO |
+|---|---|---|---|---|---|
+| surface at 1688 K and 105 bar | 1 mbar, 183 K | 3.0 × 10$^{-17}$ → 2.6 × 10$^{-17}$ | 7.5 × 10$^{-9}$ → 7.7 × 10$^{-9}$ | 6.0 × 10$^{-11}$ → 5.0 × 10$^{-11}$ | 3.9 × 10$^{-9}$ → 3.7 × 10$^{-9}$ |
+|  | 0.01 mbar, 180 K | 1.2 × 10$^{-12}$ → 1.9 × 10$^{-12}$ | 7.5 × 10$^{-9}$ → 1.2 × 10$^{-8}$ | 2.2 × 10$^{-10}$ → 4.9 × 10$^{-11}$ | 6.8 × 10$^{-9}$ → 3.4 × 10$^{-9}$ |
+|  | 1 microbar, 180 K | 5.0 × 10$^{-11}$ → 9.0 × 10$^{-10}$ | 7.8 × 10$^{-9}$ → 2.3 × 10$^{-8}$ | 7.7 × 10$^{-10}$ → 5.5 × 10$^{-11}$ | 1.7 × 10$^{-8}$ → 3.4 × 10$^{-9}$ |
+| surface at 1987 K and 105 bar | 1 mbar, 206 K | 8.7 × 10$^{-14}$ → 9.7 × 10$^{-14}$ | 6.9 × 10$^{-11}$ → 1.3 × 10$^{-10}$ | 2.2 × 10$^{-10}$ in both | 3.7 × 10$^{-8}$ in both |
+|  | 0.01 mbar, 236 K | 1.1 × 10$^{-10}$ → 7.1 × 10$^{-10}$ | 1.6 × 10$^{-10}$ → 5.6 × 10$^{-10}$ | 3.2 × 10$^{-9}$ in both | 3.6 × 10$^{-8}$ in both |
+|  | 1 microbar, 225 K | 2.7 × 10$^{-10}$ → 3.6 × 10$^{-9}$ | 1.8 × 10$^{-10}$ → 6.5 × 10$^{-10}$ | 5.6 × 10$^{-9}$ in both | 3.7 × 10$^{-8}$ → 3.6 × 10$^{-8}$ |
+
+Why does CS rise? Near the top, light splits CO into C and O, and mixing carries the carbon atoms down. With the reverse of the fit, nearly all of them join with H on the way. With the rate of the file they react with H$_2$S and COS instead, which makes CS. CO, H$_2$O, CO$_2$, CH$_4$, H$_2$, N$_2$ and HCN change by less than 0.01 % where they are above 10$^{-6}$, and NH$_3$, H$_2$S and COS by at most 0.1 %.
+
+**Known limits.**
+
+- Nobody has tested the rate in cold gas, or for a collision partner other than argon.
+- The rate has no limit at high density. At 100 K it stays below 2 × 10$^{-9}$ cm$^3$ s$^{-1}$ for 2 atoms up to about 200 bar.
+- The 3 atmospheres contain sulfur. We did not test one without it, where the carbon atoms cannot make CS.
+
+**Where this is checked.** [CH breaks up at the measured rate](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate) and [C and H join more slowly than they collide](../Validation/chemical_rates.md#c-and-h-join-more-slowly-than-they-collide).
+
 ## Rate coefficients
 
 Forward rate coefficients follow the generalised Arrhenius equation:
@@ -118,16 +153,15 @@ $a, n, E$ (and $a_\infty, n_\infty, E_\infty$ for three-body reactions) and buil
 
 Which reactions with a collision partner M have a rate that keeps growing with the density of the gas? Those whose line in the network file gives no limit at high density. VULCAN then uses $k_0$ at every density. A line gives no limit in 1 of 2 ways:
 
-- it has `inf` in the column of $a_\infty$, as CH + M → C + H + M has,
+- it has `inf` in the column of $a_\infty$, as C + H + M → CH + M has,
 - it stands below the header `# 3-body reactions without high-pressure rates`.
 
-**Example.** The rate of CH + M comes from the shock tube experiments of Dean & Hanson (1992)[^cite-dean1992] in argon at 2500 to 3800 K and 0.5 to 1.3 atm. The paper gives no limit at high density. CH has only 1 vibration and cannot keep the energy of a collision for long, so we take the rate for every density.
+**Example.** The [rate of C + H + M](#the-rate-of-c-h-m-is-an-estimate) and its reverse, the break-up of CH, have no limit at high density. The shock tube experiments of Dean & Hanson (1992)[^cite-dean1992] on the break-up give none. CH has only 1 vibration and cannot keep the energy of a collision for long, so we take both rates for every density.
 
 **Known limits.**
 
 - The high-pressure columns of N$_2$H$_2$ + M → N$_2$H + H + M hold a fit for N$_2$ at 10 atm (Dean & Bozzelli (2000)[^cite-dean2000], Table 2.19(d)), which is no limit at high density. The source gives none. With these columns the reaction is 2×10$^{14}$ times slower than $k_0$ at 1000 K and 1 bar.
 - N + N + M → N$_2$ + M and S + S + M → S$_2$ + M also join 2 atoms, but the file gives them a limit. At 1000 K and 1 bar it slows them by factors of 34 and 1.5. We did not check the sources of these 2 limits.
-- VULCAN computes the reverse of CH + M from the heat data, and this rate is too large in cold gas. See the [break-up of CH](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate).
 
 **Where this is checked.** [CH breaks up at the measured rate](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate).
 
@@ -230,6 +264,8 @@ care is needed to keep important trace intermediates in the subset.
 [^cite-ruscic2024]: B. Ruscic, D. H. Bross, *[Active Thermochemical Tables](https://doi.org/10.17038/CSE/2440256)*, version 1.202, Argonne National Laboratory, 2024.
 [^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
 [^cite-dean1992]: A. J. Dean, R. K. Hanson, *[CH and C-atom time histories in dilute hydrocarbon pyrolysis: Measurements and kinetics calculations](https://doi.org/10.1002/kin.550240602)*, International Journal of Chemical Kinetics, 24, 517-532, 1992.
+[^cite-trainor1973]: D. W. Trainor, D. O. Ham, F. Kaufman, *[Gas phase recombination of hydrogen and deuterium atoms](https://doi.org/10.1063/1.1679024)*, The Journal of Chemical Physics, 58, 4599-4609, 1973. Values at [77 K](https://kinetics.nist.gov/kinetics/Detail?id=1973TRA%2FHAM4599%3A6) and [298 K](https://kinetics.nist.gov/kinetics/Detail?id=1973TRA%2FHAM4599%3A3).
+[^cite-agundez2025]: M. Agúndez, *[The mutual influence of disequilibrium composition and temperature in exoplanet atmospheres](https://doi.org/10.48550/arXiv.2506.11658)*, arXiv:2506.11658, accepted by Astronomy & Astrophysics, 2025. The limit is in Sect. 2.1.1.
 [^cite-dean2000]: A. M. Dean, J. W. Bozzelli, *[Combustion Chemistry of Nitrogen](https://doi.org/10.1007/978-1-4612-1310-9_2)*, in Gas-Phase Combustion Chemistry, W. C. Gardiner (ed.), Springer, 125-341, 2000.
 [^cite-jasper2007]: A. W. Jasper, S. J. Klippenstein, L. B. Harding, B. Ruscic, *[Kinetics of the Reaction of Methyl Radical with Hydroxyl Radical and Methanol Decomposition](https://doi.org/10.1021/jp067585p)*, The Journal of Physical Chemistry A, 111, 3932-3950, 2007. [SciX](https://scixplorer.org/abs/2007JPCA..111.3932J/abstract).
 [^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
