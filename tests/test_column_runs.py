@@ -34,7 +34,7 @@ RUNS = {  # name: column and options of `column_run.py`
     'default_free': ('default',),
     'default_short': ('default', 'dt_max=3e3'),
     'hd189': ('hd189',),
-    'cold_steam': ('cold_steam', 'count_max=12000'),
+    'cold_steam': ('cold_steam', 'count_min=12000', 'count_max=14000'),
 }
 LABELS = {  # of the runs in the plot of the atoms
     'steam_1': '57 % water',
@@ -218,8 +218,10 @@ def test_a_cold_steam_column_has_the_water_of_agni(run, plot_of_run):
 
     Reference: AGNI, commit a0647c83, `tests/validation/data/agni_cold_steam.csv`. There the water
     is at saturation in the cloud and keeps the smallest value of the layers below it above. The
-    run starts with 50 % water in each layer. With the fit of Ackerman & Marley (2001),
-    https://doi.org/10.1086/321540, for liquid water, the lowest cloud layer has 14 % less water.
+    run starts with 50 % water in each layer. It takes 12,000 steps, because a rest of this start
+    still raises the water high above the cloud by 0.5 % where VULCAN calls the column steady.
+    With the fit of Ackerman & Marley (2001), https://doi.org/10.1086/321540, for liquid water,
+    the lowest cloud layer has 14 % less water.
     """
     file = HERE / 'validation/data/agni_cold_steam.csv'
     pressure, temperature, water = np.loadtxt(file, delimiter=',', skiprows=3).T
@@ -231,7 +233,7 @@ def test_a_cold_steam_column_has_the_water_of_agni(run, plot_of_run):
     above = np.flatnonzero(temperature == temperature.min())
     start = col.x_start[:, col.species.index('H2O')]
     np.testing.assert_allclose(start, 0.5, rtol=1e-9)
-    np.testing.assert_allclose(x[above[1:]], x[above[1]], rtol=1e-2)  # no source, no loss
+    np.testing.assert_allclose(x[above[1:]], x[above[1]], rtol=2e-3)  # no source, no loss
 
     def figure():
         import matplotlib.pyplot as plt

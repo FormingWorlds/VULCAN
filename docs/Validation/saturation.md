@@ -74,7 +74,7 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 **Why this check exists.** AGNI and VULCAN both decide how much water a cloud leaves in the gas, but in different ways. AGNI removes all water above saturation at once. VULCAN lets drops grow, fall and evaporate while the gas mixes, step by step. In a PROTEUS run both see the same atmosphere, so they must agree.
 
-**What it tests.** A column starts at 200 bar and 600 K with 50 % steam in H$_2$. Its temperature is a power law of the pressure: it falls upwards to 200 K and stays there up to 0.1 bar. A cloud forms from 133 bar up to 0.8 bar. We run VULCAN until the column is steady. The drops relax to saturation (`use_relax`) and fall. The water must be equal to that of AGNI within 5 % in each of the 38 layers. The run starts with 50 % steam in each layer, so it has to find the values, also above the cloud.
+**What it tests.** A column starts at 200 bar and 600 K with 50 % steam in H$_2$. Its temperature is a power law of the pressure: it falls upwards to 200 K and stays there up to 0.1 bar. A cloud forms from 133 bar up to 0.8 bar. We run VULCAN for 12,000 steps. The column counts as steady after 8,362, but there a rest of the start still raises the water high above the cloud by 0.5 %. The drops relax to saturation (`use_relax`) and fall. The water must be equal to that of AGNI within 5 % in each of the 38 layers. Above the cloud it must be the same in all layers but the lowest to 0.2 %. The run starts with 50 % steam in each layer, so it has to find the values, also above the cloud.
 
 **How we know the right answer.** The reference is the output of AGNI itself, commit `a0647c83`. In the cloud its gas is at saturation. Above the cloud nothing condenses, so the gas keeps the smallest value below it.
 
@@ -83,15 +83,15 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 ![Water in a cold steam column in AGNI and in VULCAN, and the difference in each layer](../assets/validation/cold_steam_water.svg#only-light){ width="80%" }
 ![Water in a cold steam column in AGNI and in VULCAN, and the difference in each layer](../assets/validation/cold_steam_water_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The vertical axis is the pressure in bar, with the bottom of the column at the bottom. The left panel shows the mixing ratio of water: the line is AGNI, the circles are VULCAN, and the dotted line is the start of VULCAN. The right panel shows the difference in percent. A pass means that the line stays between the dashed lines at 5 %. The largest difference, 4.3 %, is just below the cloud of VULCAN: mixing with the drier gas above lowers the water there. Above the cloud VULCAN has 3.5 to 3.9 % more water, because mixing lifts a few drops over the coldest layer, and they evaporate there.
+**How to read the plot.** The vertical axis is the pressure in bar, with the bottom of the column at the bottom. The left panel shows the mixing ratio of water: the line is AGNI, the circles are VULCAN, and the dotted line is the start of VULCAN. The right panel shows the difference in percent. A pass means that the line stays between the dashed lines at 5 %. The largest difference, 4.3 %, is just below the cloud of VULCAN: mixing with the drier gas above lowers the water there. Above the cloud VULCAN has 3.4 % more water, because mixing lifts a few drops over the coldest layer, and they evaporate there.
 
 **Known limit.** The 2 codes agree only when the drops take up the vapour faster than the mixing brings it. The test therefore uses slow mixing (an eddy diffusion coefficient $K_{zz}$ of 10$^5$ cm$^2$ s$^{-1}$) and small drops (10 μm). With fast mixing or large drops the gas in VULCAN stays above saturation, which AGNI cannot show. The test also limits the step, see [when to distrust a result](../Explanations/time_steps.md#when-to-distrust-a-result).
 
 ??? info "Test details"
     - Reference: AGNI, commit `a0647c83`, `tests/validation/data/agni_cold_steam.csv`, written by `tools/cold_steam_agni.jl`
-    - Tolerance: `rtol=0.05` in each layer
+    - Tolerance: `rtol=0.05` in each layer; `rtol=2e-3` between the layers above the cloud
     - Test id: `tests/test_column_runs.py::test_a_cold_steam_column_has_the_water_of_agni`
-    - Command: `pytest tests/test_column_runs.py::test_a_cold_steam_column_has_the_water_of_agni` (slow tier, 2 minutes; add `--validation-plots` to write the plot pair)
+    - Command: `pytest tests/test_column_runs.py::test_a_cold_steam_column_has_the_water_of_agni` (slow tier, 3 minutes; add `--validation-plots` to write the plot pair)
 
 [^cite-wagner2002]: W. Wagner, A. Pruß, *[The IAPWS Formulation 1995 for the Thermodynamic Properties of Ordinary Water Substance for General and Scientific Use](https://doi.org/10.1063/1.1461829)*, Journal of Physical and Chemical Reference Data, 31, 387-535, 2002. [SciX](https://scixplorer.org/abs/2002JPCRD..31..387W/abstract).
 [^cite-ackerman2001]: A. S. Ackerman, M. S. Marley, *[Precipitating Condensation Clouds in Substellar Atmospheres](https://doi.org/10.1086/321540)*, The Astrophysical Journal, 556, 872-884, 2001. [SciX](https://scixplorer.org/abs/2001ApJ...556..872A/abstract).
