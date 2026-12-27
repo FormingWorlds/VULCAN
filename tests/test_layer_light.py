@@ -230,7 +230,7 @@ def _scattering(absorbed, scattered, angle, parts=1):
     peak = scattered.max(axis=1)
     y[:, spec_list.index('H2')] = np.repeat(peak, parts)
     y[:, spec_list.index('H2O')] = 1.0
-    share = scattered.max(axis=0) / scattered.max()
+    share = scattered.max(axis=0) / (scattered.max() or 1.0)
     np.testing.assert_allclose(scattered, peak[:, None] * share)
     warm = np.repeat(absorbed, parts, axis=0)
     var = _light(
@@ -316,7 +316,8 @@ def _columns(angle):
     return {
         'both': (10 ** rng.uniform(-4, 0, (40, 1)) * colour, layers * colour[::-1]),
         'equal decay': (fade * layers * ones, (1 - fade) * layers * ones),
-        'hardly any scattering': (layers / 3 * ones, layers * 1e-15 * colour**5),
+        'no scattering': (layers * colour, 0.0 * ones),
+        'hardly any scattering': (layers / 3 * ones, layers * 1e-3 * colour**9),
         'hardly any absorption': (1e-17 * colour**-5 * ones, 0.3 * ones),
         'thin layers': (2e-8 * thin, thin),
         'cloud': (wet * ones, cloud * ones),
@@ -349,7 +350,8 @@ def test_1_call_solves_the_scattered_light_of_the_whole_column(case, g, angle, m
     c = _scattering(absorbed, scattered, angle)
     *edges, flux = _dense(absorbed, scattered, angle, g)
     for light, exact in zip((c.up, c.down, c.beam), edges, strict=True):
-        np.testing.assert_allclose(light, exact, rtol=1e-10, atol=1e-14)
+        brightest = np.maximum(np.abs(exact).max(axis=0), 1e-99)  # in this bin
+        np.testing.assert_allclose(light / brightest, exact / brightest, rtol=1e-10, atol=1e-13)
     np.testing.assert_allclose(c.flux, flux, rtol=1e-10)
     assert g > 0 or min(c.up.min(), c.down.min()) >= 0
     assert case != 'both' or np.any(c.up[-1] > 0.7)  # light changes its direction many times
@@ -361,17 +363,23 @@ def test_1_call_solves_the_scattered_light_of_the_whole_column(case, g, angle, m
 def test_a_thick_cloud_that_absorbs_hardly_any_light(nz):
     """A beam at 60 degrees gives the same light as light that already comes from all sides.
 
-    There mu is equal to the Eddington coefficient. So the light that goes up at the top and all
-    the light that comes down at the bottom follow from the 2-stream equations without a beam. With
-    the absorbed share a of the depth t, x = 2 sqrt(a) t and d = (1 + a) sinh(x) + 2 sqrt(a) cosh(x)
-    these are (1 - a) sinh(x) / d and 2 sqrt(a) / d.
+    There mu is equal to the Eddington coefficient, so the 2-stream equations need no beam. With
+    the absorbed share a, r = sqrt(a), and x = 2 r t for the optical depth t from the bottom, the
+    light up is (1 - a) sinh(x) / d and all light down is ((1 + a) sinh(x) + 2 r cosh(x)) / d. Here
+    d is the value of the last bracket at the top of the cloud.
     """
     depth, share = np.geomspace(1, 1e5, BINS.size), np.geomspace(1e-6, 2e-8, BINS.size)
-    c = _scattering(*(np.tile(x * depth / nz, (nz, 1)) for x in (share, 1 - share)), 60.0)
-    x = 2 * np.sqrt(share) * depth
-    d = (1 + share) * np.sinh(x) + 2 * np.sqrt(share) * np.cosh(x)
-    np.testing.assert_allclose(c.up[-1], (1 - share) * np.sinh(x) / d, rtol=1e-10)
-    np.testing.assert_allclose(c.down[0] + c.beam[0], 2 * np.sqrt(share) / d, rtol=1e-10)
+    ones, r = np.ones((nz, BINS.size)), np.sqrt(share)
+    c = _scattering(share * depth / nz * ones, (1 - share) * depth / nz * ones, 60.0)
+    top = 2 * r * depth
+    d = (1 + share) * np.sinh(top) + 2 * r * np.cosh(top)
+    np.testing.assert_allclose(c.up[-1], (1 - share) * np.sinh(top) / d, rtol=1e-10)
+    np.testing.assert_allclose(c.down[0] + c.beam[0], 2 * r / d, rtol=1e-10)
+    # the mean of sinh(x) and cosh(x) over a layer is the value in its middle times `bend`
+    middle, half = top / nz * (np.arange(nz)[:, None] + 0.5), top / nz / 2
+    bend = np.sinh(half) / half
+    mean = 4 * bend * (np.sinh(middle) + r * np.cosh(middle)) / d
+    np.testing.assert_allclose(c.flux, mean, rtol=1e-10)
 
 
 @pytest.mark.physics_invariant
@@ -482,29 +490,29 @@ def test_the_light_stays_the_same_when_the_gas_does(star):
 
 
 @pytest.mark.physics_invariant
-def test_the_change_of_the_light_is_the_largest_one_of_the_bright_bins():
+@pytest.mark.parametrize('fall, rise, change', [(5.0, 0.5, 4.0), (1.5, 0.1, 0.9)])
+def test_the_change_of_the_light_is_the_largest_one_of_the_bright_bins(fall, rise, change):
     """The last light counts only in the change, and only where there is light above `flux_atol`.
 
-    The column is clear, so each layer gets the light of the star. In 1 layer the light falls from
-    5 to 1 times its new value, in another it grows by a half; a third had 100 times the light in
-    a bin that has exactly `flux_atol` now.
+    The column is clear, so each layer gets the light of the star, which grows from bin to bin.
+    The top layer had `fall` times its new light in the first bin above `flux_atol`, and the lowest
+    layer had `rise` times its new light in another. The 2 bins with less light had 100 times as
+    much.
     """
     cfg = Config()
     cfg.nz, cfg.scat_sp, cfg.T_cross_sp = 3, [], []
     var = _light(cfg, np.ones((3, ni)), np.ones(3))
     light = STAR * BINS / hc  # [photons cm-2 s-1 nm-1]
     np.testing.assert_allclose(var.aflux, np.tile(light, (3, 1)), rtol=1e-12)
-    cfg.flux_atol = var.aflux[0, 0]
+    cfg.flux_atol = var.aflux[0, 1]
     now = var.aflux.copy()
-    var.aflux[1, 7], var.aflux[0, 20], var.aflux[2, 0] = (
-        5 * now[1, 7],
-        now[0, 20] / 2,
-        100 * now[2, 0],
-    )
+    var.aflux[2, 2] *= fall
+    var.aflux[0, 20] *= rise
+    var.aflux[1, :2] *= 100
     var.dflux_u[:] = var.dflux_d[:] = 1.0  # light that an earlier call left
     _shine(cfg, var, STAR)
     np.testing.assert_array_equal(var.aflux, now)
-    assert var.aflux_change == pytest.approx(4.0, rel=1e-12)
+    assert var.aflux_change == pytest.approx(change, rel=1e-12)
 
 
 @pytest.mark.physics_invariant

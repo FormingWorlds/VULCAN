@@ -221,6 +221,7 @@ def test_hd189733b_has_the_published_abundances(run, plot_of_run):
     file = HERE / 'validation/data/hd189_tsai2021.csv'
     table = np.genfromtxt(file, names=True, delimiter=',', skip_header=2)
     (col,) = run('hd189')
+    assert col.steady
     published = table['pressure'] / 1e6  # bar
     difference, gases = {}, table.dtype.names[1:]
     for sp in gases:
@@ -232,7 +233,7 @@ def test_hd189733b_has_the_published_abundances(run, plot_of_run):
     for low, high, limit in bands:
         band = (published >= low) & (published < high)
         largest = {sp: np.abs(dex[band]).max() for sp, dex in difference.items()}
-        assert max(largest.values()) < limit, (low, largest)
+        assert np.max(list(largest.values())) < limit, (low, largest)  # fails with a NaN
         assert sum(np.any(table[sp][band] > 1e-10) for sp in gases) >= 8
 
     def figure():

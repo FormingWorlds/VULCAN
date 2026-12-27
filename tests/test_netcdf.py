@@ -141,6 +141,7 @@ def test_write_netcdf_roundtrip(tmp_path):
     write_netcdf(str(fpath), var, atm, para, cfg, SPECIES, NR, RE_WM_DICT)
 
     with nc.Dataset(fpath) as ds:
+        ds.set_auto_mask(False)  # so a missing value is a number that differs
         assert ds.dimensions['layer'].size == NZ
         assert ds.dimensions['level'].size == NZ + 1
         assert ds.dimensions['reaction'].size == NR
@@ -175,7 +176,6 @@ def test_write_netcdf_roundtrip(tmp_path):
 
         # radiation fields
         np.testing.assert_allclose(ds['wavelength'][:], var.bins)
-        ds.set_auto_mask(False)  # so a missing value is a number that differs
         np.testing.assert_allclose(ds['ba_ACTINIC'][:], var.aflux)
         for name, data in (
             ('ba_D_DIRECT', var.sflux),
