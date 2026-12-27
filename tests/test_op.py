@@ -2351,10 +2351,10 @@ def test_a_layer_of_held_gas_needs_free_gas_to_fill_it(state, monkeypatch, free,
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('held, balanced', [(1.0 + 4e-16, True), (1.5, False)])
+@pytest.mark.parametrize('held, balanced', [(1.0 + 4e-16, True), (1.00001, False)])
 def test_held_gas_that_fills_a_layer_leaves_no_negative_gas(state, monkeypatch, held, balanced):
     """Held water with the density of its layer, up to round-off, leaves no room for other gas;
-    1.5 times this density stops the run."""
+    0.001 % more than this density stops the run."""
     var, atm, integ, (water, ice) = _relaxed_gas(state, monkeypatch, 'H2O')
     integ.cfg.fix_species, para = ['H2O'], store.Parameters(integ.cfg)
     para.fix_species_start = True
