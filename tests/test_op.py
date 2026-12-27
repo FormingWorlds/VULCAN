@@ -1243,6 +1243,7 @@ def test_the_error_of_a_condensing_gas_counts_outside_its_cloud(cloudy, growth):
         _, delta = _step(cloudy, {'H2O': _limits(cloudy, 'H2O', cloud)}, **settings)
         expected = np.delete(water, list(cloud)).max(initial=0.0)
         assert delta == pytest.approx(expected, rel=1e-9), cloud
+    assert delta == 0  # the last cloud fills the column
 
 
 def test_a_layer_without_enough_particles_keeps_its_error(cloudy):
@@ -1281,6 +1282,10 @@ def test_each_gas_has_the_error_of_its_own_cloud(cloudy):
     both = {'condense_sp': ['H2O', 'NH3'], 'use_relax': ['H2O', 'NH3']}
     expected = [np.delete(_errors(cloudy, gas), cloud).max() for gas, cloud in clouds.items()]
     assert _step(cloudy, limits, **both)[1] == pytest.approx(max(expected), rel=1e-9)
+    for n, gas in enumerate(clouds):  # the cloud of the other gas fills the column
+        other = {'H2O': 'NH3', 'NH3': 'H2O'}[gas]
+        delta = _step(cloudy, limits | {other: _limits(cloudy, other, range(NZ))}, **both)[1]
+        assert delta == pytest.approx(expected[n], rel=1e-9)
 
 
 @pytest.mark.parametrize('trap', [0, 4, NZ - 1])
