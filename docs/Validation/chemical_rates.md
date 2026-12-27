@@ -23,7 +23,7 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
 
 **How to read the plot.** Each circle is one reaction with M in `SNCHO_photo_network.txt`, the older of the 2 sulfur networks of PROTEUS, at 2500 K. The horizontal axis is its forward rate and the vertical axis its reverse rate, both in cm$^{-3}$ s$^{-1}$. The size of a rate has no meaning here, because the test chooses the rate coefficients; only the comparison of the 2 directions counts. A pass means that all circles lie on the dashed line of equal rates. The dotted line shows the same reactions with the reverse rate divided by $[M]$, as if M were missing from the products: it lies more than 19 powers of 10 too low. The test also checks 800 K and the reactions without M, which the plot leaves out.
 
-**Known limit.** This case cannot find a wrong forward rate; the next 3 cases do that for 3 reactions. It also cannot find a wrong Gibbs energy, because the densities and the reverse rates use the same Gibbs energies.
+**Known limit.** This case cannot detect an incorrect forward rate. It also cannot detect an incorrect Gibbs energy because the densities and the reverse rates use the same Gibbs energies. The other cases on this page check rate coefficients for individual reactions against independent references.
 
 ??? info "Test details"
     - Reference: detailed balance at the equilibrium composition of the NASA 9-coefficient Gibbs energies
