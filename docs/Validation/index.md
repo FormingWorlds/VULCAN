@@ -38,7 +38,7 @@ pytest -m reference_pinned tests --validation-plots
 pytest tests/test_moldiff_long_runs.py --validation-plots
 ```
 
-Without `--validation-plots` the tests write nothing. They then also compare a summary of the plotted numbers with the one stored in the committed plots, and a difference fails the test. With the option this comparison does not run. Commit only the pair of the case you changed, because the bytes match only for the same matplotlib and Pillow versions. The smoke and integration cases need the FastChem executable (`make` in `fastchem_vulcan/`).
+Without `--validation-plots` the tests assert and write nothing. Commit only the pair of the case you changed, because the bytes match only for the same matplotlib and Pillow versions. The smoke and integration cases need the FastChem executable (`make` in `fastchem_vulcan/`).
 
 [^cite-iapws2008]: International Association for the Properties of Water and Steam, *[Release on the IAPWS Formulation 2008 for the Viscosity of Ordinary Water Substance](https://iapws.org/relguide/viscosity.html)*, IAPWS R12-08, 2008.
 [^cite-goodwin1983]: R. D. Goodwin, *Hydrogen sulfide provisional thermophysical properties from 188 to 700 K at pressures to 75 MPa*, National Bureau of Standards report NBSIR 83-1694, 1983. Values as listed in the NIST Chemistry WebBook, <https://webbook.nist.gov/cgi/cbook.cgi?ID=C7783064&Mask=4>.
