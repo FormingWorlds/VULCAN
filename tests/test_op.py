@@ -2066,7 +2066,8 @@ def _held_after_one_step(mixed_state, sat_mix=None, **settings):
         cfg.non_gas_sp = ['H2O']
         atm.gas_indx.remove(water)
     else:
-        cfg.condense_sp, atm.sat_mix['H2O'] = ['H2O'], sat_mix
+        cfg.condense_sp = ['H2O']
+        atm.sat_mix['H2O'], atm.sat_p['H2O'] = sat_mix, sat_mix * atm.pco
     cfg.use_condense, cfg.fix_species = True, ['H2O']
     cfg.fix_species_from_coldtrap_lev = True
     cfg.stop_conden_time, cfg.count_max = -1.0, 1

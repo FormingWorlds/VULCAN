@@ -139,7 +139,7 @@ When the eddies hold the drops up, short steps do not help. With 100 times more 
 What to set:
 
 - **Relaxation** (H$_2$O and NH$_3$): `dt_max` can keep its default. In the table the water stays within 35 % of the limit.
-- **Growth rates** (all gases, and the only way for H$_2$SO$_4$, S$_2$, S$_4$, S$_8$ and C): set `dt_max` to at most $t_\text{fall}$ of the gas with the shortest time, and check that $t_\text{mix}$ is at least 3 times as long. In the test columns the water above the cloud is then within 30 % of the right value. If no step is known to be good, use relaxation for H$_2$O and NH$_3$, and do not trust the amount of another gas above its cloud.
+- **Growth rates** (H$_2$O, H$_2$SO$_4$, S$_2$, S$_8$ and C; the last 4 have no relaxation): set `dt_max` to at most $t_\text{fall}$ of the gas with the shortest time, and check that $t_\text{mix}$ is at least 3 times as long. In the test columns the water above the cloud is then within 30 % of the right value. If no step is known to be good, use relaxation for H$_2$O and NH$_3$, and do not trust the amount of another gas above its cloud.
 - **Read the log.** With growth rates, VULCAN writes 1 warning at the start of a run if `dt_max` is too long or no step is known to be good. It takes the layers and gases of the start and does not change `dt_max`.
 - **Test the result:** repeat the run with a `dt_max` 3 times smaller, and compare the gas above the cloud.
 
