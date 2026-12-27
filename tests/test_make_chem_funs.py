@@ -274,7 +274,8 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
 def test_networks_keep_the_compared_reactions():
     """The number of network files that list each reaction compared below."""
     assert len(_networks_with(HNCO_LOSS)) == 13
-    assert len(CH_NETWORKS) == 15
+    assert len(_networks_with(CH_FORMATION)) == 15
+    assert _networks_with(CH_LOSS) == []
     assert len(_networks_with(CH2CN_ADDITION)) == 11
 
 
@@ -548,10 +549,11 @@ def test_fastchem_has_the_heat_data_of_excited_nitrogen(table):
     np.testing.assert_allclose(values[2], 5 / 2, rtol=1e-12)  # cp / R of an atom
 
 
-# measured second-order rate A exp(-E / T) of a break-up: A [cm3 mol-1 s-1], E [K], range [K]
+# measured second-order rate A exp(-E / T) of a break-up: A [cm3 mol-1 s-1], E [K], range [K],
+# largest relative difference of the network
 SHOCK_TUBE = {
-    HNCO_LOSS: (1e17, 56400.0, (2120.0, 2570.0), 'Wu et al. (1990)', 'hnco'),
-    CH_LOSS: (1.9e14, 33700.0, (2500.0, 3800.0), 'Dean & Hanson (1992)', 'ch'),
+    HNCO_LOSS: (1e17, 56400.0, (2120.0, 2570.0), 5e-3, 'Wu et al. (1990)', 'hnco'),
+    CH_LOSS: (1.9e14, 33700.0, (2500.0, 3800.0), 0.25, 'Dean & Hanson (1992)', 'ch'),
 }
 
 
@@ -559,35 +561,44 @@ SHOCK_TUBE = {
 @pytest.mark.reference_pinned
 @pytest.mark.parametrize(
     ('reaction', 'network'),
-    [(reaction, name) for reaction in SHOCK_TUBE for name in _networks_with(reaction)],
+    [(HNCO_LOSS, name) for name in _networks_with(HNCO_LOSS)]
+    + [(CH_LOSS, name) for name in _networks_with(CH_FORMATION)],
 )
-def test_a_break_up_follows_the_shock_tube_rate(reaction, network, tmp_path, request):
-    """The break-ups of HNCO and CH have the fits of `SHOCK_TUBE`, with the same rate at 3 densities.
+def test_a_break_up_follows_the_shock_tube_rate(
+    reaction, network, tmp_path, request, monkeypatch
+):
+    """The break-ups of HNCO and CH follow the fits of `SHOCK_TUBE`, with 1 rate at 3 densities.
 
     References: Wu et al. (1990), J. Phys. Chem. 94, 3344, https://doi.org/10.1021/j100371a028,
     reaction 2 in argon; Dean and Hanson (1992), Int. J. Chem. Kinet. 24, 517,
     https://doi.org/10.1002/kin.550240602, abstract and Table I, reaction 7, in argon at 0.5 to
-    1.3 atm. The file extends both fits to 500 K, and no limit at high density stops them.
+    1.3 atm. The files list the fit of HNCO and extend it to 500 K. They list the opposite
+    reaction of CH, whose rate was chosen to give the fit at 3150 K, the 4th temperature here.
     """
-    prefactor, barrier, (coldest, hottest), source, short = SHOCK_TUBE[reaction]
-    tco = np.r_[500.0, 1000.0, np.linspace(coldest, hottest, 7)]
+    prefactor, barrier, (coldest, hottest), tolerance, source, short = SHOCK_TUBE[reaction]
+    tco = np.linspace(coldest, hottest, 7)
+    if reaction == HNCO_LOSS:
+        tco = np.r_[tco, 500.0, 1000.0]
     fit = prefactor / N_A * np.exp(-barrier / tco)
-    rates = []
-    for density in (1e12, 1e18, 1e22):  # [M] in cm-3
-        _, var, _ = _read_rates(network, tco, np.full_like(tco, density), tmp_path)
-        rates.append(_forward_rate(reaction, var))
-    rate = rates[-1]
-    np.testing.assert_allclose(rate, fit, rtol=5e-3)
-    np.testing.assert_allclose(rates[:-1], [rate, rate], rtol=1e-12)
-    limited = rate[2:] / (1 + rate[2:] * 1e22 / 1e-12)  # with a limit of 1e-12 s-1
-    assert np.all(limited < 1e-3 * fit[2:])
+    density, grid = np.meshgrid([1e12, 1e18, 1e22], tco, indexing='ij')  # [M] in cm-3
+    rates = _rate(reaction, network, grid.ravel(), density.ravel(), tmp_path, monkeypatch)
+    *thinner, rate = rates.reshape(grid.shape)
+    np.testing.assert_allclose(rate, fit, rtol=tolerance)
+    np.testing.assert_allclose(rate[3], fit[3], rtol=5e-3)
+    np.testing.assert_allclose(thinner, [rate, rate], rtol=1e-12)
+    limited = rate[:7] / (1 + rate[:7] * 1e22 / 1e-12)  # with a limit of 1e-12 s-1
+    assert np.all(limited < 1e-3 * fit[:7])
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6.4, 4.2))
-        ax.semilogy(tco[2:], rate[2:], '-', label='VULCAN network file')
-        ax.semilogy(tco[2:], fit[2:], 'o', mfc='none', label=f'{source}, fit')
+        ax.semilogy(tco[:7], rate[:7], '-', label='VULCAN network file')
+        ax.semilogy(tco[:7], fit[:7], 'o', mfc='none', label=f'{source}, fit')
+        if tolerance > 0.01:
+            low, high = (1 - tolerance) * fit[:7], (1 + tolerance) * fit[:7]
+            band = f'{100 * tolerance:.0f} % around the fit'
+            ax.fill_between(tco[:7], low, high, alpha=0.2, color='C1', label=band)
         ax.set_xlabel('Temperature [K]')
         ax.set_ylabel(r'Rate coefficient [cm$^3$ s$^{-1}$]')
         ax.legend(loc='upper left')
@@ -599,24 +610,52 @@ def test_a_break_up_follows_the_shock_tube_rate(reaction, network, tmp_path, req
         )
 
 
-# the network files with the break-up of CH or its reverse
-CH_NETWORKS = sorted(_networks_with(CH_LOSS) + _networks_with(CH_FORMATION))
-
-
 @pytest.mark.physics_invariant
-@pytest.mark.filterwarnings('ignore:overflow encountered in exp')  # K of other bonds, 100 K
-@pytest.mark.parametrize('network', CH_NETWORKS)
-def test_c_and_h_join_more_slowly_than_they_collide(network, tmp_path, monkeypatch):
+@pytest.mark.reference_pinned
+@pytest.mark.filterwarnings('ignore::RuntimeWarning')  # K of other bonds at 100 K
+@pytest.mark.parametrize('network', _networks_with(CH_FORMATION))
+def test_c_and_h_join_more_slowly_than_they_collide(network, tmp_path, request, monkeypatch):
     """C + H + M -> CH + M stays below the rate of collisions from 100 to 4000 K.
 
     The rate coefficient times [M] is the one of C + H as 2 bodies. It must stay below
     2e-9 cm3 s-1, the largest rate coefficient that Agundez (2025), Sect. 2.1.1,
     https://doi.org/10.48550/arXiv.2506.11658, allows for 2 neutral gases.
     """
-    pressure, tco = np.meshgrid([1e6, 1e3, 1e-1], np.geomspace(100.0, 4000.0, 25))  # [dyn cm-2]
-    tco, density = tco.ravel(), (pressure / kb / tco).ravel()
-    joined = _rate(CH_FORMATION, network, tco, density, tmp_path, monkeypatch) * density
-    assert np.all((joined > 0) & (joined < 2e-9))
+    limit = 2e-9  # [cm3 s-1]
+    pressure = np.array([[1e6], [1e3], [1e-1]])  # [dyn cm-2]
+    tco = np.geomspace(100.0, 4000.0, 25)
+    density = pressure / kb / tco
+    grid = np.broadcast_to(tco, density.shape).ravel()
+    rate = _rate(CH_FORMATION, network, grid, density.ravel(), tmp_path, monkeypatch)
+    joined = rate.reshape(density.shape) * density
+    assert np.all((joined > 0) & (joined < limit))
+    # the reverse of the measured break-up exceeds the limit in cold gas, even at 1e-7 bar
+    log_k = [sum(_gibbs_over_rt(sp, t) for sp in 'CH') - _gibbs_over_rt('CH', t) for t in tco]
+    prefactor, barrier = SHOCK_TUBE[CH_LOSS][:2]
+    with np.errstate(over='ignore'):
+        fit = prefactor / N_A * np.exp(np.array(log_k) - barrier / tco) * kb * tco / P_STANDARD
+    assert np.all(fit[tco < 150] * density[:, tco < 150] > limit)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        ax.loglog(tco, joined[0], '-', color='C0', label='VULCAN network file')
+        ax.loglog(tco, fit * density[0], '--', color='C1', label='reverse of the fit')
+        ax.axhline(limit, ls=':', color='C3', label='limit of collisions')
+        ax.set_ylim(1e-15, 1e-3)
+        ax.set_xticks([100, 300, 1000, 3000], ['100', '300', '1000', '3000'])
+        ax.set_xlabel('Temperature [K]')
+        ax.set_ylabel(r'$k\,[M]$ at 1 bar [cm$^3$ s$^{-1}$]')
+        legend = ax.legend(loc='upper right')
+        fig.canvas.draw()
+        for line in ax.get_lines():
+            path = line.get_transform().transform_path(line.get_path())
+            assert not path.intersects_bbox(legend.get_window_extent(), filled=False)
+        return fig
+
+    if network == 'SNCHO_photo_network.txt':
+        request.getfixturevalue('validation_plot')(figure, 'chemical_rates_ch_formation')
 
 
 @pytest.mark.physics_invariant
