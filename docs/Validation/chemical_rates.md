@@ -32,7 +32,6 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
     - Command: `pytest tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium` (add `--validation-plots` to write the plot pair)
     - Related test in the same file: `test_third_body_is_a_reactant_and_a_product` checks that each three-body reaction has one M on each side and a reverse rate, in each of the 20 network files in `thermo/`
     - Related test in the same file: `test_each_reaction_keeps_its_atoms` counts the atoms on both sides of each reaction from the names of the species, in all 21 network files: the 20 in `thermo/` and the Venus network in `thermo/Test_networks/`
-    - Related test in the same file: `test_every_network_lists_the_published_rate` compares 6 rates in every network file with their published formulas, within 1 %: CN + CO$_2$, S + O$_2$, the channels of HCN + O to NCO + H and CO + NH, and the channels of C + C$_2$H$_2$ to C$_3$H + H and C$_3$ + H$_2$ (Hickson et al. (2016)[^cite-hickson2016]). The 2 `CRAHCNO` files have their own rates and are left out.
     - Related test in the same file: `test_each_reaction_changes_its_own_species` checks, one reaction at a time, which species the solver changes and by how much, for the same 6 networks
     - Related test in the same file: `test_forward_rate_reaches_both_density_limits` checks the temperature and density dependence of CH3 + CH3 + M → C2H6 + M against the 6 coefficients of its line
 
@@ -84,18 +83,18 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
 
 ## CN and CO2 react as slowly as measured
 
-**Why this check exists.** Reactions with an energy barrier are slow in cold gas and fast in hot gas. A single number, measured in a flame, hides the barrier. For the reaction below, the flame value is 65 times the rate in the file at 2000 K.
+**Why this check exists.** Reactions with an energy barrier are slow in cold gas and fast in hot gas. A single number, measured in a flame, hides the barrier. For CN + CO$_2$, the flame value is 65 times the rate in the network file at 2000 K.
 
 **What it tests.** The test reads the rate coefficient of CN + CO$_2$ → CO + NCO from `SNCHO_photo_network_2025.txt`. The file holds the rate that Wang et al. (1991)[^cite-wang1991] calculate from the energy barrier of the reaction. In hot gas, from 2517 to 3509 K, it must lie within a factor of 2 of a shock tube measurement. In colder gas it must lie below 2 upper limits, at 743 and 1000 K, from experiments that saw no reaction.
 
-**How we know the right answer.** Wang et al. (1991)[^cite-wang1991] collect the measurements in their Table IV. The shock tube experiment, by Lindackers et al. (1990)[^cite-lindackers1990], gives $4.98 \times 10^{-10} \exp(-18000\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$. The upper limits are $5.0 \times 10^{-16}$ cm$^3$ s$^{-1}$ at 743 K and $4.15 \times 10^{-15}$ cm$^3$ s$^{-1}$ at 1000 K. The limit at 743 K is from an experiment of Wang et al. themselves.
+**How we know the right answer.** Wang et al. (1991)[^cite-wang1991] collect the measurements in their Table IV. The shock tube experiment, by Lindackers et al. (1990)[^cite-lindackers1990], gives $4.98 \times 10^{-10} \exp(-18000\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$. The upper limits are $5.0 \times 10^{-16}$ cm$^3$ s$^{-1}$ at 743 K and $4.15 \times 10^{-15}$ cm$^3$ s$^{-1}$ at 1000 K. The limit at 743 K is from an experiment of Wang et al. themselves. The limit at 1000 K, the flame value and a measurement at 300 K are from other experiments in the same table.
 
 **Why it matters.** CN also reacts to form HCN. A CN + CO$_2$ rate that is too fast takes CN away, which lowers HCN and raises NH$_3$. The [explanation of these rates](../Explanations/chemical_networks.md#three-rates-that-need-care) gives the size of the effect.
 
 ![Rate coefficient of CN + CO2 against temperature: network file, shock tube fit, upper limits and flame value](../assets/validation/chemical_rates_cn_co2.svg#only-light){ width="80%" }
 ![Rate coefficient of CN + CO2 against temperature: network file, shock tube fit, upper limits and flame value](../assets/validation/chemical_rates_cn_co2_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The axes are the temperature in K and the rate coefficient in cm$^3$ s$^{-1}$ (logarithmic). The solid line is the network file. Circles sample the shock tube fit, and triangles are the upper limits. A pass means that the line is within a factor of 2 of the circles and below the triangles; it is 1.6 to 2.0 times the fit. The dashed line is a flame value from 1830 to 2400 K, which the test does not use. It is 14 to 148 times the rate in the network file.
+**How to read the plot.** The axes are the temperature in K and the rate coefficient in cm$^3$ s$^{-1}$ (logarithmic). The solid line is the network file. Circles sample the shock tube fit, and triangles are the upper limits. A pass means that the line is within a factor of 2 of the circles and below the triangles. The line is 1.6 to 2.0 times the fit. The dashed line is a flame value from 1830 to 2400 K, which the test does not use. It is 14 to 148 times the rate in the network file.
 
 **Known limit.** The upper limits only exclude a much faster reaction. They are 4200 times (743 K) and 170 times (1000 K) the rate in the file. Between 1000 and 2517 K the only measurement is the flame value, which disagrees with the calculation. One experiment did report a reaction at 300 K, with $2.3 \times 10^{-14}$ cm$^3$ s$^{-1}$. Wang et al. suggest that impurities such as O$_2$ caused it.
 
@@ -104,6 +103,7 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
     - Tolerance: ratio to the shock tube fit strictly between 0.5 and 2 at 7 temperatures; below the upper limit at 743 and 1000 K
     - Test id: `tests/test_make_chem_funs.py::test_cn_and_co2_react_at_the_measured_rate`
     - Command: `pytest tests/test_make_chem_funs.py::test_cn_and_co2_react_at_the_measured_rate` (add `--validation-plots` to write the plot pair)
+    - Related test in the same file: `test_every_network_lists_the_published_rate` compares 6 rates in every network file with their published formulas, within 2 %: CN + CO$_2$, S + O$_2$, the channels of HCN + O to NCO + H and CO + NH, and the channels of C + C$_2$H$_2$ to C$_3$H + H and C$_3$ + H$_2$ (Hickson et al. (2016)[^cite-hickson2016]). The 2 `CRAHCNO` files have their own rates and are left out.
 
 ## Sulfur atoms burn in O2 at the measured rate
 
@@ -120,13 +120,14 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
 
 **How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is the rate coefficient in cm$^3$ s$^{-1}$ on a logarithmic scale. The line is the network file. The circles are the JPL recommendation and the squares the fit for hot gas. A pass means that the line stays within 5 % of the squares and within a factor of 1.44 of the circles.
 
-**Known limit.** At 298 K the line is 22 % below the JPL recommendation. This is slightly more than the uncertainty of JPL, a factor of 1.2, and within twice this uncertainty. The JPL average includes the data of Lu et al. at room temperature, so the 2 are not fully independent. Below 298 K the fit is extrapolated.
+**Known limit.** At 298 K the line is 22 % below the JPL recommendation. This is slightly more than the uncertainty of JPL, a factor of 1.2, and less than that factor applied twice (1.44). The JPL average includes the data of Lu et al. at room temperature, so the 2 are not fully independent. We do not know which hot experiments went into the fit in the file. If the data of Tsuchiya et al. did, the check in hot gas is not independent either. Below 298 K the fit is extrapolated.
 
 ??? info "Test details"
     - Reference: Burkholder et al. (2019)[^cite-burkholder2019], Table 1 and note I73; Tsuchiya et al. (1997)[^cite-tsuchiya1997], record 1997TSU/KAM57-66 of the NIST database
-    - Tolerance: a factor of 1.2$^2$ = 1.44, twice the uncertainty of JPL at 298 K, for 7 temperatures from 252 to 505 K; `rtol=0.05` for 7 temperatures from 980 to 1610 K
+    - Tolerance: a factor of 1.44 (the JPL uncertainty of 1.2 at 298 K, applied twice) for 7 temperatures from 252 to 505 K; `rtol=0.05` for 7 temperatures from 980 to 1610 K
     - Test id: `tests/test_make_chem_funs.py::test_s_and_o2_react_at_the_measured_rate`
     - Command: `pytest tests/test_make_chem_funs.py::test_s_and_o2_react_at_the_measured_rate` (add `--validation-plots` to write the plot pair)
+    - Related test in the same file: `test_every_network_lists_the_published_rate` checks this rate in every network file that lists it, within 2 %. The 2 `CRAHCNO` files have their own rates and are left out.
 
 ## The channels of HCN + O add up to the known total
 
@@ -136,20 +137,21 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
 
 **How we know the right answer.** Baulch et al. (2005)[^cite-baulch2005] review 5 experiments and recommend a total rate coefficient of $2.3 \times 10^{-18}\,T^{2.1} \exp(-3075\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$. They give its reliability as 0.2 in $\log_{10} k$ at 450 K, rising to 0.3 at 2500 K. This is a factor of 1.6 to 2.0. They also state that NCO + H is the main channel at all temperatures.
 
-**Why it matters.** This reaction destroys HCN where oxygen atoms are present. The channels lead to different molecules, NCO or NH.
+**Why it matters.** This reaction destroys HCN where oxygen atoms are present. The 2 main channels make different molecules, NCO or NH.
 
 ![Rate coefficients of 3 channels of HCN + O and the sum of all channels, divided by the evaluated total rate, against temperature](../assets/validation/chemical_rates_hcn_o.svg#only-light){ width="80%" }
 ![Rate coefficients of 3 channels of HCN + O and the sum of all channels, divided by the evaluated total rate, against temperature](../assets/validation/chemical_rates_hcn_o_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The axes are the temperature in K and a rate coefficient divided by the evaluated total. The solid line is the sum of the 4 channels; H + NCO is dashed, CO + NH dotted and CN + OH dash-dotted. NO + CH is below 0.02 % of the sum and is not drawn. The shaded band is the reliability that Baulch et al. give. A pass means that the solid line stays inside the band and that H + NCO lies above the other channels. The sum is 0.98 to 1.32 times the evaluated total.
+**How to read the plot.** The axes are the temperature in K and a rate coefficient divided by the evaluated total. The solid line is the sum of the 4 channels; NCO + H is dashed, CO + NH dotted and OH + CN dash-dotted. NO + CH is below 0.02 % of the sum and is not drawn. The shaded band is the reliability that Baulch et al. give. A pass means that the solid line stays inside the band and that NCO + H lies above the other channels. The sum is 0.98 to 1.32 times the evaluated total.
 
-**Known limit.** No experiment measures the share of each channel well. The rates of NCO + H and CO + NH are calculations of Perry & Melius (1985)[^cite-perry1985], and Baulch et al. use the measurements of the same paper. OH + CN is at most 6.2 % of the sum, so the check does not constrain it.
+**Known limit.** No experiment measures the share of each channel well. The rates of NCO + H and CO + NH are calculations of Perry & Melius (1985)[^cite-perry1985], and Baulch et al. use the measurements of the same paper. The calculation covers 300 to 2400 K, so the test extrapolates it above 2400 K. OH + CN is at most 6.2 % of the sum, so the check does not constrain it.
 
 ??? info "Test details"
     - Reference: Baulch et al. (2005)[^cite-baulch2005], p. 833
-    - Tolerance: difference in $\log_{10} k$ below 0.2 at 450 K, rising linearly with temperature to 0.3 at 2500 K
+    - Tolerance: difference in $\log_{10} k$ below 0.2 at 450 K, rising linearly with temperature to 0.3 at 2500 K; every channel above 0 and NCO + H the fastest at each temperature
     - Test id: `tests/test_make_chem_funs.py::test_hcn_and_o_react_at_the_evaluated_total_rate`
     - Command: `pytest tests/test_make_chem_funs.py::test_hcn_and_o_react_at_the_evaluated_total_rate` (add `--validation-plots` to write the plot pair)
+    - Related test in the same file: `test_every_network_lists_the_published_rate` checks the channels to NCO + H and CO + NH in every network file that lists them, within 2 %. The 2 `CRAHCNO` files have their own rates and are left out.
 
 ## CH2CN and hydrogen form CH3CN at the rate of a second code
 

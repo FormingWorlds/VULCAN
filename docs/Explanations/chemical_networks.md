@@ -22,7 +22,7 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 
 Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the default of PROTEUS. `SNCHO_photo_network.txt` is the older file, for repeats of earlier runs.
 
-The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. This repository uses a modified copy. It differs in 4 reactions: [N + CS](#the-rate-of-n-cs-is-an-estimate), and CN + CO$_2$, S + O$_2$ and HCN + O → NCO + H, whose [rates](#three-rates-that-need-care) this repository corrects. The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
+The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. This repository uses a modified copy. It differs in 4 reactions. One is [N + CS](#the-rate-of-n-cs-is-an-estimate). The other 3 are CN + CO$_2$, S + O$_2$ and HCN + O → NCO + H, see [Three rates that need care](#three-rates-that-need-care). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
 
 Counting reactions in the direction listed, 27 occur only in the modified 2025 file. These include the reactions of thioformaldehyde (H$_2$CS). It treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). The 7 reactions below occur only in the older file in the direction shown. M is a collision partner, any other molecule of the gas.
 
@@ -117,6 +117,15 @@ The oscillations disappeared when we used both pressure limits of Zahnle et al. 
 2. Set `save_evolution = True` and `save_evo_frq = 1`. The pickle output stores the times `t_time` and number densities `y_time`.
 3. Take at least 3 complete cycles after the initial transient. For each interval, multiply the mean of the 2 endpoint mixing ratios by the time interval. Sum these products and divide by the total time of the cycles.
 
+## Limits of the C3 network
+
+Can a run use C$_3$ and C$_3$H from `SNCHO_photo_network_C3.txt`, the only network file with these species? Not yet: 2 of its lines conflict with Hickson et al. (2016)[^cite-hickson2016].
+
+- **C$_3$ + H$_2$ → C$_3$H + H** has a barrier of 1420 K in the file. The reaction energies of Hickson et al. show that the reaction takes up about 92 kJ mol$^{-1}$, equal to 11 000 K, when it makes cyclic C$_3$H. VULCAN then computes about $10^{4}$ cm$^3$ s$^{-1}$ for the reverse reaction at 300 K, where collisions allow about $10^{-10}$.
+- **C + C$_2$H$_2$** has 3 channels in the paper, at low temperature and pressure: cyclic C$_3$H + H, linear C$_3$H + H, and C$_3$ + H$_2$. The file has these 3 and also C + C$_2$H$_2$ → C$_3$H$_2$. The total is therefore too high, by a factor of 1.55 at 52 K and 1.85 at 296 K.
+
+The paper gives its rates for 52 to 296 K. In hotter gas they are extrapolated. The file has 1 species C$_3$H, so 2 lines have the same reaction, C + C$_2$H$_2$ → C$_3$H + H, and VULCAN warns of a duplicate at the start.
+
 ## Rate coefficients
 
 Forward rate coefficients follow the generalised Arrhenius equation:
@@ -145,13 +154,13 @@ A few reactions use **hard-coded special forms**: the methanol-forming reaction
 
 ### Three rates that need care
 
-Where do the rates of CN + CO$_2$, S + O$_2$ and HCN + O come from, and which gases depend on them? In 2 PROTEUS atmospheres only the first rate changes a main gas: it gives more HCN and less NH$_3$.
+Where do the rates of CN + CO$_2$, S + O$_2$ and HCN + O come from, and which gases depend on them? In 2 PROTEUS atmospheres the first rate gives more HCN and less NH$_3$. The other 2 change no main gas by more than 0.02 %.
 
 Each rate is easy to get wrong:
 
 - **CN + CO$_2$.** A value measured in a flame hides the energy barrier.
-- **S + O$_2$.** Tables list it next to a different reaction, O + S$_2$.
-- **HCN + O.** The same 2 molecules react in several ways, called channels. The table gives the channel to NCO + H.
+- **S + O$_2$.** Tables list it next to O + S$_2$, a different reaction that is easy to take for it.
+- **HCN + O.** HCN and O react in several ways, called channels, so a line can take the rate of another channel. The table gives the channel to NCO + H.
 
 All files in `thermo/` that list these reactions use the rates below, except the 2 `CRAHCNO` files, which have their own. $T$ is the temperature in K.
 
@@ -161,25 +170,18 @@ All files in `thermo/` that list these reactions use the rates below, except the
 | S + O$_2$ → SO + O | $9.02\times10^{-19}\,T^{2.11}\exp(730/T)$ | 298 to 3460 | fit listed under Lu et al. (2004)[^cite-lu2004] in the NIST Chemical Kinetics Database (Allison (2008)[^cite-allison2008]) |
 | HCN + O → NCO + H | $3.30\times10^{-16}\,T^{1.47}\exp(-3770/T)$ | 300 to 2400 | calculation of Perry & Melius (1985)[^cite-perry1985] |
 
-**Effect of the CN + CO$_2$ rate.** A flame experiment gave a constant $6.14\times10^{-12}$ cm$^3$ s$^{-1}$, 65 times the rate above at 2000 K. We replaced it by the rate above in 2 PROTEUS atmospheres. The table gives the largest change of the mixing ratio in any layer where the gas exceeds 1 ppm.
+Outside its range VULCAN uses the same formula, without a limit.
+
+**Effect of the CN + CO$_2$ rate.** A flame experiment, listed by Wang et al. (1991)[^cite-wang1991], gave a constant $6.14\times10^{-12}$ cm$^3$ s$^{-1}$, 65 times the rate above at 2000 K. We compared runs with this constant and with the rate above in 2 PROTEUS atmospheres, with the 2025 network. The table gives the largest relative change of the mixing ratio, from the constant to the rate above, in any layer where the gas exceeds 1 ppm in either run.
 
 | Surface of the atmosphere | HCN rises by | NH$_3$ falls by |
 |---|---|---|
 | 1987 K, 105 bar | 31 % | 12 % |
 | 1424 K, 281 bar | 25 % | 11 % |
 
-The change starts between 980 and 1450 K, and mixing carries it up. In the same 2 atmospheres, the rate of S + O$_2$ or of HCN + O changes no main gas above 1 ppm by more than 0.02 %. We did not test an atmosphere rich in oxygen atoms or sulfur atoms.
+The change starts between 980 and 1450 K, and mixing carries it up. In the same 2 atmospheres, the rate of S + O$_2$ or of HCN + O changes no main gas above 1 ppm by more than 0.02 %. The main gases here are H$_2$, H$_2$O, CO, CO$_2$, CH$_4$, N$_2$, NH$_3$, HCN, H$_2$S, SO$_2$ and COS. We did not test an atmosphere rich in oxygen atoms or sulfur atoms.
 
 **Where this is checked.** [CN + CO$_2$](../Validation/chemical_rates.md#cn-and-co2-react-as-slowly-as-measured), [S + O$_2$](../Validation/chemical_rates.md#sulfur-atoms-burn-in-o2-at-the-measured-rate) and [HCN + O](../Validation/chemical_rates.md#the-channels-of-hcn-o-add-up-to-the-known-total).
-
-### Limits of the C3 network
-
-Can a run use C$_3$ and C$_3$H from `SNCHO_photo_network_C3.txt`? Not yet: 2 of its lines conflict with Hickson et al. (2016)[^cite-hickson2016].
-
-- **C$_3$ + H$_2$ → C$_3$H + H** has a barrier of 1420 K in the file. Their reaction energies show that it takes up about 92 kJ mol$^{-1}$, equal to 11 000 K. VULCAN then computes about $10^{4}$ cm$^3$ s$^{-1}$ for the reverse reaction at 300 K, where collisions allow about $10^{-10}$.
-- **C + C$_2$H$_2$** has 3 channels in the paper: cyclic C$_3$H + H, linear C$_3$H + H, and C$_3$ + H$_2$. The file has these 3 and also C + C$_2$H$_2$ → C$_3$H$_2$, so the total is 1.6 to 1.9 times too high.
-
-The paper gives its rates for 52 to 296 K. In hotter gas they are extrapolated. The file has 1 species C$_3$H, so 2 lines have the same reaction, and VULCAN warns of a duplicate at the start.
 
 ## Reversing reactions
 

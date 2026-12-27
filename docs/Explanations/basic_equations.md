@@ -69,7 +69,7 @@ Appendix A of Tsai et al. (2021)[^cite-tsai2021] takes this reference from Marre
 for H$_2$ and from Banks & Kockarts (1973)[^cite-banks1973] for N$_2$ and CO$_2$. The code differs in 2 places: an O$_2$ background takes
 the coefficient of the CO$_2$ case of the paper, $7.51\times10^{16}\,T^{0.759}$, and a CO$_2$ background takes $2.15\times10^{17}\,T^{0.750}$.
 
-The code also sets the thermal diffusion factor $\alpha_T$ of each species. In an H$_2$ background it is $-0.1$ for H, 0 for H$_2$ itself, 0.145 for He and 0.25 for every gas heavier than He. Appendix A of Tsai et al. (2021)[^cite-tsai2021] gives the value for He. With the sign used in the code, a gas with a positive factor moves towards the colder side.
+In an H$_2$ background, the thermal diffusion factor $\alpha_T$ is $-0.1$ for H, 0 for H$_2$ itself, 0.145 for He and 0.25 for every gas heavier than He. Appendix A of Tsai et al. (2021)[^cite-tsai2021] gives the value for He. In an N$_2$, O$_2$ or CO$_2$ background it is $-0.25$ for H, H$_2$ and He, 0.17 for Ar and 0 for every other gas. With the sign used in the code, a gas with a positive factor moves towards the colder side.
 
 ### The molecular flux at an interface
 
