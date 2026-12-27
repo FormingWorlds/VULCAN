@@ -2165,37 +2165,70 @@ def held_clouds(cfg, var, atm):
     return cloud_layers(cfg.hold_water_clouds, atm.pco, x)
 
 
-# Share of the saturation density from which a layer belongs to the cloud of a gas
+# Share of the saturation density that a gas and its particles need to form a cloud
 AT_SATURATION = 0.99
 
 
-def at_saturation(cfg, atm, sp, y):
+def condensing_gases(cfg, var):
     """
-    Layers in which a gas has at least `AT_SATURATION` of its saturation density.
+    Pairs of a gas that condenses and its particles, by relaxation or with a growth rate.
 
-    The saturation density is p_sat / (k T), for H2O times `Config.humidity`. It can be larger
-    than the density of the layer: hot steam is a dry gas, also without any other gas.
+    Parameters
+    ----------
+    cfg : Config
+        Reads `condense_sp` and `use_relax`.
+    var : store.Variables
+        Reads the names `Rf` of the condensation reactions `conden_re_list` of the network.
+
+    Returns
+    -------
+    list of tuple of str
+        Gas and particles. A gas of `condense_sp` without a reaction is not in it: nothing
+        condenses it during a run.
+    """
+    pairs = [(gas, f'{gas}_l_s') for gas in cfg.use_relax]
+    for re in var.conden_re_list:
+        gas, particle = (name.strip() for name in var.Rf[re].split('->'))
+        if gas in cfg.condense_sp and gas not in cfg.use_relax:
+            pairs.append((gas, particle))
+    return pairs
+
+
+def cloud_after_step(cfg, atm, gas, particle, y):
+    """
+    Layers in which condensation brings a gas to its limit, whatever the step made of it.
+
+    The limit is the saturation density p_sat / (k T), for H2O times `Config.humidity`. A layer
+    reaches it if the gas and its particles together have at least `AT_SATURATION` of it: too
+    much gas condenses, and particles replace the gas that is missing. NH3 that relaxes does not
+    condense above its cold trap, see `Integration.nh3_conden_evap_relax`.
 
     Parameters
     ----------
     cfg : Config
         Run configuration.
     atm : store.AtmData
-        Reads `sat_p` [dyn cm-2] and `Tco` [K].
-    sp : str
-        A gas of `Config.condense_sp`.
+        Reads `sat_p` [dyn cm-2], `Tco` [K], `n_0` [cm-3] and `gas_indx`.
+    gas, particle : str
+        Names of the pair, see `condensing_gases`.
     y : np.ndarray
-        Number densities [cm-3], shape (nz, ni).
+        Number densities at the end of the step [cm-3], shape (nz, ni).
 
     Returns
     -------
     np.ndarray
         Boolean, shape (nz,).
     """
-    limit = atm.sat_p[sp] / kb / atm.Tco
-    if sp == 'H2O':
+    limit = atm.sat_p[gas] / kb / atm.Tco
+    if gas == 'H2O':
         limit = limit * cfg.humidity
-    return y[:, species.index(sp)] >= AT_SATURATION * limit
+    fill = atm.n_0 / y[:, atm.gas_indx].sum(axis=1)  # the gas gets back its density n_0
+    vapour, solid = (fill * y[:, species.index(sp)] for sp in (gas, particle))
+    cloud = vapour + solid >= AT_SATURATION * limit
+    if gas == 'NH3' and gas in cfg.use_relax:
+        above = np.arange(limit.size) > np.argmin(limit / atm.n_0)
+        cloud &= ~above | (vapour < limit)
+    return cloud
 
 
 class ODESolver(object):
@@ -5414,10 +5447,9 @@ class Ros2(ODESolver):
                         sol[:pfix_indx, species.index(sp)] = var.fix_y[sp].copy()[:pfix_indx]
                         delta[:pfix_indx, species.index(sp)] = 0
             elif var.t >= self.cfg.start_conden_time:
-                # condensation brings a saturated layer back to its limit after the step
-                for sp in self.cfg.condense_sp:
-                    cloud = [at_saturation(self.cfg, atm, sp, n) for n in (y, sol)]
-                    delta[np.logical_or(*cloud), species.index(sp)] = 0
+                for gas, particle in condensing_gases(self.cfg, var):
+                    cloud = cloud_after_step(self.cfg, atm, gas, particle, sol)
+                    delta[cloud, species.index(gas)] = 0
 
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
             max_indx = np.nanargmax(delta / sol, axis=1)
