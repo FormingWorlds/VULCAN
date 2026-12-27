@@ -1,4 +1,4 @@
-"""Runs of whole columns: rare gases, published abundances, atoms, and the choice of the steps."""
+"""Runs of whole columns: rare gases, clouds, published abundances, atoms, and the steps."""
 
 from __future__ import annotations
 
@@ -34,6 +34,8 @@ RUNS = {  # name: column and options of `column_run.py`
     'default_free': ('default',),
     'default_short': ('default', 'dt_max=3e3'),
     'hd189': ('hd189',),
+    'cloud': ('cold_steam',),
+    'cloud_fine': ('cold_steam', 'rtol=0.02', 'use_adapt_rtol=False'),
 }
 LABELS = {  # of the runs in the plot of the atoms
     'steam_1': '57 % water',
@@ -208,6 +210,61 @@ def test_rare_gases_balance_the_fast_reaction_pair_that_controls_them(run, plot_
         return fig
 
     plot_of_run(figure, 'rare_gas_balance')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_water_above_the_cloud_has_the_limit_of_the_cold_trap(run, plot_of_run):
+    """Above the cloud, water keeps the smallest saturation mixing ratio, with steps of any length.
+
+    No water forms or is lost there, so in a steady state no net flux passes these layers and
+    mixing makes the ratio uniform. Reference: this limit, with the ice law of Ackerman & Marley
+    (2001), https://doi.org/10.1086/321540. The error of the steps falls with `rtol`: the
+    limits are 40 % for the default 0.25 and 10 % for 0.02. A run that leaves the error of water
+    out in all layers ends as steady with no water above the cloud.
+    """
+    runs = dict(zip(('0.25', '0.02'), run('cloud', 'cloud_fine')))
+    limits = {'0.25': 0.4, '0.02': 0.1}
+    pressure = runs['0.02'].pressure
+    celsius = 200.0 - 273.0
+    ice = 6.1115e-3 * np.exp((23.036 - celsius / 333.7) * celsius / (celsius + 279.82))  # bar
+    trap = np.argmin(np.abs(pressure - 0.78))  # the lowest layer at 200 K
+    law = ice / pressure[trap]
+    water = {name: col.x[:, col.species.index('H2O')] for name, col in runs.items()}
+    assert law == pytest.approx(2.13e-6, rel=0.01)
+    for name, col in runs.items():
+        assert water[name][trap] == pytest.approx(law, rel=0.01)
+        np.testing.assert_allclose(water[name][trap:], law, rtol=limits[name])
+        assert col.steady
+        assert col.x_start[-1, col.species.index('H2O')] == pytest.approx(0.5, rel=1e-3)
+    worst = {name: np.max(np.abs(x[trap:] / law - 1)) for name, x in water.items()}
+    assert worst['0.02'] < 0.5 * worst['0.25']
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (ax, side) = plt.subplots(
+            1, 2, figsize=(8.4, 4.4), sharey=True, width_ratios=(1.4, 1), layout='constrained'
+        )
+        for (name, x), marker in zip(water.items(), 'so'):
+            (line,) = ax.loglog(x, pressure, '-', label=f'VULCAN, rtol {name}')
+            error, color = 100 * (x[trap:] / law - 1), line.get_color()
+            side.semilogy(error, pressure[trap:], marker, ms=4, mfc='none', color=color)
+        ax.plot([law, law], pressure[[trap, -1]], '--', color='0.55', label='limit of the trap')
+        ax.set(xlabel='Mixing ratio of water', ylabel='Pressure [bar]', xlim=(3e-7, 1))
+        ax.set_ylim(pressure.max(), 0.8 * pressure.min())
+        ax.set_xticks([1e-6, 1e-4, 1e-2, 1])
+        ax.minorticks_off()
+        side.minorticks_off()
+        side.axvline(0, color='0.55')
+        for style, limit in (('--', 40), (':', 10)):
+            for x in (-limit, limit):
+                side.axvline(x, color='0.55', ls=style)
+        side.set(xlabel='Difference from the limit [%]', xlim=(-50, 50), xticks=(-40, 0, 40))
+        fig.legend(loc='outside upper center', ncols=3, fontsize='small')
+        return fig
+
+    plot_of_run(figure, 'cold_trap_water')
 
 
 @pytest.mark.physics_invariant

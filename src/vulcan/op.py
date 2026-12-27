@@ -1066,7 +1066,6 @@ class Integration(object):
 
         if self.cfg.use_condense:
             self.non_gas_sp_index = [species.index(sp) for sp in self.non_gas_sp]
-            self.condense_sp_index = [species.index(sp) for sp in self.cfg.condense_sp]
 
     def __call__(self, var, atm, para, make_atm, climate=None):
         """
@@ -2166,6 +2165,72 @@ def held_clouds(cfg, var, atm):
     return cloud_layers(cfg.hold_water_clouds, atm.pco, x)
 
 
+# Share of the saturation density that a gas and its particles need to form a cloud
+AT_SATURATION = 0.99
+
+
+def condensing_gases(cfg, var):
+    """
+    Pairs of a gas that condenses and its particles, by relaxation or with a growth rate.
+
+    Parameters
+    ----------
+    cfg : Config
+        Reads `condense_sp` and `use_relax`.
+    var : store.Variables
+        Reads the names `Rf` of the condensation reactions `conden_re_list` of the network.
+
+    Returns
+    -------
+    list of tuple of str
+        Gas and particles. A gas of `condense_sp` without a reaction is not in it: nothing
+        condenses it during a run.
+    """
+    pairs = [(gas, f'{gas}_l_s') for gas in cfg.use_relax]
+    for re in var.conden_re_list:
+        gas, particle = (name.strip() for name in var.Rf[re].split('->'))
+        if gas in cfg.condense_sp and gas not in cfg.use_relax:
+            pairs.append((gas, particle))
+    return pairs
+
+
+def cloud_after_step(cfg, atm, gas, particle, y):
+    """
+    Layers in which condensation brings a gas to its limit, whatever the step made of it.
+
+    The limit is the saturation density p_sat / (k T), for H2O times `Config.humidity`. A layer
+    reaches it if the gas and its particles together have at least `AT_SATURATION` of it: too
+    much gas condenses, and particles replace the gas that is missing. NH3 that relaxes does not
+    condense above its cold trap, see `Integration.nh3_conden_evap_relax`.
+
+    Parameters
+    ----------
+    cfg : Config
+        Run configuration.
+    atm : store.AtmData
+        Reads `sat_p` [dyn cm-2], `Tco` [K], `n_0` [cm-3] and `gas_indx`.
+    gas, particle : str
+        Names of the pair, see `condensing_gases`.
+    y : np.ndarray
+        Number densities at the end of the step [cm-3], shape (nz, ni).
+
+    Returns
+    -------
+    np.ndarray
+        Boolean, shape (nz,).
+    """
+    limit = atm.sat_p[gas] / kb / atm.Tco
+    if gas == 'H2O':
+        limit = limit * cfg.humidity
+    fill = atm.n_0 / y[:, atm.gas_indx].sum(axis=1)  # the gas gets back its density n_0
+    vapour, solid = (fill * y[:, species.index(sp)] for sp in (gas, particle))
+    cloud = vapour + solid >= AT_SATURATION * limit
+    if gas == 'NH3' and gas in cfg.use_relax:
+        above = np.arange(limit.size) > np.argmin(limit / atm.n_0)
+        cloud &= ~above | (vapour < limit)
+    return cloud
+
+
 class ODESolver(object):
     """
     Terms of the continuity equation dn/dt = P - L - dphi/dz and their Jacobians.
@@ -2194,7 +2259,6 @@ class ODESolver(object):
 
         if self.cfg.use_condense:
             self.non_gas_sp_index = [species.index(sp) for sp in self.non_gas_sp]
-            self.condense_sp_index = [species.index(sp) for sp in self.cfg.condense_sp]
 
         self.fix_sp_bot_index = [species.index(sp) for sp in self.cfg.use_fix_sp_bot.keys()]
         self.fix_sp_bot_mix = np.array(
@@ -5369,7 +5433,6 @@ class Ros2(ODESolver):
         # TEST condensation 2022
         if self.cfg.use_condense:
             delta[:, self.non_gas_sp_index] = 0
-            delta[:, self.condense_sp_index] = 0
 
             if para.fix_species_start:
                 for sp in self.cfg.fix_species:
@@ -5377,12 +5440,16 @@ class Ros2(ODESolver):
                         not self.cfg.fix_species_from_coldtrap_lev
                     ):  # if Ptop is not specified, fix the whole column # TEST2022
                         sol[:, species.index(sp)] = var.fix_y[sp].copy()
+                        delta[:, species.index(sp)] = 0
                     else:
                         # pfix_indx = min( range(len(atm.pco)), key=lambda i: abs(atm.pco[i]- self.cfg.fix_species_Ptop[0] ))
                         pfix_indx = atm.conden_min_lev[sp]
                         sol[:pfix_indx, species.index(sp)] = var.fix_y[sp].copy()[:pfix_indx]
-
-                    delta[:, species.index(sp)] = 0
+                        delta[:pfix_indx, species.index(sp)] = 0
+            elif var.t >= self.cfg.start_conden_time:
+                for gas, particle in condensing_gases(self.cfg, var):
+                    cloud = cloud_after_step(self.cfg, atm, gas, particle, sol)
+                    delta[cloud, species.index(gas)] = 0
 
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
             max_indx = np.nanargmax(delta / sol, axis=1)

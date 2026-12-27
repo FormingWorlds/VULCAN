@@ -25,6 +25,8 @@ import sys
 import time
 from numbers import Real
 
+import numpy as np
+
 from vulcan import paths
 from vulcan.config import Config
 from vulcan.logs import setup_logger
@@ -122,6 +124,50 @@ def check_condensation_config(vulcan_cfg: Config) -> None:
                     f'fix_species has {sp!r}, which is neither a gas in condense_sp nor a '
                     'condensate in non_gas_sp'
                 )
+
+
+def check_growth_step(vulcan_cfg: Config, data_var, data_atm) -> None:
+    """
+    Warn if a gas that condenses with a growth rate can be wrong above its cold trap.
+
+    A growth rate keeps its old value during a step. If the gas falls below its limit, its drops
+    bring it back, and the control of the step sees a layer whose drops are gone. Neither works
+    where eddies hold the drops up: they mix the cold trap in less than 3 times the time in which
+    the drops fall through it (docs/Explanations/condensation.md, "Long steps").
+
+    Parameters
+    ----------
+    vulcan_cfg : Config
+        Run configuration; reads `use_condense`, `condense_sp`, `use_relax` and `dt_max` [s].
+    data_var : store.Variables
+        Reads `Rf` and `conden_re_list`, the condensation reactions of the network.
+    data_atm : store.AtmData
+        Reads `sat_p` and `pco` [dyn cm-2], `dzi` [cm], `Kzz` [cm2 s-1] and `vs` [cm s-1].
+    """
+    if not vulcan_cfg.use_condense:
+        return
+    from .chem_funs import spec_list
+    from .op import condensing_gases
+
+    held_up = []
+    for gas, drop in condensing_gases(vulcan_cfg, data_var):
+        if gas in vulcan_cfg.use_relax:
+            continue
+        trap = int(np.argmin(data_atm.sat_p[gas] / data_atm.pco))
+        sides = slice(max(trap - 1, 0), trap + 1)  # the edges below and above the trap
+        dz = data_atm.dzi[sides]
+        with np.errstate(divide='ignore'):
+            fall = dz / np.abs(data_atm.vs[sides, spec_list.index(drop)])
+            mixing = dz**2 / data_atm.Kzz[sides]
+        if np.any(3 * fall > mixing):
+            held_up.append(gas)
+    if held_up:
+        log.warning(
+            f'{", ".join(held_up)} can have a wrong amount above its cold trap, by a factor of 10 '
+            'or more: its drops fall too slowly through the trap for growth rates. No dt_max '
+            f'(now {vulcan_cfg.dt_max:.2g} s) is known to be good; see "Long steps" in '
+            'docs/Explanations/condensation.md'
+        )
 
 
 def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
@@ -281,6 +327,7 @@ def run_vulcan(vulcan_cfg: Config, make_network: bool = True, climate=None):
             climate = AgniClimate(vulcan_cfg, data_atm, data_var)
         if climate is not None:
             integ.update_climate(climate, data_var, data_atm, data_para, make_atm)
+        check_growth_step(vulcan_cfg, data_var, data_atm)
         integ(data_var, data_atm, data_para, make_atm, climate=climate)
     finally:
         if own_climate and climate is not None:
