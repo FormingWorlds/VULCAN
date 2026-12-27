@@ -86,9 +86,9 @@ A larger number saves some time per step, but it counts steps, not seconds. Near
 - **`atom_loss` above 10$^{-4}$** for an element means that the run took many steps after its steady state. Look at the time and the number of steps.
 - **The run ended at a limit** (`end_case` 2, 3 or 4): it has no steady state.
 - **A gas swings.** In some cold columns the sulfur gases rise and fall for a very long time. Long steps can damp such a swing. To test a steady state, start again from it with short steps (`dt_max` = 10$^3$ s) and see if it stays.
-- **Condensation with long steps** (`use_condense`). VULCAN holds the condensation rates constant during each step. It omits the gases in `condense_sp` from the step error in every layer, even above a cloud. Compare the gas profiles above the cold trap with a second run with a smaller `dt_max`.
+- **Condensation with long steps** (`use_condense`). VULCAN keeps the condensation rates constant during each step, and it leaves the step error of a condensing gas out inside the cloud of this gas. With growth rates, the gas above the cloud then depends on the length of the steps. Set `dt_max` as the section [long steps](condensation.md#long-steps) says.
 
-    Consider the layer at 8.60 mbar in a 3000 s test on the stored default column. From 500 s onwards, the water vapour ranges from 0.22 to 1.94 times saturation. The first deviation above 10 % in this interval occurs on a step of 17.7 s. With `dt_max` = 1 s it stays between 1.020 and 1.023 times saturation.
+    Consider the layer at 8.60 mbar in a 3000 s test on the stored default column. From 500 s onwards, the water vapour ranges from 0.22 to 1.94 times saturation. The first deviation above 10 % in this interval occurs on a step of 16.3 s. With `dt_max` = 1 s it stays between 1.020 and 1.023 times saturation.
 - **Hot planets with strong ultraviolet light.** After each step VULCAN sets the total density of each layer back to its hydrostatic value. In the upper atmosphere of HD 189733 b the end state then depends on the length of the steps, see the known limit on the page [HD 189733 b](../Validation/hd189733b.md).
 
 **Where this is checked.** [Rare gases and long runs](../Validation/rare_gases.md) and [HD 189733 b](../Validation/hd189733b.md).
