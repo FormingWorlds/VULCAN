@@ -4,7 +4,7 @@
 
 Gravity separates light and heavy gases. Molecular diffusion can move molecules between layers of a closed atmosphere, but it must conserve each species in the absence of reactions. If two layers assign different fluxes to their shared interface, PROTEUS can pass a different gas mixture to the AGNI climate model.
 
-The first two cases test conservation and diffusive equilibrium. The last two compare stored chemistry and climate runs. Each case gives the reference, the result and a command to repeat the check. The [overview](index.md) lists all cases.
+The first two cases test conservation and diffusive equilibrium. The third compares the speed at which a heavy gas sinks with a measured diffusion coefficient. The last two compare stored chemistry and climate runs. Each case gives the reference, the result and a command to repeat the check. The [overview](index.md) lists all cases.
 
 ## The column keeps its molecules when gravity falls with height
 
@@ -53,6 +53,30 @@ The first two cases test conservation and diffusive equilibrium. The last two co
     - Tolerance: for each trace species, the order of convergence, log2 of the ratio of the errors of 2 successive grids (each with twice the intervals of the one before), above 1.8 for the bottom pair, the top pair and the worst inner pair (measured: 1.97 to 2.03); for the end rows with their own gravity, an order below 1.5 from 33 to 65 layers (measured: 0.77 to 1.23) and an error on 65 layers more than 2 times that of the code
     - Test id: `tests/test_op.py::test_molecular_flux_vanishes_in_diffusive_equilibrium`
     - Command: `pytest tests/test_op.py::test_molecular_flux_vanishes_in_diffusive_equilibrium` (add `--validation-plots` to write the plot pair)
+
+## A heavy gas sinks at the measured rate
+
+**Why this check exists.** The first two cases hold for any size of the diffusion coefficient. If the coefficient were 10 % too large, both would still pass, but heavy and light gases would separate too fast.
+
+**What it tests.** The column has 10 layers with the default temperatures. Its gas, mostly H$_2$ and He with $4.6\times10^{-4}$ CO, is well mixed at the start. The chemistry and the thermal diffusion are off. CO is heavier than the mean gas, so it sinks out of the top layer. The solver takes one step of $\Delta t$ = 100 s, once in the form of the equations without settling and once in the form with settling, where no species falls. The density $n$ of CO in the top layer must change by the fraction
+
+$$\frac{\Delta n}{n} = \frac{D\,x}{n}\left(\frac{N}{H} - \frac{m\,\overline{N g}}{R\,T}\right)\frac{\Delta t}{\Delta z}.$$
+
+Here $D$ is the diffusion coefficient of CO in cm$^2$/s, $x$ its mixing ratio and $m$ its molar mass in g/mol. $N$ is the total number density in cm$^{-3}$, $g$ the gravity in cm/s$^2$ and $\overline{N g}$ the mean of their product over the 2 layers. $H$ is the pressure scale height in cm, $T$ the temperature in K, $R$ the gas constant in erg/(mol K) and $\Delta z$ the width in cm that the transport equations give the top layer. $D$, $N$, $H$ and $T$ belong to the interface below the top layer. The expected change is $-6.4\times10^{-4}$. The 6 lowest layers must keep their CO, because diffusion is slow in dense gas.
+
+**How we know the right answer.** Marrero & Mason (1972)[^cite-marrero1972] reviewed the measured diffusion coefficients of gas pairs and fitted them. For CH$_4$ in H$_2$ they give $pD = 3.13\times10^{-5}\,T^{1.765}$ atm cm$^2$/s from 293 to 10,000 K, where $p$ is the pressure. The test scales this value to CO with the inverse square root of the reduced mass, and it computes the flux with its own code.
+
+**Why it matters.** Molecular diffusion sets the abundances above the homopause, the height where it becomes faster than the mixing by eddies.
+
+This case compares one number, so it has no plot.
+
+**Known limit.** The case does not test the scaling with the reduced mass, because the test uses the same rule as VULCAN, and it covers only CO in a gas of H$_2$ and He.
+
+??? info "Test details"
+    - Reference: Marrero & Mason (1972)[^cite-marrero1972], Table 13, H$_2$-CH$_4$, scaled to CO
+    - Tolerance: `rel=1e-3` on the change in the top layer, because the fluxes change by about $6\times10^{-4}$ during the step (measured difference: $5.8\times10^{-4}$); below $10^{-6}$ of this change in the 6 lowest layers
+    - Test id: `tests/test_op_smoke.py::test_molecular_diffusion_lets_the_heavy_gas_sink_at_the_known_rate`
+    - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_op_smoke.py::test_molecular_diffusion_lets_the_heavy_gas_sink_at_the_known_rate`
 
 ## Pressure-weighted changes in a chemistry replay
 
@@ -106,4 +130,5 @@ With the relaxed limit the relative H/O changes range from −1.74 % to +9.07 % 
     - Test id: `tests/test_moldiff_long_runs.py::test_the_coupled_atom_ratios_at_two_step_limits`
     - Command: `pytest tests/test_moldiff_long_runs.py -k coupled --validation-plots`
 
+[^cite-marrero1972]: T. R. Marrero, E. A. Mason, *[Gaseous Diffusion Coefficients](https://doi.org/10.1063/1.3253094)*, Journal of Physical and Chemical Reference Data, 1, 3-118, 1972. [SciX](https://scixplorer.org/abs/1972JPCRD...1....3M/abstract).
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).

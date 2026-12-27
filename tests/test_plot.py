@@ -12,6 +12,8 @@ import pytest
 
 from vulcan import plot
 
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
+
 SPECIES = ['H2', 'H', 'H2O', 'CH4', 'CO', 'He']
 NZ = 6
 
@@ -77,7 +79,6 @@ def model(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     'mol, expected',
     [
@@ -95,7 +96,6 @@ def test_mol_to_ele_counts_atoms(mol, expected):
     assert plot.mol_to_ele(mol) == expected
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     'gas, expected',
     [('H2O', 'H$_2$O'), ('C2H6', 'C$_2$H$_6$'), ('He', 'He')],
@@ -105,14 +105,12 @@ def test_latexify_subscripts_digits(gas, expected):
     assert plot.latexify(gas) == expected
 
 
-@pytest.mark.unit
 def test_get_colour_uses_preset_table():
     """Gases with a preset colour use it."""
     assert plot.get_colour('H2O') == '#027FB1'
     assert plot.get_colour('CO2') == '#D24901'
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize('a, b', [('O2', 'O3'), ('NO2', 'N2O4'), ('C2H6', 'CH3')])
 def test_generated_colour_depends_on_element_ratios_only(a, b):
     """Generated colours mix element colours by composition, normalised to the brightest
@@ -120,7 +118,6 @@ def test_generated_colour_depends_on_element_ratios_only(a, b):
     assert plot.get_colour(a) == plot.get_colour(b)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize('gas', ['C2H6', 'HCN', 'NH2', 'OCS', 'H2SO4', 'HO2', 'C6H6'])
 def test_generated_colour_is_valid_and_not_near_white(gas):
     """Generated colours are valid hex strings, and dimmed if close to white (sum <= 3*220)."""
@@ -131,7 +128,6 @@ def test_generated_colour_is_valid_and_not_near_white(gas):
     assert max(rgb) > 0
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize('gas', ['ZrO2', 'h2o'])
 def test_unknown_composition_falls_back(gas, caplog):
     """An unknown element or an unparsable name gets the fallback colour, with a warning."""
@@ -145,7 +141,6 @@ def test_unknown_composition_falls_back(gas, caplog):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
 def test_plot_update_plots_mixing_ratio_against_pressure_in_bar(model, tmp_path, keep_figures):
     """Profiles are mixing ratio versus pressure in bar (1 bar = 1e6 dyn cm-2).
 
@@ -168,7 +163,6 @@ def test_plot_update_plots_mixing_ratio_against_pressure_in_bar(model, tmp_path,
     assert para.pic_count == 1
 
 
-@pytest.mark.unit
 def test_plot_update_height_axis_and_saturation_curve(model, tmp_path, keep_figures):
     """With plot_height, profiles use layer-centre heights in km and condensates show a
     dashed saturation curve."""
@@ -189,7 +183,6 @@ def test_plot_update_height_axis_and_saturation_curve(model, tmp_path, keep_figu
     assert not (tmp_path / '00000.png').exists()  # no frame copy for an explicit path
 
 
-@pytest.mark.unit
 def test_plot_evo_plots_top_layer_mixing_ratio_history(model, tmp_path, keep_figures):
     """The evolution plot shows y/n_0 in the selected layer (default: top) versus time."""
     cfg, var, atm, para = model
@@ -203,7 +196,6 @@ def test_plot_evo_plots_top_layer_mixing_ratio_history(model, tmp_path, keep_fig
     assert (tmp_path / 'evo.png').stat().st_size > 0
 
 
-@pytest.mark.unit
 def test_plot_evo_inter_writes_figure(model, tmp_path):
     """The interrupted-run evolution plot is written to plot_dir."""
     cfg, var, atm, para = model
@@ -211,7 +203,6 @@ def test_plot_evo_inter_writes_figure(model, tmp_path):
     assert (tmp_path / 'evo.png').stat().st_size > 0
 
 
-@pytest.mark.unit
 def test_plot_TP_places_Kzz_on_interfaces(model, tmp_path, keep_figures):
     """Temperature is plotted at layer centres and Kzz at the interior interfaces."""
     cfg, var, atm, para = model
@@ -224,7 +215,6 @@ def test_plot_TP_places_Kzz_on_interfaces(model, tmp_path, keep_figures):
     assert (tmp_path / 'TPK_initial.png').stat().st_size > 0
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize('routine', ['plot_update', 'plot_evo', 'plot_evo_inter', 'plot_TP'])
 def test_plot_routines_leave_no_open_figures(model, routine):
     """Each plot routine closes its figures, so repeated live plotting does not leak memory."""
