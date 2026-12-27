@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, the energy levels of the atoms, 3 shock tube measurements, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
+A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, the energy levels of the atoms, 3 shock tube measurements, the limit of collisions, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
 
 ## Reactions balance at chemical equilibrium
 
@@ -95,12 +95,12 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 **How we know the right answer.** Dean & Hanson (1992)[^cite-dean1992] measured CH and C behind shock waves in argon at 0.5 to 1.3 atm, and fitted the rates of a reaction mechanism to them. For CH + Ar → C + H + Ar they give $k = 1.9 \times 10^{14} \exp(-33700\,\mathrm{K}/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$. The paper gives no limit at high density. CH has 2 atoms and 1 vibration, so it cannot keep the energy of a collision for long. From this we infer that the rate holds at every density; the experiment covers only its own pressures.
 
-**Why it matters.** This measurement fixes the rate at which C and H join at every temperature, see [the rate of C + H + M](../Explanations/chemical_networks.md#the-rate-of-c-h-m-is-an-estimate).
+**Why it matters.** The fit at 3150 K sets the size of the rate at which C and H join. How this rate changes towards cold gas is a choice, see [the rate of C + H + M](../Explanations/chemical_networks.md#the-rate-of-c-h-m-is-an-estimate).
 
 ![Rate coefficient of the break-up of CH against temperature, from the network file and from the shock tube fit](../assets/validation/chemical_rates_ch_dissociation.svg#only-light){ width="80%" }
 ![Rate coefficient of the break-up of CH against temperature, from the network file and from the shock tube fit](../assets/validation/chemical_rates_ch_dissociation_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the temperature in K, over the range of the experiment. The vertical axis is the rate coefficient in cm$^3$ s$^{-1}$. The line comes from the network file at $10^{22}$ cm$^{-3}$ and the circles are the published fit, not the single measurements. The band is 25 % around the fit. A pass means that the line stays in the band and runs through the circle at 3150 K. It lies 23 % below the fit at 2500 K and 11 % above it at 3800 K.
+**How to read the plot.** The horizontal axis is the temperature in K, over the range of the experiment. The vertical axis is the rate coefficient in cm$^3$ s$^{-1}$. The line comes from the network file at $10^{22}$ cm$^{-3}$ and the circles are the published fit, not the single measurements. The band is 25 % around the fit. A pass means that the line stays in the band and meets the circle at 3150 K within 0.5 %. It lies 23 % below the fit at 2500 K and 11 % above it at 3800 K.
 
 **Known limits.**
 
@@ -117,22 +117,22 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 **Why this check exists.** VULCAN computes the reverse of each reaction in its list. A fit of a break-up in hot gas can have a barrier below the energy of the bond. The reverse rate then grows without limit in cold gas, and 2 atoms react faster than they can meet.
 
-**What it tests.** The test takes the rate of C + H + M → CH + M from each of the 15 network files that list it, at 25 temperatures from 100 to 4000 K and at 1 bar, 1 mbar and 0.1 microbar. The rate coefficient times the density of the gas, $k\,[M]$, is the rate coefficient of C and H as 2 bodies. It must stay below $2 \times 10^{-9}$ cm$^3$ s$^{-1}$.
+**What it tests.** The test takes the rate of C + H + M → CH + M from each of the 15 network files that list it, at 25 temperatures from 100 to 4000 K and at 1 bar, 1 mbar and 0.1 microbar. The rate coefficient times the density of the gas, $k\,[M]$, is the rate coefficient of C and H as 2 bodies. It must stay below $2 \times 10^{-9}$ cm$^3$ s$^{-1}$. The test also checks the form of the rate: it must fall as $1/T$ and meet the reverse of the shock tube fit at 3150 K.
 
 **How we know the right answer.** 2 atoms cannot react faster than they collide. Agúndez (2025)[^cite-agundez2025], Sect. 2.1.1, allows at most $2 \times 10^{-9}$ cm$^3$ s$^{-1}$ for 2 neutral gases, at the upper end of the rates of collisions. This is an upper limit and not the rate itself: we know of no measurement of C + H + M.
 
-**Why it matters.** With the reverse of the shock tube fit, nearly all carbon atoms between 0.01 mbar and 0.1 microbar in a cold atmosphere join with H. With the rate of the files they react with H$_2$S and COS and make CS instead: in one atmosphere this gives 18 times more CS at 1 microbar and 180 K, see [the rate of C + H + M](../Explanations/chemical_networks.md#the-rate-of-c-h-m-is-an-estimate).
+**Why it matters.** With the reverse of the shock tube fit, nearly all carbon atoms between 0.01 mbar and 0.1 microbar in a cold atmosphere join with H. With the rate of the files they react with H$_2$S and COS and make CS instead: in one atmosphere this gives 18 times more CS at 1 microbar and 180 K, see [what the rate changes](../Explanations/chemical_networks.md#what-the-rate-of-c-h-m-changes).
 
 ![Rate coefficient of C + H + M times the density of the gas at 1 bar against temperature, from the network file and from the reverse of the shock tube fit, with the limit of collisions](../assets/validation/chemical_rates_ch_formation.svg#only-light){ width="80%" }
 ![Rate coefficient of C + H + M times the density of the gas at 1 bar against temperature, from the network file and from the reverse of the shock tube fit, with the limit of collisions](../assets/validation/chemical_rates_ch_formation_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is $k\,[M]$ at 1 bar in cm$^3$ s$^{-1}$. The solid line comes from the network file, and the dotted line is the limit. A pass means that the solid line stays below the dotted one. The dashed line is the reverse of the shock tube fit, for comparison: it crosses the limit at about 530 K.
+**How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is $k\,[M]$ at 1 bar in cm$^3$ s$^{-1}$. The solid line comes from the network file, and the dotted line is the limit. A pass means that the solid line stays below the dotted one. The dashed line is the reverse of the shock tube fit: it crosses the limit at about 530 K. The test also checks that this line exceeds the limit between 200 and 230 K at all 3 pressures, so that it would find such a rate.
 
-**Known limit.** The rate in cold gas is an estimate, and the check only excludes a rate that is impossible. The heat data start at 200 K. The rate of the files does not need them below that, because the files list this direction.
+**Known limit.** The rate in cold gas is an estimate. The check excludes an impossible rate, and it does not show that the $1/T$ is right. The heat data start at 200 K, so the dashed line extends them below that. The rate of the files does not need them there, because the files list this direction.
 
 ??? info "Test details"
     - Reference: upper limit of Agúndez (2025)[^cite-agundez2025], Sect. 2.1.1
-    - Tolerance: none; $k\,[M]$ must be above 0 and below the limit at each temperature and pressure
+    - Tolerance: $k\,[M]$ above 0 and below the limit at each temperature and pressure; `rtol=5e-3` for the $1/T$ through the reverse of the fit at 3150 K
     - Test id: `tests/test_make_chem_funs.py::test_c_and_h_join_more_slowly_than_they_collide`
     - Command: `pytest tests/test_make_chem_funs.py -k join_more_slowly` (add `--validation-plots` to write the plot pair)
 
@@ -182,7 +182,7 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
     - Test id: `tests/test_make_chem_funs.py::test_ch2cn_hydrogen_addition_follows_kinetics`
     - Command: `pytest tests/test_make_chem_funs.py::test_ch2cn_hydrogen_addition_follows_kinetics` (add `--validation-plots` to write the plot pair)
 
-[^cite-agundez2025]: M. Agúndez, *[The mutual influence of disequilibrium composition and temperature in exoplanet atmospheres](https://doi.org/10.48550/arXiv.2506.11658)*, arXiv:2506.11658, accepted by Astronomy & Astrophysics, 2025.
+[^cite-agundez2025]: M. Agúndez, *[The mutual influence of disequilibrium composition and temperature in exoplanet atmospheres](https://doi.org/10.1051/0004-6361/202554732)*, Astronomy & Astrophysics, 699, A306, 2025. [SciX](https://scixplorer.org/abs/2025A%26A...699A.306A/abstract).
 [^cite-cox1989]: J. D. Cox, D. D. Wagman, V. A. Medvedev, *CODATA Key Values for Thermodynamics*, Hemisphere Publishing, New York, 1989. Values as listed at <https://www.codata.info/resources/databases/key1.html>.
 [^cite-kramida1999]: A. Kramida, Yu. Ralchenko, J. Reader, NIST ASD Team, *[NIST Atomic Spectra Database](https://doi.org/10.18434/T4W30F)*, NIST Standard Reference Database 78, National Institute of Standards and Technology, 1999. Energy levels as listed in December 2026.
 [^cite-dean1992]: A. J. Dean, R. K. Hanson, *[CH and C-atom time histories in dilute hydrocarbon pyrolysis: Measurements and kinetics calculations](https://doi.org/10.1002/kin.550240602)*, International Journal of Chemical Kinetics, 24, 517-532, 1992.

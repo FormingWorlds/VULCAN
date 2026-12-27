@@ -99,13 +99,22 @@ $$k = \frac{1.411 \times 10^{-29}}{T}\ \mathrm{cm^6\,s^{-1}},$$
 
 with the temperature $T$ in K. It has no barrier. VULCAN computes the opposite direction, the break-up of CH, from this rate and the equilibrium constant.
 
-**Where the number comes from.** Only the break-up is measured. Dean & Hanson (1992)[^cite-dean1992] studied it behind shock waves in argon at 2500 to 3800 K and 0.5 to 1.3 atm. Their fit (abstract and Table I, reaction 7) is $3.16 \times 10^{-10} \exp(-33700\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$ per molecule. The factor $1.411 \times 10^{-29}$ makes the break-up equal to this fit at 3150 K, the middle of the measured range. The break-up is then 23 % slower than the fit at 2500 K and 11 % faster at 3800 K.
+**Where the number comes from.** Dean & Hanson (1992)[^cite-dean1992] studied the break-up behind shock waves in argon at 2500 to 3800 K and 0.5 to 1.3 atm. Their fit (abstract and Table I, reaction 7) is $3.16 \times 10^{-10} \exp(-33700\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$ per molecule. The factor $1.411 \times 10^{-29}$ makes the break-up equal to this fit at 3150 K, the middle of the measured range.
 
-**The 1/T is a choice.** The 2 atoms fly apart again unless M takes some of their energy. Slow atoms stay together longer, so they join more often in cold gas. The measured rate of H + H + Ar → H$_2$ + Ar falls in a similar way, as $T^{-0.8}$ between 77 and 298 K (Trainor et al. (1973)[^cite-trainor1973], values of the NIST Chemical Kinetics Database). The results do not depend on this choice. We tried 3 other forms, which give 1.1 × 10$^{-33}$ to 5.8 × 10$^{-31}$ cm$^6$ s$^{-1}$ at 180 K, against 7.8 × 10$^{-32}$ here. No gas above a mixing ratio of 10$^{-10}$ changed by more than 0.0001 % in the 2 atmospheres of the table below.
+**The 1/T is a choice.** The 2 atoms fly apart again unless M takes some of their energy. Slow atoms stay together longer, so they join more often in cold gas. The measured rate of H + H + Ar → H$_2$ + Ar falls in a similar way, as $T^{-0.8}$ between 77 and 298 K (Trainor et al. (1973)[^cite-trainor1973], values of the NIST Chemical Kinetics Database).
 
-**Why the files do not list the break-up.** The barrier of the fit, 33,700 K, is lower than the energy of the bond, 40,570 K in the heat data at 298 K. VULCAN would compute C + H + M from the fit and the equilibrium constant, and this rate grows without limit in cold gas. At 200 K and 1 bar it reaches 5 cm$^3$ s$^{-1}$ for 2 atoms. Agúndez (2025)[^cite-agundez2025] allows at most 2 × 10$^{-9}$ cm$^3$ s$^{-1}$ for a reaction of 2 neutral gases, a value at the upper end of the rates of collisions.
+**Why the files do not list the break-up.** The barrier of the fit, 33,700 K, is lower than the energy of the bond, 40,570 K in the heat data at 298 K. VULCAN would compute C + H + M from the fit and the equilibrium constant, and this rate grows without limit in cold gas. At 200 K and 1 bar it reaches 5 cm$^3$ s$^{-1}$ for 2 atoms. Agúndez (2025)[^cite-agundez2025] allows at most 2 × 10$^{-9}$ cm$^3$ s$^{-1}$ for a reaction of 2 neutral gases.
 
-**What the rate changes.** We compared both forms in 3 atmospheres of PROTEUS. In the third one, with a surface at 1424 K and 281 bar and 285 K or more in every layer, no gas above a mixing ratio of 10$^{-10}$ changes by more than 0.1 %. The table gives the other 2. Each entry is the mixing ratio with the reverse of the fit → with the rate of the file:
+**Known limits.**
+
+- Nobody has tested the rate in cold gas, or for a collision partner other than argon.
+- The rate has no limit at high density. At 100 K it stays below 2 × 10$^{-9}$ cm$^3$ s$^{-1}$ for 2 atoms up to about 200 bar.
+
+**Where this is checked.** [CH breaks up at the measured rate](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate) and [C and H join more slowly than they collide](../Validation/chemical_rates.md#c-and-h-join-more-slowly-than-they-collide).
+
+### What the rate of C + H + M changes
+
+Which gases does this rate change? We compared it with the reverse of the fit in 3 atmospheres of PROTEUS. In the third one, with a surface at 1424 K and 281 bar and 285 K or more in every layer, no gas above a mixing ratio of 10$^{-10}$ changes by more than 0.1 %. The table gives the other 2. Each entry is the mixing ratio with the reverse of the fit → with the rate of the file:
 
 | Atmosphere | Pressure | CS | CS$_2$ | H$_2$CS | H$_2$CO |
 |---|---|---|---|---|---|
@@ -120,11 +129,9 @@ Why does CS rise? Near the top, light splits CO into C and O, and mixing carries
 
 **Known limits.**
 
-- Nobody has tested the rate in cold gas, or for a collision partner other than argon.
-- The rate has no limit at high density. At 100 K it stays below 2 × 10$^{-9}$ cm$^3$ s$^{-1}$ for 2 atoms up to about 200 bar.
+- We tried 3 other forms in the 2 atmospheres of the table. They give 1.1 × 10$^{-33}$ to 5.8 × 10$^{-31}$ cm$^6$ s$^{-1}$ at 180 K, against 7.8 × 10$^{-32}$ here. No gas above a mixing ratio of 10$^{-10}$ changed by more than 0.0001 %.
+- C and H can also join without M and send out light, at 10$^{-17}$ cm$^3$ s$^{-1}$ (UMIST database 2022[^cite-millar2024], reaction 8650). The network files do not have this reaction. Below about 3 microbar at 180 K it is faster than C + H + M, but in these 2 atmospheres both take less than 0.01 % of the carbon atoms that react, in every layer.
 - The 3 atmospheres contain sulfur. We did not test one without it, where the carbon atoms cannot make CS.
-
-**Where this is checked.** [CH breaks up at the measured rate](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate) and [C and H join more slowly than they collide](../Validation/chemical_rates.md#c-and-h-join-more-slowly-than-they-collide).
 
 ## Rate coefficients
 
@@ -265,7 +272,7 @@ care is needed to keep important trace intermediates in the subset.
 [^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
 [^cite-dean1992]: A. J. Dean, R. K. Hanson, *[CH and C-atom time histories in dilute hydrocarbon pyrolysis: Measurements and kinetics calculations](https://doi.org/10.1002/kin.550240602)*, International Journal of Chemical Kinetics, 24, 517-532, 1992.
 [^cite-trainor1973]: D. W. Trainor, D. O. Ham, F. Kaufman, *[Gas phase recombination of hydrogen and deuterium atoms](https://doi.org/10.1063/1.1679024)*, The Journal of Chemical Physics, 58, 4599-4609, 1973. Values at [77 K](https://kinetics.nist.gov/kinetics/Detail?id=1973TRA%2FHAM4599%3A6) and [298 K](https://kinetics.nist.gov/kinetics/Detail?id=1973TRA%2FHAM4599%3A3).
-[^cite-agundez2025]: M. Agúndez, *[The mutual influence of disequilibrium composition and temperature in exoplanet atmospheres](https://doi.org/10.48550/arXiv.2506.11658)*, arXiv:2506.11658, accepted by Astronomy & Astrophysics, 2025. The limit is in Sect. 2.1.1.
+[^cite-agundez2025]: M. Agúndez, *[The mutual influence of disequilibrium composition and temperature in exoplanet atmospheres](https://doi.org/10.1051/0004-6361/202554732)*, Astronomy & Astrophysics, 699, A306, 2025. [SciX](https://scixplorer.org/abs/2025A%26A...699A.306A/abstract). The limit is in Sect. 2.1.1.
 [^cite-dean2000]: A. M. Dean, J. W. Bozzelli, *[Combustion Chemistry of Nitrogen](https://doi.org/10.1007/978-1-4612-1310-9_2)*, in Gas-Phase Combustion Chemistry, W. C. Gardiner (ed.), Springer, 125-341, 2000.
 [^cite-jasper2007]: A. W. Jasper, S. J. Klippenstein, L. B. Harding, B. Ruscic, *[Kinetics of the Reaction of Methyl Radical with Hydroxyl Radical and Methanol Decomposition](https://doi.org/10.1021/jp067585p)*, The Journal of Physical Chemistry A, 111, 3932-3950, 2007. [SciX](https://scixplorer.org/abs/2007JPCA..111.3932J/abstract).
 [^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
