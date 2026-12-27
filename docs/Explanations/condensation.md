@@ -122,8 +122,8 @@ in 3 steps. A composition from a table or an earlier run stays as it is.
 3. It raises the other gases of the layer by the same factor, so that they fill the layer up to its pressure.
 
 Equal parts of H$_2$S and H$_2$ at 170 K and 1 bar become 0.052 of H$_2$S, the limit, and 0.948 of H$_2$. With several gases in `condense_sp`, step 3 of a later gas also raises an earlier one.
-VULCAN therefore repeats the 3 steps for all of them in turn, 50 times. Each gas then starts at or below its limit, to 0.01 % in a layer where the limits add up to less than 0.9.
-In a layer closer to 1, a gas can start up to 11 % above its limit, and the first steps condense the excess.
+VULCAN therefore repeats the 3 steps for all of them in turn, 50 times. Each gas then starts at or below its limit.
+Only a layer with almost no other gas, or where the limits add up to nearly 1, can start above it. The first steps condense this excess.
 
 With H$_2$S in `fix_species` and `fix_species_from_coldtrap_lev = True`, the saturation pressure also selects, later in the run,
 the layers in which H$_2$S is held fixed.

@@ -1797,7 +1797,7 @@ class Integration(object):
         Raises
         ------
         ValueError
-            If no free gas can fill a layer, or if the particles of a layer hold more than
+            If the free gas cannot fill a layer to n_0, or if the particles of a layer hold more than
             `MAX_PARTICLES` times the molecules of its gas.
         """
         fixed = np.zeros(var.y.shape, dtype=bool)
@@ -1805,7 +1805,8 @@ class Integration(object):
             fixed.flat[atm.fix_sp_indx[sp]] = True
         held = np.where(fixed, var.y, 0.0)[:, atm.gas_indx].sum(axis=1)
         free = np.where(fixed, 0.0, var.y)[:, atm.gas_indx].sum(axis=1)
-        fill = np.divide(atm.n_0 - held, free, out=np.ones_like(free), where=free > 0)
+        room = np.maximum(atm.n_0 - held, 0.0)
+        fill = np.divide(room, free, out=np.ones_like(free), where=free > 0)
         var.y = np.where(fixed, var.y, var.y * fill[:, None])
         gas = var.y[:, atm.gas_indx].sum(axis=1)
         particles = np.delete(var.y, atm.gas_indx, axis=1).sum(axis=1)
@@ -1872,8 +1873,8 @@ class Integration(object):
         With x the mixing ratio, the rate is 1 / tau = D m / (rho_p r_p^2) n_0 |x - s|. The part c
         of the gas that condenses leaves u = x - c and the mixing ratio X = u / (1 - c). An implicit
         Euler step takes c = a (X - s) with a = dt / tau, thus
-        u^2 + (1 + a (1 - s) - 2 x) u - (1 - x) (x + a s) = 0, which has 1 root u >= 0. A long step
-        ends at X = s.
+        u^2 + (1 + a (1 - s) - 2 x) u - (1 - x) (x + a s) = 0, and u is the larger root. A long step
+        ends at X = s if s < 1 and enough gas and condensate are there.
 
         Parameters
         ----------
