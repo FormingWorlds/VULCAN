@@ -105,13 +105,15 @@ With relaxation (`use_relax`) VULCAN finds the length of the steps itself. With 
 
 **What happens in a step.** With growth rates VULCAN solves mixing, chemistry and condensation together, but the growth rate keeps the value from the end of the step before. If there was too much gas at that moment, the large rate goes on after the gas has reached its limit, and the layer ends with too little gas. Drops that are still there evaporate in the next steps and bring the gas back. If the drops have left the layer, it stays too dry until mixing fills it again.
 
-With relaxation the solver mixes the gases first, and after the step the excess condenses in 1 move. This move cannot take the gas below its limit.
+With relaxation the solver mixes the gases first, and after the step the excess condenses in 1 move: nearly all of it if the step is much longer than the relaxation time, and only a part if it is not. This move cannot take the gas below its limit.
 
 ### Which layers set the length of a step
 
-VULCAN takes a shorter step when the [error of a step](time_steps.md) is too large. Inside a cloud the error of a condensing gas does not count, because the drops bring the gas back to its limit. A layer belongs to the cloud if gas and drops together have at least 99 % of the saturation density at the end of the step. For H$_2$O this density includes `humidity`. So a layer that lost its drops in a long step is no longer a cloud: its error counts, and VULCAN repeats the step with a shorter one.
+VULCAN takes a shorter step when the [error of a step](time_steps.md) is too large. Inside a cloud the error of a condensing gas does not count, because condensation and evaporation bring the gas back to its limit. A layer belongs to the cloud if gas and drops together have at least 99 % of the saturation density at the end of the step. For H$_2$O this density includes `humidity`. So a layer that lost its drops and dried out in a long step is no longer a cloud. Its error counts, and VULCAN repeats the step with a shorter one if the error is above the tolerance.
 
 The error counts in all other layers, also in those above the cold trap. It counts everywhere for a gas in `condense_sp` that has neither relaxation nor a condensation reaction in the network. NH$_3$ that relaxes does not condense above its cold trap, so its error counts there while it is above its limit. While VULCAN holds a gas (`fix_species`), its error is left out in the held layers only. The error of particles never counts.
+
+This rule is made for the steady state. While a cloud still changes, steps that are shorter than the relaxation time or the growth time can have an error that VULCAN does not see. Use a small `dt_max` if you need the way to the steady state and not only its end.
 
 ### When the eddies hold the drops up
 
@@ -125,8 +127,8 @@ $$t_\text{mix} = \frac{\Delta z^2}{K_{zz}} \tag{23}$$
 
 with $K_{zz}$ the mixing coefficient between them in cm$^2$/s. If $t_\text{mix}$ is much longer than $t_\text{fall}$, the drops leave the layer before the eddies can lift them. If it is shorter, the eddies carry the drops up as fast as they fall. The cloud then holds so many drops that 1 step with an old growth rate can condense or evaporate far too much gas, and the test of the error does not see this, because the layer is still a cloud. Two examples:
 
-- **Weak mixing:** layers 17 km apart, drops of 10 µm in H$_2$ at 200 K and $K_{zz}$ = 10$^5$ cm$^2$/s. The drops fall 3 cm in 1 s, so $t_\text{fall}$ = 5.3×10$^5$ s, 6 days, and $t_\text{mix}$ = 3×10$^7$ s, 57 times longer.
-- **Strong mixing:** layers 2.5 km apart, drops of 50 µm in CO$_2$ at 182 K and $K_{zz}$ = 4.6×10$^8$ cm$^2$/s. The drops fall 40 cm in 1 s, so $t_\text{fall}$ = 6×10$^3$ s, but $t_\text{mix}$ = 130 s, 46 times shorter.
+- **Weak mixing:** layers 17.5 km apart in H$_2$ at 200 K, a gravity of 10 m/s$^2$, drops of 10 µm with 1 g/cm$^3$, and $K_{zz}$ = 10$^5$ cm$^2$/s. The drops fall 3.3 cm in 1 s, so $t_\text{fall}$ = 5.3×10$^5$ s, 6 days, and $t_\text{mix}$ = 3.1×10$^7$ s, 58 times longer.
+- **Strong mixing:** the same layers and drops with $K_{zz}$ = 10$^7$ cm$^2$/s. Now $t_\text{mix}$ = 3.1×10$^5$ s is shorter than $t_\text{fall}$.
 
 ### Two test columns
 
@@ -136,7 +138,7 @@ The table shows how much water 2 test columns have in the layers above the cold 
 |---|---|---|---|---|---|
 | 10 % steam | 10$^5$ | 20 | 231 | 1.02 to 1.10 | 0.98 to 1.08 |
 | 50 % steam | 10$^5$ | 20 | 220 | 0.66 to 1.23 | 0.85 to 0.96 * |
-| 10 % steam | 10$^5$ | 10 | 58 | 1.01 to 1.09 | 1.07 to 1.11 |
+| 10 % steam | 10$^5$ | 10 | 58 | 1.01 to 1.09 | 1.00 to 1.02 * |
 | 50 % steam | 10$^5$ | 10 | 55 | 0.66 to 1.23 | 0.96 to 1.30 * |
 | 50 % steam | 10$^5$ | 5 | 14 | 0.66 to 1.23 | 1.03 to 1.41 * |
 | 10 % steam | 10$^6$ | 10 | 5.8 | 1.10 to 1.10 | 1.02 to 1.03 |
@@ -149,13 +151,13 @@ A star marks a run that did not reach a steady state in 20,000 steps.
 
 **What the right value is.** Almost no water forms or is lost above the trap, so without drops there the right value is close to 1. If the eddies lift drops above the trap, the drops evaporate there, and the right value is larger. In the last row the drops reach every layer, and the water is at the limit of each layer: 5 times the limit of the trap at the top. Relaxation gives the same numbers in the last 3 rows with steps that are at least 8 times shorter than $t_\text{mix}$.
 
-**What growth rates give.** Where $t_\text{mix}$ is at least 3 times $t_\text{fall}$, the water of the steady runs is within 12 % of its right value. The runs with a star are not steady, and are within 41 %. Below 3, layers above the trap lose nearly all their water or get far too much, and the run can still end as steady. Short steps do not help: with steps of at most 10$^3$ s, the water at the trap was 14 times too large in the column of the last row. Inside the cloud the gas swings also in the good runs: at the end of the run in the fourth row, 1 cloud layer has 5 % of its limit. The factor 3 is a rule from these runs and not a law. No run was made between 1.9 and 5.5.
+**What growth rates give.** Where $t_\text{mix}$ is at least 3 times $t_\text{fall}$, the water of the steady runs is within 8 % of its right value. The runs with a star are not steady, and are within 41 %. Below 3, layers above the trap lose nearly all their water or get far too much, and the run can still end as steady. Short steps do not help: with steps of at most 10$^3$ s, the water at the trap was 14 times too large in the column of the last row. Inside the cloud the gas swings also in the good runs: at the end of the run in the fourth row, 1 cloud layer has 5 % of its limit. The factor 3 is a rule from these runs and not a law. No run was made between 1.9 and 5.5.
 
 ### What to set
 
 - **Relaxation** (H$_2$O and NH$_3$): `dt_max` can keep its default. In the table the water stays within 35 % of the right value.
-- **Growth rates** (H$_2$O, H$_2$SO$_4$, S$_2$, S$_8$ and C; the last 4 have no relaxation): `dt_max` can keep its default if there is no warning. A smaller `dt_max` does not save time: with steps of at most $t_\text{fall}$, VULCAN still refused 8,481 of 9,991 steps in the column of the third row. Such a run can need a larger `count_max`.
-- **Read the log.** At the start of a run VULCAN writes 1 warning with the name of each gas with a growth rate for which $t_\text{mix}$ is less than 3 $t_\text{fall}$ at the cold trap. It takes the layers and gases of the start and does not change `dt_max`. Then use relaxation for H$_2$O and NH$_3$, and do not trust the amount of another gas above its cold trap.
+- **Growth rates** (H$_2$O, H$_2$SO$_4$, S$_2$, S$_8$ and C, if the network has their condensation reaction; the last 4 have no relaxation): `dt_max` can keep its default if there is no warning. A smaller `dt_max` does not save time: with steps of at most $t_\text{fall}$, VULCAN still refused 8,481 of 9,991 steps in the column of the third row. Such a run can need a larger `count_max`. Set `trun_min` to at least 10 $t_\text{mix}$: with the default, 1 of the test runs ended as steady after 0.6 $t_\text{mix}$, before the eddies could change the water above the trap.
+- **Read the messages.** At the start of a run VULCAN writes 1 warning with the name of each gas with a growth rate for which $t_\text{mix}$ is less than 3 $t_\text{fall}$ at the cold trap. It takes the layers and gases of the start and does not change `dt_max`. Then use relaxation for H$_2$O and NH$_3$, and do not trust the amount of another gas above its cold trap.
 - **Test the result.** With relaxation, repeat the run with `rtol` = 0.02 and `use_adapt_rtol = False`; the [validation case](../Validation/cold_trap.md) shows the effect. With growth rates, compare with a run that uses relaxation, if the gas is H$_2$O or NH$_3$.
 
 **PROTEUS** keeps this condensation off by default: its climate model rains the water out, and VULCAN [holds this water](held_water.md). With its option `atmos_chem.vulcan.use_condense = true` every gas in `condense_sp` uses growth rates.
