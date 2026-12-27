@@ -352,11 +352,24 @@ def test_the_light_has_no_jump_when_the_absorption_goes_to_0(angle):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('star', [0.0, 1e-13])
-def test_a_column_with_hardly_any_light_does_not_stop_the_run(star):
-    """No layer gets `flux_atol` = 1 photon cm-2 s-1 nm-1, so the light counts as constant.
+@pytest.mark.parametrize('angle', [0.0, 60.0])
+def test_an_empty_layer_between_2_clouds_has_the_light_at_its_edges(angle):
+    """A layer without gas that absorbs or scatters has the same light at its top and bottom."""
+    depth = np.array([[1.0], [0.0], [1.0]]) * np.geomspace(1e-3, 3.0, BINS.size)
+    c = _scattering(0.1 * depth, depth, angle)
+    edges = (c.up + c.down) / Config().edd + c.beam / np.cos(np.deg2rad(angle))
+    np.testing.assert_allclose(edges[1], edges[2], rtol=1e-12)
+    np.testing.assert_allclose(c.flux[1], edges[1] * BINS / hc, rtol=1e-12)
+    assert np.any(c.up[1] > 0.1 * c.beam[1])
 
-    The light at the top is 0, or 0.005 to 0.5 photons cm-2 s-1 nm-1.
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('star', [0.0, 1e-13, 1.0])
+def test_the_light_stays_the_same_when_the_gas_does(star):
+    """A second call gives the same light, so its change is 0.
+
+    With `star` = 1 all bins are bright at the top. In the 2 other cases no layer gets
+    `flux_atol` = 1 photon cm-2 s-1 nm-1: the light at the top is 0, or 0.005 to 0.5 of it.
     """
     cfg = Config()
     cfg.nz, cfg.scat_sp, cfg.T_cross_sp = 30, ['H2'], []
@@ -365,7 +378,12 @@ def test_a_column_with_hardly_any_light_does_not_stop_the_run(star):
     scatter = {'H2': np.full(BINS.size, 1e-24)}
     var = _light(cfg, y, dz, 2, star * STAR, photo_sp=['H2O'], cross=cross, cross_scat=scatter)
     assert var.aflux_change == 0
-    assert np.all(var.aflux >= 0) and var.aflux.max() < cfg.flux_atol
+    assert np.all(var.aflux >= 0)
+    assert (
+        (var.aflux[-1] > cfg.flux_atol).all()
+        == (var.aflux.max() > cfg.flux_atol)
+        == (star == 1)
+    )
     assert (var.aflux[-1] > 0).all() == (star > 0)
 
 
