@@ -280,5 +280,9 @@ def test_growth_rates_give_one_warning_where_eddies_hold_the_drops_up(
 def test_eddies_must_mix_the_cold_trap_slower_than_the_drops_fall(
     growth_warnings, column, warns
 ):
-    """No warning if mixing takes 3 times as long as the fall, at each edge of the cold trap."""
+    """No warning if mixing takes 3 times as long as the fall, at each edge of the cold trap.
+
+    Relaxation has no such limit.
+    """
     assert len(growth_warnings({}, _cloudy_column(**column))) == warns
+    assert not growth_warnings(dict(use_relax=['H2O']), _cloudy_column(**column))
