@@ -102,7 +102,11 @@ def test_a_run_checks_the_growth_steps_with_the_mixing_of_the_climate(tmp_path, 
         assert var.conden_re_list == []  # the default network has no condensation
         raise InterruptedError('checked')
 
+    def run(*args, **kwargs):
+        raise AssertionError('the steps started without the check')
+
     monkeypatch.setattr('vulcan.vulcan.check_growth_step', stop)
+    monkeypatch.setattr('vulcan.op.Integration.__call__', run)
     cfg = Config()
     cfg.nz, cfg.Kzz_prof = 10, 'climate'
     cfg.output_dir, cfg.plot_dir = f'{tmp_path}/', f'{tmp_path}/plot/'
