@@ -147,7 +147,7 @@ A star marks a run that did not reach a steady state in 20,000 steps.
 
 **What the right value is.** Almost no water forms or is lost above the trap, so without drops there the right value is close to 1. If the eddies lift drops above the trap, the drops evaporate there, and the right value is larger. In the last row the drops reach every layer, and the water is at the limit of each layer: 5 times the limit of the trap at the top. Relaxation gives the same numbers in the last 3 rows with steps that are at least 8 times shorter than $t_\text{mix}$.
 
-**What growth rates give.** Where $t_\text{mix}$ is at least 3 times $t_\text{fall}$, the water differs from its right value by at most 30 %. Below 3, layers above the trap lose nearly all their water or get far too much, and the run can still end as steady. Inside the cloud the gas swings also in the good runs: at the end of the first run, 1 cloud layer has 5 % of its limit. The factor 3 is a rule from these runs and not a law. No run was made between 1.9 and 5.5.
+**What growth rates give.** Where $t_\text{mix}$ is at least 3 times $t_\text{fall}$, the water differs from its right value by at most 30 %. Below 3, layers above the trap lose nearly all their water or get far too much, and the run can still end as steady. Short steps do not help: with steps of at most 10$^3$ s, the water at the trap was 14 times too large in the column of the last row. Inside the cloud the gas swings also in the good runs: at the end of the first run, 1 cloud layer has 5 % of its limit. The factor 3 is a rule from these runs and not a law. No run was made between 1.9 and 5.5.
 
 ### What to set
 
