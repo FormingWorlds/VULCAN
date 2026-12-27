@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-Light from the star splits molecules, so a wrong amount of light changes every photolysis rate of a run and the abundances that PROTEUS gets. This page checks 3 steps: the light that enters at the top of the atmosphere, the light that each layer uses, and the light that scatters between the layers. The [overview](index.md) lists all cases.
+Light from the star splits molecules, so a wrong amount of light changes every photolysis rate of a run and the abundances that PROTEUS gets. This page checks 3 steps: the light that enters at the top of the atmosphere, the light that each layer uses, and the light that scatters between the layers. The right values come from the spectrum of the star, from the law of Beer, and from a second solution of the equations for scattered light. The [overview](index.md) lists all cases.
 
 ## Top-of-atmosphere flux
 
@@ -59,17 +59,17 @@ Here $J_\mathrm{top}$ is the beam at the top of the layer [photons cm$^{-2}$ s$^
 | 25 dry layers | 0.01 | 0.01 |
 | 3 dry layers with the cloud | 0.01 | 1 |
 
-The test compares the light up and down at each edge and the light that each layer uses with a second calculation. Other tests repeat this with the star at 0 to 80 degrees from the vertical and with 5 more columns:
+The test compares the light up and down at each edge and the light that each layer uses with a second calculation. Other tests repeat this with the star at 0 to 80 degrees from the vertical and with 6 more columns:
 
 - absorption and scattering in random amounts, also with light that scatters more forwards or more backwards
 - layers in which the beam and the scattered light fade at the same rate
-- layers that scatter hardly any light
+- layers that scatter no light, or hardly any
 - layers that absorb hardly any light
 - very thin layers
 
-**How we know the right answer.** The second calculation starts from the two-stream equations and does not use the [formulas of VULCAN](../Explanations/photochemistry.md#light-inside-a-layer). A matrix exponential, computed with SciPy, takes the light from the top of a layer to its bottom. It also adds up the light on the way, which gives the mean light of the layer. The 40 layers together give 1 system of linear equations, with no scattered light coming in at the top or the bottom. Its solution is the light at all edges.
+**How we know the right answer.** The second calculation starts from the two-stream equations and does not use the [formulas of VULCAN](../Explanations/photochemistry.md#light-inside-a-layer). A matrix exponential, computed with SciPy, takes the light from the top of a layer to its bottom. It also adds up the light on the way, which gives the mean light of the layer. This mean times the absorption depth is the light that the layer uses. For each wavelength, the 40 layers together give 1 system of linear equations, with no scattered light coming in at the top or the bottom. Its solution is the light at all edges.
 
-Three more tests need no second calculation. The photons that the layers of a thick column use are the net flux that they keep. A thick layer has the mean light of 20 thinner ones. In a thick cloud, a star at 60 degrees gives the same light as light that comes in from all sides, for which the equations have a short solution.
+Three more tests need no second calculation. The photons that the layers of a thick column use are the net flux that they keep. A thick layer has the mean light of 20 thinner ones. In a thick cloud that absorbs hardly any light, a star at 60 degrees gives the same light as light that comes in from all sides. The equations then have a short solution for the light that leaves the cloud and for the mean light of each layer.
 
 **Why it matters.** In most planet atmospheres the gas scatters a part of the light, and this light reaches layers that the direct beam does not. It splits molecules there. An error in it changes the abundances below a cloud or in a thick gas.
 
@@ -79,8 +79,8 @@ Three more tests need no second calculation. The photons that the layers of a th
 **How to read the plot.** The vertical axis of both panels counts the layers from the bottom, and the grey band is the cloud. The horizontal axis is the light at an edge between 2 layers (left) and the light that a layer uses (right), both in percent of the light that enters the column. Circles are VULCAN, at some of the layers, and solid lines are the linear system. A pass means that the circles lie on the lines; the allowed difference is too small to see. The dotted line is what the mean of the 2 edges gives: in the first wet layer it is 2.1 times too large.
 
 ??? info "Test details"
-    - Reference: the two-stream equations with the direct beam, solved in the test with `scipy.linalg.expm` and 1 linear system for each column
-    - Tolerance: `rtol=1e-10` for the light at each edge (with `atol=1e-14` of the light that enters), for the mean light of each layer and for the thick cloud; `rtol=1e-10` with `atol=1e-12` for the photons of a layer in thick columns; `rtol=1e-8` for the mean of 20 thinner layers
+    - Reference: the two-stream equations with the direct beam, solved in the test with `scipy.linalg.expm` and 1 linear system for each column and wavelength
+    - Tolerance: `rtol=1e-10` for the light at each edge (with `atol` of 1e-14 of the light that enters for the plotted cloud, and 1e-13 of the brightest edge in the test of all columns), for the mean light of each layer and for the thick cloud; `rtol=1e-10` with `atol=1e-12` for the photons of a layer in thick columns; `rtol=1e-8` for the mean of 20 thinner layers
     - Test id: `tests/test_layer_light.py::test_the_light_around_a_cloud`, `tests/test_layer_light.py::test_1_call_solves_the_scattered_light_of_the_whole_column`, `tests/test_layer_light.py::test_a_layer_that_scatters_uses_the_photons_it_absorbs`, `tests/test_layer_light.py::test_the_light_of_a_layer_is_the_mean_of_its_parts`, `tests/test_layer_light.py::test_a_thick_cloud_that_absorbs_hardly_any_light`
     - Command: `pytest tests/test_layer_light.py` (add `--validation-plots` to write the plot pair)
     - Related test: `tests/test_layer_light.py::test_the_scattered_share_belongs_to_the_optical_depth` checks to `atol=1e-12` that the scattered share of a layer has the gases and cross sections of its optical depth

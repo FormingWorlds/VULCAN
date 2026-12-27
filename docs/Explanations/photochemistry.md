@@ -35,7 +35,7 @@ and converted to total intensity using the first Eddington coefficient $\bar\eps
 
 $$J_\mathrm{diff}(z,\lambda) = \frac{F_\mathrm{diff}(z,\lambda)}{\bar\epsilon}, \qquad \bar\epsilon = 0.5 \tag{18}$$
 
-Here $F_\mathrm{diff}$ is the sum of the scattered light up and down through a horizontal surface. VULCAN computes all light as energy [erg cm$^{-2}$ s$^{-1}$ nm$^{-1}$] and changes it to photons at the end: it divides $J$ by the energy $hc/\lambda$ of 1 photon.
+Here $F_\mathrm{diff}$ is the sum of the scattered light up and down through a horizontal surface. VULCAN computes all light as energy [erg cm$^{-2}$ s$^{-1}$ nm$^{-1}$] and takes the mean over each layer. At the end it divides this mean by the energy $hc/\lambda$ of 1 photon, which gives $J$ in photons.
 
 ### Light that scatters many times
 
@@ -90,7 +90,9 @@ with $J_\mathrm{top}$ the beam at the top of the layer and $s$ the optical depth
 
 ### Why not the mean of the 2 edges?
 
-The mean of the light at the 2 edges is too large, and the more so the thicker the layer is. For the beam, it is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. For scattered light the factor has no upper limit. Where a dry gas lies on a wet one, the first wet layer is thick. With 10$^{-6}$ of water above 0.1 bar, 1 % below, a cross section of $8\times10^{-21}$ cm$^2$ and 30 layers, a column would use 340 times the light that enters it.
+For the direct beam, the mean of the 2 edges is too large by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. Where a dry gas lies on a wet one, the first wet layer is thick, and the gas would use more light than enters the layer.
+
+For scattered light, the mean of the 2 edges can also be too small. With the star overhead, the light in a cloud is strongest below its top, where it has scattered many times. A layer with an absorption depth of 0.04 and a scattering depth of 4 then gets 1.48 times the mean of its 2 edges.
 
 In PROTEUS, AGNI computes the heat that a layer gets from the difference of the fluxes at its 2 edges, so the heat is also the light that the layer absorbs. JANUS takes the heating rates that its radiation code SOCRATES returns. The light of VULCAN drives the chemistry only and does not heat the gas.
 
