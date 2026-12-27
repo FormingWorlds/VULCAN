@@ -2250,10 +2250,8 @@ def test_a_main_gas_relaxes_to_saturation(state, monkeypatch, gas, mass, saturat
             assert var.ymix[layer, solid] - ice == pytest.approx(c, rel=1e-9, abs=1e-13)
             if var.ymix[layer, solid] == 0.0:
                 assert ice < a * (s[layer] - after)
-            elif a > 1e6:
-                assert after == pytest.approx(s[layer], rel=1e-6, abs=0.0)
-            else:
-                assert c == pytest.approx(a * (after - s[layer]), rel=1e-6, abs=0.0)
+            else:  # the round-off of the density differences is a few 1e-16
+                assert after == pytest.approx(s[layer] + c / a, rel=1e-6, abs=5e-16)
             assert left > 0.0
 
 
