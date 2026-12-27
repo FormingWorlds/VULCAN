@@ -59,12 +59,12 @@ def _state(use_photo=True):
         ion_rate_index={},
         conden_re_list=[],
         bins=np.linspace(10.0, 300.0, NBIN),
-        aflux=np.ones((NZ, NBIN)),
-        sflux_top=np.ones(NBIN),
-        sflux=np.ones((NZ + 1, NBIN)),
-        dflux_u=np.zeros((NZ + 1, NBIN)),
-        dflux_d=np.zeros((NZ + 1, NBIN)),
-        tau=np.zeros((NZ + 1, NBIN)),
+        aflux=rng.random((NZ, NBIN)),
+        sflux_top=rng.random(NBIN),
+        sflux=rng.random((NZ + 1, NBIN)),
+        dflux_u=rng.random((NZ + 1, NBIN)),
+        dflux_d=rng.random((NZ + 1, NBIN)),
+        tau=rng.random((NZ + 1, NBIN)),
     )
     atm = SimpleNamespace(
         pco=pco,
@@ -212,7 +212,7 @@ def test_the_output_page_names_each_variable_and_its_dimensions(tmp_path):
     with nc.Dataset(fpath) as ds:
         written = {name: ', '.join(v.dimensions) for name, v in ds.variables.items()}
     assert {'x_gas', 'ba_ACTINIC', 'atom_loss'} <= written.keys()
-    assert {name: rows.get(name) for name in written} == written
+    assert written.items() <= rows.items()
 
 
 def test_write_netcdf_without_photo(tmp_path):
