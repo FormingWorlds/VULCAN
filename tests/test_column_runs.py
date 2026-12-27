@@ -230,7 +230,7 @@ def test_a_cold_steam_column_has_the_water_of_agni(run, plot_of_run):
     np.testing.assert_allclose(x, water, rtol=0.05)
     above = np.flatnonzero(temperature == temperature.min())
     start = col.x_start[:, col.species.index('H2O')]
-    assert np.all(start > 1e5 * water[above[0]])
+    np.testing.assert_allclose(start, 0.5, rtol=1e-9)
     np.testing.assert_allclose(x[above[1:]], x[above[1]], rtol=1e-2)  # no source, no loss
 
     def figure():

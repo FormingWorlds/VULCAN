@@ -189,12 +189,10 @@ def test_water_has_a_saturation_pressure_at_every_temperature_around_melting():
     assert atm.sat_p['H2O'][0] == pytest.approx(6036.47, rel=1e-3)
 
 
-def _started(**settings):
+def _started(temperature=(1000.0, 190.0, 1000.0), **settings):
     """Mixing ratios of H2O at the start of a run with 3 layers, the atmosphere and the state."""
     settings = dict(use_condense=True, condense_sp=['H2O']) | settings
-    make_atm, atm = _layers(
-        [1000.0, 190.0, 1000.0], atom_list=['H', 'O', 'C', 'He'], **settings
-    )
+    make_atm, atm = _layers(temperature, atom_list=['H', 'O', 'C', 'He'], **settings)
     cfg = make_atm.cfg
     atm.M = atm.n_0 = atm.pco / (kb * atm.Tco)
     make_atm.sp_sat(atm)
@@ -228,6 +226,39 @@ def test_the_cold_trap_at_the_start_leaves_a_layer_at_its_pressure(water):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('gases', [['H2S', 'H2O'], ['H2O', 'H2S']])
+def test_the_cold_trap_at_the_start_holds_for_several_gases(monkeypatch, gases):
+    """No gas starts above its limit in either order, also when the other one leaves a layer.
+
+    At 170 K and 1 bar H2S can hold 0.052 and H2O 1e-6. 1 pass over the gases leaves the first one
+    at up to 6 times its limit, and no reaction of H2S would remove the excess.
+    """
+    names = ['H2S' if sp == 'CO2' else sp for sp in spec_list]
+    monkeypatch.setattr(build_atm, 'species', names)
+    monkeypatch.setattr(store, 'spec_list', names)
+    mix = {'H2': 0.08, 'He': 0.02, 'H2O': 0.7, 'H2S': 0.2}
+    settings = dict(use_ini_cold_trap=True, ini_mix='const_mix', const_mix=mix)
+    _, atm, var = _started(
+        (1000.0, 170.0, 1000.0), P_b=1.5e6, P_t=0.7e6, condense_sp=gases, **settings
+    )
+    for sp in gases:
+        x = var.ymix[1:, names.index(sp)]
+        np.testing.assert_allclose(x, atm.sat_mix[sp][1], rtol=1e-9)
+    np.testing.assert_allclose(var.y.sum(axis=1), atm.n_0, rtol=1e-12)
+    ratio = var.y[:, names.index('He')] / var.y[:, names.index('H2')]
+    np.testing.assert_allclose(ratio, 0.25, rtol=1e-12)
+
+
+@pytest.mark.physics_invariant
+def test_pure_steam_starts_at_the_pressure_of_its_layer():
+    """No other gas can fill the layer, so the steam above its limit keeps the density p / (k T)."""
+    x, atm, var = _started(use_ini_cold_trap=True, ini_mix='const_mix', const_mix={'H2O': 1.0})
+    np.testing.assert_allclose(x, 1.0, rtol=1e-12)
+    np.testing.assert_allclose(var.y.sum(axis=1), atm.n_0, rtol=1e-12)
+    assert atm.sat_mix['H2O'][1] < 0.1
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('condenses', [True, False])
 def test_a_particle_takes_no_part_in_the_gas_at_the_start(monkeypatch, condenses):
     """The mixing ratios are divided by the sum of the gas, also when particles only fall."""
@@ -236,6 +267,7 @@ def test_a_particle_takes_no_part_in_the_gas_at_the_start(monkeypatch, condenses
     monkeypatch.setattr(store, 'spec_list', names)
     x, atm, var = _started(
         use_condense=condenses,
+        use_settling=not condenses,
         non_gas_sp=['H2O_l_s'],
         ini_mix='const_mix',
         const_mix={'H2': 0.999, 'H2O': 0.001, 'H2O_l_s': 0.25},
@@ -255,9 +287,22 @@ def test_a_start_from_a_file_keeps_its_composition(tmp_path, ini_mix):
         y = np.zeros((3, len(spec_list)))
         y[:, spec_list.index('H2')], y[:, spec_list.index('H2O')] = 0.999 * n, 0.001 * n
         path.write_bytes(pickle.dumps({'variable': {'species': spec_list, 'y': y}}))
-    x, atm, _ = _started(use_ini_cold_trap=True, ini_mix=ini_mix, vul_ini=str(path))
+    x, atm, var = _started(use_ini_cold_trap=True, ini_mix=ini_mix, vul_ini=str(path))
     assert atm.sat_mix['H2O'][1] < 1e-3 / 2  # a cold trap would act in the middle layer
     np.testing.assert_allclose(x, 0.001, rtol=1e-12)
+    # the earlier run had another pressure and temperature; the first step takes those of this run
+    np.testing.assert_allclose(var.y.sum(axis=1), atm.n_0, rtol=1e-12)
+
+
+def test_a_start_without_condensation_divides_by_the_plain_sum(tmp_path):
+    """Without particles the mixing ratios are y / sum(y) in every bit, and y stays as it was read."""
+    path = tmp_path / 'start'
+    y = 10 ** np.random.default_rng(1).uniform(-20, 19, (3, len(spec_list)))
+    path.write_bytes(pickle.dumps({'variable': {'species': spec_list, 'y': y}}))
+    settings = dict(use_condense=False, condense_sp=[], ini_mix='vulcan_ini', vul_ini=str(path))
+    _, _, var = _started(**settings)
+    np.testing.assert_array_equal(var.ymix, y / np.sum(y, axis=1)[:, None])
+    np.testing.assert_array_equal(var.y, y)
 
 
 def test_a_fourth_column_of_the_boundary_file_is_ignored(tmp_path):

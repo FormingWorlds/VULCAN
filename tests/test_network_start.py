@@ -17,7 +17,7 @@ import pytest
 import vulcan
 from vulcan.build_atm import compo, compo_row
 from vulcan.paths import THERMO_DIR, VULCAN_DIR
-from vulcan.phy_const import kb
+from vulcan.phy_const import Navo, kb
 
 # The first run compiles the sulfur network before it takes a step.
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(120)]
@@ -211,6 +211,9 @@ def test_a_column_of_steam_can_hold_its_water(package, first_run):
             species, density = list(ds['species'][:]), ds['N_gas'][:]
             mass, mean_mass = ds['molecular_mass'][:], ds['mean_molecular_weight'][:]
             pressure, temperature = ds['p'][:], ds['tmp'][:]
+            edge, thickness = ds['pl'][:], np.diff(ds['zl'][:])  # [dyn cm-2], [cm]
+            below = np.append(0.0, ds['zl'][1:-1])  # [cm], where the model takes the gravity
+            gravity = ds.gs * (ds.Rp / (ds.Rp + below)) ** 2  # [cm s-2]
         water, ice = species.index('H2O'), species.index('H2O_l_s')
         gas = pressure / kb / temperature
         state[name] = density[:, water] / gas
@@ -220,5 +223,14 @@ def test_a_column_of_steam_can_hold_its_water(package, first_run):
         hydrogen, oxygen = (density @ np.array(atoms, float)).T
         np.testing.assert_allclose(oxygen / hydrogen, 0.45, rtol=1e-2)
         assert np.all(density[:, ice] > 0.1 * gas)
+        # each layer holds the mass of its pressure, and the column the atoms it had at the start
+        layer = pressure * np.log(edge[:-1] / edge[1:])  # [dyn cm-2]
+        np.testing.assert_allclose(
+            density @ mass * thickness / Navo, layer / gravity, rtol=1e-6
+        )
+        start = (layer / gravity[0]).sum() * Navo / (0.1 * 2.016 + 0.9 * 18.016)  # [cm-2]
+        np.testing.assert_allclose(
+            [hydrogen @ thickness, oxygen @ thickness], [2.0 * start, 0.9 * start], rtol=3e-3
+        )
     np.testing.assert_allclose(state['held'], state['start'], rtol=1e-12)
     assert np.all(state['free'] < 0.5 * state['start'])
