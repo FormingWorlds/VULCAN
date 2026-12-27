@@ -175,19 +175,18 @@ def test_condensation_settings_that_can_work_are_accepted(settings):
     assert vars(cfg) == before
 
 
-# s, the drops of `_cloudy_column` fall through the cold trap of the gas in this time
-FALL = {'H2O': 1e6, 'S8': 1e5}
 SPECIES = ['H2', 'H2O', 'S8', 'S8_l_s', 'H2O_l_s']
+WEAK = (1e4, 5e4, 1e4, 1e4, 1e9)  # [cm2 s-1]
+STRONG = (1e12,) * 5
 
 
-def _cloudy_column(trap=None, kzz=(1e4, 5e4, 1e4, 1e4, 1e9), falling=True):
+def _cloudy_column(kzz=WEAK, trap=None, falling=True):
     """
     What `check_growth_step` reads of a column with 6 layers: H2O and S8 condense.
 
-    The trap of H2O is layer 3 and that of S8 layer 1, unless `trap` names 1 layer for both. From
-    the ground up, eddies mix the 5 pairs of layers in 4e6, 8e5, 4e8, 4e8 and 10 s. Drops of H2O
-    fall through them in 2e5, 2e5, 1e6, 2e6 and 50 s, and those of S8 in 1e5, 2e5, 2e6, 2e6 and
-    50 s.
+    The trap of H2O is layer 3 and that of S8 layer 1, unless `trap` names 1 layer for both.
+    Drops of H2O fall through the 5 pairs of layers from the ground up in 2e5, 2e5, 1e6, 2e6 and
+    50 s, and those of S8 in 1e5, 2e5, 2e6, 2e6 and 50 s.
     """
     sat_mix = {
         'H2O': [1, 0.1, 1e-2, 1e-4, 2e-4, 5e-4],
@@ -200,7 +199,7 @@ def _cloudy_column(trap=None, kzz=(1e4, 5e4, 1e4, 1e4, 1e9), falling=True):
     if falling:
         vs[:, SPECIES.index('H2O_l_s')] = -dzi / [2e5, 2e5, 1e6, 2e6, 50]
         vs[:, SPECIES.index('S8_l_s')] = -dzi / [1e5, 2e5, 2e6, 2e6, 50]
-    var = SimpleNamespace(Rf={0: 'H2O -> H2O_l_s', 2: 'S8 -> S8_l_s'}, conden_re_list=[0, 2])
+    var = SimpleNamespace(Rf={0: 'H2O  ->\tH2O_l_s', 2: 'S8 -> S8_l_s'}, conden_re_list=[0, 2])
     sat_mix = {sp: np.array(x) for sp, x in sat_mix.items()}
     return var, SimpleNamespace(sat_mix=sat_mix, dzi=dzi, vs=vs, Kzz=np.array(kzz))
 
@@ -229,47 +228,28 @@ BOTH = dict(condense_sp=['S8', 'H2O'])
 @pytest.mark.parametrize(
     'settings, gases',
     [
-        ({}, 'H2O: at most 1e+06 s'),
-        (dict(dt_max=1.01 * FALL['H2O']), 'H2O: at most 1e+06 s'),
-        (dict(dt_max=FALL['H2O']), None),
+        ({}, 'H2O'),
+        (BOTH, 'H2O, S8'),
+        (BOTH | dict(use_relax=['H2O']), 'S8'),
         (dict(use_relax=['H2O']), None),
-        (BOTH | dict(use_relax=['H2O']), 'S8: at most 1e+05 s'),
-        (BOTH, 'H2O: at most 1e+06 s, S8: at most 1e+05 s'),
-        (BOTH | dict(dt_max=FALL['H2O']), 'S8: at most 1e+05 s'),
-        (BOTH | dict(dt_max=FALL['S8']), None),
         (dict(condense_sp=['H2S']), None),
         (dict(use_condense=False), None),
     ],
-    ids=[
-        'growth',
-        'just-above',
-        'at-the-limit',
-        'relaxed',
-        'one-relaxed',
-        'two',
-        'long-for-one',
-        'short-for-both',
-        'no-reaction',
-        'no-condensation',
-    ],
+    ids=['growth', 'two', 'one-relaxed', 'relaxed', 'no-reaction', 'no-condensation'],
 )
-def test_long_steps_with_growth_rates_give_one_warning(growth_warnings, settings, gases):
-    """The warning names `dt_max` and, for each gas without relaxation, the fall time at its trap."""
-    text = growth_warnings(settings, _cloudy_column())
+def test_growth_rates_give_one_warning_where_eddies_hold_the_drops_up(
+    growth_warnings, settings, gases
+):
+    """The warning names each gas with a growth rate, `dt_max` and the page.
+
+    Where the drops fall fast through the cold trap, no run writes it, whatever `dt_max` is.
+    """
+    assert not growth_warnings(settings, _cloudy_column(WEAK))
+    text = growth_warnings(settings | dict(dt_max=2.5e4), _cloudy_column(STRONG))
     assert len(text) == (gases is not None)
     if gases:
-        dt_max = (CONDENSING | settings).get('dt_max', Config().dt_max)
-        assert text[0].startswith(f'dt_max = {dt_max:.2g} s is too long')
-        assert f'({gases})' in text[0]
-
-
-@pytest.mark.parametrize('trap, fall', [(0, 2e5), (5, 50)], ids=['bottom', 'top'])
-def test_a_cold_trap_at_the_end_of_the_column_has_one_side(growth_warnings, trap, fall):
-    """Drops fall out of the lowest and into the highest layer; the time of this pair counts."""
-    column = _cloudy_column(trap, kzz=(1e4, 5e4, 1e4, 1e4, 1e4))
-    assert not growth_warnings(dict(dt_max=0.99 * fall), column)
-    text = growth_warnings(dict(dt_max=1.01 * fall), column)
-    assert len(text) == 1 and f'H2O: at most {fall:.2g} s' in text[0]
+        assert text[0].startswith(f'{gases} can have a wrong amount above its cloud')
+        assert '(now 2.5e+04 s)' in text[0] and 'docs/Explanations/condensation.md' in text[0]
 
 
 @pytest.mark.parametrize(
@@ -277,15 +257,28 @@ def test_a_cold_trap_at_the_end_of_the_column_has_one_side(growth_warnings, trap
     [
         (dict(kzz=(1e4, 5e4, 1.3e6, 1e4, 1e4)), False),
         (dict(kzz=(1e4, 5e4, 1.4e6, 1e4, 1e4)), True),
-        (dict(kzz=(1e4, 5e4, 1e4, 1.4e6, 1e4)), True),
+        (dict(kzz=(1e4, 5e4, 1e4, 6.5e5, 1e4)), False),
+        (dict(kzz=(1e4, 5e4, 1e4, 6.9e5, 1e4)), True),
+        (dict(kzz=(1e12, 1e12, 1e4, 1e4, 1e12)), False),
+        (dict(kzz=(1e12, 1e12, 1e12, 1e12, 0), trap=5), False),
+        (dict(kzz=(0, 1e12, 1e12, 1e12, 1e12), trap=0), False),
         (dict(falling=False), True),
         (dict(kzz=(0, 0, 0, 0, 0)), False),
     ],
-    ids=['3.1-times', '2.9-times', 'above-the-trap', 'no-settling', 'no-eddies'],
+    ids=[
+        'below-the-trap-3.1',
+        'below-the-trap-2.9',
+        'above-the-trap-3.1',
+        'above-the-trap-2.9',
+        'far-from-the-trap',
+        'trap-at-the-top',
+        'trap-at-the-ground',
+        'no-settling',
+        'no-eddies',
+    ],
 )
-def test_no_step_is_good_when_eddies_hold_the_drops_up(growth_warnings, column, warns):
-    """Eddies must need more than 3 times as long as the falling drops to pass the cold trap."""
-    text = growth_warnings(dict(dt_max=1.0), _cloudy_column(**column))
-    assert len(text) == warns
-    if warns:
-        assert '(H2O: no step known to be good)' in text[0]
+def test_eddies_must_mix_the_cold_trap_slower_than_the_drops_fall(
+    growth_warnings, column, warns
+):
+    """No warning if mixing takes 3 times as long as the fall, at each edge of the cold trap."""
+    assert len(growth_warnings({}, _cloudy_column(**column))) == warns
