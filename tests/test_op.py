@@ -2171,17 +2171,24 @@ def test_relaxation_follows_the_mixing_ratio_out_of_hydrostatic_balance(
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('gas', ['H2O', 'NH3'])
 def test_relaxation_next_to_saturation_moves_no_gas_the_wrong_way(state, monkeypatch, gas):
-    """Round-off of a gas a few 1e-16 above saturation makes no negative condensate."""
+    """Round-off makes no negative condensate just above saturation, and no condensate below it."""
     var, atm, integ, (vapour, solid) = _relaxed_gas(state, monkeypatch, gas)
-    atm.sat_p[gas] = 1e-5 * atm.pco
+    # least at the top: NH3 can condense in all layers
+    atm.sat_p[gas] = 1e-5 * atm.pco * (1.0 - 1e-3 * np.arange(NZ))
     x = atm.sat_p[gas] / kb / atm.Tco / atm.n_0 * (1.0 + 2.3e-16 * np.arange(1, NZ + 1))
-    for dt in np.geomspace(1.0, 1e15, 40):
+    for dt in np.geomspace(1e-15, 1e15, 60):
         var.ymix[:, vapour], var.ymix[:, solid] = x, 0.0
         var.ymix[:, spec_list.index('H2')] = 1.0 - x
         var.y, var.dt = var.ymix * atm.n_0[:, None], dt
         getattr(integ, f'{gas.lower()}_conden_evap_relax')(var, atm)
         assert np.all(var.ymix[:, solid] >= 0.0)
         assert np.all(var.ymix[:, vapour] <= x)
+        dry = 0.9 * np.linspace(0.1, 1.0, NZ) * 1e-5
+        var.ymix[:, vapour], var.ymix[:, solid] = dry, 0.0
+        var.ymix[:, spec_list.index('H2')] = 1.0 - dry
+        var.y = var.ymix * atm.n_0[:, None]
+        getattr(integ, f'{gas.lower()}_conden_evap_relax')(var, atm)
+        assert np.all(var.ymix[:, solid] == 0.0)
 
 
 @pytest.mark.physics_invariant
@@ -2300,7 +2307,8 @@ def test_pure_steam_condenses_at_a_finite_rate_and_then_stops_the_run(
         integ.h2o_conden_evap_relax(var, atm)
         assert var.ymix[0, solid] == pytest.approx(condensed, rel=1e-7)
     if 'NH3' in gases:
-        integ.nh3_conden_evap_relax(var, atm)
+        with np.errstate(divide='raise', invalid='raise'):
+            integ.nh3_conden_evap_relax(var, atm)
     with pytest.raises(ValueError, match='layer 0 has no gas left'):
         integ.balance_gas(var, atm, store.Parameters(integ.cfg))
 
@@ -2319,6 +2327,12 @@ def test_a_layer_of_held_gas_needs_free_gas_to_fill_it(state, monkeypatch, free,
     var.y *= atm.n_0[:, None]
     integ.balance_gas(var, atm, para)
     np.testing.assert_allclose(var.y[:, water] / atm.n_0, 0.6, rtol=1e-12)
+    pure = (
+        np.array([1.0, 0.0, 0.5]) * atm.n_0[1]
+    )  # held steam alone is balanced and keeps its ice
+    var.y[1, [water, spec_list.index('H2'), ice]] = pure
+    integ.balance_gas(var, atm, para)
+    np.testing.assert_allclose(var.y[1, [water, ice]], pure[[0, 2]], rtol=1e-12)
     var.y[2, [spec_list.index('H2'), ice]] = np.array([free, particles]) * atm.n_0[2]
     with pytest.raises(ValueError, match='layer 2 has no gas left'):
         integ.balance_gas(var, atm, para)
