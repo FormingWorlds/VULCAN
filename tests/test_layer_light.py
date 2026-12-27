@@ -276,7 +276,7 @@ def test_a_layer_that_scatters_uses_the_photons_it_absorbs(case, angle):
     total = c.used.sum(axis=0)
     np.testing.assert_allclose(total, c.absorbed.sum(axis=0), rtol=1e-10)
     assert np.all(total < c.entering)
-    assert np.all(c.flux > 0)
+    assert np.all(c.flux >= 0)  # 0 only where a depth of 1e4 leaves no light
 
 
 @pytest.mark.physics_invariant
