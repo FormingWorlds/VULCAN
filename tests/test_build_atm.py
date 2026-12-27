@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import pickle
 
 import numpy as np
@@ -233,6 +234,38 @@ def test_a_start_from_a_file_keeps_its_composition(tmp_path, ini_mix):
     x, atm = _started(use_ini_cold_trap=True, ini_mix=ini_mix, vul_ini=str(path))
     assert atm.sat_mix['H2O'][1] < 1e-3 / 2  # a cold trap would act in the middle layer
     np.testing.assert_allclose(x, 0.001, rtol=1e-12)
+
+
+def test_fastchem_columns_at_equilibrium(tmp_path, monkeypatch, caplog):
+    """Propyne and allene have distinct FastChem names. H2CS has no column and starts at zero."""
+    gases = ['H2', 'CH3CCH', 'CH2CCH2', 'H2CS']
+    monkeypatch.setattr(build_atm, 'species', gases)
+    monkeypatch.setattr(build_atm, 'FASTCHEM_DIR', tmp_path)
+    output = tmp_path / 'output'
+    output.mkdir()
+    (output / 'vulcan_EQ.dat').write_text(
+        'C3H4 H2 CH3C2H\n0.002 0.997 0.001\n0.003 0.993 0.004\n'
+    )
+    make_atm, atm = _layers([1200.0, 900.0], ini_mix='eq')
+    atm.M = atm.pco / (kb * atm.Tco)
+    initial = build_atm.InitialAbun(make_atm.cfg)
+    monkeypatch.setattr(initial, 'ini_fc', lambda var, atm: None)
+    var = initial.ini_y(store.Variables(make_atm.cfg), atm)
+
+    missing = gases.index('H2CS')
+    np.testing.assert_array_equal(var.y_ini[:, missing], 0.0)
+    np.testing.assert_array_equal(var.ymix[:, missing], 0.0)
+    for gas, expected in (
+        ('CH3CCH', [0.001, 0.004]),
+        ('CH2CCH2', [0.002, 0.003]),
+        ('H2', [0.997, 0.993]),
+    ):
+        np.testing.assert_allclose(var.ymix[:, gases.index(gas)], expected, rtol=1e-14)
+    assert (
+        build_atm.log.name,
+        logging.WARNING,
+        'H2CS not included in fastchem.',
+    ) in caplog.record_tuples
 
 
 def test_a_fourth_column_of_the_boundary_file_is_ignored(tmp_path):
