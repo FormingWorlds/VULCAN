@@ -128,7 +128,7 @@ def check_condensation_config(vulcan_cfg: Config) -> None:
 
 def check_growth_step(vulcan_cfg: Config, data_var, data_atm) -> None:
     """
-    Warn if a gas that condenses with a growth rate can have a wrong amount above its cloud.
+    Warn if a gas that condenses with a growth rate can be wrong above its cold trap.
 
     A growth rate keeps its old value during a step. If the gas falls below its limit, its drops
     bring it back, and the control of the step sees a layer whose drops are gone. Neither works
@@ -163,8 +163,8 @@ def check_growth_step(vulcan_cfg: Config, data_var, data_atm) -> None:
             held_up.append(gas)
     if held_up:
         log.warning(
-            f'{", ".join(held_up)} can have a wrong amount above its cloud, by a factor of 10 or '
-            'more: its drops fall too slowly through the cold trap for growth rates. No dt_max '
+            f'{", ".join(held_up)} can have a wrong amount above its cold trap, by a factor of 10 '
+            'or more: its drops fall too slowly through the trap for growth rates. No dt_max '
             f'(now {vulcan_cfg.dt_max:.2g} s) is known to be good; see "Long steps" in '
             'docs/Explanations/condensation.md'
         )

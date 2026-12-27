@@ -248,7 +248,7 @@ def test_growth_rates_give_one_warning_where_eddies_hold_the_drops_up(
     text = growth_warnings(settings | dict(dt_max=2.5e4), _cloudy_column(STRONG))
     assert len(text) == (gases is not None)
     if gases:
-        assert text[0].startswith(f'{gases} can have a wrong amount above its cloud')
+        assert text[0].startswith(f'{gases} can have a wrong amount above its cold trap')
         assert '(now 2.5e+04 s)' in text[0] and 'docs/Explanations/condensation.md' in text[0]
 
 
