@@ -134,31 +134,38 @@ with $K_{zz}$ the mixing coefficient between them in cm$^2$/s. If $t_\text{mix}$
 
 The table shows how much water 2 test columns have in the layers above the cold trap, divided by the limit of the trap, for steps without any limit. The column with 50 % steam above a surface at 200 bar has the layers of the [validation case](../Validation/cold_trap.md). The other has 10 % steam above a surface at 10 bar. Both start without water above its limit.
 
-| Column | $K_{zz}$ (cm$^2$/s) | Drops (µm) | $t_\text{mix}/t_\text{fall}$ | Relaxation | Growth rates |
-|---|---|---|---|---|---|
-| 10 % steam | 10$^5$ | 20 | 231 | 1.02 to 1.10 | 0.98 to 1.08 |
-| 50 % steam | 10$^5$ | 20 | 220 | 0.66 to 1.23 | 0.85 to 0.96 * |
-| 10 % steam | 10$^5$ | 10 | 58 | 1.01 to 1.09 | 1.00 to 1.02 * |
-| 50 % steam | 10$^5$ | 10 | 55 | 0.66 to 1.23 | 0.96 to 1.30 * |
-| 50 % steam | 10$^5$ | 5 | 14 | 0.66 to 1.23 | 1.03 to 1.41 * |
-| 10 % steam | 10$^6$ | 10 | 5.8 | 1.10 to 1.10 | 1.02 to 1.03 |
-| 50 % steam | 10$^6$ | 10 | 5.5 | 0.68 to 1.23 | 1.17 to 1.20 * |
-| 10 % steam | 3×10$^6$ | 10 | 1.9 | 1.22 to 1.55 | 0.07 to 1.48 * |
-| 10 % steam | 10$^6$ | 5 | 1.4 | 1.22 to 1.92 | 0.00 to 2.03 * |
-| 10 % steam | 10$^7$ | 10 | 0.6 | 1.22 to 4.95 | 0.00 to 683 |
+| Column | $K_{zz}$ (cm$^2$/s) | Drops (µm) | $t_\text{mix}/t_\text{fall}$ | Right value | Relaxation | Growth rates |
+|---|---|---|---|---|---|---|
+| 10 % steam | 10$^5$ | 20 | 231 | 1.02 to 1.10 | 1.02 to 1.10 | 0.98 to 1.08 |
+| 50 % steam | 10$^5$ | 20 | 220 | 1.09 to 1.11 | 0.66 to 1.23 | 0.85 to 0.96 * |
+| 10 % steam | 10$^5$ | 10 | 58 | 1.01 to 1.09 | 1.01 to 1.09 | 1.00 to 1.02 * |
+| 50 % steam | 10$^5$ | 10 | 55 | 1.07 to 1.09 | 0.66 to 1.23 | 0.93 to 0.94 |
+| 50 % steam | 10$^5$ | 5 | 14 | 1.15 | 0.66 to 1.23 | 1.03 to 1.41 * |
+| 10 % steam | 10$^6$ | 10 | 5.8 | 1.10 | 1.10 | 1.02 to 1.03 |
+| 50 % steam | 10$^6$ | 10 | 5.5 | 1.22 to 1.26 | 0.68 to 1.23 | 1.17 to 1.20 * |
+| 10 % steam | 1.5×10$^6$ | 10 | 3.8 | 1.22 | 1.22 | 1.02 * |
+| 50 % steam | 1.5×10$^6$ | 10 | 3.7 | 1.22 to 1.38 | 0.73 to 1.23 | 1.22 to 1.24 * |
+| 10 % steam | 1.75×10$^6$ | 10 | 3.3 | 1.22 to 1.25 | 1.22 to 1.25 | 1.02 * |
+| 10 % steam | 2×10$^6$ | 10 | 2.9 | 1.22 to 1.29 | 1.22 to 1.29 | 1.05 * |
+| 10 % steam | 2.4×10$^6$ | 10 | 2.4 | 1.22 to 1.39 | 1.22 to 1.39 | 1.18 to 1.19 * |
+| 10 % steam | 3×10$^6$ | 10 | 1.9 | 1.22 to 1.55 | 1.22 to 1.55 | 0.07 to 1.48 * |
+| 10 % steam | 10$^6$ | 5 | 1.4 | 1.22 to 1.92 | 1.22 to 1.92 | 0.00 to 2.03 * |
+| 10 % steam | 10$^7$ | 10 | 0.6 | 1.22 to 4.95 | 1.22 to 4.95 | 0.00 to 683 |
 
-A star marks a run that did not reach a steady state in 20,000 steps.
+A star marks a run that did not reach a steady state in 20,000 steps. The run with growth rates in the fourth row needed 56,655 steps. "Relaxation" and "Growth rates" are runs with the default tolerance.
 
-**What the right value is.** Almost no water forms or is lost above the trap, so without drops there the right value is close to 1. If the eddies lift drops above the trap, the drops evaporate there, and the right value is larger. In the last row the drops reach every layer, and the water is at the limit of each layer: 5 times the limit of the trap at the top. Relaxation gives the same numbers in the last 3 rows with steps that are at least 8 times shorter than $t_\text{mix}$.
+**What the right value is.** It comes from relaxation with `rtol` = 0.02 and `use_adapt_rtol = False`. In the column with 10 % steam, steps of at most 10$^4$ s change it by less than 1 %. In the column with 50 % steam it is less certain: `rtol` = 0.01 changes it by up to 3 % in the fourth row, and `rtol` = 0.04 by up to 9 % in the seventh. Almost no water forms or is lost above the trap, so without drops there the right value is close to 1. If the eddies lift drops above the trap, the drops evaporate there, and the right value is larger. In the last row the drops reach every layer, and the water is at the limit of each layer: 5 times the limit of the trap at the top.
 
-**What growth rates give.** Where $t_\text{mix}$ is at least 3 times $t_\text{fall}$, the water of the steady runs is within 8 % of its right value. The runs with a star are not steady, and are within 41 %. Below 3, layers above the trap lose nearly all their water or get far too much, and the run can still end as steady. Short steps do not help: with steps of at most 10$^3$ s, the water at the trap was 14 times too large in the column of the last row. Inside the cloud the gas swings also in the good runs: at the end of the run in the fourth row, 1 cloud layer has 5 % of its limit. The factor 3 is a rule from these runs and not a law. No run was made between 1.9 and 5.5.
+**What growth rates give.** Where $t_\text{mix}$ is at least 3 times $t_\text{fall}$, the water above the trap is within 23 % of its right value. In the 2 rows between 2 and 3 it still is. Below 2, layers above the trap lose nearly all their water or get far too much, and the run can still end as steady. So the limit of 3 has a margin; it is a rule from these runs and not a law. Short steps do not help: with steps of at most 10$^3$ s, the water at the trap was 14 times too large in the column of the last row. Inside the cloud the gas swings also in the good runs: at the end of the runs in rows 8 and 9, 1 to 3 cloud layers have at most 3 % of their limit.
+
+**Drops can pile up.** In the column with 50 % steam the deepest layers hold more water in drops than there is gas, and this amount grows during a run. The error of particles never counts, so VULCAN does not see it. The runs in the table ended before it touched the layers above the trap. With $K_{zz}$ = 1.75×10$^6$ cm$^2$/s and `rtol` = 0.02 the drops reach 49 times the amount of gas after 20,000 steps, the steps get shorter and shorter, and the run does not end. So this column has no row below 3.7.
 
 ### What to set
 
-- **Relaxation** (H$_2$O and NH$_3$): `dt_max` can keep its default. In the table the water stays within 35 % of the right value.
+- **Relaxation** (H$_2$O and NH$_3$): `dt_max` can keep its default. The default tolerance is enough for the column with 10 % steam. In the column with 50 % steam it gives up to 47 % too little water, so set `rtol` = 0.02 and `use_adapt_rtol = False` if you need the water above the cloud.
 - **Growth rates** (H$_2$O, H$_2$SO$_4$, S$_2$, S$_8$ and C, if the network has their condensation reaction; the last 4 have no relaxation): `dt_max` can keep its default if there is no warning. A smaller `dt_max` does not save time: with steps of at most $t_\text{fall}$, VULCAN still refused 8,481 of 9,991 steps in the column of the third row. Such a run can need a larger `count_max`. Set `trun_min` to at least 10 $t_\text{mix}$: with the default, 1 of the test runs ended as steady after 0.6 $t_\text{mix}$, before the eddies could change the water above the trap.
 - **Read the messages.** At the start of a run VULCAN writes 1 warning with the name of each gas with a growth rate for which $t_\text{mix}$ is less than 3 $t_\text{fall}$ at the cold trap. It takes the layers and gases of the start and does not change `dt_max`. Then use relaxation for H$_2$O and NH$_3$, and do not trust the amount of another gas above its cold trap.
-- **Test the result.** With relaxation, repeat the run with `rtol` = 0.02 and `use_adapt_rtol = False`; the [validation case](../Validation/cold_trap.md) shows the effect. With growth rates, compare with a run that uses relaxation, if the gas is H$_2$O or NH$_3$.
+- **Test the result.** With relaxation, repeat the run with a smaller `rtol`; the [validation case](../Validation/cold_trap.md) shows the effect. Then look at the drops: if a layer has more water in drops than gas, the column is no model of a real cloud. With growth rates, compare with a run that uses relaxation, if the gas is H$_2$O or NH$_3$.
 
 **PROTEUS** keeps this condensation off by default: its climate model rains the water out, and VULCAN [holds this water](held_water.md). With its option `atmos_chem.vulcan.use_condense = true` every gas in `condense_sp` uses growth rates.
 
