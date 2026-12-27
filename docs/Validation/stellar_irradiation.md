@@ -80,7 +80,7 @@ Three more tests need no second calculation. The photons that the layers of a th
 
 ??? info "Test details"
     - Reference: the two-stream equations with the direct beam, solved in the test with `scipy.linalg.expm` and 1 linear system for each column and wavelength
-    - Tolerance: `rtol=1e-10` for the light at each edge (with `atol` of 1e-14 of the light that enters for the plotted cloud, and 1e-13 of the brightest edge in the test of all columns), for the mean light of each layer and for the thick cloud; `rtol=1e-10` with `atol=1e-12` for the photons of a layer in thick columns; `rtol=1e-8` for the mean of 20 thinner layers
+    - Tolerance: `rtol=1e-10` for the light at each edge (with `atol` of 1e-14 of the light that enters for the plotted cloud, and of 1e-13 of the brightest edge plus 1e-16 of the light that enters in the test of all columns), for the mean light of each layer and for the thick cloud; `rtol=1e-10` with `atol=1e-12` for the photons of a layer in thick columns; `rtol=1e-8` for the mean of 20 thinner layers
     - Test id: `tests/test_layer_light.py::test_the_light_around_a_cloud`, `tests/test_layer_light.py::test_1_call_solves_the_scattered_light_of_the_whole_column`, `tests/test_layer_light.py::test_a_layer_that_scatters_uses_the_photons_it_absorbs`, `tests/test_layer_light.py::test_the_light_of_a_layer_is_the_mean_of_its_parts`, `tests/test_layer_light.py::test_a_thick_cloud_that_absorbs_hardly_any_light`
     - Command: `pytest tests/test_layer_light.py` (add `--validation-plots` to write the plot pair)
     - Related test: `tests/test_layer_light.py::test_the_scattered_share_belongs_to_the_optical_depth` checks to `atol=1e-12` that the scattered share of a layer has the gases and cross sections of its optical depth
