@@ -1175,7 +1175,7 @@ def test_low_temperature_limits_apply_only_below_thresholds(state):
     ],
 )
 def test_particles_grow_with_the_mass_of_their_molecule(state, monkeypatch, reaction, mass):
-    """The rate is D m / (rho r^2) (n - n_sat), with m the sum of the atomic masses [g/mol]."""
+    """The rate is D m / (rho r^2) (n - n_sat), with m [g] the sum of the atomic masses."""
     cfg, var, atm, _ = state
     gas = spec_list.index('H2O')  # stands for the gases that the CHO network lacks
     sp, condensate = reaction.split(' -> ')
@@ -1189,9 +1189,9 @@ def test_particles_grow_with_the_mass_of_their_molecule(state, monkeypatch, reac
     diffusion = np.append(atm.Dzz[0, gas], atm.Dzz[:, gas])
     growth = diffusion * mass / Navo / (1.8 * 1e-3**2) * (var.y[:, gas] - saturated)
     assert np.all(growth[:4] > 0) and np.all(growth[4:] < 0)
-    # H2SO4 has 98.022 g/mol in the code, 0.06 % below the sum
-    np.testing.assert_allclose(var.k[1], np.maximum(growth, 0.0), rtol=1e-3)
-    np.testing.assert_allclose(var.k[2], np.maximum(-growth, 0.0), rtol=1e-3)
+    rtol = 1e-3 if sp == 'H2SO4' else 1e-9  # the code has 98.022 g/mol, 0.06 % below the sum
+    np.testing.assert_allclose(var.k[1], np.maximum(growth, 0.0), rtol=rtol)
+    np.testing.assert_allclose(var.k[2], np.maximum(-growth, 0.0), rtol=rtol)
 
 
 def test_remove_rate_zeroes_listed_reactions(state):
