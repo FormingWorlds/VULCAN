@@ -826,6 +826,55 @@ def test_band_lu_rejects_singular_and_non_finite_matrices():
 # ---------------------------------------------------------------------------
 
 
+def test_the_step_error_counts_drops_after_the_layer_shrinks(mixed_state, monkeypatch):
+    """Water has no step error where a layer has 0.99 of its limit after it shrinks with its drops.
+
+    Half of the gas is steam and grows drops, 1e7 s at the rates of `conden`. The drops take no
+    space, so the layer shrinks and has more of them per cm3. The density of the drops before
+    that is too small: with it, 9 of the 10 layers would count as dry.
+    """
+    cfg, var, atm, para = mixed_state
+    steam, drop, h2 = (spec_list.index(sp) for sp in ('H2O', 'He', 'H2'))
+    monkeypatch.setattr(op, 'species', [{'He': 'H2O_l_s'}.get(sp, sp) for sp in spec_list])
+    chemdf, jacobian = op.chemdf, op.neg_achemjac
+
+    def tendency(y, M, k):
+        df = chemdf(y, M, k)
+        df[:, [steam, drop]] += np.outer(k[nr + 1] * y[:, steam], [-1, 1])
+        return df
+
+    def negative_jacobian(y, M, k, nz):
+        lhs = jacobian(y, M, k, nz)
+        i = np.arange(nz) * ni + steam
+        lhs[i, i] += k[nr + 1]
+        lhs[i - steam + drop, i] -= k[nr + 1]
+        return lhs
+
+    monkeypatch.setattr(op, 'chemdf', tendency)
+    monkeypatch.setattr(op, 'neg_achemjac', negative_jacobian)
+    cfg.use_condense, cfg.condense_sp, cfg.non_gas_sp = True, ['H2O'], ['H2O_l_s']
+    cfg.use_settling, atm.vs[:, drop] = True, -10.0
+    atm.gas_indx.remove(drop)
+    atm.rho_p, atm.r_p = {'H2O_l_s': 1.0}, {'H2O_l_s': 1e-3}
+    limit = 0.45 * atm.n_0
+    atm.sat_p['H2O'] = limit * kb * atm.Tco
+    var.ymix[:] = 0.0
+    var.ymix[:, [steam, h2]] = 0.5
+    var.y = atm.n_0[:, None] * var.ymix
+    var.ymix[:, h2] = 0.0  # leaves out the error of H2
+    var.conden_re_list, var.Rf, var.dt = [nr + 1], {nr + 1: 'H2O -> H2O_l_s'}, 1e7
+    integ = _integration(cfg)
+    integ.conden(var, atm)
+    assert np.all(var.k[nr + 1] > 0) and np.all(var.k[nr + 2] == 0)
+
+    integ.odesolver.solver(var, atm, para)
+    before = var.y[:, drop].copy()
+    integ.balance_gas(var, atm, para)
+    assert np.all(var.y[:, [steam, drop]].sum(axis=1) > 0.99 * limit)
+    assert np.all((var.y[:, steam] + before)[1:] < 0.99 * limit[1:])
+    assert para.delta == 0
+
+
 def _ros2_step(cfg, var, atm, para, dt):
     v = copy.deepcopy(var)
     p = copy.deepcopy(para)
