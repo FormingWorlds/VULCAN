@@ -1167,9 +1167,8 @@ class Integration(object):
                         )
                         atm.vs *= 0
                         log.debug('Turn off the settling velocity of all species')
-                        for (
-                            re
-                        ) in var.conden_re_list:  # nothing condenses or evaporates any more
+                        # nothing condenses or evaporates any more
+                        for re in var.conden_re_list:
                             var.k[re], var.k[re + 1] = np.zeros(nz), np.zeros(nz)
 
                         var.fix_y = {}
@@ -1798,20 +1797,24 @@ class Integration(object):
         Raises
         ------
         ValueError
-            If the particles of a layer hold more than `MAX_PARTICLES` times the molecules of its gas.
+            If no free gas can fill a layer, or if the particles of a layer hold more than
+            `MAX_PARTICLES` times the molecules of its gas.
         """
-        gas = var.y[:, atm.gas_indx].sum(axis=1)
-        empty = np.flatnonzero(var.y.sum(axis=1) > MAX_PARTICLES * gas)
-        if empty.size:
-            raise ValueError(
-                f'layer {empty[0]} has no gas left: its gas is nearly pure and all of it condensed'
-            )
         fixed = np.zeros(var.y.shape, dtype=bool)
         for sp in self.cfg.fix_species if para.fix_species_start else ():
             fixed.flat[atm.fix_sp_indx[sp]] = True
         held = np.where(fixed, var.y, 0.0)[:, atm.gas_indx].sum(axis=1)
-        fill = np.divide(atm.n_0 - held, gas - held, out=np.ones_like(gas), where=gas > held)
+        free = np.where(fixed, 0.0, var.y)[:, atm.gas_indx].sum(axis=1)
+        fill = np.divide(atm.n_0 - held, free, out=np.ones_like(free), where=free > 0)
         var.y = np.where(fixed, var.y, var.y * fill[:, None])
+        gas = var.y[:, atm.gas_indx].sum(axis=1)
+        particles = np.delete(var.y, atm.gas_indx, axis=1).sum(axis=1)
+        balanced = np.isclose(gas, atm.n_0, rtol=1e-6) & (particles <= MAX_PARTICLES * gas)
+        if not balanced.all():  # NaN is not balanced
+            raise ValueError(
+                f'layer {np.argmin(balanced)} has no gas left: its gas is nearly pure and all of '
+                'it condensed'
+            )
         var.ymix = var.y / atm.n_0[:, None]
         return var
 
@@ -1867,9 +1870,10 @@ class Integration(object):
         Move `gas` towards its saturation mixing ratio s, to or from its condensate.
 
         With x the mixing ratio, the rate is 1 / tau = D m / (rho_p r_p^2) n_0 |x - s|. The part c
-        of the gas that condenses leaves the mixing ratio X = (x - c) / (1 - c). An implicit Euler
-        step takes c = a (X - s) with a = dt / tau, thus c^2 - (1 + a (1 - s)) c + a (x - s) = 0. A
-        long step ends at X = s.
+        of the gas that condenses leaves u = x - c and the mixing ratio X = u / (1 - c). An implicit
+        Euler step takes c = a (X - s) with a = dt / tau, thus
+        u^2 + (1 + a (1 - s) - 2 x) u - (1 - x) (x + a s) = 0, which has 1 root u >= 0. A long step
+        ends at X = s.
 
         Parameters
         ----------
@@ -1890,20 +1894,21 @@ class Integration(object):
         """
         vapour, solid = species.index(gas), species.index(f'{gas}_l_s')
         # a gas relaxed before this one has left the gas phase
-        var.ymix /= np.sum(var.ymix[:, atm.gas_indx], axis=1)[:, None]
+        total = np.sum(var.ymix[:, atm.gas_indx], axis=1)
+        var.ymix /= np.where(total > 0, total, 1.0)[:, None]
         x = var.ymix[:, vapour]
         excess = self._excess(atm, gas, x * atm.n_0) / atm.n_0  # x - s
         a = var.dt * self._growth(atm, gas, f'{gas}_l_s') * atm.n_0 * np.abs(excess)
 
-        # the root of the equation for c with the sign of the excess, without cancellation
-        b = 1.0 + a * (1.0 - x + excess)
-        root = np.sqrt(np.maximum(b**2 - 4.0 * a * excess, 0.0))
-        q = (b + np.where(b > 0, root, -root)) / 2.0
-        # below 0 where the condensate evaporates
-        condensed = np.where(b > 0, a * excess / q, q)
+        b = 1.0 + a * (1.0 - x + excess) - 2.0 * x
+        d = (1.0 - x) * (x + a * (x - excess))
+        q = (np.abs(b) + np.sqrt(b**2 + 4.0 * d)) / 2.0
+        left = np.divide(d, q, out=q.copy(), where=b > 0)  # u, without cancellation
+        # below 0 where the condensate evaporates; round-off does not change the direction
+        condensed = np.where(excess > 0, np.maximum(x - left, 0.0), np.minimum(x - left, 0.0))
         condensed[top + 1 :] = np.minimum(condensed[top + 1 :], 0.0)
         condensed = np.maximum(condensed, -var.ymix[:, solid])  # no more than there is
-        var.ymix[:, vapour] -= condensed
+        var.ymix[:, vapour] = np.where(condensed > 0, left, x - condensed)
         var.ymix[:, solid] += condensed
         var.y = var.ymix * np.sum(var.y[:, atm.gas_indx], axis=1)[:, None]
         return var
