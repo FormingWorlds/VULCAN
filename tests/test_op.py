@@ -2230,8 +2230,9 @@ def test_a_main_gas_relaxes_to_saturation(state, monkeypatch, gas, mass, saturat
     ice = 5.0
     diffusion = np.insert(atm.Dzz[:, vapour], 0, atm.Dzz[0, vapour])
     speed = diffusion * mass / Navo / 1e-4**2 * atm.n_0 * np.abs(x - s)  # [s-1]
-    for a in (1e-6, 0.5, 1.0, 30.0, 1e15):
-        for layer in range(NZ):
+    for layer in range(NZ):
+        # with the last a the linear term of the equation for c is 0 where s is above 1
+        for a in (1e-6, 0.5, 1.0, 30.0, 1e15, 1.0 / abs(s[layer] - 1.0)):
             var.ymix[:] = 0.0
             var.ymix[:, vapour], var.ymix[:, solid] = x, ice
             var.ymix[:, spec_list.index('H2')] = 1.0 - x
