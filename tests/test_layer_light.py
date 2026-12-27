@@ -290,7 +290,7 @@ def test_1_call_solves_the_scattered_light_of_the_whole_column(g, angle, monkeyp
     sums = np.array([[1, 1, 0], [1, -1, 0], [0, 0, 1]])  # U + D, U - D and B
     for k in range(BINS.size):
         system, known = np.eye(3 * (nz + 1)), np.zeros(3 * (nz + 1))
-        for j in range(nz):  # the last 3 rows: D and B at the top, and U = 0 at the bottom
+        for j in range(nz):
             depth = absorbed[j, k] + scattered[j, k]
             w = scattered[j, k] / depth
             slope = [
@@ -300,7 +300,7 @@ def test_1_call_solves_the_scattered_light_of_the_whole_column(g, angle, monkeyp
             ]
             layer = np.linalg.solve(sums, expm(depth * np.array(slope)) @ sums)
             system[3 * j : 3 * j + 3, 3 * j + 3 : 3 * j + 6] = -layer
-        system[3 * nz] = np.eye(3 * (nz + 1))[0]
+        system[3 * nz] = np.eye(3 * (nz + 1))[0]  # U = 0 at the bottom; D = 0 and B at the top
         known[-1] = c.beam[-1, k]
         up, down, beam = np.linalg.solve(system, known).reshape(-1, 3).T
         np.testing.assert_allclose(c.up[:, k], up, rtol=1e-10, atol=1e-14 * known[-1])

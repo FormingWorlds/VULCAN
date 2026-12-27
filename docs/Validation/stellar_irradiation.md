@@ -41,15 +41,16 @@ Here $J_\mathrm{top}$ is the beam at the top of the layer [photons cm$^{-2}$ s$^
 
 **How to read the plot.** Left: the horizontal axis is the share of the incoming light that a layer uses, in percent, and the vertical axis is the pressure in bar, for a column of 30 layers. The layers below 0.01 bar are not shown, because no light reaches them. Right: the horizontal axis is the number of layers, and the vertical axis is the light that the whole column uses, in percent of the light that enters. Circles are VULCAN, the solid line is the law of Beer, and the dotted line is what the mean of the 2 edges gives. A pass means that each circle lies on the solid line.
 
-**With scattered light.** The plot has no scattering. Three more tests have it, with the star at 0 to 80 degrees from the vertical:
+**With scattered light.** The plot has no scattering. Four more tests have it, with the star at 0 to 80 degrees from the vertical:
 
+- The scattered light up and down at each edge of 40 layers is the solution of 1 system of linear equations for the whole column. The test builds this system from the two-stream differential equations, with a matrix exponential for each layer, and not from the formulas in the code. It also has light that scatters mostly forwards or backwards.
 - The light that each layer uses is the net flux that it keeps, for a column that scatters up to 95 % of the light, for a dry gas on a wet one, and for a cloud that scatters.
 - A thick layer has the mean light of 20 thinner ones.
 - The light has no jump where the optical depth or the absorption of a layer goes to 0.
 
 ??? info "Test details"
     - Reference: law of Beer, computed in the test from the densities and the cross sections
-    - Tolerance: `rtol=1e-10` for the photons of each layer and of the column, also with scattering, with `atol=1e-12` of the incoming light for each layer; `rtol=1e-8` for the mean of 20 thinner layers
-    - Test id: `tests/test_layer_light.py::test_the_photons_used_do_not_depend_on_the_number_of_layers`, `tests/test_layer_light.py::test_a_layer_uses_the_photons_that_the_beam_loses`, `tests/test_layer_light.py::test_a_layer_that_scatters_uses_the_photons_it_absorbs`, `tests/test_layer_light.py::test_the_light_of_a_layer_is_the_mean_of_its_parts`, `tests/test_layer_light.py::test_the_light_has_no_jump_when_the_absorption_goes_to_0`
+    - Tolerance: `rtol=1e-10` for the photons of each layer and of the column, also with scattering, with `atol=1e-12` of the incoming light for each layer; `rtol=1e-10` for the light at the edges, with `atol=1e-14` of the incoming beam; `rtol=1e-8` for the mean of 20 thinner layers
+    - Test id: `tests/test_layer_light.py::test_the_photons_used_do_not_depend_on_the_number_of_layers`, `tests/test_layer_light.py::test_a_layer_uses_the_photons_that_the_beam_loses`, `tests/test_layer_light.py::test_1_call_solves_the_scattered_light_of_the_whole_column`, `tests/test_layer_light.py::test_a_layer_that_scatters_uses_the_photons_it_absorbs`, `tests/test_layer_light.py::test_the_light_of_a_layer_is_the_mean_of_its_parts`, `tests/test_layer_light.py::test_the_light_has_no_jump_when_the_absorption_goes_to_0`
     - Command: `pytest tests/test_layer_light.py` (add `--validation-plots` to write the plot pair)
     - Related test: `tests/test_layer_light.py::test_the_scattered_share_belongs_to_the_optical_depth` checks to `atol=1e-12` that the scattered share of a layer has the gases and cross sections of its optical depth

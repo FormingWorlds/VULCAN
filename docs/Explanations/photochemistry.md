@@ -37,8 +37,11 @@ and converted to total intensity using the first Eddington coefficient $\bar\eps
 
 $$J_\mathrm{diff}(z,\lambda) = \frac{F_\mathrm{diff}(z,\lambda)}{\bar\epsilon}, \qquad \bar\epsilon = 0.5 \tag{18}$$
 
-Multiple scattering is handled iteratively; the converged state is typically reached within
-~200 iterations for a strongly irradiated hot Jupiter.
+How does VULCAN follow light that scatters many times? The layers below an edge send a part of the light back up, and the layers above scatter some of it down again. So the light at 1 height depends on all layers. The two-stream equations are linear, and VULCAN uses this. At each edge between 2 layers, the scattered light that goes up is a fixed share of the light that comes down, plus a part that does not depend on it:
+
+$$F_\uparrow = R\,F_\downarrow + S$$
+
+Here $F_\uparrow$ and $F_\downarrow$ are the scattered light up and down [erg cm$^{-2}$ s$^{-1}$ nm$^{-1}$], $R$ is the share that all layers below the edge send back, and $S$ [erg cm$^{-2}$ s$^{-1}$ nm$^{-1}$] is what these layers send up from the direct beam. VULCAN finds $R$ and $S$ from the bottom to the top. At the top no scattered light comes in, and from there VULCAN finds $F_\downarrow$ down to the bottom. So each update gives the exact solution of the two-stream equations for all layers together.
 
 A layer scatters one part of the light and absorbs the rest. The scattered share is the single-scattering albedo. VULCAN computes it from the same gases and cross sections as the optical depth. Gases that light only ionises count in both, and so does the change of a cross section with temperature (`T_cross_sp`).
 
@@ -57,8 +60,6 @@ $$\bar J = J_\mathrm{top}\,\frac{1 - e^{-s}}{s}, \qquad s = \frac{\Delta\tau}{\m
 with $J_\mathrm{top}$ the beam at the top of the layer and $s$ the optical depth along the beam. A layer that also scatters gets light from all sides. The two-stream equations give the mean of this light in the same way; the documentation of `compute_flux` has the formula. It has no difference of 2 large numbers, so it is also right for a layer that absorbs almost nothing.
 
 **Why not the mean of the 2 edges?** For the beam, the mean of the 2 edges is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. For scattered light the factor has no upper limit. Where a dry gas lies on a wet one, the first wet layer is thick. With 10$^{-6}$ of water above 0.1 bar, 1 % below, a cross section of $8\times10^{-21}$ cm$^2$ and 30 layers, a column would use 340 times the light that enters it.
-
-**Known limit.** VULCAN follows the scattered light 1 time down and 1 time up in each update. Deep layers that scatter almost all light need many updates before their light is steady, and until then the light that such a layer uses is not yet the light that it keeps.
 
 In PROTEUS, AGNI computes the heat that a layer gets from the difference of the fluxes at its 2 edges, so the heat is also the light that the layer absorbs. JANUS takes the heating rates that its radiation code SOCRATES returns. The light of VULCAN drives the chemistry only and does not heat the gas.
 
@@ -82,7 +83,7 @@ The radiative-transfer and photolysis routines live in [`op.ODESolver`](../Refer
 | Step | Routine | Notes |
 |---|---|---|
 | Optical depth, Eq. (17) | `compute_tau` | accumulates `y·dz·cross` (and scattering `cross_scat`) downward; uses `cross_T` for T-dependent species |
-| Radiation field, Eqs. (16), (18) | `compute_flux` | two-stream with $\zeta_\pm$, transmission `tran`, Eddington `edd`; direct beam by Beer's law `sflux_top·exp(-tau/cos(sl_angle))` at the edges, with its [mean over each layer](#light-inside-a-layer) |
+| Radiation field, Eqs. (16), (18) | `compute_flux` | two-stream with $\zeta_\pm$, transmission `tran`, Eddington `edd`, solved for all layers together; direct beam by Beer's law `sflux_top·exp(-tau/cos(sl_angle))` at the edges, with its [mean over each layer](#light-inside-a-layer) |
 | Photolysis rates, Eq. (19) | `compute_J` | trapezoidal sum over the two-resolution bin grid; writes `k[pho_rate_index]` |
 | Photoionization rates | `compute_Jion` | only when `use_ion = True` |
 
