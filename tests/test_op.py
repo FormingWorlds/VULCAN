@@ -1292,17 +1292,20 @@ def test_each_gas_has_the_error_of_its_own_cloud(cloudy):
 def test_ammonia_above_its_cold_trap_has_no_limit(cloudy, trap):
     """NH3 that relaxes does not condense above its trap, so too much of it stays there.
 
-    Particles above the trap still evaporate where the gas is below its limit.
+    With a growth rate it condenses in each layer. Particles above the trap still evaporate where
+    the gas is below its limit.
     """
     _, var, atm, _ = cloudy
     var.ymix[:, spec_list.index('H2O')] = 0.0  # leaves out the error of H2O
     gas, ice = (op.species.index(sp) for sp in ('NH3', 'NH3_l_s'))
+    var.conden_re_list, var.Rf = [1], {1: 'NH3 -> NH3_l_s'}
     settings = {'condense_sp': ['NH3'], 'use_relax': ['NH3']}
     errors, above = _errors(cloudy, 'NH3'), np.arange(NZ) > trap
     end, _ = _step(cloudy)
     limit = 1e-9 * (1 + np.abs(np.arange(NZ) - trap)) * atm.n_0  # least ratio in the trap
     _, delta = _step(cloudy, {'NH3': limit}, **settings)
     assert delta == pytest.approx(errors[above].max(initial=0.0), rel=1e-9)
+    assert _step(cloudy, {'NH3': limit}, condense_sp=['NH3'], use_relax=[])[1] == 0
     var.y[:, ice] = 10 * var.y[:, gas]
     limit[above] = 2 * end[above, gas]
     assert _step(cloudy, {'NH3': limit}, **settings)[1] == 0
