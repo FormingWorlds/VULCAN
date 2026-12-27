@@ -102,7 +102,7 @@ With the original line, (c), nearly all CS in the upper atmosphere is lost. The 
 
 The atmosphere with the surface at 894 K does not reach a steady state. Between 0.9 and 0.5 mbar, S$_4$ jumps from a low to a high value and back. S, S$_2$ and COS change with it, by more than a factor of 3 between about 4 and 0.3 mbar. The chemistry causes this: S$_2$ + S$_2$ + M → S$_4$ + M, S$_4$ + S → S$_2$ + S$_3$ and S$_3$ + S → 2 S$_2$ turn 2 S atoms into 1 more S$_2$, so S$_2$ speeds up its own formation.
 
-With rate (a) of N + CS the last jump comes at 3.0 × 10$^6$ s, and with (b) and (c) at 3.1 to 4.1 × 10$^7$ s. S$_4$ then stays high until the end of the run, while the time steps grow to more than 9 × 10$^6$ s. Such long steps can hold a state that is not stable.
+In our runs S$_4$ ends high, because the time steps grow to more than 9 × 10$^6$ s and such long steps hold a state that is not stable. We started 1 run with rate (a) again from its last state with short steps. S$_4$ fell within 10$^4$ s and jumped again after 3.5 × 10$^6$ s with `dt_max = 1e3` s, and after 3.7 × 10$^6$ s without this limit.
 
 **How to take a time mean.** In a test with another rate of C + H + M, 46 layers and `dt_max = 1e3` s, the period between successive rises in the peak S$_4$ mixing ratio was about $1.4 \times 10^6$ s. Larger time steps gave longer periods.
 
