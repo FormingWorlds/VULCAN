@@ -226,20 +226,24 @@ def test_the_cold_trap_at_the_start_leaves_a_layer_at_its_pressure(water):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('gases', [['H2S', 'H2O'], ['H2O', 'H2S']])
-def test_the_cold_trap_at_the_start_holds_for_several_gases(monkeypatch, gases):
+@pytest.mark.parametrize(
+    'gases, temperature',
+    [(['H2S', 'H2O'], 170.0), (['H2O', 'H2S'], 170.0), (['NH3', 'H2S'], 200.0)],
+)
+def test_the_cold_trap_at_the_start_holds_for_several_gases(monkeypatch, gases, temperature):
     """No gas starts above its limit in either order, also when the other one leaves a layer.
 
     At 170 K and 1 bar H2S can hold 0.052 and H2O 1e-6. 1 pass over the gases leaves the first one
-    at up to 6 times its limit, and no reaction of H2S would remove the excess.
+    at 4 to 5 times its limit, and no reaction of H2S would remove the excess. At 200 K the limits
+    of NH3 and H2S add up to 0.6, and 3 passes are too few.
     """
-    names = ['H2S' if sp == 'CO2' else sp for sp in spec_list]
+    names = [{'CO2': 'H2S', 'CO': 'NH3'}.get(sp, sp) for sp in spec_list]
     monkeypatch.setattr(build_atm, 'species', names)
     monkeypatch.setattr(store, 'spec_list', names)
-    mix = {'H2': 0.08, 'He': 0.02, 'H2O': 0.7, 'H2S': 0.2}
+    mix = {'H2': 0.08, 'He': 0.02} | dict(zip(gases, (0.5, 0.4)))
     settings = dict(use_ini_cold_trap=True, ini_mix='const_mix', const_mix=mix)
     _, atm, var = _started(
-        (1000.0, 170.0, 1000.0), P_b=1.5e6, P_t=0.7e6, condense_sp=gases, **settings
+        (1000.0, temperature, 1000.0), P_b=1.5e6, P_t=0.7e6, condense_sp=gases, **settings
     )
     for sp in gases:
         x = var.ymix[1:, names.index(sp)]
