@@ -30,7 +30,7 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 **Why this check exists.** VULCAN interpolates stored tables and does not call AGNI. If AGNI gets a new curve, or if the rows are too far apart where a curve bends, the 2 codes put a cloud at different heights.
 
-**What it tests.** A unit test compares the pressures of H$_2$O, NH$_3$, H$_2$S, S$_2$ and S$_8$ in VULCAN with stored pressures of AGNI, at 210 to 240 temperatures per gas. They lie between the rows, 10 of them within 0.5 K of each bend. A nightly test writes the tables again with AGNI and compares each row and each of these temperatures.
+**What it tests.** A unit test compares the pressures of H$_2$O, NH$_3$, H$_2$S, S$_2$ and S$_8$ in VULCAN with stored pressures of AGNI, at 210 to 240 temperatures per gas. All but 5 of them lie between the rows, 10 within 0.5 K of each bend. A nightly test writes the tables again with AGNI and compares each row and each of these temperatures.
 
 **How we know the right answer.** The reference is AGNI itself, commit `a0647c83`: the functions `get_Psat` for the pressure and `get_Lv` for the heat of evaporation. The case shows that the 2 codes agree. It does not show that a curve is right; for water and H$_2$S the other cases of this page do.
 

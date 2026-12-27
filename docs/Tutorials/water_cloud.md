@@ -70,7 +70,7 @@ state = vulcan.run_vulcan(cfg)
 
 4 settings need a word:
 
-- `use_ini_cold_trap`: the run starts with the water of section 1, at most the limit in each layer, and above the cold trap the value of the trap. Mixing alone is slow there: from 10 % water in each layer, the top still holds 26 ppm after 3 $\times$ 10$^8$ s.
+- `use_ini_cold_trap`: the run starts with the water of section 1, at most the limit in each layer, and above the cold trap the value of the trap. Mixing alone is slow there: from 10 % water in each layer, the top still holds 29 ppm after 3 $\times$ 10$^8$ s.
 - `use_relax`: in each step the water moves towards its limit, however long the step is. Without it, particles grow at a rate that is fixed during a step.
 - `dt_max`: VULCAN does not test the [step error](../Explanations/basic_equations.md#step-size-control-and-convergence) of a condensing gas. The longest step
   stays far below the time in which the gas mixes over 1 layer, about 2.5 $\times$ 10$^7$ s here.

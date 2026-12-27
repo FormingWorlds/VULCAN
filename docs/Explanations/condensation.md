@@ -121,8 +121,9 @@ in 3 steps. A composition from a table or an earlier run stays as it is.
 2. It takes the saturated layer with the smallest such ratio, the cold trap, and gives this ratio to every layer above it.
 3. It raises the other gases of the layer by the same factor, so that they fill the layer up to its pressure.
 
-Equal parts of H$_2$S and H$_2$ at 170 K and 1 bar become 0.053 of H$_2$S, the limit, and 0.947 of H$_2$. With several gases in `condense_sp`, step 3 of a later gas also raises an earlier one.
-That one can then start above its limit, and the first steps condense the excess.
+Equal parts of H$_2$S and H$_2$ at 170 K and 1 bar become 0.052 of H$_2$S, the limit, and 0.948 of H$_2$. With several gases in `condense_sp`, step 3 of a later gas also raises an earlier one.
+VULCAN therefore repeats the 3 steps for all of them in turn, 50 times. Each gas then starts at or below its limit, to 0.01 % in a layer where the limits add up to less than 0.9.
+In a layer closer to 1, a gas can start up to 11 % above its limit, and the first steps condense the excess.
 
 With H$_2$S in `fix_species` and `fix_species_from_coldtrap_lev = True`, the saturation pressure also selects, later in the run,
 the layers in which H$_2$S is held fixed.
@@ -140,7 +141,8 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
 - An alternative **relaxation** scheme (`h2o_conden_evap_relax`, `nh3_conden_evap_relax`) is
   used for the species in `use_relax`. An implicit Euler step moves super-saturated vapour to the condensate. In a layer below saturation, the same step
   evaporates the condensate, up to saturation or until none is left. The step counts that the condensed gas leaves the layer: of 90 % steam with a limit of 10 %, it takes 89 % of the molecules
-  of the layer and not 80 %, so that 10 % of the remaining gas is steam.
+  of the layer and not 80 %, so that 10 % of the remaining gas is steam. With both H$_2$O and NH$_3$ in `use_relax`, H$_2$O relaxes first. NH$_3$ that then condenses raises the share of H$_2$O again,
+  and the next steps condense this excess.
 - Because condensation operates on a short timescale, the code can fix the condensing species
   and condensates after dynamic equilibrium is reached (`fix_species`,
   `fix_species_from_coldtrap_lev`), a quasi-steady-state approach that decouples fast and

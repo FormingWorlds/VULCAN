@@ -152,8 +152,8 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `rho_p` | `{'H2O_l_s': 1}` | Particle density (g cm$^{-3}$) per condensate; finite and positive. |
 | `humidity` | `1.0` | Fraction of the saturation pressure at which H$_2$O condenses; finite and positive. |
 | `hold_water_clouds` | `[]` | Clouds whose water a climate model rained out: one pair of pressures (base, cold trap) for each cloud in dyn cm$^{-2}$, base first. The layers whose centre lies between them keep the water of the start, see the [limits](../Explanations/held_water.md#limits). Not possible with a climate update, with a vertical wind (`use_vz` with `vz_prof = 'file'` or a nonzero `const_vz`), with `use_vm_mol`, with H$_2$O in `non_gas_sp`, or, with `use_condense = True`, with H$_2$O in `condense_sp` or a non-empty `use_relax` or `fix_species`. |
-| `start_conden_time`, `stop_conden_time` | `0.0`, `1e5` | Simulation times (s) bracketing the condensation/fixing phase. |
-| `fix_species` | `[]` | Condensable species to hold fixed once `stop_conden_time` is reached. From then on nothing condenses, and the other gases fill the rest of each layer. |
+| `start_conden_time`, `stop_conden_time` | `0.0`, `1e5` | Simulation times (s) at which condensation starts and at which the species in `fix_species` are held. With `fix_species = []` condensation goes on after `stop_conden_time`. |
+| `fix_species` | `[]` | Condensable species to hold fixed. The hold starts after the first step that begins later than `stop_conden_time`; gas still condenses in this step. From then on nothing condenses, and the other gases fill the rest of each layer. |
 | `fix_species_from_coldtrap_lev` | `False` | If `True`, hold each gas in `fix_species` fixed only below its cold-trap level, and each condensate in all layers; otherwise fix the whole column. Each species must be in `condense_sp` or `non_gas_sp`. |
 
 ---
