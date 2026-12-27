@@ -4774,8 +4774,8 @@ class ODESolver(object):
 
         The direct beam follows Beer's law along the zenith angle `Config.sl_angle`; the
         diffuse flux comes from a two-stream solution with isotropic Rayleigh scattering and
-        no upward diffuse flux at the bottom. Each call follows the diffuse flux 1 time down and
-        1 time up through the column.
+        no upward diffuse flux at the bottom. Each call solves the equations of all layers
+        together, so the result does not depend on the light of the last call.
 
         The actinic flux is the mean of all light over the layer. With this mean the gas uses the
         photons that enter the layer and do not leave it: F_net(top) - F_net(bottom) =
@@ -4884,31 +4884,20 @@ class ODESolver(object):
         var.zeta_p = zeta_p
         var.tran = tran
 
-        # For testing computating speed
-        # starting recording time
-        # start_time = timeit.default_timer()
-
-        # propagating downward layer by layer and then upward
-        # var.dflux_d and var.dflux_p are defined at the interfaces (staggerred)
-        # the rest is defined in the center of the layer
-        for j in range(
-            nz - 1, -1, -1
-        ):  # dflux_d goes from the second top interface (nz+1 interfaces)
-            var.dflux_d[j] = (
-                1.0
-                / chi[j]
-                * (phi[j] * var.dflux_d[j + 1] - xi[j] * var.dflux_u[j] + i_d[j] / mu_ang)
-            )
-        for j in range(1, nz + 1):
-            var.dflux_u[j] = (
-                1.0
-                / chi[j - 1]
-                * (
-                    phi[j - 1] * var.dflux_u[j - 1]
-                    - xi[j - 1] * var.dflux_d[j]
-                    + i_u[j - 1] / mu_ang
-                )
-            )
+        # u = reflect * d + source for the diffuse flux up (u) and down (d) at each interface,
+        # from the bottom (no light comes up) to the top; then d from the top (none comes in)
+        reflect, source = np.zeros_like(dir_flux), np.zeros_like(dir_flux)
+        passed, added = np.zeros_like(chi), np.zeros_like(chi)  # d[j] = passed * d[j+1] + added
+        for j in range(nz):
+            below = chi[j] + xi[j] * reflect[j]
+            passed[j] = phi[j] / below
+            added[j] = (i_d[j] / mu_ang - xi[j] * source[j]) / below
+            reflect[j + 1] = (phi[j] * reflect[j] * passed[j] - xi[j]) / chi[j]
+            source[j + 1] = phi[j] * (reflect[j] * added[j] + source[j]) + i_u[j] / mu_ang
+            source[j + 1] /= chi[j]
+        for j in range(nz - 1, -1, -1):
+            var.dflux_d[j] = passed[j] * var.dflux_d[j + 1] + added[j]
+        var.dflux_u = reflect * var.dflux_d + source
 
         # the average flux from the direct beam
         # !!! WITHOUT multiplied by the cos zenith angle (flux per unit area perpendicular to the direction of propagationat) !!!
