@@ -4774,10 +4774,16 @@ class ODESolver(object):
 
         The direct beam follows Beer's law along the zenith angle `Config.sl_angle`; the
         diffuse flux comes from a two-stream solution with isotropic Rayleigh scattering and
-        no upward diffuse flux at the bottom. In a layer the direct beam counts with its mean
-        over the layer, F_top (1 - exp(-s)) / s for the optical depth s along the beam, so the
-        gas uses the photons that the beam loses; the diffuse flux counts with the mean of the
-        2 edges. Each call follows the diffuse flux 1 time down and 1 time up through the column.
+        no upward diffuse flux at the bottom. Each call follows the diffuse flux 1 time down and
+        1 time up through the column.
+
+        The actinic flux is the mean of all light over the layer. With this mean the gas uses the
+        photons that enter the layer and do not leave it: F_net(top) - F_net(bottom) =
+        (1 - w0) dtau J. The solution of the two-stream equations in the layer gives
+        J = J_b (1 - m^2) / (1 - q m^2) + A [F_down(top) + F_up(bottom) + (g_p F_b(bottom) +
+        g_m F_b(top)) / mu], with q = (1 - w0) (1 - w0 g), m = mu / edd, x = sqrt(q) dtau / edd,
+        A = (1 - exp(-x)) / (x edd (zeta_p + zeta_m exp(-x))), and the direct beam F_b with its
+        mean J_b = J_top (1 - exp(-s)) / s for the optical depth s along the beam.
 
         Parameters
         ----------
@@ -4911,13 +4917,16 @@ class ODESolver(object):
         ave_dir_flux = var.sflux[1:] * np.divide(
             -np.expm1(-s), s, out=np.ones_like(s), where=s != 0
         )
-        # devided by the Eddington coefficient to recover the total intensity (integrated over all directions)
-        tot_flux = (
-            ave_dir_flux
-            + 0.5
-            * (var.dflux_u[:-1] + var.dflux_u[1:] + var.dflux_d[1:] + var.dflux_d[:-1])
-            / edd
+        # the mean of all light over a layer, exact also without absorption or optical depth
+        q = (1.0 - w0) * (1.0 - w0 * ag0)
+        x = q**0.5 * delta_tau / edd
+        ave_diffuse = np.divide(-np.expm1(-x), x, out=np.ones_like(x), where=x != 0) / (
+            edd * (zeta_p + zeta_m * tran)
         )
+        entering = var.dflux_d[1:] + var.dflux_u[:-1]
+        scattered = (g_p * dir_flux[:-1] + g_m * dir_flux[1:]) / mu_ang
+        tot_flux = ave_dir_flux * (1.0 - (mu_ang / edd) ** 2) / (1.0 - q * (mu_ang / edd) ** 2)
+        tot_flux += ave_diffuse * (entering + scattered)
 
         # store the previous actinic flux into prev_aflux
         var.prev_aflux = np.copy(var.aflux)
