@@ -37,6 +37,10 @@ and converted to total intensity using the first Eddington coefficient $\bar\eps
 
 $$J_\mathrm{diff}(z,\lambda) = \frac{F_\mathrm{diff}(z,\lambda)}{\bar\epsilon}, \qquad \bar\epsilon = 0.5 \tag{18}$$
 
+Here $F_\mathrm{diff}$ is the sum of the scattered light up and down through a horizontal surface.
+
+### Light that scatters many times
+
 How does VULCAN follow light that scatters many times? The layers below an edge send a part of the light back up, and the layers above scatter some of it down again. So the light at 1 height depends on all layers. The two-stream equations are linear, and VULCAN uses this. At each edge between 2 layers, the scattered light that goes up is a fixed share of the light that comes down, plus a part that does not depend on it:
 
 $$F_\uparrow = R\,F_\downarrow + S$$
@@ -57,13 +61,38 @@ A layer that only absorbs shows how the mean works. The direct beam falls by the
 
 $$\bar J = J_\mathrm{top}\,\frac{1 - e^{-s}}{s}, \qquad s = \frac{\Delta\tau}{\mu}$$
 
-with $J_\mathrm{top}$ the beam at the top of the layer and $s$ the optical depth along the beam. A layer that also scatters gets light from all sides. The two-stream equations give the mean of this light in the same way; the documentation of `compute_flux` has the formula. It has no difference of 2 large numbers, so it is also right for a layer that absorbs almost nothing.
+with $J_\mathrm{top}$ the beam at the top of the layer and $s$ the optical depth along the beam. A layer that also scatters gets light from all sides. The two-stream equations give the mean of this light in the same way, as the box shows.
 
-**Why not the mean of the 2 edges?** For the beam, the mean of the 2 edges is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. For scattered light the factor has no upper limit. Where a dry gas lies on a wet one, the first wet layer is thick. With 10$^{-6}$ of water above 0.1 bar, 1 % below, a cross section of $8\times10^{-21}$ cm$^2$ and 30 layers, a column would use 340 times the light that enters it.
+??? info "The formulas for a layer that scatters"
+    Let $t$ be the optical depth below the top of the layer, $F_\mathrm{b} = F_\mathrm{b,top}\,e^{-t/\mu}$ the direct beam through a horizontal surface, and $\omega$ the scattered share. Half of the scattered light goes up and half goes down. The two-stream equations are then
+
+    $$\frac{\mathrm{d}(F_\uparrow + F_\downarrow)}{\mathrm{d}t} = \frac{F_\uparrow - F_\downarrow}{\bar\epsilon}, \qquad \frac{\mathrm{d}(F_\uparrow - F_\downarrow)}{\mathrm{d}t} = \frac{(1-\omega)(F_\uparrow + F_\downarrow)}{\bar\epsilon} - \frac{\omega F_\mathrm{b}}{\mu}$$
+
+    **Without the beam.** Scattered light fades as $e^{-kt}$ with $k = \sqrt{1-\omega}/\bar\epsilon$. With $x = k\,\Delta\tau$, $T = e^{-x}$, $\zeta_\pm = (1 \pm \sqrt{1-\omega})/2$ and $N = \zeta_+^2 - \zeta_-^2 T^2$, the layer sends back the share $r$ of the scattered light that enters it, and lets the share $p$ through:
+
+    $$r = \frac{\zeta_+\zeta_-(1 - T^2)}{N}, \qquad p = \frac{(\zeta_+^2 - \zeta_-^2)\,T}{N}$$
+
+    **Light from the beam.** How much of the light that the beam loses at the depth $t$ leaves at the top? The way of the light can be reversed. So this share is the scattered light at $t$, up and down, when 1 unit of it enters at the top: $h(t) = (\zeta_+ e^{-kt} - \zeta_- T\,e^{-k(\Delta\tau-t)})/N$. The beam scatters $\omega F_\mathrm{b}\,\mathrm{d}t/\mu$, half of it up. The sum over the layer gives the light $S_\uparrow$ that leaves at the top, and in the same way $S_\downarrow$ at the bottom:
+
+    $$S_\uparrow = \frac{\omega\,\Delta\tau\,F_\mathrm{b,top}}{2\mu N}\,(\zeta_+ a - \zeta_- T\,b), \qquad S_\downarrow = \frac{\omega\,\Delta\tau\,F_\mathrm{b,top}}{2\mu N}\,(\zeta_+ b - \zeta_- T\,a)$$
+
+    $$a = m(x+s), \qquad b = e^{-\min(x,s)}\,m(|x-s|), \qquad m(y) = \frac{1-e^{-y}}{y}$$
+
+    **The mean light.** The mean of the beam, of the scattered light that enters the layer, and of the light that the beam scatters in the layer itself add up to
+
+    $$\bar J = \frac{F_\mathrm{b,top}}{\mu}\,m(s) + \frac{m(x)\,(F_{\downarrow,\mathrm{top}} + F_{\uparrow,\mathrm{bottom}}) + I}{\bar\epsilon\,(\zeta_+ + \zeta_- T)}$$
+
+    $$I = \frac{\omega\,\Delta\tau\,F_\mathrm{b,top}}{2}\left[\frac{m(s)\,m(x)}{\mu} + \frac{(1 + e^{-s})\,m(x) - 2b}{\bar\epsilon\,(x+s)}\right]$$
+
+    **Why this form.** The solution is often written with the factor $1/(1 - (1-\omega)\mu^2/\bar\epsilon^2)$. This factor has no limit where the beam and the scattered light fade at the same rate, $x = s$. For a star 60 degrees from the vertical, each gas that scatters little is close to this point, and a computer then loses digits. The mean $b$ has no such point: it is $e^{-s}$ there. For light that scatters mostly forwards or backwards (`ag0` in `phy_const.py`), `compute_flux` has 1 more term in $S_\uparrow$, $S_\downarrow$ and $I$.
+
+### Why not the mean of the 2 edges?
+
+For the beam, the mean of the 2 edges is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. For scattered light the factor has no upper limit. Where a dry gas lies on a wet one, the first wet layer is thick. With 10$^{-6}$ of water above 0.1 bar, 1 % below, a cross section of $8\times10^{-21}$ cm$^2$ and 30 layers, a column would use 340 times the light that enters it.
 
 In PROTEUS, AGNI computes the heat that a layer gets from the difference of the fluxes at its 2 edges, so the heat is also the light that the layer absorbs. JANUS takes the heating rates that its radiation code SOCRATES returns. The light of VULCAN drives the chemistry only and does not heat the gas.
 
-**Where this is checked.** [A layer uses the light that it absorbs](../Validation/stellar_irradiation.md#a-layer-uses-the-light-that-it-absorbs).
+**Where this is checked.** [A layer uses the light that it absorbs](../Validation/stellar_irradiation.md#a-layer-uses-the-light-that-it-absorbs) and [light around a cloud](../Validation/stellar_irradiation.md#light-around-a-cloud).
 
 ## Photolysis rates
 

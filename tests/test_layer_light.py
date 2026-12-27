@@ -309,12 +309,15 @@ def _columns(angle):
     layers = rng.uniform(0.05, 1.5, (40, 1))
     fade = (Config().edd / np.cos(np.deg2rad(angle))) ** 2 if angle <= 60 else 0.5
     thin = np.geomspace(1e-14, 1e-4, BINS.size) * ones
+    wet = np.where(np.arange(40) < 12, 2.0, 0.01)[:, None]  # a dry gas on a wet one
+    cloud = np.where(abs(np.arange(40) - 25) < 2, 1.0, 0.01)[:, None]
     return {
         'both': (10 ** rng.uniform(-4, 0, (40, 1)) * colour, layers * colour[::-1]),
         'equal decay': (fade * layers * ones, (1 - fade) * layers * ones),
         'hardly any scattering': (layers / 3 * ones, layers * np.geomspace(1e-18, 1e-3, 32)),
         'hardly any absorption': (np.geomspace(1e-17, 1e-3, 32) * ones, 0.3 * ones),
         'thin layers': (2e-8 * thin, thin),
+        'cloud': (wet * ones, cloud * ones),
     }
 
 
@@ -334,6 +337,7 @@ def _cases():
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 @pytest.mark.parametrize('angle', [0.0, 48.0, 60.0, 80.0])
 @pytest.mark.parametrize(
     'case, g', [('both', -0.3), ('both', 0.8), *((case, 0.0) for case in _columns(0.0))]
@@ -349,6 +353,46 @@ def test_1_call_solves_the_scattered_light_of_the_whole_column(case, g, angle, m
     np.testing.assert_allclose(c.flux, flux, rtol=1e-10)
     assert g > 0 or min(c.up.min(), c.down.min()) >= 0
     assert case != 'both' or np.any(c.up[-1] > 0.7)  # light changes its direction many times
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_the_light_around_a_cloud(validation_plot):
+    """A cloud over a wet gas sends light back up, and the wet layers use what comes through."""
+    absorbed, scattered = _columns(60.0)['cloud']
+    c = _scattering(absorbed, scattered, 60.0)
+    up, down, beam, flux = _dense(absorbed, scattered, 60.0, 0.0)
+    for light, exact in ((c.up, up), (c.down, down), (c.beam, beam), (c.used, absorbed * flux)):
+        np.testing.assert_allclose(light, exact, rtol=1e-10, atol=1e-14)
+    edges = (up + down) / Config().edd + beam / np.cos(np.deg2rad(60.0))
+    mean = absorbed * (edges[1:] + edges[:-1]) / 2
+    assert up[-1, 0] > 0.3 and mean[:, 0].sum() > 1.05 * c.used[:, 0].sum()
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (left, right) = plt.subplots(1, 2, figsize=(7.0, 4.0), layout='constrained')
+        top, middle = np.arange(41), np.arange(40) + 0.5
+        for name, exact, light in (
+            ('direct beam', beam, c.beam),
+            ('scattered down', down, c.down),
+            ('scattered up', up, c.up),
+        ):
+            (line,) = left.plot(100 * exact[:, 0], top, label=name)
+            left.plot(100 * light[::4, 0], top[::4], 'o', mfc='none', color=line.get_color())
+        right.plot(100 * mean[:, 0], middle, ':C3', label='mean of the 2 edges')
+        right.plot(100 * absorbed[:, 0] * flux[:, 0], middle, 'C4', label='linear system')
+        right.plot(100 * c.used[2::3, 0], middle[2::3], 'oC4', mfc='none', label='VULCAN')
+        left.set(xlabel='Light at an edge [%]', ylabel='Layer')
+        right.set(xlabel='Light used [%]')
+        for ax in (left, right):
+            ax.axhspan(24, 27, alpha=0.2, lw=0)
+            ax.set(ylim=(0, 40), yticks=[0, 20, 40])
+            ax.minorticks_off()
+        fig.legend(loc='outside upper center', ncol=3)
+        return fig
+
+    validation_plot(figure, 'scattered_light')
 
 
 @pytest.mark.physics_invariant
