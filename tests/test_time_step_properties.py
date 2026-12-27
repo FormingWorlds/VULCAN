@@ -158,20 +158,22 @@ def test_a_rejected_step_gives_back_its_state_or_has_the_smallest_length(
     temperature=st.floats(50, 5000),
     humidity=st.floats(0.01, 2),
     gas=st.sampled_from(['H2O', 'CO2']),
+    relaxes=st.booleans(),
 )
 def test_a_cloud_has_99_percent_of_its_limit_in_gas_and_particles(
-    share, solid, fill, limit, others, temperature, humidity, gas
+    share, solid, fill, limit, others, temperature, humidity, gas, relaxes
 ):
     """The limit is p_sat / (k T), times the humidity for H2O only, and it has no upper bound.
 
     `share` of it is in the layer after its gas has the density n_0 again, `solid` of this in
-    particles, for which He stands. The step left the gas with n_0 / `fill`. Pure steam with
-    p < 0.99 p_sat is a dry gas: the limit is not cut at the density of the layer.
+    particles, for which He stands. The step left the gas with n_0 / `fill`. Only a gas that
+    relaxes takes its particles along when it gets n_0 back. Pure steam with p < 0.99 p_sat is a
+    dry gas: the limit is not cut at the density of the layer.
     """
     y = np.zeros((1, ni))
-    present = share * limit * (humidity if gas == 'H2O' else 1.0) / fill
-    y[0, spec_list.index(gas)] = (1 - solid) * present
-    y[0, spec_list.index('He')] = solid * present
+    present = share * limit * (humidity if gas == 'H2O' else 1.0)
+    y[0, spec_list.index(gas)] = (1 - solid) * present / fill
+    y[0, spec_list.index('He')] = solid * present / (fill if relaxes else 1.0)
     y[0, spec_list.index('H2')] = others + 1.0
     gases = [i for i in range(ni) if i != spec_list.index('He')]
     atm = SimpleNamespace(
@@ -181,7 +183,7 @@ def test_a_cloud_has_99_percent_of_its_limit_in_gas_and_particles(
         gas_indx=gases,
     )
     cfg = Config()
-    cfg.humidity = humidity
+    cfg.humidity, cfg.use_relax = humidity, [gas] if relaxes else []
     cloud = op.cloud_after_step(cfg, atm, gas, 'He', y)
     assert cloud.shape == (1,)
     if share > 0.9900001 or share < 0.9899999:
