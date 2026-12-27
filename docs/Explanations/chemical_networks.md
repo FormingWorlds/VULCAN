@@ -93,21 +93,21 @@ In the second atmosphere, S, S$_2$, S$_3$, S$_4$, SH, SO, COS and CS swing witho
 
 ### The rate of C + H + M is an estimate
 
-How fast do a carbon and a hydrogen atom join in cold gas? We know of no measurement. The 15 network files with this reaction give C + H + M → CH + M, where M is any collision partner, the rate coefficient
+The 15 files with C + H + M → CH + M use the rate coefficient
 
 $$k = \frac{1.411 \times 10^{-29}}{T}\ \mathrm{cm^6\,s^{-1}},$$
 
-with the temperature $T$ in K. It has no barrier. VULCAN computes the opposite direction, the break-up of CH, from this rate and the equilibrium constant.
+where $T$ is in K and M is any collision partner. There is no barrier. VULCAN uses the equilibrium constant to compute the reverse rate.
 
-**Where the number comes from.** Dean & Hanson (1992)[^cite-dean1992] studied the break-up behind shock waves in argon at 2500 to 3800 K and 0.5 to 1.3 atm. Their fit (abstract and Table I, reaction 7) is $3.16 \times 10^{-10} \exp(-33700\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$ per molecule. The factor $1.411 \times 10^{-29}$ makes the break-up equal to this fit at 3150 K, the middle of the measured range.
+**Where the number comes from.** Dean & Hanson (1992)[^cite-dean1992] studied CH break-up in argon at 2500 to 3800 K and 0.5 to 1.3 atm. We divide their prefactor (Table I, reaction 7), $1.9 \times 10^{14}$ cm$^3$ mol$^{-1}$ s$^{-1}$, by the Avogadro constant. The fit is then approximately $3.16 \times 10^{-10} \exp(-33700\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$. The reverse of our estimate agrees within 0.5 % at 3150 K.
 
-**The 1/T is a choice.** The 2 atoms fly apart again unless M takes some of their energy. Slow atoms stay together longer, so they join more often in cold gas. The measured rate of H + H + Ar → H$_2$ + Ar falls in a similar way, as $T^{-0.8}$ between 77 and 298 K (Trainor et al. (1973)[^cite-trainor1973], values of the NIST Chemical Kinetics Database).
+**The 1/T is a choice.** In a three-body reaction, M carries away enough energy for CH to remain bound. We assume that slower encounters give M more time to take up energy. The measured rate of H + H + Ar → H$_2$ + Ar falls in a similar way, as $T^{-0.8}$ between 77 and 298 K (Trainor et al. (1973)[^cite-trainor1973], values of the NIST Chemical Kinetics Database).
 
-**Why the files do not list the break-up.** The barrier of the fit, 33,700 K, is lower than the energy of the bond, 40,570 K in the heat data at 298 K. VULCAN would compute C + H + M from the fit and the equilibrium constant, and this rate grows without limit in cold gas. At 200 K and 1 bar it reaches 5 cm$^3$ s$^{-1}$ for 2 atoms. Agúndez (2025)[^cite-agundez2025] allows at most 2 × 10$^{-9}$ cm$^3$ s$^{-1}$ for a reaction of 2 neutral gases.
+**Why list the association?** The fitted barrier (33,700 K) lies below the bond energy (40,570 K at 298 K). If we reverse the fit with the equilibrium constant, the association rate grows without limit as the gas cools. At 200 K and 1 bar it reaches 5 cm$^3$ s$^{-1}$ for 2 atoms. Agúndez (2025)[^cite-agundez2025] sets a limit of 2 × 10$^{-9}$ cm$^3$ s$^{-1}$ for reactions of 2 neutral gases, at the upper end of their collision rates.
 
 **Known limits.**
 
-- Nobody has tested the rate in cold gas, or for a collision partner other than argon.
+- We know of no measurement in cold gas or with a partner other than argon.
 - The rate has no limit at high density. At 100 K it stays below 2 × 10$^{-9}$ cm$^3$ s$^{-1}$ for 2 atoms up to about 200 bar.
 
 **Where this is checked.** [CH breaks up at the measured rate](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate) and [C and H join more slowly than they collide](../Validation/chemical_rates.md#c-and-h-join-more-slowly-than-they-collide).
@@ -125,13 +125,15 @@ Which gases does this rate change? We compared it with the reverse of the fit in
 |  | 0.01 mbar, 236 K | 1.1 × 10$^{-10}$ → 7.1 × 10$^{-10}$ | 1.6 × 10$^{-10}$ → 5.6 × 10$^{-10}$ | 3.2 × 10$^{-9}$ in both | 3.6 × 10$^{-8}$ in both |
 |  | 1 microbar, 225 K | 2.7 × 10$^{-10}$ → 3.6 × 10$^{-9}$ | 1.8 × 10$^{-10}$ → 6.5 × 10$^{-10}$ | 5.6 × 10$^{-9}$ in both | 3.7 × 10$^{-8}$ → 3.6 × 10$^{-8}$ |
 
-Why does CS rise? Near the top, light splits CO into C and O, and mixing carries the carbon atoms down. With the reverse of the fit, nearly all of them join with H on the way. With the rate of the file they react with H$_2$S and COS instead, which makes CS. In the second atmosphere the change reaches further: CS$_2$ rises by 28 % even at 1 bar, and at 1 microbar C$_2$H$_4$ falls from 5.0 × 10$^{-9}$ to 2.1 × 10$^{-9}$. CO, H$_2$O, CO$_2$, CH$_4$, H$_2$, N$_2$ and HCN change by less than 0.01 % where they are above 10$^{-6}$, and NH$_3$, H$_2$S and COS by at most 0.1 %.
+### Why the CS abundance rises
+
+Near the top, light splits CO into C and O, and mixing carries the carbon atoms down. With the reverse of the fit, nearly all of them join with H on the way. With the rate of the file they react with H$_2$S and COS instead, which makes CS. In the second atmosphere the change reaches further: CS$_2$ rises by 28 % even at 1 bar, and at 1 microbar C$_2$H$_4$ falls from 5.0 × 10$^{-9}$ to 2.1 × 10$^{-9}$. CO, H$_2$O, CO$_2$, CH$_4$, H$_2$, N$_2$ and HCN change by less than 0.01 % where they are above 10$^{-6}$, and NH$_3$, H$_2$S and COS by at most 0.11 %. In the first atmosphere NH$_3$ rises by 0.1003 % at $1.46 \times 10^{-8}$ bar.
 
 **Known limits.**
 
 - We tried 3 other forms in the 2 atmospheres of the table. They give 1.1 × 10$^{-33}$ to 5.8 × 10$^{-31}$ cm$^6$ s$^{-1}$ at 180 K, against 7.8 × 10$^{-32}$ here. No gas above a mixing ratio of 10$^{-10}$ changed by more than 0.0001 %.
-- C and H can also join without M and send out light, at 10$^{-17}$ cm$^3$ s$^{-1}$ (UMIST database 2022[^cite-millar2024], reaction 8650). The network files do not have this reaction. Below about 3 microbar at 180 K it is faster than C + H + M, but in these 2 atmospheres both take less than 0.01 % of the carbon atoms that react, in every layer.
-- The 3 atmospheres contain sulfur. We did not test one without it, where the carbon atoms cannot make CS.
+- C and H can also join without M and emit light. The UMIST database 2022[^cite-millar2024] gives 10$^{-17}$ cm$^3$ s$^{-1}$ from 10 to 300 K (reaction 8650). At 180 K this reaction is faster than C + H + M below about 3 microbar. The network omits it. We estimated its contribution from the stored abundances in the 2 columns of the table. Between 10 and 300 K, each process accounts for less than 0.01 % of the loss of atomic carbon in each sampled layer.
+- All 3 atmospheres contain sulfur. The pathway to CS requires sulfur.
 
 ## Rate coefficients
 

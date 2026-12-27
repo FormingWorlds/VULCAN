@@ -117,21 +117,21 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 **Why this check exists.** VULCAN computes the reverse of each reaction in its list. A fit of a break-up in hot gas can have a barrier below the energy of the bond. The reverse rate then grows without limit in cold gas, and 2 atoms react faster than they can meet.
 
-**What it tests.** The test takes the rate of C + H + M → CH + M from each of the 15 network files that list it, at 25 temperatures from 100 to 4000 K and at 1 bar, 1 mbar and 0.1 microbar. The rate coefficient times the density of the gas, $k\,[M]$, is the rate coefficient of C and H as 2 bodies. It must stay below $2 \times 10^{-9}$ cm$^3$ s$^{-1}$. The test also checks the form of the rate: it must fall as $1/T$ and meet the reverse of the shock tube fit at 3150 K.
+**What it tests.** The test takes the rate of C + H + M → CH + M from each of the 15 network files that list it, at 25 temperatures from 100 to 4000 K and at 1 bar, 1 mbar and 0.1 microbar. The rate coefficient times the density of the gas, $k\,[M]$, is the rate coefficient of C and H as 2 bodies. It must stay below $2 \times 10^{-9}$ cm$^3$ s$^{-1}$. The test also checks the form of the rate: it must fall as $1/T$ and agree with the reverse of the shock tube fit to within 0.5 % at 3150 K.
 
-**How we know the right answer.** 2 atoms cannot react faster than they collide. Agúndez (2025)[^cite-agundez2025], Sect. 2.1.1, allows at most $2 \times 10^{-9}$ cm$^3$ s$^{-1}$ for 2 neutral gases, at the upper end of the rates of collisions. This is an upper limit and not the rate itself: we know of no measurement of C + H + M.
+**How we know the right answer.** 2 atoms cannot react faster than they collide. Agúndez (2025)[^cite-agundez2025], Sect. 2.1.1, sets a limit of $2 \times 10^{-9}$ cm$^3$ s$^{-1}$ for bimolecular rate coefficients and gives a separate bound for three-body coefficients. We apply the bimolecular limit to the effective coefficient $k\,[M]$ at each pressure. We know of no measurement of C + H + M in cold gas.
 
 **Why it matters.** With the reverse of the shock tube fit, nearly all carbon atoms between 0.01 mbar and 0.1 microbar in a cold atmosphere join with H. With the rate of the files they react with H$_2$S and COS and make CS instead: in one atmosphere this gives 18 times more CS at 1 microbar and 180 K, see [what the rate changes](../Explanations/chemical_networks.md#what-the-rate-of-c-h-m-changes).
 
 ![Rate coefficient of C + H + M times the density of the gas at 1 bar against temperature, from the network file and from the reverse of the shock tube fit, with the limit of collisions](../assets/validation/chemical_rates_ch_formation.svg#only-light){ width="80%" }
 ![Rate coefficient of C + H + M times the density of the gas at 1 bar against temperature, from the network file and from the reverse of the shock tube fit, with the limit of collisions](../assets/validation/chemical_rates_ch_formation_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is $k\,[M]$ at 1 bar in cm$^3$ s$^{-1}$. The solid line comes from the network file, and the dotted line is the limit. A pass means that the solid line stays below the dotted one. The dashed line is the reverse of the shock tube fit: it crosses the limit at about 530 K. The test also checks that this line exceeds the limit between 200 and 230 K at all 3 pressures, so that it would find such a rate.
+**How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is $k\,[M]$ at 1 bar in cm$^3$ s$^{-1}$. The solid line comes from the network file, and the dotted line is the limit. A pass means that the solid line stays below the dotted one. The dashed line is the reverse of the shock tube fit: it crosses the limit at about 530 K. The test also checks that this line exceeds the limit at all 3 pressures at the grid point near 216 K.
 
 **Known limit.** The rate in cold gas is an estimate. The check excludes an impossible rate, and it does not show that the $1/T$ is right. The heat data start at 200 K, so the dashed line extends them below that. The rate of the files does not need them there, because the files list this direction.
 
 ??? info "Test details"
-    - Reference: upper limit of Agúndez (2025)[^cite-agundez2025], Sect. 2.1.1
+    - Reference: bimolecular limit of Agúndez (2025)[^cite-agundez2025], Sect. 2.1.1, and the fit of Dean & Hanson (1992)[^cite-dean1992], Table I, reaction 7, at 3150 K
     - Tolerance: $k\,[M]$ above 0 and below the limit at each temperature and pressure; `rtol=5e-3` for the $1/T$ through the reverse of the fit at 3150 K
     - Test id: `tests/test_make_chem_funs.py::test_c_and_h_join_more_slowly_than_they_collide`
     - Command: `pytest tests/test_make_chem_funs.py -k join_more_slowly` (add `--validation-plots` to write the plot pair)
