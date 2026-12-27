@@ -25,6 +25,7 @@ nav:
         - Time steps and the linear solve: Explanations/time_steps.md
         - Boundary conditions: Explanations/boundary_conditions.md
         - Chemical networks: Explanations/chemical_networks.md
+        - The rate of C + H + M in cold gas: Explanations/cold_c_h_rate.md
         - Photochemistry: Explanations/photochemistry.md
         - UV cross sections: Explanations/uv_cross_sections.md
         - Condensation and rainout: Explanations/condensation.md
