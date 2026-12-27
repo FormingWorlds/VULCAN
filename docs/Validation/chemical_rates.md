@@ -80,5 +80,25 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
     - Test id: `tests/test_make_chem_funs.py::test_ch2cn_hydrogen_addition_follows_kinetics`
     - Command: `pytest tests/test_make_chem_funs.py::test_ch2cn_hydrogen_addition_follows_kinetics` (add `--validation-plots` to write the plot pair)
 
+## The rate of N + CS in the 2025 sulfur network
+
+**Why this check exists.** If the network lists S + CN → N + CS without a barrier, VULCAN can make N react with CS faster than they collide.
+
+**What it tests.** At 200, 300 and 2000 K, the test checks both rate coefficients for N + CS ⇌ S + CN. It also infers the heat released from the change in the equilibrium constant between 200 and 300 K.
+
+**How we know the right answer.** UMIST Rate22 gives the [estimated forward rate coefficient](../Explanations/chemical_networks.md#the-rate-of-n-cs-is-an-estimate). For the reverse reaction, the test divides the forward coefficient from the network by the equilibrium constant from the NASA-9 Gibbs energies. The heats of formation in the Active Thermochemical Tables (ATcT) give a heat release of 35.5 kJ/mol at 298.15 K.
+
+**Why it matters.** An excessive rate of CS loss can shorten the time step in cold gas.
+
+**Known limit.** UMIST gives the estimate for 38 to 300 K. The check at 2000 K tests the extrapolation only.
+
+??? info "Test details"
+    - Reference: UMIST Rate22, reaction 7456, Millar et al. (2024)[^cite-millar2024] and ATcT 1.202, Ruscic & Bross (2024)[^cite-ruscic2024]
+    - Tolerance: `rtol=3e-3` for the forward coefficient, `rtol=1e-9` for the reverse coefficient and 1 kJ/mol for the heat release
+    - Test id: `tests/test_make_chem_funs.py::test_n_and_cs_react_with_the_published_rate`
+    - Command: `pytest tests/test_make_chem_funs.py::test_n_and_cs_react_with_the_published_rate`
+
 [^cite-wu1990]: C. H. Wu, H. T. Wang, M. C. Lin, R. A. Fifer, *[Kinetics of carbon monoxide and hydrogen-atom production from the decomposition of cyanic acid in shock waves](https://doi.org/10.1021/j100371a028)*, The Journal of Physical Chemistry, 94, 3344-3347, 1990.
 [^cite-tsai2023]: S.-M. Tsai, E. K. H. Lee, D. Powell, P. Gao, X. Zhang, J. Moses, E. Hébrard, O. Venot, V. Parmentier, S. Jordan, R. Hu, M. K. Alam, L. Alderson, N. M. Batalha, J. L. Bean, B. Benneke, C. J. Bierson, R. P. Brady, L. Carone, A. L. Carter, K. L. Chubb, J. Inglis, J. Leconte, M. Line, M. López-Morales, Y. Miguel, K. Molaverdikhani, Z. Rustamkulov, D. K. Sing, K. B. Stevenson, H. R. Wakeford, J. Yang, K. Aggarwal, R. Baeyens, S. Barat, M. de Val-Borro, T. Daylan, J. J. Fortney, K. France, J. M. Goyal, D. Grant, J. Kirk, L. Kreidberg, A. Louca, S. E. Moran, S. Mukherjee, E. Nasedkin, K. Ohno, B. V. Rackham, S. Redfield, J. Taylor, P. Tremblin, C. Visscher, N. L. Wallack, L. Welbanks, A. Youngblood, E.-M. Ahrer, N. E. Batalha, P. Behr, Z. K. Berta-Thompson, J. Blecic, S. L. Casewell, I. J. M. Crossfield, N. Crouzet, P. E. Cubillos, L. Decin, J.-M. Désert, A. D. Feinstein, N. P. Gibson, J. Harrington, K. Heng, T. Henning, E. M.-R. Kempton, J. Krick, P.-O. Lagage, M. Lendl, J. D. Lothringer, M. Mansfield, N. J. Mayne, T. Mikal-Evans, E. Palle, E. Schlawin, O. Shorttle, P. J. Wheatley, S. N. Yurchenko, *[Photochemically produced SO2 in the atmosphere of WASP-39b](https://doi.org/10.1038/s41586-023-05902-2)*, Nature, 617, 483-487, 2023. [SciX](https://scixplorer.org/abs/2023Natur.617..483T/abstract).
+[^cite-millar2024]: T. J. Millar, C. Walsh, M. Van de Sande, A. J. Markwick, *[The UMIST Database for Astrochemistry 2022](https://doi.org/10.1051/0004-6361/202346908)*, Astronomy & Astrophysics, 682, A109, 2024. [SciX](https://scixplorer.org/abs/2024A%26A...682A.109M/abstract).
+[^cite-ruscic2024]: B. Ruscic, D. H. Bross, *[Active Thermochemical Tables](https://doi.org/10.17038/CSE/2440256)*, version 1.202, Argonne National Laboratory, 2024.
