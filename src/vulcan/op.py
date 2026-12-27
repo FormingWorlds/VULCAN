@@ -4785,10 +4785,11 @@ class ODESolver(object):
             d(U - D)/dt = (1 - w) (U + D) / e - w B / mu
             dB/dt = -B / mu
 
-        A layer of the optical depth dt sends back the share `reflects` of the diffuse flux that
-        enters it, lets the share `passes` through, and sends `up` and `down` out of the beam. In
-        it, diffuse light fades as exp(-x) and the beam as exp(-s). All terms are positive for
-        g = 0, and none has a pole where x = s. `docs/Explanations/photochemistry.md` derives them.
+        A layer of the optical depth dt sends back the share `layer_r` of the diffuse flux that
+        enters it, lets the share `layer_p` through, and sends `up` and `down` out of the beam. In
+        it, diffuse light fades as exp(-x) and the beam as exp(-s). No term has a pole where x = s.
+        The gases scatter with g = 0 (`ag0`); with |g| mu > e the equations give light below 0.
+        `docs/Explanations/photochemistry.md` derives the formulas.
 
         The actinic flux is the mean of (U + D) / e + B / mu over the layer. With this mean the gas
         uses the photons that the layer keeps: F_net(top) - F_net(bottom) = (1 - w) dt J.
@@ -4819,24 +4820,25 @@ class ODESolver(object):
 
         # a layer without any of these gases scatters nothing; 2D: nz * nbins
         w0 = np.divide(tot_scat, total, out=np.zeros_like(total), where=total > 0)
+        absorbed = np.divide(tot_abs, total, out=np.ones_like(total), where=total > 0)
 
-        # to avoit w0=1
-        w0 = np.minimum(w0, 1.0 - 1.0e-8)
+        # to avoid w0 = 1; absorbed is 1 - w0 without a loss of digits
+        w0, absorbed = np.minimum(w0, 1.0 - 1.0e-8), np.maximum(absorbed, 1.0e-8)
 
         # the direct beam at the interfaces, per area across it and per area of the surface
         var.sflux = var.sflux_top * np.exp(-1.0 * var.tau / mu)
         beam = mu * var.sflux
 
         # diffuse light in a layer; 2D: nz * nbins
-        ani = 1.0 - w0 * ag0
-        root = np.sqrt((1.0 - w0) / ani)
+        ani = absorbed + w0 * (1.0 - ag0)
+        root = np.sqrt(absorbed / ani)
         x, s = root * ani * delta_tau / edd, delta_tau / mu
         tran = np.exp(-x)
         zeta_p = 0.5 * (1.0 + root)
         zeta_m = 0.5 * w0 * (1.0 - ag0) / (ani * (1.0 + root))  # 0.5 * (1 - root)
         echo = -zeta_m * np.expm1(-2.0 * x)
         denom = root + zeta_m * echo  # zeta_p**2 - (zeta_m * tran) ** 2
-        reflects, passes = zeta_p * echo / denom, root * tran / denom
+        layer_r, layer_p = zeta_p * echo / denom, root * tran / denom
         var.zeta_m, var.zeta_p, var.tran = zeta_m, zeta_p, tran
 
         # diffuse light that comes from the beam: means over the layer of exp(-t (x + s) / dt)
@@ -4852,11 +4854,11 @@ class ODESolver(object):
         reflect, source = np.zeros_like(beam), np.zeros_like(beam)
         passed, added = np.zeros_like(x), np.zeros_like(x)  # D[j] = passed * D[j+1] + added
         for j in range(nz):
-            again = 1.0 / (1.0 - reflects[j] * reflect[j])  # light that goes back and forth
-            passed[j] = passes[j] * again
-            added[j] = (down[j] + reflects[j] * source[j]) * again
-            reflect[j + 1] = reflects[j] + passes[j] * reflect[j] * passed[j]
-            source[j + 1] = up[j] + passes[j] * (reflect[j] * added[j] + source[j])
+            again = 1.0 / (1.0 - layer_r[j] * reflect[j])  # light that goes back and forth
+            passed[j] = layer_p[j] * again
+            added[j] = (down[j] + layer_r[j] * source[j]) * again
+            reflect[j + 1] = layer_r[j] + layer_p[j] * reflect[j] * passed[j]
+            source[j + 1] = up[j] + layer_p[j] * (reflect[j] * added[j] + source[j])
         var.dflux_d[nz] = 0.0
         for j in range(nz - 1, -1, -1):
             var.dflux_d[j] = passed[j] * var.dflux_d[j + 1] + added[j]
@@ -4868,7 +4870,7 @@ class ODESolver(object):
         curve = (2.0 - s * mean_s) * mean_x - 2.0 * against
         curve = np.divide(curve, x + s, out=np.zeros_like(x), where=x + s > 0)
         inner = scattered * (mean_s * mean_x / mu + ani / edd * curve)
-        inner += 0.5 * w0 * ag0 * root / (1.0 - w0) * (along - against) * beam[1:]
+        inner += 0.5 * w0 * ag0 * root / absorbed * (along - against) * beam[1:]
         tot_flux = mean_x * (var.dflux_d[1:] + var.dflux_u[:-1]) + inner
         tot_flux /= edd * (zeta_p + zeta_m * tran)
         tot_flux += mean_s * var.sflux[1:]
