@@ -42,19 +42,17 @@ The code takes $\mu$ in g/(cm s) for the background gas (`atm_base`) and the tem
 | CO$_2$ | the values of N$_2$ | not in the table of Cloutman (2000) | none |
 | H$_2$O | limit of low density | IAPWS release R12-08[^cite-iapws2008], Eq. 11 | 250 to 2500 K |
 
-- **H$_2$:** the code has $A = 1.936\times10^{-6}$ where the table has $1.963\times10^{-6}$, so its viscosity is 1.4 % below
-  that of the table.
 - **CO$_2$:** the values of N$_2$ are 24 % above the viscosity at low density in the NIST Chemistry WebBook[^cite-nist] at 250 K,
   7 % above it at 500 K and 5 % below it at 1100 K. A viscosity that is 24 % too high makes the fall velocity 1.24 times too low.
 - **H$_2$O:** the release holds from 273.16 to 1173.15 K and calls this limit reasonable from 250 to 2500 K. The code adds no
-  change with the density. With particles that fall (`use_settling = True` and a species in `non_gas_sp`), a layer colder than
-  250 K stops the run. The case
+  change with the density and refuses a layer colder than 250 K. No run uses this law at present, because particles cannot
+  fall through steam (see the box below). The case
   [particles fall through steam](../Validation/settling_and_escape.md#particles-fall-through-steam-at-the-speed-of-the-standard-viscosity)
   checks the values.
 
 !!! warning "Settling needs molecular diffusion"
-    The solver moves particles with $v_\text{s}$ only when `use_settling` and `use_moldiff` are both `True`. With
-    `use_moldiff = False` the code computes the velocity, and the particles do not fall. The code has no molecular diffusion
+    The solver moves particles only together with molecular diffusion. A run with `use_settling = True`, `use_moldiff = False` and
+    a species in `non_gas_sp` stops with an error before it starts. The code has no molecular diffusion
     coefficients for a background of H$_2$O, and a run with `atm_base = 'H2O'` and `use_moldiff = True` stops. Particles
     therefore cannot fall through a background of steam in a run.
 
@@ -67,13 +65,16 @@ condensable species:
 |---|---|
 | H$_2$O | Ackerman & Marley (2001)[^cite-ackerman2001], separate ice ($T<0$ °C) and liquid branches |
 | NH$_3$ | Weast (1971)[^cite-weast1971], as fitted by Ackerman & Marley (2001) |
-| H$_2$SO$_4$ | Ayers form |
+| H$_2$SO$_4$ | Ayers et al. (1980)[^cite-ayers1980], Eq. 5 for the pure acid, measured from 338 to 445 K |
 | S$_2$, S$_8$ | Zahnle et al. (2016)[^cite-zahnle2016], refit from Lyons (2008)[^cite-lyons2008]; piecewise at 413 K |
 | S$_4$ | Lyons (2008) |
 | C | NIST fit |
 | H$_2$S | Giauque & Blue (1936)[^cite-giauque1936], ice from 164.9 to 187.6 K and liquid from 187.6 to 213.2 K |
 
-The H$_2$S law gives the pressure in cm Hg, and the code converts it with 76 cm Hg for 1 atm. The case
+The H$_2$SO$_4$ law is an extrapolation outside its range. In colder gas the heat of vaporization is larger than in the
+measurements. Eq. 33 of Kulmala & Laaksonen (1990)[^cite-kulmala1990] estimates this effect: the pressure becomes 0.59 times the value of the code at 250 K and 0.22 times at 200 K.
+
+The H$_2$S law of the paper gives the pressure in cm Hg, and the code converts it with 76 cm Hg for 1 atm. The case
 [saturation pressure of H$_2$S](../Validation/saturation.md#h2s-has-the-saturation-pressure-of-the-reference-data) compares it with
 reference data. The code uses the law of the ice up to 187.6 K and that of the liquid at every higher temperature. Above the
 critical temperature of H$_2$S, 373 K, no liquid exists; the law still gives a pressure there, and above 596 K this pressure
@@ -81,8 +82,9 @@ falls with temperature. Do not list H$_2$S in `condense_sp` for a column with la
 
 ### H2S at the start of a run
 
-H$_2$S has no condensation reaction in the networks of VULCAN. Its saturation pressure acts on the gas only at the start of a
-run, and only when you set `use_ini_cold_trap = True` yourself. VULCAN then does 3 steps:
+H$_2$S has no condensation reaction in the networks of VULCAN. Its saturation pressure is used only with
+`use_condense = True` and H$_2$S in `condense_sp`. With `use_ini_cold_trap = True` it then changes the gas at the start of a run,
+in 3 steps. If the composition comes from a table or an earlier run, VULCAN does only step 3.
 
 1. It lowers the abundance in each saturated layer to the saturation mixing ratio $p_\mathrm{sat}(T)/p$.
 2. It takes the saturated layer with the smallest such ratio, the cold trap, and gives this ratio to every layer above it.
@@ -90,6 +92,9 @@ run, and only when you set `use_ini_cold_trap = True` yourself. VULCAN then does
 
 Step 3 raises the ratios of a layer that lost gas, so the layer can end above its saturation mixing ratio. The effect is small for a trace gas and large for a
 main gas: equal parts of H$_2$S and H$_2$ at 170 K and 1 bar become 0.095 of H$_2$S, and the limit is 0.053.
+
+With H$_2$S in `fix_species` and `fix_species_from_coldtrap_lev = True`, the saturation pressure also selects, later in the run,
+the layers in which H$_2$S is held fixed.
 
 ## Implementation in VULCAN
 
@@ -99,15 +104,34 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
   using the continuum form of Eq. (20), one branch per species
   (`H2O → H2O_l_s`, `NH3 → NH3_l`, `H2SO4 → H2SO4_l`, `S2/S4/S8 → *_l_s`, `C → C_s`).
 - Settling enters the transport operator and Jacobian through the
-  `diffdf_settling` / `lhs_jac_settling` variants when `use_settling = True`; the settling
+  `diffdf_settling` / `lhs_jac_settling` variants when `use_settling` and `use_moldiff` are both `True`; the settling
   velocity is stored in `atm.vs` (computed in `f_mu_dz`).
 - An alternative **relaxation** scheme (`h2o_conden_evap_relax`, `nh3_conden_evap_relax`) is
-  used when `use_relax` is set, removing super-saturated vapor with an implicit-Euler step.
+  used for the species in `use_relax`. An implicit Euler step moves super-saturated vapor to the condensate. In a layer below saturation, the same step
+  evaporates the condensate, up to saturation or until none is left.
 - Because condensation operates on a short timescale, the code can fix the condensing species
   and condensates after dynamic equilibrium is reached (`fix_species`,
   `fix_species_from_coldtrap_lev`), a quasi-steady-state approach that decouples fast and
   slow processes. By default the whole column of a species in `fix_species` is held fixed; with
-  `fix_species_from_coldtrap_lev = True` only the layers below its cold trap are.
+  `fix_species_from_coldtrap_lev = True` a gas is held only below its cold trap, and in no layer if it is nowhere saturated,
+  while a condensate (a species in `non_gas_sp`) is held in all layers.
+
+### The cold trap of a held gas
+
+Gas that rises passes every layer of the cloud. Where condensation is fast, a layer lets through at most its saturation mixing ratio, so the layer with the
+smallest ratio, the cold trap, limits the gas above. When VULCAN starts to hold a gas, it takes the saturated layer with the smallest ratio as the trap
+and holds the layers below it. The trap layer itself is free. With `use_relax` nothing condenses after this moment. Without other sources and
+sinks, the gas above then takes the ratio of the highest held layer, one layer below the trap, and this ratio is larger than that of the trap.
+
+- **Saturated** means a mixing ratio at or above saturation before the relaxation of that step. A relaxation that is fast compared with the time step puts all layers of the cloud at
+  saturation, where round-off would select the layer. Before it, the trap is usually above saturation, because mixing brings gas in from richer layers.
+- **The held amounts** are those after the relaxation, which moves the fraction $a/(1+a)$ of the excess gas to the condensate, with $a$ the time step divided by
+  the relaxation time. The held gas is at saturation only if the time step is much longer than the relaxation time. NH$_3$ relaxes to the condensate
+  only up to the layer with its smallest saturation ratio; above this layer the excess stays in the gas.
+- **A layer below saturation between 2 saturated layers** does not count. A warm one has a large ratio and is not the trap. The coldest one can be
+  slightly below saturation, for example when the time step comes near the mixing time of a layer. The trap is then the saturated layer with the
+  next smallest ratio. If this layer is higher up, the coldest layer is held, and it still limits the gas above. If it is lower down, the coldest
+  layer is free, and the gas above takes the larger ratio of a layer further down.
 
 Non-gaseous (condensate) species are excluded when forming mixing ratios from number
 densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas phase only.
@@ -133,6 +157,8 @@ densities (`atm.gas_indx`), so hydrostatic balance is maintained over the gas ph
 [^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
 [^cite-lyons2008]: J. R. Lyons, *[An estimate of the equilibrium speciation of sulfur vapor over solid sulfur and implications for planetary atmospheres](https://doi.org/10.1080/17415990802195615)*, Journal of Sulfur Chemistry, 29, 269-279, 2008.
 [^cite-giauque1936]: W. F. Giauque, R. W. Blue, *[Hydrogen Sulfide. The Heat Capacity and Vapor Pressure of Solid and Liquid. The Heat of Vaporization. A Comparison of Thermodynamic and Spectroscopic Values of the Entropy](https://doi.org/10.1021/ja01296a045)*, Journal of the American Chemical Society, 58, 831-837, 1936. [SciX](https://scixplorer.org/abs/1936JAChS..58..831G/abstract).
+[^cite-ayers1980]: G. P. Ayers, R. W. Gillett, J. L. Gras, *[On the vapor pressure of sulfuric acid](https://doi.org/10.1029/GL007i006p00433)*, Geophysical Research Letters, 7, 433-436, 1980. [SciX](https://scixplorer.org/abs/1980GeoRL...7..433A/abstract).
 [^cite-iapws2008]: International Association for the Properties of Water and Steam, *[Release on the IAPWS Formulation 2008 for the Viscosity of Ordinary Water Substance](https://iapws.org/relguide/viscosity.html)*, IAPWS R12-08, 2008.
+[^cite-kulmala1990]: M. Kulmala, A. Laaksonen, *[Binary nucleation of water-sulfuric acid system: Comparison of classical theories with different H2SO4 saturation vapor pressures](https://doi.org/10.1063/1.459519)*, The Journal of Chemical Physics, 93, 696-701, 1990. [SciX](https://scixplorer.org/abs/1990JChPh..93..696K/abstract).
 [^cite-nist]: E. W. Lemmon, I. H. Bell, M. L. Huber, M. O. McLinden, *[Thermophysical Properties of Fluid Systems](https://doi.org/10.18434/T4D303)*, in NIST Chemistry WebBook, NIST Standard Reference Database Number 69, P. J. Linstrom, W. G. Mallard (eds.), National Institute of Standards and Technology, read on 24 December 2026.
 [^cite-cloutman2000]: L. D. Cloutman, *[A Selected Library of Transport Coefficients for Combustion and Plasma Physics Applications](https://doi.org/10.2172/793685)*, Lawrence Livermore National Laboratory report UCRL-ID-139893, 2000.
