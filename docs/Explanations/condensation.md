@@ -101,7 +101,7 @@ the layers in which H$_2$S is held fixed.
 
 How long can a time step be before the gas above a cloud is wrong?
 
-With relaxation (`use_relax`) VULCAN finds the length of the steps itself. With growth rates it does this too, as long as the drops fall much faster than the eddies mix. If the eddies hold the drops up, growth rates can give an amount of gas above the cold trap that is wrong by a factor of 10 or more. VULCAN then writes a warning at the start of the run.
+VULCAN adjusts the step length for both relaxation (`use_relax`) and growth rates. With growth rates it warns if eddies can hold drops above the cold trap. Even without this warning a run can stop far from the steady state.
 
 **What happens in a step.** With growth rates VULCAN solves mixing, chemistry and condensation together, but the growth rate keeps the value from the end of the step before. If there was too much gas at that moment, the large rate goes on after the gas has reached its limit, and the layer ends with too little gas. Drops that are still there evaporate in the next steps and bring the gas back. If the drops have left the layer, it stays too dry until mixing fills it again.
 
@@ -132,30 +132,30 @@ with $K_{zz}$ the mixing coefficient between them in cm$^2$/s. If $t_\text{mix}$
 
 ### Two test columns
 
-The table shows the water vapour of 2 test columns in the layers above the cold trap, for steps without any limit. The numbers are mixing ratios divided by the limit of the trap, its saturation mixing ratio. The column with 50 % steam above a surface at 200 bar has the layers of the [validation case](../Validation/cold_trap.md). The other has 10 % steam above a surface at 10 bar. All runs start with the water above the trap cut to the limit of the trap (`use_ini_cold_trap`). VULCAN then brings the sum of the gases back to its old value, so 1.1 times (10 % steam) and 2 times (50 % steam) this limit stays there. The validation case starts with steam in every layer.
+The table shows the water vapour of 2 test columns in the layers above the cold trap, with the default `dt_max`. The numbers are mixing ratios divided by the limit of the trap, its saturation mixing ratio. The column with 50 % steam above a surface at 200 bar has the layers of the [validation case](../Validation/cold_trap.md). The other has 10 % steam above a surface at 10 bar. All runs start with the water above the trap cut to the limit of the trap (`use_ini_cold_trap`). VULCAN then brings the sum of the gases back to its old value, so 1.1 times (10 % steam) and 2 times (50 % steam) this limit stays there. The validation case starts with steam in every layer.
 
 | Column | $K_{zz}$ (cm$^2$/s) | Drop radius (µm) | $t_\text{mix}/t_\text{fall}$ | Right value | Relaxation | Relaxation, `rtol` 0.02 | Growth rates |
 |---|---|---|---|---|---|---|---|
-| 50 % steam | 10$^5$ | 20 | 223 | 1.01 | 0.66 to 1.23 | 1.09 to 1.11 | 0.85 to 0.96 * |
-| 10 % steam | 10$^5$ | 20 | 217 | 1.00 | 1.02 to 1.10 | 1.02 to 1.10 | 0.98 to 1.08 |
-| 50 % steam | 10$^5$ | 10 | 56 | 1.03 | 0.66 to 1.23 | 1.07 to 1.09 | 0.93 to 0.94 |
-| 10 % steam | 10$^5$ | 10 | 54 | 1.00 | 1.01 to 1.09 | 1.01 to 1.09 | 1.00 to 1.02 * |
-| 50 % steam | 10$^5$ | 5 | 14 | 1.15 | 0.66 to 1.23 | 1.15 | 1.03 to 1.41 * |
-| 50 % steam | 10$^6$ | 10 | 5.6 | 1.23 to 1.27 | 0.68 to 1.23 | 1.22 to 1.26 | 1.17 to 1.20 * |
+| 50 % steam | 10$^5$ | 20 | 223 | 1.01 | 0.66 to 1.23 | 1.09 to 1.11 | 0.96 to 1.78 * |
+| 10 % steam | 10$^5$ | 20 | 217 | 1.00 | 1.02 to 1.10 | 1.02 to 1.10 | 0.97 to 1.08 |
+| 50 % steam | 10$^5$ | 10 | 56 | 1.03 | 0.66 to 1.23 | 1.07 to 1.09 | 0.97 to 1.02 * |
+| 10 % steam | 10$^5$ | 10 | 54 | 1.00 | 1.01 to 1.09 | 1.01 to 1.09 | 0.98 to 1.03 * |
+| 50 % steam | 10$^5$ | 5 | 14 | 1.15 | 0.66 to 1.23 | 1.15 | 1.06 to 1.63 * |
+| 50 % steam | 10$^6$ | 10 | 5.6 | 1.23 to 1.27 | 0.68 to 1.23 | 1.22 to 1.26 | 1.21 to 1.46 * |
 | 10 % steam | 10$^6$ | 10 | 5.4 | 1.10 | 1.10 | 1.10 | 1.02 to 1.03 |
-| 50 % steam | 1.5×10$^6$ | 10 | 3.7 | 1.23 to 1.37 | 0.73 to 1.23 | 1.22 to 1.38 | 1.22 to 1.24 * |
-| 10 % steam | 1.5×10$^6$ | 10 | 3.6 | 1.22 to 1.23 | 1.22 | 1.22 | 1.02 * |
-| 50 % steam | 1.75×10$^6$ | 10 | 3.2 | 1.23 to 1.45 | 0.77 to 1.23 | 5.04 to 12 * | 1.23 to 1.29 * |
-| 10 % steam | 1.75×10$^6$ | 10 | 3.1 | 1.22 to 1.25 | 1.22 to 1.25 | 1.22 to 1.25 | 1.02 * |
-| 50 % steam | 2×10$^6$ | 10 | 2.8 | 1.23 to 1.52 | 0.83 to 1.23 | 5.79 to 12 * | 1.23 to 1.36 * |
-| 10 % steam | 2×10$^6$ | 10 | 2.7 | 1.22 to 1.29 | 1.22 to 1.29 | 1.22 to 1.29 | 1.05 * |
-| 50 % steam | 2.4×10$^6$ | 10 | 2.3 | 1.23 to 1.60 | 1.23 to 1.50 | 7.00 to 14 * | 0.59 to 1.46 * |
-| 10 % steam | 2.4×10$^6$ | 10 | 2.3 | 1.22 to 1.39 | 1.22 to 1.39 | 1.22 to 1.39 | 1.18 to 1.19 * |
-| 10 % steam | 3×10$^6$ | 10 | 1.8 | 1.22 to 1.55 | 1.22 to 1.55 | 1.22 to 1.55 | 0.07 to 1.48 * |
-| 10 % steam | 10$^6$ | 5 | 1.4 | 1.22 to 1.91 | 1.22 to 1.92 | 1.22 to 1.92 | 0.00 to 2.03 * |
-| 10 % steam | 10$^7$ | 10 | 0.5 | 1.22 to 4.97 | 1.22 to 4.95 | 1.22 to 4.95 | 0.00 to 683 |
+| 50 % steam | 1.5×10$^6$ | 10 | 3.7 | 1.23 to 1.37 | 0.73 to 1.23 | 1.22 to 1.38 | 1.23 to 1.56 * |
+| 10 % steam | 1.5×10$^6$ | 10 | 3.6 | 1.22 to 1.23 | 1.22 | 1.22 | 1.02 to 1.03 |
+| 50 % steam | 1.75×10$^6$ | 10 | 3.2 | 1.23 to 1.45 | 0.77 to 1.23 | 5.04 to 12 * | 1.23 to 1.61 * |
+| 10 % steam | 1.75×10$^6$ | 10 | 3.1 | 1.22 to 1.25 | 1.22 to 1.25 | 1.22 to 1.25 | 1.03 |
+| 50 % steam | 2×10$^6$ | 10 | 2.8 | 1.23 to 1.52 | 0.83 to 1.23 | 5.79 to 12 * | 1.22 to 1.65 * |
+| 10 % steam | 2×10$^6$ | 10 | 2.7 | 1.22 to 1.29 | 1.22 to 1.29 | 1.22 to 1.29 | 1.04 |
+| 50 % steam | 2.4×10$^6$ | 10 | 2.3 | 1.23 to 1.60 | 1.23 to 1.50 | 7.00 to 14 * | 0.80 to 1.67 * |
+| 10 % steam | 2.4×10$^6$ | 10 | 2.3 | 1.22 to 1.39 | 1.22 to 1.39 | 1.22 to 1.39 | 1.20 to 1.22 * |
+| 10 % steam | 3×10$^6$ | 10 | 1.8 | 1.22 to 1.55 | 1.22 to 1.55 | 1.22 to 1.55 | 0.16 to 1.42 * |
+| 10 % steam | 10$^6$ | 5 | 1.4 | 1.22 to 1.91 | 1.22 to 1.92 | 1.22 to 1.92 | 0.06 to 3.47 * |
+| 10 % steam | 10$^7$ | 10 | 0.5 | 1.22 to 4.97 | 1.22 to 4.95 | 1.22 to 4.95 | 2.49 to 7.43 * |
 
-A star marks a run that did not reach a steady state in 20,000 steps. The run with growth rates in the third row needed 56,655 steps. "Relaxation" and "Growth rates" are runs with the default tolerance; the column "`rtol` 0.02" also has `use_adapt_rtol = False`.
+A star marks a run that exceeded `count_max` before it met the steady state criterion. The table gives the last values in each run. We set `count_max` to 20,000 except for growth rates in row 3, where we set it to 100,000. Only the column marked `rtol` 0.02 uses a fixed tolerance (`use_adapt_rtol = False`).
 
 **What the right value is.** It comes from an equation and not from a run. Almost no water forms or is lost near the trap. So in a steady state no net amount of water passes the edge between 2 layers: what the eddies carry up as gas and drops falls down again as drops. With $x$ the gas and $q$ the drops as mixing ratios, $j$ the lower and $j+1$ the upper layer, this gives
 
@@ -167,13 +167,13 @@ with $f_j$ the gas density of the upper layer divided by the mean density of bot
 
 **Drops can pile up.** VULCAN counts the drops in the weight of a layer. A layer with many drops is thinner, and by Eqs. 22 and 23 the eddies then mix it faster compared with the fall of the drops. So they lift more drops, and the layers above get thinner too. The error of particles never counts, so VULCAN does not see this. In the 3 runs with a star in the column "`rtol` 0.02" the drops reach about 50 times the amount of gas, the steps get shorter and shorter, and the water above the trap is 4 to 8 times the right value. Two more runs of this column ended as steady with a wrong value: with `rtol` = 0.005 the run of the third row had about 70 % too much water at the top, and with `rtol` = 0.02, drops of 5 µm and $K_{zz}$ = 10$^6$ cm$^2$/s there was up to 3.5 times the right value. The weight of the drops is the cause: 3 of these 5 runs, repeated without it, ended as steady within 8.4 % of the right value.
 
-**What growth rates give.** Where $t_\text{mix}$ is at least 3 times $t_\text{fall}$, the water above the trap is within 23 % of the right value, also in the runs that are not steady. In the 2 rows between 2.5 and 3 it still is. In the 2 rows at 2.3, 1 run has 52 % too little water in a layer. Below 2, layers above the trap lose nearly all their water or get far too much, and the run can still end as steady. So the limit of 3 has only a small margin; it is a rule from these runs and not a law. Short steps do not repair this: in the column of the last row, with steps of at most 10$^3$ s, the water at the trap was 14 times too much after 20,000 steps. Inside the cloud the gas swings also in the good runs: at the end of the 2 runs with $K_{zz}$ = 1.5×10$^6$ cm$^2$/s, 1 and 3 cloud layers have less than 5 % of their limit.
+**What growth rates give.** Only 5 of the 18 runs met the steady state criterion. All 5 have 10 % steam and differ from Eq. 24 by less than 20 % in every layer above the trap. All 8 runs with 50 % steam exceeded the step limit. In the first row, where the mixing time is 223 times the fall time, one layer still has 76 % too much water at the last step. At a ratio of 2.3, one layer has 35 % too little. Below 2 the largest amount is 5.3 times the value from Eq. 24. These last steps tell us how far the runs are from the predicted profile when they stop.
 
 ### What to set
 
 - **Relaxation** (H$_2$O and NH$_3$): `dt_max` can keep its default. The default tolerance is enough for the column with 10 % steam. For a column with as much steam as the other one, set `rtol` = 0.02 and `use_adapt_rtol = False` if you need the water above the cloud. Then compare this water with Eq. 24, because the drops can pile up. A smaller `rtol` is not always better.
-- **Growth rates** (H$_2$O, H$_2$SO$_4$, S$_2$, S$_8$ and C, if the network has their condensation reaction; the last 4 have no relaxation): `dt_max` can keep its default if there is no warning. VULCAN refuses nearly as many steps as it accepts, so a run can need a larger `count_max`. A smaller `dt_max` does not change this: with steps of at most $t_\text{fall}$, VULCAN accepted 9,991 steps and refused 8,481 in the column of the fourth row. Set `trun_min` to about 10 $t_\text{mix}$, so that the eddies have time to act: with the default, 1 of the test runs ended as steady after 0.6 $t_\text{mix}$, before the eddies could change the water above the trap.
-- **Read the messages.** At the start of a run VULCAN writes 1 warning with the name of each gas with a growth rate for which $t_\text{mix}$ is less than 3 $t_\text{fall}$ at the cold trap. It takes the layers and gases of the start and does not change `dt_max`. Then use relaxation for H$_2$O and NH$_3$, and do not trust the amount of another gas above its cold trap.
+- **Growth rates** (H$_2$O, H$_2$SO$_4$, S$_2$, S$_8$ and C, where the network includes condensation). Check why the run stopped, even if there is no warning. In row 3 VULCAN refused 93,231 steps and exceeded `count_max` before the model time reached `trun_min`. Allow enough steps for mixing to change the layers above the trap. Start with `trun_min` of about 10 mixing times and compare the water with Eq. 24.
+- **Read the messages.** At the start of the run VULCAN names the gases with growth rates for which $t_\text{mix} < 3 t_\text{fall}$ on either side of the cold trap. The warning uses the initial layer spacing and leaves `dt_max` unchanged. The factor of 3 identifies slow settling. It gives no bound on the error. If the warning appears, use relaxation for H$_2$O and NH$_3$ and check other gases independently.
 - **Test the result.** Compare the water above the trap with the limit of the trap. If $t_\text{mix}$ is more than 10 times $t_\text{fall}$, the right value is at most 1.2 times this limit in the test columns; for stronger mixing use Eq. 24. This holds for a gas that has no source above the trap.
 
 **PROTEUS** keeps this condensation off by default: its climate model rains the water out, and VULCAN [holds this water](held_water.md). With its option `atmos_chem.vulcan.use_condense = true` every gas in `condense_sp` uses growth rates.
