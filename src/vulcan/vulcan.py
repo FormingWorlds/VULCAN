@@ -142,7 +142,7 @@ def check_growth_step(vulcan_cfg: Config, data_var, data_atm) -> None:
     data_var : store.Variables
         Reads `Rf` and `conden_re_list`, the condensation reactions of the network.
     data_atm : store.AtmData
-        Reads the saturation mixing ratio `sat_mix`, `dzi` [cm], `Kzz` [cm2 s-1] and `vs` [cm s-1].
+        Reads `sat_p` and `pco` [dyn cm-2], `dzi` [cm], `Kzz` [cm2 s-1] and `vs` [cm s-1].
     """
     if not vulcan_cfg.use_condense:
         return
@@ -153,7 +153,7 @@ def check_growth_step(vulcan_cfg: Config, data_var, data_atm) -> None:
     for gas, drop in condensing_gases(vulcan_cfg, data_var):
         if gas in vulcan_cfg.use_relax:
             continue
-        trap = int(np.argmin(data_atm.sat_mix[gas]))
+        trap = int(np.argmin(data_atm.sat_p[gas] / data_atm.pco))
         sides = slice(max(trap - 1, 0), trap + 1)  # the edges below and above the trap
         dz = data_atm.dzi[sides]
         with np.errstate(divide='ignore'):
