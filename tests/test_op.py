@@ -1163,6 +1163,37 @@ def test_low_temperature_limits_apply_only_below_thresholds(state):
         np.testing.assert_array_equal(var.k[i], k)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'reaction, mass',
+    [
+        ('H2SO4 -> H2SO4_l', 2 * 1.008 + 32.06 + 4 * 16.0),
+        ('S2 -> S2_l_s', 2 * 32.06),
+        ('S4 -> S4_l_s', 4 * 32.06),
+        ('S8 -> S8_l_s', 8 * 32.06),
+        ('C -> C_s', 12.011),
+    ],
+)
+def test_particles_grow_with_the_mass_of_their_molecule(state, monkeypatch, reaction, mass):
+    """The rate is D m / (rho r^2) (n - n_sat), with m the sum of the atomic masses [g/mol]."""
+    cfg, var, atm, _ = state
+    gas = spec_list.index('H2O')  # stands for the gases that the CHO network lacks
+    sp, condensate = reaction.split(' -> ')
+    monkeypatch.setattr(op, 'species', [sp if n == gas else x for n, x in enumerate(spec_list)])
+    cfg.condense_sp, var.conden_re_list, var.Rf[1] = [sp], [1], reaction
+    atm.rho_p, atm.r_p = {condensate: 1.8}, {condensate: 1e-3}  # [g cm-3], [cm]
+    var.y[:, gas] = 1e-3 * atm.n_0
+    saturated = 1e-3 * atm.n_0 * np.where(np.arange(NZ) < 4, 0.5, 2.0)  # [cm-3]
+    atm.sat_p[sp] = saturated * kb * atm.Tco
+    op.Integration(op.Ros2(cfg), op.Output(cfg), cfg).conden(var, atm)
+    diffusion = np.append(atm.Dzz[0, gas], atm.Dzz[:, gas])
+    growth = diffusion * mass / Navo / (1.8 * 1e-3**2) * (var.y[:, gas] - saturated)
+    assert np.all(growth[:4] > 0) and np.all(growth[4:] < 0)
+    # H2SO4 has 98.022 g/mol in the code, 0.06 % below the sum
+    np.testing.assert_allclose(var.k[1], np.maximum(growth, 0.0), rtol=1e-3)
+    np.testing.assert_allclose(var.k[2], np.maximum(-growth, 0.0), rtol=1e-3)
+
+
 def test_remove_rate_zeroes_listed_reactions(state):
     """Reactions in remove_list have zero rate coefficients, now and when re-evaluated."""
     cfg, var, atm, para = state
