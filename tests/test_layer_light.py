@@ -350,8 +350,9 @@ def test_1_call_solves_the_scattered_light_of_the_whole_column(case, g, angle, m
     c = _scattering(absorbed, scattered, angle)
     *edges, flux = _dense(absorbed, scattered, angle, g)
     for light, exact in zip((c.up, c.down, c.beam), edges, strict=True):
-        brightest = np.maximum(np.abs(exact).max(axis=0), 1e-99)  # in this bin
-        np.testing.assert_allclose(light / brightest, exact / brightest, rtol=1e-10, atol=1e-13)
+        # 1e-13 of the brightest edge of the bin, and 1e-16 for the noise of the linear system
+        scale = np.abs(exact).max(axis=0) + 1e-3
+        np.testing.assert_allclose(light / scale, exact / scale, rtol=1e-10, atol=1e-13)
     np.testing.assert_allclose(c.flux, flux, rtol=1e-10)
     assert g > 0 or min(c.up.min(), c.down.min()) >= 0
     assert case != 'both' or np.any(c.up[-1] > 0.7)  # light changes its direction many times
