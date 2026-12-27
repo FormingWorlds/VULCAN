@@ -5453,9 +5453,8 @@ class Ros2(ODESolver):
             elif var.t >= self.cfg.start_conden_time:
                 for gas, particle, re in condensing_gases(self.cfg, var):
                     cloud = cloud_after_step(self.cfg, atm, gas, particle, sol)
-                    if re is not None:  # nothing condenses where both growth rates are 0
-                        cloud &= (k[re] > 0) | (k[re + 1] > 0)
-                    delta[cloud, species.index(gas)] = 0
+                    acts = re is None or (k[re] > 0) | (k[re + 1] > 0)  # growth can stand still
+                    delta[cloud & acts, species.index(gas)] = 0
 
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
             max_indx = np.nanargmax(delta / sol, axis=1)
