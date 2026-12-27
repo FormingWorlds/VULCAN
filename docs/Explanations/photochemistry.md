@@ -44,20 +44,21 @@ A layer scatters one part of the light and absorbs the rest. The scattered share
 
 ### Light inside a layer
 
-How much light does the gas of a layer get, when the light at its top is stronger than at its bottom? VULCAN computes the light at the edges of the layers, and the photolysis rates need 1 value for each layer. For the direct beam, VULCAN takes the mean over the layer. The gas then uses the photons that the beam loses there, whatever the number of layers. The beam falls by the factor $e^{-s}$ in the layer, so its mean is
+How much light does the gas of a layer get, when the light at its top is stronger than at its bottom? VULCAN computes the light at the edges of the layers, and the photolysis rates need 1 value for each layer. VULCAN takes the mean of all light over the layer, the direct beam and the scattered light. The gas then uses the light that enters the layer and does not leave it, whatever the number of layers:
+
+$$(1 - \omega)\,\Delta\tau\,\bar J = F_\mathrm{top} - F_\mathrm{bottom}$$
+
+Here $\bar J$ is the mean light in the layer [photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$], $\Delta\tau$ is the optical depth of the layer, and $\omega$ is the scattered share. $F_\mathrm{top}$ and $F_\mathrm{bottom}$ are the net downward flux of all light at the 2 edges, in the same unit, for each cm$^2$ of the planet.
+
+A layer that only absorbs shows how the mean works. The direct beam falls by the factor $e^{-s}$ in the layer, so its mean is
 
 $$\bar J = J_\mathrm{top}\,\frac{1 - e^{-s}}{s}, \qquad s = \frac{\Delta\tau}{\mu}$$
 
-Here $J_\mathrm{top}$ is the direct beam at the top of the layer [photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$], $\Delta\tau$ is the optical depth of the layer, and $s$ is the optical depth along the beam.
+with $J_\mathrm{top}$ the beam at the top of the layer and $s$ the optical depth along the beam. A layer that also scatters gets light from all sides. The two-stream equations give the mean of this light in the same way; the documentation of `compute_flux` has the formula. It has no difference of 2 large numbers, so it is also right for a layer that absorbs almost nothing.
 
-The plain mean of the 2 edges is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. With it, the column of the test below, with 30 layers, would use 10 % more light than it absorbs.
+**Why not the mean of the 2 edges?** For the beam, the mean of the 2 edges is larger by the factor $(s/2)\coth(s/2)$. This is 1.007 for $s = 0.3$, 1.08 for $s = 1$ and 5 for $s = 10$. For scattered light the factor has no upper limit. Where a dry gas lies on a wet one, the first wet layer is thick. With 10$^{-6}$ of water above 0.1 bar, 1 % below, a cross section of $8\times10^{-21}$ cm$^2$ and 30 layers, a column would use 340 times the light that enters it.
 
-**Known limit.** The diffuse light in a layer is the plain mean of its 2 edges. A thick layer that gets diffuse light at its top then uses too many photons, and this error has no upper limit:
-
-- A column of constant composition that scatters 95 % of the light uses 9 % too many photons with 30 layers in 10 decades of pressure, and 0.8 % with 100 layers. Single layers use up to 2.2 times the light that they absorb with 30 layers, and 1.2 times with 100. This holds while the top layer is thin.
-- Where a dry gas lies on a wet one, the first wet layer is thick. With 10$^{-6}$ of water above 0.1 bar, 1 % below, a cross section of $8\times10^{-21}$ cm$^2$ and 30 layers, the column uses 340 times the light that enters it. With 400 layers it still uses 18 times that light.
-
-More layers make the error smaller. In a column with such a step, do not trust the photolysis rates of the first layers below it.
+**Known limit.** VULCAN follows the scattered light 1 time down and 1 time up in each update. Deep layers that scatter almost all light need many updates before their light is steady, and until then the light that such a layer uses is not yet the light that it keeps.
 
 In PROTEUS, AGNI computes the heat that a layer gets from the difference of the fluxes at its 2 edges, so the heat is also the light that the layer absorbs. JANUS takes the heating rates that its radiation code SOCRATES returns. The light of VULCAN drives the chemistry only and does not heat the gas.
 
