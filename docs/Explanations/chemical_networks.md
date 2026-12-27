@@ -146,6 +146,20 @@ $a, n, E$ (and $a_\infty, n_\infty, E_\infty$ for three-body reactions) and buil
 A few reactions use **hard-coded special forms**: the methanol-forming reaction
 `OH + CH3 + M -> CH3OH + M` uses the Jasper et al. (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. For the reaction `CH3OH + H -> CH3 + H2O` the rate coefficient by Moses et al. (2011)[^cite-moses2011] is used. 
 
+### Three rates that need care
+
+Where do the rates of CN + CO$_2$, S + O$_2$ and HCN + O come from, and which gases depend on them? Each is easy to get wrong: a flame value hides the energy barrier of the first, tables list the second next to O + S$_2$, and the third is 1 of 3 channels. All files in `thermo/` that list these reactions use the rates below, except the 2 `CRAHCNO` files, which have their own.
+
+| Reaction | Rate coefficient [cm$^3$ s$^{-1}$] | Range [K] | Source |
+|---|---|---|---|
+| CN + CO$_2$ → CO + NCO | $6.07\times10^{-18}\,T^{2.16}\exp(-13530/T)$ | 300 to 3500 | calculation of Wang et al. (1991)[^cite-wang1991] |
+| S + O$_2$ → SO + O | $9.02\times10^{-19}\,T^{2.11}\exp(730/T)$ | 298 to 3460 | fit listed by NIST under Lu et al. (2004)[^cite-lu2004] |
+| HCN + O → NCO + H | $3.30\times10^{-16}\,T^{1.47}\exp(-3770/T)$ | 500 to 2500 | calculation of Perry & Melius (1985)[^cite-perry1985] |
+
+Only the first rate changes a main gas. A flame experiment gave a constant $6.14\times10^{-12}$ cm$^3$ s$^{-1}$, 65 times the rate above at 2000 K. With the rate above in place of this constant, HCN rises by 31 % and NH$_3$ falls by 12 % in a PROTEUS atmosphere with a surface at 1987 K and 105 bar. In a second one, at 1424 K and 281 bar, HCN rises by 25 % and NH$_3$ falls by 11 %. The change starts between 980 and 1450 K, and mixing carries it up.
+
+**Where this is checked.** [CN + CO$_2$](../Validation/chemical_rates.md#cn-and-co2-react-as-slowly-as-measured), [S + O$_2$](../Validation/chemical_rates.md#sulfur-atoms-burn-in-o2-at-the-measured-rate) and [HCN + O](../Validation/chemical_rates.md#the-3-channels-of-hcn-o-add-up-to-the-known-total).
+
 ## Reversing reactions
 
 VULCAN derives the equilibrium constant for each reversible thermochemical reaction from the
@@ -227,3 +241,6 @@ care is needed to keep important trace intermediates in the subset.
 [^cite-jasper2007]: A. W. Jasper, S. J. Klippenstein, L. B. Harding, B. Ruscic, *[Kinetics of the Reaction of Methyl Radical with Hydroxyl Radical and Methanol Decomposition](https://doi.org/10.1021/jp067585p)*, The Journal of Physical Chemistry A, 111, 3932-3950, 2007. [SciX](https://scixplorer.org/abs/2007JPCA..111.3932J/abstract).
 [^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
 [^cite-frenklach2002]: M. Frenklach, *[Reaction mechanism of soot formation in flames](https://doi.org/10.1039/b110045a)*, Physical Chemistry Chemical Physics, 4, 2028-2037, 2002. [SciX](https://scixplorer.org/abs/2002PCCP....4.2028F/abstract).
+[^cite-wang1991]: N. S. Wang, D. L. Yang, M. C. Lin, C. F. Melius, *[Kinetics of CN reactions with N2O and CO2](https://doi.org/10.1002/kin.550230206)*, International Journal of Chemical Kinetics, 23, 151-160, 1991.
+[^cite-lu2004]: C.-W. Lu, Y.-J. Wu, Y.-P. Lee, R. S. Zhu, M. C. Lin, *[Experimental and theoretical investigations of rate coefficients of the reaction S(3P)+O2 in the temperature range 298-878 K](https://doi.org/10.1063/1.1792611)*, The Journal of Chemical Physics, 121, 8271-8278, 2004.
+[^cite-perry1985]: R. A. Perry, C. F. Melius, *[The rate and mechanism of the reaction of HCN with oxygen atoms over the temperature range 540-900 K](https://doi.org/10.1016/S0082-0784%2885%2980553-1)*, Symposium (International) on Combustion, 20, 639-646, 1985.

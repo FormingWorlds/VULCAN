@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, 2 shock tube measurements, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
+A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, measured and evaluated rates of single reactions, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
 
 ## Reactions balance at chemical equilibrium
 
@@ -31,6 +31,7 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
     - Test id: `tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium`
     - Command: `pytest tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium` (add `--validation-plots` to write the plot pair)
     - Related test in the same file: `test_third_body_is_a_reactant_and_a_product` checks that each three-body reaction has one M on each side and a reverse rate, in each of the 20 network files in `thermo/`
+    - Related test in the same file: `test_each_reaction_keeps_its_atoms` counts the atoms on both sides of each reaction from the names of the species, in all 21 network files
     - Related test in the same file: `test_each_reaction_changes_its_own_species` checks, one reaction at a time, which species the solver changes and by how much, for the same 6 networks
     - Related test in the same file: `test_forward_rate_reaches_both_density_limits` checks the temperature and density dependence of CH3 + CH3 + M → C2H6 + M against the 6 coefficients of its line
 
@@ -80,6 +81,76 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
     - Test id: `tests/test_make_chem_funs.py::test_cs2_loss_follows_the_shock_tube_rate`
     - Command: `pytest tests/test_make_chem_funs.py::test_cs2_loss_follows_the_shock_tube_rate` (add `--validation-plots` to write the plot pair)
 
+## CN and CO2 react as slowly as measured
+
+**Why this check exists.** Reactions with an energy barrier are slow in cold gas and fast in hot gas. A single number, measured in a flame, hides the barrier. Below 2000 K it can make a reaction many times too fast.
+
+**What it tests.** The test reads the rate coefficient of CN + CO$_2$ → CO + NCO from `SNCHO_photo_network_2025.txt`. In hot gas, from 2517 to 3509 K, it must lie within a factor of 2 of a shock tube measurement. In colder gas it must lie below 2 upper limits, at 743 and 1000 K, from experiments that saw no reaction.
+
+**How we know the right answer.** Wang et al. (1991)[^cite-wang1991] collect the measurements in their Table IV. The shock tube experiment, by Lindackers et al. (1990)[^cite-lindackers1990], gives $4.98 \times 10^{-10} \exp(-18000\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$. The upper limits are $5.0 \times 10^{-16}$ cm$^3$ s$^{-1}$ at 743 K and $4.15 \times 10^{-15}$ cm$^3$ s$^{-1}$ at 1000 K. The network file holds a separate result: the rate that Wang et al. calculate from the energy barrier of the reaction.
+
+**Why it matters.** CN also reacts to form HCN. A CN + CO$_2$ rate that is too fast takes CN away and lowers HCN, and NH$_3$ changes too. The [explanation of these rates](../Explanations/chemical_networks.md#three-rates-that-need-care) gives the size of the effect.
+
+![Rate coefficient of CN + CO2 against temperature: network file, shock tube fit, upper limits and flame value](../assets/validation/chemical_rates_cn_co2.svg#only-light){ width="80%" }
+![Rate coefficient of CN + CO2 against temperature: network file, shock tube fit, upper limits and flame value](../assets/validation/chemical_rates_cn_co2_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is the rate coefficient in cm$^3$ s$^{-1}$ on a logarithmic scale. The line is the network file. A pass means that it runs close to the circles (shock tube) and below the triangles (upper limits). The line is 1.6 to 2.0 times the shock tube fit. The dashed line is a flame value from 1830 to 2400 K, which the test does not use. It lies 14 to 148 times above the network file.
+
+**Known limit.** The upper limits are 170 and 4200 times higher than the rate in the file, so they only exclude a much faster reaction. Between 1000 and 2517 K the only measurement is the flame value, which disagrees with the calculation. One experiment did report a reaction at 300 K, with $2.3 \times 10^{-14}$ cm$^3$ s$^{-1}$. Wang et al. suggest that impurities such as O$_2$ caused it.
+
+??? info "Test details"
+    - Reference: Wang et al. (1991)[^cite-wang1991], Table IV on p. 157
+    - Tolerance: ratio to the shock tube fit strictly between 0.5 and 2 at 7 temperatures; below the upper limit at 743 and 1000 K
+    - Test id: `tests/test_make_chem_funs.py::test_cn_and_co2_react_no_faster_than_measured`
+    - Command: `pytest tests/test_make_chem_funs.py::test_cn_and_co2_react_no_faster_than_measured` (add `--validation-plots` to write the plot pair)
+    - Related test in the same file: `test_every_network_lists_the_published_rate` checks that each network file with CN + CO$_2$, S + O$_2$ or HCN + O → NCO + H lists the published rate, within 1 %. The 2 `CRAHCNO` files have their own rates and are left out.
+
+## Sulfur atoms burn in O2 at the measured rate
+
+**Why this check exists.** Two reactions with similar names, S + O$_2$ and O + S$_2$, can be mixed up when a rate is copied from a table. Both make SO, so the network still balances and no error appears.
+
+**What it tests.** The test reads the rate coefficient of S + O$_2$ → SO + O from `SNCHO_photo_network_2025.txt`. It compares the value with 2 references: one for cold gas, from 252 to 505 K, and one for hot gas, from 980 to 1610 K.
+
+**How we know the right answer.** In cold gas, the panel of Burkholder et al. (2019)[^cite-burkholder2019] at the Jet Propulsion Laboratory (JPL) averages 8 measurements at room temperature. It recommends $1.6 \times 10^{-12} \exp(100\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$. In hot gas, Tsuchiya et al. (1997)[^cite-tsuchiya1997] measured $2.51 \times 10^{-11} \exp(-15.3\,\mathrm{kJ\,mol^{-1}}/(RT))$ cm$^3$ s$^{-1}$, with the gas constant $R$. We take this fit from the NIST Chemical Kinetics Database (Allison (2008)[^cite-allison2008]).
+
+**Why it matters.** The reaction turns sulfur atoms into SO, a step on the way to SO$_2$.
+
+![Rate coefficient of S + O2 against temperature: network file, JPL recommendation and shock tube fit](../assets/validation/chemical_rates_s_o2.svg#only-light){ width="80%" }
+![Rate coefficient of S + O2 against temperature: network file, JPL recommendation and shock tube fit](../assets/validation/chemical_rates_s_o2_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is the rate coefficient in cm$^3$ s$^{-1}$ on a logarithmic scale. The line is the network file. The circles are the JPL recommendation and the squares the fit for hot gas. A pass means that the line runs through the squares and stays within 30 % of the circles.
+
+**Known limit.** At 298 K the line is 22 % below the JPL recommendation. This is slightly more than the uncertainty of JPL, a factor of 1.2. The network file holds a fit to several experiments from 298 to 3460 K, listed in the NIST database under Lu et al. (2004)[^cite-lu2004]. The JPL average includes the data of Lu et al. at room temperature, so the 2 are not fully independent. Below 298 K the fit is extrapolated.
+
+??? info "Test details"
+    - Reference: Burkholder et al. (2019)[^cite-burkholder2019], Table 1 and note I73; Tsuchiya et al. (1997)[^cite-tsuchiya1997], record 1997TSU/KAM57-66 of the NIST database
+    - Tolerance: `rtol=0.3` for 7 temperatures from 252 to 505 K, `rtol=0.05` for 7 temperatures from 980 to 1610 K
+    - Test id: `tests/test_make_chem_funs.py::test_s_and_o2_react_at_the_measured_rate`
+    - Command: `pytest tests/test_make_chem_funs.py::test_s_and_o2_react_at_the_measured_rate` (add `--validation-plots` to write the plot pair)
+
+## The 3 channels of HCN + O add up to the known total
+
+**Why this check exists.** One pair of molecules can react in several ways, called channels. Each channel needs its own line with its own rate. If a line holds the rate of another channel, the total is wrong, and the wrong products form.
+
+**What it tests.** HCN + O makes NCO + H, CO + NH, or OH + CN. The test takes all 3 rate coefficients from `SNCHO_photo_network_2025.txt` at 30 temperatures from 450 to 2500 K. The file lists the third channel in the opposite direction, so VULCAN computes it from the Gibbs energies. The sum must agree with the evaluated total rate, and NCO + H must be the fastest channel.
+
+**How we know the right answer.** Baulch et al. (2005)[^cite-baulch2005] review 5 experiments and recommend a total rate coefficient of $2.3 \times 10^{-18}\,T^{2.1} \exp(-3075\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$. They give its reliability as 0.2 in $\log_{10} k$ at 450 K, rising to 0.3 at 2500 K. This is a factor of 1.6 to 2.0. They also state that NCO + H is the main channel at all temperatures.
+
+**Why it matters.** This reaction destroys HCN where oxygen atoms are present. The channels lead to different molecules, NCO or NH.
+
+![Rate coefficients of the 3 channels of HCN + O and their sum, divided by the evaluated total rate, against temperature](../assets/validation/chemical_rates_hcn_o.svg#only-light){ width="80%" }
+![Rate coefficients of the 3 channels of HCN + O and their sum, divided by the evaluated total rate, against temperature](../assets/validation/chemical_rates_hcn_o_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is a rate coefficient divided by the evaluated total. The solid line is the sum of the 3 channels. The other lines are the single channels. The shaded band is the reliability that Baulch et al. give. A pass means that the solid line stays inside the band, and that the line of NCO + H lies above those of the other 2 channels. The sum is 0.98 to 1.32 times the evaluated total.
+
+**Known limit.** No experiment measures the share of each channel well. The rates of the first 2 channels are calculations of Perry & Melius (1985)[^cite-perry1985], and Baulch et al. use the measurements of the same paper.
+
+??? info "Test details"
+    - Reference: Baulch et al. (2005)[^cite-baulch2005], p. 833
+    - Tolerance: difference in $\log_{10} k$ below 0.2 at 450 K, rising linearly with temperature to 0.3 at 2500 K
+    - Test id: `tests/test_make_chem_funs.py::test_hcn_and_o_react_at_the_evaluated_total_rate`
+    - Command: `pytest tests/test_make_chem_funs.py::test_hcn_and_o_react_at_the_evaluated_total_rate` (add `--validation-plots` to write the plot pair)
+
 ## CH2CN and hydrogen form CH3CN at the rate of a second code
 
 **Why this check exists.** The rate of a recombination has 2 limits, and the network file gives 3 coefficients for each. In thin gas, each new molecule needs a collision to lose its energy, so the rate coefficient times $[M]$ grows with the density. In dense gas, collisions are frequent and this product no longer depends on $[M]$. Exchanged limits, or a wrong exponent in one of them, change the rate by many powers of 10 in part of the atmosphere.
@@ -127,3 +198,11 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
 [^cite-tsai2023]: S.-M. Tsai, E. K. H. Lee, D. Powell, P. Gao, X. Zhang, J. Moses, E. Hébrard, O. Venot, V. Parmentier, S. Jordan, R. Hu, M. K. Alam, L. Alderson, N. M. Batalha, J. L. Bean, B. Benneke, C. J. Bierson, R. P. Brady, L. Carone, A. L. Carter, K. L. Chubb, J. Inglis, J. Leconte, M. Line, M. López-Morales, Y. Miguel, K. Molaverdikhani, Z. Rustamkulov, D. K. Sing, K. B. Stevenson, H. R. Wakeford, J. Yang, K. Aggarwal, R. Baeyens, S. Barat, M. de Val-Borro, T. Daylan, J. J. Fortney, K. France, J. M. Goyal, D. Grant, J. Kirk, L. Kreidberg, A. Louca, S. E. Moran, S. Mukherjee, E. Nasedkin, K. Ohno, B. V. Rackham, S. Redfield, J. Taylor, P. Tremblin, C. Visscher, N. L. Wallack, L. Welbanks, A. Youngblood, E.-M. Ahrer, N. E. Batalha, P. Behr, Z. K. Berta-Thompson, J. Blecic, S. L. Casewell, I. J. M. Crossfield, N. Crouzet, P. E. Cubillos, L. Decin, J.-M. Désert, A. D. Feinstein, N. P. Gibson, J. Harrington, K. Heng, T. Henning, E. M.-R. Kempton, J. Krick, P.-O. Lagage, M. Lendl, J. D. Lothringer, M. Mansfield, N. J. Mayne, T. Mikal-Evans, E. Palle, E. Schlawin, O. Shorttle, P. J. Wheatley, S. N. Yurchenko, *[Photochemically produced SO2 in the atmosphere of WASP-39b](https://doi.org/10.1038/s41586-023-05902-2)*, Nature, 617, 483-487, 2023. [SciX](https://scixplorer.org/abs/2023Natur.617..483T/abstract).
 [^cite-millar2024]: T. J. Millar, C. Walsh, M. Van de Sande, A. J. Markwick, *[The UMIST Database for Astrochemistry 2022](https://doi.org/10.1051/0004-6361/202346908)*, Astronomy & Astrophysics, 682, A109, 2024. [SciX](https://scixplorer.org/abs/2024A%26A...682A.109M/abstract).
 [^cite-ruscic2024]: B. Ruscic, D. H. Bross, *[Active Thermochemical Tables](https://doi.org/10.17038/CSE/2440256)*, version 1.202, Argonne National Laboratory, 2024.
+[^cite-wang1991]: N. S. Wang, D. L. Yang, M. C. Lin, C. F. Melius, *[Kinetics of CN reactions with N2O and CO2](https://doi.org/10.1002/kin.550230206)*, International Journal of Chemical Kinetics, 23, 151-160, 1991.
+[^cite-lindackers1990]: D. Lindackers, M. Burmeister, P. Roth, *[High-temperature kinetics of the reaction CN + CO2](https://doi.org/10.1016/0010-2180%2890%2990023-K)*, Combustion and Flame, 81, 251-259, 1990.
+[^cite-burkholder2019]: J. B. Burkholder, S. P. Sander, J. Abbatt, J. R. Barker, C. Cappa, J. D. Crounse, T. S. Dibble, R. E. Huie, C. E. Kolb, M. J. Kurylo, V. L. Orkin, C. J. Percival, D. M. Wilmouth, P. H. Wine, *Chemical Kinetics and Photochemical Data for Use in Atmospheric Studies, Evaluation No. 19*, JPL Publication 19-5, Jet Propulsion Laboratory, Pasadena, 2019.
+[^cite-tsuchiya1997]: K. Tsuchiya, K. Kamiya, H. Matsui, *[Studies on the oxidation mechanism of H2S based on direct examination of the key reactions](https://doi.org/10.1002/%28SICI%291097-4601%281997%2929:1%3C57::AID-KIN7%3E3.0.CO;2-K)*, International Journal of Chemical Kinetics, 29, 57-66, 1997.
+[^cite-allison2008]: T. Allison, *[NIST Chemical Kinetics Database](https://doi.org/10.18434/T4Z302)*, National Institute of Standards and Technology, 2008.
+[^cite-lu2004]: C.-W. Lu, Y.-J. Wu, Y.-P. Lee, R. S. Zhu, M. C. Lin, *[Experimental and theoretical investigations of rate coefficients of the reaction S(3P)+O2 in the temperature range 298-878 K](https://doi.org/10.1063/1.1792611)*, The Journal of Chemical Physics, 121, 8271-8278, 2004.
+[^cite-baulch2005]: D. L. Baulch, C. T. Bowman, C. J. Cobos, R. A. Cox, T. Just, J. A. Kerr, M. J. Pilling, D. Stocker, J. Troe, W. Tsang, R. W. Walker, J. Warnatz, *[Evaluated Kinetic Data for Combustion Modeling: Supplement II](https://doi.org/10.1063/1.1748524)*, Journal of Physical and Chemical Reference Data, 34, 757-1397, 2005.
+[^cite-perry1985]: R. A. Perry, C. F. Melius, *[The rate and mechanism of the reaction of HCN with oxygen atoms over the temperature range 540-900 K](https://doi.org/10.1016/S0082-0784%2885%2980553-1)*, Symposium (International) on Combustion, 20, 639-646, 1985.

@@ -109,6 +109,21 @@ def _forward_rate(reaction, var):
     return var.k[numbers[0]]
 
 
+def _both_rates(network, tco, tmp_path, monkeypatch):
+    """Rate coefficients of the reactions of `network` as listed and reversed, at T [K].
+
+    The keys are the `_sides` of a reaction. The density is 1e18 cm-3 in every layer.
+    """
+    table, reactions = _reactions(network, tmp_path)
+    chem = _compile(table, tmp_path)
+    monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
+    monkeypatch.setattr(op, 'nr', chem.nr)
+    reader, var, atm = _read_rates(network, tco, np.full(len(tco), 1e18), tmp_path)
+    k = reader.rev_rate(var, atm).k
+    listed = {sides: k[j] for j, sides in reactions.items()}
+    return listed | {sides[::-1]: k[j + 1] for j, sides in reactions.items() if j + 1 in k}
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('network', NETWORKS)
 def test_third_body_is_a_reactant_and_a_product(network):
@@ -572,6 +587,13 @@ def test_ch2cn_hydrogen_addition_follows_kinetics(network, tmp_path, request):
         request.getfixturevalue('validation_plot')(figure, 'chemical_rates_ch2cn_addition')
 
 
+def _legend_above(fig, ax):
+    """Legend above the axes, which must not cover them."""
+    legend = fig.legend(loc='outside upper center', ncols=2)
+    fig.canvas.draw()
+    assert not legend.get_window_extent().overlaps(ax.get_window_extent())
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_cs2_loss_follows_the_shock_tube_rate(tmp_path, validation_plot, monkeypatch):
@@ -588,16 +610,9 @@ def test_cs2_loss_follows_the_shock_tube_rate(tmp_path, validation_plot, monkeyp
     """
     tco = np.linspace(1170.0, 1810.0, 7)
     fit = 1.4e15 / N_A * np.exp(-9250 / tco)  # [cm3 s-1]
-    density = np.full(7, 1e18)  # [M] in cm-3
-
-    table, reactions = _reactions('SNCHO_photo_network_2025.txt', tmp_path)
-    chem = _compile(table, tmp_path)
-    monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
-    monkeypatch.setattr(op, 'nr', chem.nr)
-    reader, var, atm = _read_rates('SNCHO_photo_network_2025.txt', tco, density, tmp_path)
-    (number,) = [j for j, r in reactions.items() if r == _sides('SH + CS -> CS2 + H')]
-    rate = reader.rev_rate(var, atm).k[number + 1]
-    _, var, _ = _read_rates('SNCHO_photo_network.txt', tco, density, tmp_path)
+    rates = _both_rates('SNCHO_photo_network_2025.txt', tco, tmp_path, monkeypatch)
+    rate = rates[_sides('CS2 + H -> SH + CS')]
+    _, var, _ = _read_rates('SNCHO_photo_network.txt', tco, np.full(7, 1e18), tmp_path)
     older = _forward_rate('CS2 + H -> SH + CS', var)
     ratio = rate / fit
     assert np.all((ratio > 0.5) & (ratio < 2))
@@ -623,9 +638,123 @@ def test_cs2_loss_follows_the_shock_tube_rate(tmp_path, validation_plot, monkeyp
         ax.semilogy(tco, older, '--', color='C3', label='older network')
         ax.set_xlabel('Temperature [K]')
         ax.set_ylabel(r'Rate coefficient [cm$^3$ s$^{-1}$]')
-        legend = fig.legend(loc='outside upper center', ncols=2)
-        fig.canvas.draw()
-        assert not legend.get_window_extent().overlaps(ax.get_window_extent())
+        _legend_above(fig, ax)
         return fig
 
     validation_plot(figure, 'chemical_rates_cs2_loss')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_cn_and_co2_react_no_faster_than_measured(tmp_path, validation_plot):
+    """CN + CO2 -> CO + NCO is within a factor of 2 of a shock tube and below 2 upper limits.
+
+    Reference: Table IV of Wang et al. (1991), Int. J. Chem. Kinet. 23, 151,
+    https://doi.org/10.1002/kin.550230206: 4.98e-10 exp(-18000 / T) cm3 s-1 at 2517 to 3509 K
+    (Lindackers et al.), at most 5.0e-16 at 743 K (Wang et al.) and 4.15e-15 at 1000 K (Jacobs
+    et al.). A flame gave 6.14e-12 at 1830 to 2400 K (Haynes et al.), without a barrier.
+    """
+    shock, limits = np.linspace(2517.0, 3509.0, 7), np.array([743.0, 1000.0])
+    curve = np.linspace(743.0, 3509.0, 80)
+    tco = np.concatenate([limits, shock, curve])
+    _, var, _ = _read_rates(
+        'SNCHO_photo_network_2025.txt', tco, np.full(len(tco), 1e18), tmp_path
+    )
+    rate = _forward_rate('CN + CO2 -> CO + NCO', var)
+    fit, highest = 4.98e-10 * np.exp(-18000 / shock), np.array([5.0e-16, 4.15e-15])
+    ratio = rate[2:9] / fit
+    assert np.all((ratio > 0.5) & (ratio < 2))
+    assert np.all(rate[:2] < highest)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2), layout='constrained')
+        ax.semilogy(curve, rate[9:], '-', color='C0', label='VULCAN network file')
+        ax.semilogy(shock, fit, 'o', mfc='none', color='C1', label='shock tube, fit')
+        ax.semilogy(limits, highest, 'v', color='C3', label='upper limit')
+        ax.semilogy([1830, 2400], [6.14e-12] * 2, '--', color='C2', label='flame')
+        ax.set_xlabel('Temperature [K]')
+        ax.set_ylabel(r'Rate coefficient [cm$^3$ s$^{-1}$]')
+        _legend_above(fig, ax)
+        return fig
+
+    validation_plot(figure, 'chemical_rates_cn_co2')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_s_and_o2_react_at_the_measured_rate(tmp_path, validation_plot):
+    """S + O2 -> SO + O is within 30 % of a review in cold gas and 5 % of a shock tube in hot gas.
+
+    References: JPL Publication 19-5, Table 1 and note I73, 1.6e-12 exp(100 / T) cm3 s-1 from
+    data at 252 to 505 K, uncertain by a factor of 1.2 at 298 K; Tsuchiya et al. (1997), Int. J.
+    Chem. Kinet. 29, 57, 2.51e-11 exp(-15.3 kJ/mol / (R T)) at 980 to 1610 K, as listed in the
+    NIST Chemical Kinetics Database (1997TSU/KAM57-66).
+    """
+    cold, hot = np.linspace(252.0, 505.0, 7), np.linspace(980.0, 1610.0, 7)
+    curve = np.linspace(252.0, 1610.0, 80)
+    tco = np.concatenate([cold, hot, curve])
+    _, var, _ = _read_rates(
+        'SNCHO_photo_network_2025.txt', tco, np.full(len(tco), 1e18), tmp_path
+    )
+    rate = _forward_rate('S + O2 -> SO + O', var)
+    jpl = 1.6e-12 * np.exp(100 / cold)
+    tsuchiya = 2.51e-11 * np.exp(-15.3e3 / (R * hot))
+    np.testing.assert_allclose(rate[:7], jpl, rtol=0.3)
+    np.testing.assert_allclose(rate[7:14], tsuchiya, rtol=0.05)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2), layout='constrained')
+        ax.semilogy(curve, rate[14:], '-', color='C0', label='VULCAN network file')
+        ax.semilogy(cold, jpl, 'o', mfc='none', color='C1', label='JPL 19-5')
+        ax.semilogy(hot, tsuchiya, 's', mfc='none', color='C2', label='Tsuchiya et al. (1997)')
+        ax.set_xlabel('Temperature [K]')
+        ax.set_ylabel(r'Rate coefficient [cm$^3$ s$^{-1}$]')
+        _legend_above(fig, ax)
+        return fig
+
+    validation_plot(figure, 'chemical_rates_s_o2')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_hcn_and_o_react_at_the_evaluated_total_rate(tmp_path, validation_plot, monkeypatch):
+    """The 3 channels of HCN + O add up to the evaluated total rate, and NCO + H leads.
+
+    Reference: Baulch et al. (2005), J. Phys. Chem. Ref. Data 34, 757, p. 833,
+    https://doi.org/10.1063/1.1748524, 2.3e-18 T^2.1 exp(-3075 / T) cm3 s-1 at 450 to 2500 K,
+    reliable to 0.2 in log10(k) at 450 K, rising to 0.3 at 2500 K. The network lists the channel
+    to OH + CN the other way round, so its rate is the reverse rate from the Gibbs energies.
+    """
+    tco = np.linspace(450.0, 2500.0, 30)
+    rates = _both_rates('SNCHO_photo_network_2025.txt', tco, tmp_path, monkeypatch)
+    nco, nh, cn = (
+        rates[_sides(f'HCN + O -> {products}')]
+        for products in ('NCO + H', 'CO + NH', 'OH + CN')
+    )
+    total = nco + nh + cn
+    evaluated = 2.3e-18 * tco**2.1 * np.exp(-3075 / tco)
+    reliability = np.interp(tco, [450.0, 2500.0], [0.2, 0.3])
+    assert np.all(np.abs(np.log10(total / evaluated)) < reliability)
+    assert np.all((nco > nh) & (nco > cn))
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2), layout='constrained')
+        low, high = 10**-reliability, 10**reliability
+        ax.fill_between(tco, low, high, alpha=0.2, color='C1', label='Baulch et al. (2005)')
+        ax.plot(tco, total / evaluated, '-', color='C0', label='3 channels')
+        ax.plot(tco, nco / evaluated, '--', color='C2', label='NCO + H')
+        ax.plot(tco, nh / evaluated, ':', color='C3', label='CO + NH')
+        ax.plot(tco, cn / evaluated, '-.', color='C4', label='OH + CN')
+        ax.set_ylim(0, 2.1)
+        ax.set_xlabel('Temperature [K]')
+        ax.set_ylabel('Rate / evaluated total')
+        _legend_above(fig, ax)
+        return fig
+
+    validation_plot(figure, 'chemical_rates_hcn_o')
