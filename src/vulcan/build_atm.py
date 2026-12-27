@@ -1256,7 +1256,7 @@ class Atm(object):
             if 'He' in species:
                 atm.alpha[species.index('He')] = 0.145
             for sp in species:
-                if self.mol_mass(sp) > 4.0:
+                if self.mol_mass(sp) > 4.0 and sp != 'He':
                     atm.alpha[species.index(sp)] = 0.25
 
         elif (
