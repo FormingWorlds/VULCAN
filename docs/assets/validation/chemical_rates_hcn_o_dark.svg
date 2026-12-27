@@ -1262,41 +1262,9 @@ L 113.298197 71.92
 " style="fill: none; stroke-dasharray: 8.14,3.52; stroke-dashoffset: 0; stroke: #e0a32e; stroke-width: 2.2"/>
    </g>
    <g id="text_15">
-    <!-- H + NCO -->
+    <!-- NCO + H -->
     <g style="fill: #e9eef2" transform="translate(124.898197 76.995) scale(0.145 -0.145)">
      <defs>
-      <path id="InstrumentSans-Regular-25" d="M 550 0 
-L 550 4608 
-L 1075 4608 
-L 1075 0 
-L 550 0 
-z
-M 3635 0 
-L 3635 4608 
-L 4160 4608 
-L 4160 0 
-L 3635 0 
-z
-M 819 2630 
-L 3866 2630 
-L 3866 2170 
-L 819 2170 
-L 819 2630 
-z
-" transform="scale(0.015625)"/>
-      <path id="InstrumentSans-Regular-1b4" d="M 1478 979 
-L 1478 3776 
-L 1926 3776 
-L 1926 979 
-L 1478 979 
-z
-M 384 2157 
-L 384 2592 
-L 3014 2592 
-L 3014 2157 
-L 384 2157 
-z
-" transform="scale(0.015625)"/>
       <path id="InstrumentSans-Regular-39" d="M 550 0 
 L 550 4608 
 L 1094 4608 
@@ -1372,14 +1340,46 @@ Q 1274 902 1645 656
 Q 2016 410 2509 410 
 z
 " transform="scale(0.015625)"/>
+      <path id="InstrumentSans-Regular-1b4" d="M 1478 979 
+L 1478 3776 
+L 1926 3776 
+L 1926 979 
+L 1478 979 
+z
+M 384 2157 
+L 384 2592 
+L 3014 2592 
+L 3014 2157 
+L 384 2157 
+z
+" transform="scale(0.015625)"/>
+      <path id="InstrumentSans-Regular-25" d="M 550 0 
+L 550 4608 
+L 1075 4608 
+L 1075 0 
+L 550 0 
+z
+M 3635 0 
+L 3635 4608 
+L 4160 4608 
+L 4160 0 
+L 3635 0 
+z
+M 819 2630 
+L 3866 2630 
+L 3866 2170 
+L 819 2170 
+L 819 2630 
+z
+" transform="scale(0.015625)"/>
      </defs>
-     <use xlink:href="#InstrumentSans-Regular-25"/>
-     <use xlink:href="#InstrumentSans-Regular-155" transform="translate(73.59375 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-1b4" transform="translate(93.59375 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-155" transform="translate(146.6875 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-39" transform="translate(166.6875 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-e" transform="translate(240.28125 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-3f" transform="translate(313.78125 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-39"/>
+     <use xlink:href="#InstrumentSans-Regular-e" transform="translate(73.59375 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-3f" transform="translate(147.09375 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-155" transform="translate(225.6875 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-1b4" transform="translate(245.6875 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-155" transform="translate(298.78125 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-25" transform="translate(318.78125 0)"/>
     </g>
    </g>
    <g id="line2d_27">
@@ -1407,15 +1407,15 @@ L 316.320854 46.98
 " style="fill: none; stroke-dasharray: 14.08,3.52,2.2,3.52; stroke-dashoffset: 0; stroke: #a8d4e8; stroke-width: 2.2"/>
    </g>
    <g id="text_17">
-    <!-- CN + OH -->
+    <!-- OH + CN -->
     <g style="fill: #e9eef2" transform="translate(327.920854 52.055) scale(0.145 -0.145)">
-     <use xlink:href="#InstrumentSans-Regular-e"/>
-     <use xlink:href="#InstrumentSans-Regular-39" transform="translate(74.09375 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-155" transform="translate(147.6875 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-1b4" transform="translate(167.6875 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-155" transform="translate(220.78125 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-3f" transform="translate(240.78125 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-25" transform="translate(319.375 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-3f"/>
+     <use xlink:href="#InstrumentSans-Regular-25" transform="translate(78.59375 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-155" transform="translate(152.1875 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-1b4" transform="translate(172.1875 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-155" transform="translate(225.28125 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-e" transform="translate(245.28125 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-39" transform="translate(319.375 0)"/>
     </g>
    </g>
   </g>
