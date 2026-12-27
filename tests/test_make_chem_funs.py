@@ -349,6 +349,7 @@ def _gibbs_over_rt(species, temperature):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_n_and_cs_react_with_the_published_rate(tmp_path, monkeypatch):
     """The 2025 network gives N + CS -> S + CN the rate of reaction 7456 of UMIST Rate22.
 
