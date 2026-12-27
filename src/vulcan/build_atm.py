@@ -496,7 +496,9 @@ class InitialAbun(object):
                     )
 
         if self.cfg.use_condense:
-            for sp in self.cfg.condense_sp:
+            # a gas that fills a layer can pass its own limit: repeat until all are at theirs
+            rounds = 50 if len(self.cfg.condense_sp) > 1 else 1
+            for sp in self.cfg.condense_sp * rounds:
                 data_atm.sat_mix[sp] = saturation_mixing_ratio(self.cfg, data_atm, sp)
 
                 if self.cfg.use_ini_cold_trap:
@@ -536,7 +538,7 @@ class InitialAbun(object):
                                 * data_atm.n_0[conden_min_lev:]
                             )
 
-                        # the other gases fill the layer up to n_0; pure steam has none
+                        # the other gases fill the layer up to n_0
                         gas = data_var.y[:, species.index(sp)]
                         others = [i for i in data_atm.gas_indx if species[i] != sp]
                         rest = data_var.y[:, others].sum(axis=1)
@@ -546,10 +548,11 @@ class InitialAbun(object):
                         data_var.y[:, others] *= filled[:, None]
 
         # re-normalisation, without the particles
-        ysum = y_ini[:, data_atm.gas_indx].sum(axis=1).reshape((-1, 1))
-
+        gas = y_ini[:, data_atm.gas_indx] if self.cfg.non_gas_sp else y_ini
+        data_var.ymix = y_ini / gas.sum(axis=1)[:, None]
+        if self.cfg.use_condense:  # pure steam and the gas of an earlier run need n_0 too
+            y_ini[:] = data_var.ymix * data_atm.n_0[:, None]
         data_var.y_ini = np.copy(y_ini)
-        data_var.ymix = y_ini / ysum
 
         if self.cfg.use_ion:
             # if the charge_list is empty (no species with nonzero charges include)
