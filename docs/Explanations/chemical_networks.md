@@ -49,7 +49,7 @@ In hot, deep gas the H$_2$CS reactions keep CS and CS$_2$ close to equilibrium w
 ### Limits of the 2025 file
 
 - **C$_3$H$_4$ and SH.** The last row of the table is a real reaction (Zeng et al. (2016)[^cite-zeng2016]). Without it, SH does not destroy propyne and allene. How much this changes their amounts is not tested.
-- **Source of the CS$_2$ rate.** The file names "KIDA/Alzueta+19" for SH + CS → CS$_2$ + H. Alzueta et al. (2019)[^cite-alzueta2019] form CS$_2$ from HCS with S or S$_2$ and do not give this rate.
+- **Source of the CS$_2$ rate.** The file names "KIDA/Alzueta+19" for SH + CS → CS$_2$ + H. Alzueta et al. (2019)[^cite-alzueta2019] form CS$_2$ from HCS with S or S$_2$ and do not give this rate. At 1170 to 1810 K, the rate coefficient for the opposite reaction is about half the value measured in a shock tube. See [the validation case](../Validation/chemical_rates.md#cs2-is-lost-to-hydrogen-within-a-factor-of-2-of-the-measured-rate).
 - **An estimated rate.** We know of no measurement of N + CS → S + CN. See [The rate of N + CS is an estimate](#the-rate-of-n-cs-is-an-estimate).
 - **Start from equilibrium.** FastChem has no data for H$_2$CS, so a run with `ini_mix = 'eq'` starts without it. The log names each species that FastChem lacks.
 - **Water.** The file lets H$_2$O condense. This acts only with `use_condense`, see [Condensation and rainout](condensation.md).
