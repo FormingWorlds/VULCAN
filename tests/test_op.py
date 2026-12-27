@@ -2314,6 +2314,20 @@ def test_pure_steam_condenses_at_a_finite_rate_and_then_stops_the_run(
 
 
 @pytest.mark.physics_invariant
+def test_pure_steam_that_just_condenses_leaves_nothing(state, monkeypatch):
+    """With a (1 - s) = 1 in every bit both roots of the equation for the vapour left are 0."""
+    var, atm, integ, (vapour, solid) = _relaxed_gas(state, monkeypatch, 'H2O')
+    atm.n_0 = np.full(NZ, 2.0**60)  # [cm-3]
+    monkeypatch.setattr(integ, '_excess', lambda atm, gas, density: density - 0.5 * atm.n_0)
+    monkeypatch.setattr(integ, '_growth', lambda atm, gas, ice: 1.0 / atm.n_0)
+    var.ymix[:, vapour] = 1.0
+    var.y, var.dt = var.ymix * atm.n_0[:, None], 4.0  # a = 2
+    integ._relax(var, atm, 'H2O', NZ)
+    np.testing.assert_array_equal(var.ymix[:, vapour], 0.0)
+    np.testing.assert_array_equal(var.ymix[:, solid], 1.0)
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('free, particles', [(0.0, 0.0), (0.1, 3e5)])
 def test_a_layer_of_held_gas_needs_free_gas_to_fill_it(state, monkeypatch, free, particles):
     """0.6 of held water and no free gas stop the run, and so do particles that pass 1e6 times
