@@ -1264,6 +1264,7 @@ def test_growth_rates_of_zero_hide_no_error(cloudy, rate, evaporation):
     var.ymix[:, op.species.index('NH3')] = 0.0  # leaves out the error of NH3
     water, idle = _errors(cloudy, 'H2O'), np.arange(NZ) % 3 == 1
     _growth_rates(var, 'H2O')
+    assert _step(cloudy, {'H2O': np.full(NZ, 1.0)})[1] == 0  # each layer is a cloud that grows
     var.k[nr + 1][idle], var.k[nr + 2][idle] = rate, evaporation
     _, delta = _step(cloudy, {'H2O': np.full(NZ, 1.0)})
     assert delta == pytest.approx(0.0 if rate + evaporation else water[idle].max(), rel=1e-9)
