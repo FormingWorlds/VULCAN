@@ -101,7 +101,7 @@ def test_the_tables_have_the_pressures_of_agni(validation_plot):
         assert temperature.size == 200 + 10 * len(bends)
         assert all(np.sum(np.abs(temperature - bend) < 0.5) >= 10 for bend in bends)
         pressure = _saturation(gas, temperature)
-        np.testing.assert_allclose(pressure, known, rtol=1e-3, err_msg=gas)
+        np.testing.assert_allclose(pressure, known, rtol=1e-3, err_msg=gas, equal_nan=False)
         assert np.isfinite(_saturation(gas, [LAST[gas]]))
         assert np.isposinf(_saturation(gas, [np.nextafter(LAST[gas], np.inf)]))
         difference[gas] = temperature, 100 * (pressure / known - 1)
@@ -133,7 +133,7 @@ def test_the_heat_of_evaporation_is_constant_between_two_rows(gas):
     pressure = 10**log10_p  # [Pa], temperature in K
     middle = 2 / (1 / temperature[1:] + 1 / temperature[:-1])
     expected = np.sqrt(pressure[1:] * pressure[:-1])
-    np.testing.assert_allclose(_saturation(gas, middle), expected, rtol=1e-9)
+    np.testing.assert_allclose(_saturation(gas, middle), expected, rtol=1e-9, equal_nan=False)
     slope = np.log(pressure[1] / pressure[0]) / (1 / temperature[0] - 1 / temperature[1])
     cold = pressure[0] * np.exp(slope * (1 / 100 - 1 / 80))
     np.testing.assert_allclose(_saturation(gas, [80.0]), cold, rtol=1e-9)
