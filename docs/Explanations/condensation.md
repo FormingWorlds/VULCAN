@@ -130,15 +130,17 @@ with $K_{zz}$ the mixing coefficient between them in cm$^2$/s. If $t_\text{mix}$
 
 ### Two test columns
 
-The table shows how much water 2 test columns have in the layers above the cold trap, divided by the limit of the trap, for steps without any limit. The first column has the layers of the [validation case](../Validation/cold_trap.md), with 50 % steam above a surface at 200 bar. The second has 10 % steam above a surface at 10 bar. Both start without water above its limit.
+The table shows how much water 2 test columns have in the layers above the cold trap, divided by the limit of the trap, for steps without any limit. The column with 50 % steam above a surface at 200 bar has the layers of the [validation case](../Validation/cold_trap.md). The other has 10 % steam above a surface at 10 bar. Both start without water above its limit.
 
 | Column | $K_{zz}$ (cm$^2$/s) | Drops (µm) | $t_\text{mix}/t_\text{fall}$ | Relaxation | Growth rates |
 |---|---|---|---|---|---|
-| 50 % steam | 10$^5$ | 10 | 55 | 0.66 to 1.23 | 0.96 to 1.30 * |
-| 10 % steam | 10$^5$ | 10 | 58 | 1.01 to 1.09 | 1.07 to 1.11 |
 | 10 % steam | 10$^5$ | 20 | 231 | 1.02 to 1.10 | 0.98 to 1.08 |
-| 50 % steam | 10$^6$ | 10 | 5.5 | 0.68 to 1.23 | 1.17 to 1.20 * |
+| 50 % steam | 10$^5$ | 20 | 220 | 0.66 to 1.23 | 0.85 to 0.96 * |
+| 10 % steam | 10$^5$ | 10 | 58 | 1.01 to 1.09 | 1.07 to 1.11 |
+| 50 % steam | 10$^5$ | 10 | 55 | 0.66 to 1.23 | 0.96 to 1.30 * |
+| 50 % steam | 10$^5$ | 5 | 14 | 0.66 to 1.23 | 1.03 to 1.41 * |
 | 10 % steam | 10$^6$ | 10 | 5.8 | 1.10 to 1.10 | 1.02 to 1.03 |
+| 50 % steam | 10$^6$ | 10 | 5.5 | 0.68 to 1.23 | 1.17 to 1.20 * |
 | 10 % steam | 3×10$^6$ | 10 | 1.9 | 1.22 to 1.55 | 0.07 to 1.48 * |
 | 10 % steam | 10$^6$ | 5 | 1.4 | 1.22 to 1.92 | 0.00 to 2.03 * |
 | 10 % steam | 10$^7$ | 10 | 0.6 | 1.22 to 4.95 | 0.00 to 683 |
@@ -147,12 +149,12 @@ A star marks a run that did not reach a steady state in 20,000 steps.
 
 **What the right value is.** Almost no water forms or is lost above the trap, so without drops there the right value is close to 1. If the eddies lift drops above the trap, the drops evaporate there, and the right value is larger. In the last row the drops reach every layer, and the water is at the limit of each layer: 5 times the limit of the trap at the top. Relaxation gives the same numbers in the last 3 rows with steps that are at least 8 times shorter than $t_\text{mix}$.
 
-**What growth rates give.** Where $t_\text{mix}$ is at least 3 times $t_\text{fall}$, the water differs from its right value by at most 30 %. Below 3, layers above the trap lose nearly all their water or get far too much, and the run can still end as steady. Short steps do not help: with steps of at most 10$^3$ s, the water at the trap was 14 times too large in the column of the last row. Inside the cloud the gas swings also in the good runs: at the end of the first run, 1 cloud layer has 5 % of its limit. The factor 3 is a rule from these runs and not a law. No run was made between 1.9 and 5.5.
+**What growth rates give.** Where $t_\text{mix}$ is at least 3 times $t_\text{fall}$, the water of the steady runs is within 12 % of its right value. The runs with a star are not steady, and are within 41 %. Below 3, layers above the trap lose nearly all their water or get far too much, and the run can still end as steady. Short steps do not help: with steps of at most 10$^3$ s, the water at the trap was 14 times too large in the column of the last row. Inside the cloud the gas swings also in the good runs: at the end of the run in the fourth row, 1 cloud layer has 5 % of its limit. The factor 3 is a rule from these runs and not a law. No run was made between 1.9 and 5.5.
 
 ### What to set
 
 - **Relaxation** (H$_2$O and NH$_3$): `dt_max` can keep its default. In the table the water stays within 35 % of the right value.
-- **Growth rates** (H$_2$O, H$_2$SO$_4$, S$_2$, S$_8$ and C; the last 4 have no relaxation): `dt_max` can keep its default if there is no warning. A smaller `dt_max` does not save time: with steps of at most $t_\text{fall}$, VULCAN still refused 8,481 of 9,991 steps in the second column. Such a run can need a larger `count_max`.
+- **Growth rates** (H$_2$O, H$_2$SO$_4$, S$_2$, S$_8$ and C; the last 4 have no relaxation): `dt_max` can keep its default if there is no warning. A smaller `dt_max` does not save time: with steps of at most $t_\text{fall}$, VULCAN still refused 8,481 of 9,991 steps in the column of the third row. Such a run can need a larger `count_max`.
 - **Read the log.** At the start of a run VULCAN writes 1 warning with the name of each gas with a growth rate for which $t_\text{mix}$ is less than 3 $t_\text{fall}$ at the cold trap. It takes the layers and gases of the start and does not change `dt_max`. Then use relaxation for H$_2$O and NH$_3$, and do not trust the amount of another gas above its cold trap.
 - **Test the result.** With relaxation, repeat the run with `rtol` = 0.02 and `use_adapt_rtol = False`; the [validation case](../Validation/cold_trap.md) shows the effect. With growth rates, compare with a run that uses relaxation, if the gas is H$_2$O or NH$_3$.
 
