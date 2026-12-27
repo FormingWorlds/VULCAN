@@ -1867,7 +1867,7 @@ class Integration(object):
                 var.k[re + 1] = np.abs(var.k[re + 1])
 
             elif var.Rf[re] == 'S2 -> S2_l_s' and 'S2' in self.cfg.condense_sp:
-                m = 45.019 / Navo
+                m = 32.06 * 2 / Navo
                 rho_p = atm.rho_p['S2_l_s']
                 r_p = atm.r_p['S2_l_s']
 
@@ -1929,7 +1929,7 @@ class Integration(object):
                 var.k[re + 1] = np.abs(var.k[re + 1])
 
             elif var.Rf[re] == 'S8 -> S8_l_s' and 'S8' in self.cfg.condense_sp:
-                m = 360.152 / Navo
+                m = 32.06 * 8 / Navo
                 rho_p = atm.rho_p['S8_l_s']
                 r_p = atm.r_p['S8_l_s']
 
