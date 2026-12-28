@@ -814,14 +814,19 @@ def test_a_slow_flow_of_water_fills_a_column_that_starts_dry(tmp_path, flux, dt)
 
 
 @pytest.mark.parametrize('atom', [0, 1], ids=['H', 'O'])
-def test_only_a_loss_of_almost_no_water_is_free(tmp_path, atom):
-    """Without H and O, a run may lose 10 times the water that counts as none, and not more."""
-    _, solver, var, atm, _, _ = _start(tmp_path)
+@pytest.mark.parametrize('clouds', [[CLOUD], TWO_CLOUDS], ids=['1 cloud', '2 clouds'])
+def test_only_a_loss_of_almost_no_water_is_free(tmp_path, clouds, atom):
+    """Without H and O, a run may lose 10 times the water that counts as none, and not more.
+
+    The gas of all held clouds together sets this water.
+    """
+    _, solver, var, atm, _, _ = _start(tmp_path, hold_water_clouds=clouds)
     hold = solver.water_hold
     hold.restore(var.y.copy(), var.y, atm, np.zeros(ni), 1.0)
     hold.column = hold._step_column = np.zeros(2)
-    cloud = hold.clouds[0]
-    gas = layer_heights(atm)[cloud] @ var.y[cloud].sum(axis=1)  # [cm-2]
+    assert len(hold.clouds) == len(clouds)
+    held = np.concatenate(hold.clouds)
+    gas = layer_heights(atm)[held] @ var.y[held].sum(axis=1)  # [cm-2]
     free = 10 * 1e-13 * gas * np.array([2.0, 1.0]) * np.eye(2)[atom]
     hold._step_error = 0.99 * free
     hold.accept(var.ymix)
