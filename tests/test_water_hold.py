@@ -911,6 +911,12 @@ def _wet_cloud(p):
     return np.where(p <= CLOUD[0], X_DEEP, 0.0)
 
 
+def _split_c2h4(var, rate):
+    """Let light split C2H4 into C2H2 and H2 with this rate in each layer [s-1]."""
+    light = var.pho_rate_index.values()
+    var.k[next(i for i in light if re_dict[i] == [['C2H4'], ['C2H2', 'H2']])] = rate
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('kzz', [0.0, KZZ], ids=['still', 'mixed'])
 @pytest.mark.parametrize('source', ['top flux', 'chemistry'])
@@ -925,9 +931,7 @@ def test_an_empty_layer_cannot_pay_for_dry_gas_that_grows_in_the_cloud(tmp_path,
     if source == 'top flux':
         atm.top_flux[CO] = 1e15
     else:
-        light = var.pho_rate_index.values()
-        split = next(i for i in light if re_dict[i] == [['C2H4'], ['C2H2', 'H2']])
-        var.k[split] = np.full(NZ, 1e-9)  # [s-1]
+        _split_c2h4(var, np.full(NZ, 1e-9))
     with pytest.raises(RuntimeError, match='below a held cloud has no water left'):
         _one_step(column, 100.0)
     assert (var.dt, para.delta_count) == (100.0, 0)
@@ -1083,15 +1087,19 @@ def test_water_added_to_an_empty_layer_counts_as_an_error(tmp_path, before, afte
 
 
 def test_the_solver_tells_the_hold_whether_a_step_is_accurate(tmp_path):
-    """The same overdraft of an empty layer stops an accurate step and repeats another one."""
+    """The same overdraft of an empty layer stops an accurate step and repeats another one.
+
+    Strong light in the lowest layer, far below the cloud, makes the step inaccurate.
+    """
     column = _start(tmp_path, **DRY_CLOUD)
     _, solver, var, atm, para, _ = column
     var.y[solver.water_hold.below[0], H2O] = 0.0
-    atm.top_flux[H2O] = -1e13
-    var.dt, start, solver.cfg.rtol = 1.0, var.y.copy(), -1.0
+    atm.top_flux[H2O], var.dt, start = -1e13, 1.0, var.y.copy()
+    _split_c2h4(var, 10.0 * (np.arange(NZ) == 0))
     solver.solver(var, atm, para)
     assert (solver.water_hold.short, para.delta) == (True, np.inf)
-    var.y, solver.cfg.rtol = start, 0.5
+    var.y = start
+    _split_c2h4(var, np.zeros(NZ))
     with pytest.raises(RuntimeError, match='no water left'):
         solver.solver(var, atm, para)
 
