@@ -7,6 +7,7 @@ Most have no chemistry, so that the exact result is known.
 from __future__ import annotations
 
 import pickle
+import re
 from itertools import cycle
 
 import numpy as np
@@ -696,7 +697,7 @@ def test_the_error_of_the_rule_is_the_water_that_a_step_loses(tmp_path, monkeypa
     _one_step(column, 1.0)
     lost = np.array([2.0, 1.0]) * abs(_columns(column[2].y, column[3])[H2O] - before)
     assert np.all(lost > 1e-11 * hold.start_column)
-    np.testing.assert_allclose(hold._step_error, np.abs(hold._step_drift), rtol=0.05)
+    np.testing.assert_allclose(hold._step_error, lost, rtol=1e-6)
 
 
 def test_an_error_of_the_rule_counts_once(tmp_path, monkeypatch):
@@ -744,11 +745,12 @@ TEN_LAYERS = np.geomspace(P_BOTTOM, P_TOP, 10)  # layer centres [dyn cm-2]
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('dt', [1e2, 1e3, 1e4])
-def test_water_can_flow_into_a_column_that_starts_dry(tmp_path, caplog, dt):
+def test_water_can_flow_into_a_column_that_starts_dry(tmp_path, monkeypatch, caplog, dt):
     """Water that enters at the bottom reaches the dry layer below the cloud, for any first step.
 
-    A long step gives this layer a small negative density, although it only gains water: the step
-    is repeated. The budget has no H at the start, so its limit counts the H that came in.
+    After a first step of 100 or 1000 s, this layer gets a small negative density in some steps,
+    although it only gains water: these are repeated. At 1e4 s only the truncation error repeats
+    steps. The budget has no H at the start, so its limit counts the H that came in.
     """
     column = _start(
         tmp_path,
@@ -762,11 +764,19 @@ def test_water_can_flow_into_a_column_that_starts_dry(tmp_path, caplog, dt):
     _, solver, var, atm, para, _ = column
     hold, atm.bot_flux[H2O] = solver.water_hold, 1e17
     assert hold.start_column[0] == 0.0
-    entered = 0.0
+    entered, overdrawn, solve = 0.0, [], solver.solver
+
+    def watched(*args):
+        result = solve(*args)
+        overdrawn.append(hold.short)
+        return result
+
+    monkeypatch.setattr(solver, 'solver', watched)
     for _ in range(3):
         _one_step(column, dt)
         entered += atm.bot_flux[H2O] * var.dt
     assert para.delta_count > 0
+    assert any(overdrawn) or dt == 1e4
     assert np.all(var.y[:, H2O] >= 0.0)
     assert np.all(var.y[hold.clouds[0], H2O] == 0.0)
     # the step to a fixed density replaces some gas of the lowest layer, which is part water
@@ -816,7 +826,8 @@ def test_only_a_loss_of_almost_no_water_is_free(tmp_path, atom):
     hold._step_error = 0.99 * free
     hold.accept(var.ymix)
     hold._step_error = 0.02 * free
-    with pytest.raises(RuntimeError, match='changed the columns of H and O'):
+    limits = f'at least {2e-12 * gas:.1e} and {1e-12 * gas:.1e} cm-2)'
+    with pytest.raises(RuntimeError, match=re.escape(limits)):
         hold.accept(var.ymix)
 
 
@@ -889,6 +900,17 @@ def test_no_water_appears_when_the_layer_below_is_empty(tmp_path, deep, flux):
     assert flux * time <= supply + 1e-9 * layer_heights(atm)[low] * atm.n_0[low]
 
 
+def test_a_run_stops_when_the_shortest_step_overdraws_the_layer_below(tmp_path):
+    """Also when no step is accurate, so that `check_payment` never stops the run itself."""
+    column = _start(tmp_path, **DRY_CLOUD, dt_min=1.0, rtol=1e-300)
+    _, solver, var, atm, para, _ = column
+    var.y[solver.water_hold.below[0], H2O] = 0.0
+    atm.top_flux[H2O] = -1e17
+    with pytest.raises(RuntimeError, match='below a held cloud has no water left'):
+        _one_step(column, 100.0)
+    assert (var.dt, para.delta_count) == (1.0, 7)  # 100, 50, ..., 1.5625 s
+
+
 def test_a_step_that_is_too_long_does_not_stop_a_run_above_a_dry_layer(tmp_path):
     """An empty layer has to pay when an accurate step takes water from it at its start.
 
@@ -904,8 +926,8 @@ def test_a_step_that_is_too_long_does_not_stop_a_run_above_a_dry_layer(tmp_path)
         hold.check_payment(sol, var.y, atm, first, accurate=False)
         assert hold.short is short
     sol[low, H2O] = -1e-10 * atm.n_0[low]
-    for start in (0.0, 1e-10, -1e-14):
-        hold.check_payment(sol, var.y, atm, start / -1e-10 * first, accurate=True)
+    for change in (0.0, 1e-10, -1e-14):  # at the start of the step, relative to the gas
+        hold.check_payment(sol, var.y, atm, change / -1e-10 * first, accurate=True)
         assert hold.short
     with pytest.raises(RuntimeError, match='no water left'):
         hold.check_payment(sol, var.y, atm, first, accurate=True)
