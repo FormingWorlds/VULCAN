@@ -144,6 +144,8 @@ water takes 3684 time steps, the run with free water 13100.
 | H | 2.5e-10 | 3.6e-10 |
 | SO$_2$ | 1.6e-10 | 1.6e-12 |
 
+The trace gases are less exact than the water. In 5 more runs with held water, whose starts differ by about 1 part in 10$^{12}$, H$_2$O agrees within 0.1 %, O, OH and H within 10 %, and SO$_2$ lies between 1.5e-10 and 2.2e-10.
+
 AGNI leaves 0.199 % of water at 1 mbar, and the run with held water ends at 0.193 %. Light does not destroy this water at 1 mbar: mixing
 replaces it there about 180 times faster than chemistry uses it. Summed from 0.16 to 0.1 mbar, chemistry destroys more water than it makes,
 and the flux that feeds these layers needs a gradient.
