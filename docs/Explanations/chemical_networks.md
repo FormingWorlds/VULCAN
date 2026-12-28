@@ -27,9 +27,9 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 
 Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the default of PROTEUS. `SNCHO_photo_network.txt` is the older file, for repeats of earlier runs.
 
-The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. This repository uses a modified copy. It differs in 2 reactions, described under [N + CS](#the-rate-of-n-cs-is-an-estimate) and [C + H + M](cold_c_h_rate.md). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
+The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. This repository uses a modified copy. It differs in 2 reactions, described under [N + CS](#the-rate-of-n-cs-is-an-estimate) and [C + H + M](cold_c_h_rate.md), where M is a collision partner, any other molecule of the gas. The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
 
-Counting reactions in the direction listed, 27 occur only in the modified 2025 file. These include the reactions of thioformaldehyde (H$_2$CS). It treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). The 7 reactions below occur only in the older file in the direction shown. M is a collision partner, any other molecule of the gas.
+Counting reactions in the direction listed, 27 occur only in the modified 2025 file. These include the reactions of thioformaldehyde (H$_2$CS). It treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). The 7 reactions below occur only in the older file in the direction shown.
 
 | Reaction in the older file | In the 2025 file |
 |---|---|
@@ -45,8 +45,8 @@ Counting reactions in the direction listed, 27 occur only in the modified 2025 f
 
 In hot, deep gas the H$_2$CS reactions keep CS and CS$_2$ close to equilibrium with CH$_4$ and H$_2$S. Where CO turns into CH$_4$ too slowly, CH$_4$ falls below its equilibrium with CO, and the 2025 file then gives less CS and CS$_2$ than the older one. We compared the 2 files in a PROTEUS atmosphere rich in CO and H$_2$, with a surface at 1987 K and 105 bar.
 
-- At 1 bar, the 2025 file gives 4.3 times less CS$_2$. We also suppressed the thermal reactions of H$_2$CS, in a test with another rate of C + H + M. The result then differs from the older file by only 0.1 %.
-- At 1 microbar, the 2025 file gives 2.3 times as much CS$_2$.
+- At 1 bar, the 2025 file gives 4.3 times less CS$_2$. In a test with another rate of C + H + M it gave about 6 times less. When we then suppressed the thermal reactions of H$_2$CS, the result differed from the older file by only 0.1 %.
+- At 1 microbar it is the other way round: the 2025 file gives 2.3 times as much CS$_2$. How much of this H$_2$CS causes is not tested with the present rate.
 
 ### Limits of the 2025 file
 
@@ -64,7 +64,7 @@ $$k = 3.80 \times 10^{-11} \left(\frac{T}{300\,\mathrm{K}}\right)^{0.5} \exp\lef
 
 The file writes it as $2.19 \times 10^{-12}\,T^{0.5} \exp(-1160\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$. The rate comes from a report that estimates rates with general rules (Benson et al. (1975)[^cite-benson1975]), by way of the tables of Westley (1980)[^cite-westley1980] and Mitchell (1984)[^cite-mitchell1984].
 
-**The barrier is uncertain.** The report assigns CS a heat of formation of 55.0 ± 5.0 kcal mol$^{-1}$ (230 ± 21 kJ mol$^{-1}$). Its data give an endothermic reaction with $\Delta H/\mathcal{R} \simeq 1160$ K. With the present heats of formation of the 4 species (Ruscic & Bross (2024)[^cite-ruscic2024]), where CS has 282.2 ± 0.7 kJ mol$^{-1}$, the reaction releases 35.5 kJ mol$^{-1}$. These data give no thermochemical basis for the 1160 K barrier. They do not rule out a kinetic barrier. For a reaction that releases heat, the rule of Benson et al. gives $1.05 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$. Without the barrier, this rate is about 160 times as fast as the rate in the file at 200 K and 23 times as fast at 300 K. We inferred this rate and did not use it in the runs below.
+**The barrier is uncertain.** The report assigns CS a heat of formation of 55.0 ± 5.0 kcal mol$^{-1}$ (230 ± 21 kJ mol$^{-1}$). Its data give an endothermic reaction with $\Delta H/\mathcal{R} \simeq 1160$ K. With the present heats of formation of the 4 species (Ruscic & Bross (2024)[^cite-ruscic2024]), where CS has 282.2 ± 0.7 kJ mol$^{-1}$, the reaction releases 35.5 kJ mol$^{-1}$. These data give no thermochemical basis for the 1160 K barrier. They do not rule out a kinetic barrier. For a reaction that releases heat, the rule of Benson et al. gives $1.05 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$. This rate has no barrier. It is about 160 times as fast as the rate in the file at 200 K and 23 times as fast at 300 K. We inferred this rate and did not use it in the runs below.
 
 ### Why the direction of N + CS matters
 
@@ -94,17 +94,17 @@ With the original line, (c), nearly all CS in the upper atmosphere is lost. The 
 | 1688 K, 105 bar | 1.22 microbar, 180 K | 5.55 × 10$^{-10}$ | 5.55 × 10$^{-10}$ | 2.72 × 10$^{-17}$ |
 | 894 K, 2.2 bar | 0.38 mbar, 200 K | 1.64 × 10$^{-11}$ | 1.81 × 10$^{-11}$ | 6.63 × 10$^{-14}$ |
 
-**Surface at 1688 K.** We ran each rate once, and all 3 runs met the steady state criterion. Without the barrier, no gas above a mixing ratio of 10$^{-10}$ changes by more than 0.33 %. The original line also lowers CS$_2$ by up to 85 % and raises CN from 1.9 × 10$^{-13}$ to 3.1 × 10$^{-9}$ at 0.015 microbar.
+**Surface at 1688 K.** We ran each rate once, and all 3 runs met the steady state criterion. Without the barrier, no gas above a mixing ratio of 10$^{-10}$ changes by more than 0.32 %. The original line also lowers CS$_2$ by up to 85 % and raises CN from 1.9 × 10$^{-13}$ to 3.1 × 10$^{-9}$ at 0.015 microbar.
 
 **Surface at 894 K.** We ran (a) and (b) 3 times each, from initial densities that differ by up to 10$^{-12}$ of their values, and (c) once. The 3 runs of each rate agree within 0.1 % in CS. All 7 runs stopped at the time limit of 10$^8$ s and are not steady (next section). They end with much S$_4$ in different layers, at 0.59 mbar with (a) and at 0.74 mbar with (b) and (c). So we cannot assign the 10 % between (a) and (b) to the barrier.
 
 ### Gases without a steady value
 
-The atmosphere with the surface at 894 K does not reach a steady state. Between 0.9 and 0.5 mbar, S$_4$ jumps from a low to a high value and back. S, S$_2$ and COS change with it, by more than a factor of 3 between about 4 and 0.3 mbar. The chemistry causes this: S$_2$ + S$_2$ + M → S$_4$ + M, S$_4$ + S → S$_2$ + S$_3$ and S$_3$ + S → 2 S$_2$ turn 2 S atoms into 1 more S$_2$, so S$_2$ speeds up its own formation.
+The atmosphere with the surface at 894 K does not reach a steady state. Between 0.9 and 0.5 mbar, S$_4$ jumps from a low to a high value and back. S, S$_2$ and COS change with it, each by more than a factor of 3 between 0.9 and 0.7 mbar. The likely cause is the chemistry: S$_2$ + S$_2$ + M → S$_4$ + M, S$_4$ + S → S$_2$ + S$_3$ and S$_3$ + S → 2 S$_2$ turn 2 S atoms into 1 more S$_2$, so S$_2$ speeds up its own formation.
 
-In our runs S$_4$ ends high, because the time steps grow to more than 9 × 10$^6$ s and such long steps hold a state that is not stable. We started 1 run with rate (a) again from its last state with short steps. S$_4$ fell within 10$^4$ s and jumped again after 3.5 × 10$^6$ s with `dt_max = 1e3` s, and after 3.7 × 10$^6$ s without this limit.
+In our runs S$_4$ ends high, after the time steps have grown to more than 9 × 10$^6$ s. We started 1 run with rate (a) again from its last state with a small first step, once with steps of at most 1000 s (`dt_max = 1e3`) and once without a limit. S$_4$ fell within about 10$^4$ s both times. It jumped again after 3.5 × 10$^6$ s with the limit and after 3.7 × 10$^6$ s without it. So we infer that the very long steps hold a state that is not stable.
 
-**How to take a time mean.** In a test with another rate of C + H + M, 46 layers and `dt_max = 1e3` s, the period between successive rises in the peak S$_4$ mixing ratio was about $1.4 \times 10^6$ s. Larger time steps gave longer periods.
+**How to take a time mean.** In a test with another rate of C + H + M, 46 layers and `dt_max = 1e3` s, the period between successive rises in the peak S$_4$ mixing ratio was about $1.4 \times 10^6$ s. Larger time steps gave longer periods. With the present rate, S$_4$ stayed low for 3.5 × 10$^6$ s in the run above with `dt_max = 1e3` s, so expect cycles at least that long.
 
 1. Set `dt_max = 1e3` s. The default `count_max = 30000` then allows at most about $3 \times 10^7$ s. For a run to $10^8$ s, set `trun_min = runtime = 1e8` s and try `count_max = 200000`. Check the final time. Shorter steps can exhaust this allowance.
 2. Set `save_evolution = True` and `save_evo_frq = 1`. The pickle output stores the times `t_time` and number densities `y_time`.
@@ -114,7 +114,7 @@ In our runs S$_4$ ends high, because the time steps grow to more than 9 × 10$^6
 
 ### The rate of C + H + M is an estimate
 
-We know of no measurement of C + H + M → CH + M. The number in the 15 network files with this reaction comes from the measured break-up of CH in hot gas. In cold gas it changes how much CS and CS$_2$ VULCAN gives, see [the rate of C + H + M in cold gas](cold_c_h_rate.md).
+We know of no measurement of C + H + M → CH + M. The number in the 15 network files with this reaction comes from the measured break-up of CH in hot gas. In cold gas it gives other amounts of CS and CS$_2$ than the reverse of the measured break-up, see [the rate of C + H + M in cold gas](cold_c_h_rate.md).
 
 ## Rate coefficients
 
@@ -158,7 +158,7 @@ Which reactions with a collision partner M have a rate that keeps growing with t
 ### Reactions with their own formula
 
 1 reaction has a **formula in the code**: the methanol-forming reaction
-`OH + CH3 + M -> CH3OH + M` uses the Jasper et al. (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. For the reaction `CH3OH + H -> CH3 + H2O` the rate coefficient by Moses et al. (2011)[^cite-moses2011] is used. 
+`OH + CH3 + M -> CH3OH + M` uses the Jasper et al. (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. The rate coefficient of `CH3OH + H -> CH3 + H2O` needs no such formula: the network files hold the values of Moses et al. (2011)[^cite-moses2011].
 
 ## Reversing reactions
 
