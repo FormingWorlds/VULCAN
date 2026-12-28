@@ -226,6 +226,8 @@ WITHOUT_COMPOSITION = {
 # relative tolerance of masses in `all_compose.txt` that are off; ammonia ice has the mass of NH2
 INEXACT_MASS = dict.fromkeys(['COS', 'CS', 'CS2', 'H2SO4', 'H2SO4_l', 'HCS'], 3e-3)
 INEXACT_MASS['NH3_l_s'] = 0.06
+# IUPAC abridged standard atomic weights 2021 [g/mol], https://doi.org/10.1515/pac-2019-0603
+ATOMIC_WEIGHT = {'H': 1.008, 'He': 4.0026, 'C': 12.011, 'N': 14.007, 'O': 15.999, 'S': 32.06}
 
 
 @pytest.mark.physics_invariant
@@ -233,13 +235,15 @@ INEXACT_MASS['NH3_l_s'] = 0.06
 def test_the_composition_table_agrees_with_the_species_names(network):
     """`all_compose.txt` has the atoms of each species of a network, and its mass within 0.02 %.
 
-    `INEXACT_MASS` lists 7 species with a wider tolerance.
+    `INEXACT_MASS` lists 7 species with a wider tolerance. The atoms have their atomic weights.
     """
     header, *rows = (THERMO / 'all_compose.txt').read_text().splitlines()
     elements = header.split()[1:-2]
     # VULCAN takes the first row of a species
     fields = [row.split() for row in reversed(rows) if row.strip()]
     table = {name: [float(x) for x in numbers] for name, *numbers in fields}
+    weight = {element: table[element][-1] for element in ATOMIC_WEIGHT}
+    assert weight == pytest.approx(ATOMIC_WEIGHT, rel=2e-4)
     listed = LISTED.findall((THERMO / network).read_text())
     species = {s for r in listed for side in _sides(r) for s in side} - {'M', 'hv'}
     assert species - set(table) == WITHOUT_COMPOSITION.get(network, set())
@@ -440,81 +444,85 @@ def test_only_the_last_marker_ends_the_reversible_reactions():
     assert _listed_twice(text + '# reverse stops\n') == ['B -> A', 'A -> B']
 
 
-def _listed_rate(network, reaction, temperature):
-    """Sum of A T^n exp(-E / T) [cm3 s-1] over the lines of a file with a two-body reaction.
-
-    None if the file does not list the reaction.
-    """
+def _listed_rates(network, reaction, temperature):
+    """A T^n exp(-E / T) [cm3 s-1] of each line of a file with a two-body reaction."""
     rates = []
     for line in (THERMO / network).read_text().splitlines():
         listed = LISTED.match(line)
         if listed and _sides(listed[1]) == _sides(reaction):
             factor, power, barrier = map(float, line[listed.end() :].split()[:3])
             rates.append(factor * temperature**power * np.exp(-barrier / temperature))
-    return sum(rates) if rates else None
+    return rates
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
-    'reaction, n_files, temperature, published',
+    'reaction, n_files, tolerance, temperature, published',
     [
         # Wang et al. (1991), p. 157, 300 to 3500 K, https://doi.org/10.1002/kin.550230206
         (
             'CN + CO2 -> CO + NCO',
             15,
+            0.01,
             [300.0, 1000.0, 3500.0],
-            lambda t: 6.07e-18 * t**2.16 * np.exp(-13530 / t),
+            lambda t: [6.07e-18 * t**2.16 * np.exp(-13530 / t)],
         ),
         # fit to 298 to 3460 K in the NIST Kinetics Database, record 2004LU/WU8271-8278
         (
             'S + O2 -> SO + O',
             8,
+            0.01,
             [298.0, 1000.0, 3460.0],
-            lambda t: 1.50e-13 * (t / 298) ** 2.11 * np.exp(6070 / (R * t)),
+            lambda t: [1.50e-13 * (t / 298) ** 2.11 * np.exp(6070 / (R * t))],
         ),
         # Perry & Melius (1985), p. 644, 300 to 2400 K, https://doi.org/10.1016/S0082-0784(85)80553-1
         (
             'HCN + O -> NCO + H',
             15,
+            0.02,
             [300.0, 1000.0, 2400.0],
-            lambda t: 3.3e-16 * t**1.47 * np.exp(-7500 * calorie / (R * t)),
+            lambda t: [3.3e-16 * t**1.47 * np.exp(-7500 * calorie / (R * t))],
         ),
         (
             'HCN + O -> CO + NH',
             15,
+            0.02,
             [300.0, 1000.0, 2400.0],
-            lambda t: 9.0e-16 * t**1.21 * np.exp(-7600 * calorie / (R * t)),
+            lambda t: [9.0e-16 * t**1.21 * np.exp(-7600 * calorie / (R * t))],
         ),
         # Hickson et al. (2016), p. 11 of arXiv:1607.01175, channels 1a and 1b, then 1c
         (
             'C2H2 + C -> C3H + H',
             1,
+            0.01,
             [52.0, 150.0, 296.0],
-            lambda t: 1.2e-10 * (t / 298) ** -0.18 + 1.2e-11 * (t / 298) ** 1.08,
+            lambda t: [1.2e-10 * (t / 298) ** -0.18, 1.2e-11 * (t / 298) ** 1.08],
         ),
         (
             'C2H2 + C -> C3 + H2',
             1,
+            0.01,
             [52.0, 150.0, 296.0],
-            lambda t: 1.7e-10 * (t / 298) ** -0.08,
+            lambda t: [1.7e-10 * (t / 298) ** -0.08],
         ),
     ],
 )
-def test_every_network_lists_the_published_rate(reaction, n_files, temperature, published):
-    """Each file with a reaction gives its published rate; `CRAHCNO` networks have their own.
+def test_every_network_lists_the_published_rate(
+    reaction, n_files, tolerance, temperature, published
+):
+    """Each file with a reaction gives its published rates; `CRAHCNO` networks have their own.
 
-    The files round the barriers of HCN + O to 10 K, which is 1.6 % of the rate at 300 K.
+    `published` has 1 rate per line of the file. The files round the barriers of HCN + O to
+    10 K, which is 1.6 % of the rate at 300 K, so these 2 reactions have a tolerance of 2 %.
     """
     temperature = np.array(temperature)
-    rates = {
-        name: _listed_rate(name, reaction, temperature)
-        for name in ALL_NETWORKS
-        if 'CRAHCNO' not in name
-    }
-    ratios = {name: k / published(temperature) for name, k in rates.items() if k is not None}
-    assert len(ratios) == n_files
-    wrong = {n: r for n, r in ratios.items() if not np.allclose(r, 1, rtol=0.02, atol=0)}
-    assert wrong == {}
+    files = [name for name in ALL_NETWORKS if 'CRAHCNO' not in name]
+    listed = {name: _listed_rates(name, reaction, temperature) for name in files}
+    listed = {name: rates for name, rates in listed.items() if rates}
+    assert len(listed) == n_files
+    expected = published(temperature)
+    for name, rates in listed.items():
+        np.testing.assert_allclose(rates, expected, rtol=tolerance, err_msg=name)
 
 
 @pytest.mark.physics_invariant
@@ -1021,8 +1029,8 @@ def test_hcn_and_o_react_at_the_evaluated_total_rate(tmp_path, validation_plot, 
     }
     assert set(channels) == {'H + NCO', 'CO + NH', 'CN + OH', 'CH + NO'}
     leading = channels['H + NCO']
-    others = [rate for name, rate in channels.items() if name != 'H + NCO']
-    assert np.all(np.array(others) > 0) and np.all(leading > others)
+    others = np.array([rate for name, rate in channels.items() if name != 'H + NCO'])
+    assert np.all(others > 0) and np.all(leading > others)
     total = sum(channels.values())
     evaluated = 2.3e-18 * tco**2.1 * np.exp(-3075 / tco)
     reliability = np.interp(tco, [450.0, 2500.0], [0.2, 0.3])
@@ -1035,12 +1043,9 @@ def test_hcn_and_o_react_at_the_evaluated_total_rate(tmp_path, validation_plot, 
         low, high = 10**-reliability, 10**reliability
         ax.fill_between(tco, low, high, alpha=0.2, color='C1', label='Baulch et al. (2005)')
         ax.plot(tco, total / evaluated, '-', color='C0', label='sum of the channels')
-        for name, label, style in (
-            ('H + NCO', 'NCO + H', 'C2--'),
-            ('CO + NH', 'CO + NH', 'C3:'),
-            ('CN + OH', 'OH + CN', 'C4-.'),
-        ):
-            ax.plot(tco, channels[name] / evaluated, style, label=label)
+        ax.plot(tco, leading / evaluated, 'C2--', label='NCO + H')
+        ax.plot(tco, channels['CO + NH'] / evaluated, 'C3:', label='CO + NH')
+        ax.plot(tco, channels['CN + OH'] / evaluated, 'C4-.', label='OH + CN')
         ax.set_ylim(0, 2.1)
         return _label_and_legend(fig, ax, 'Rate / evaluated total')
 
