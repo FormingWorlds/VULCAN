@@ -867,6 +867,9 @@ def test_an_empty_layer_below_one_cloud_does_not_stop_the_step_of_another(tmp_pa
         )
         hold.check_payment(sol, y, atm, first, accurate=True)
         assert hold.short
+        sol[empty, H2O] = -1e-5 * atm.n_0[empty]
+        with pytest.raises(RuntimeError, match='no water left'):
+            hold.check_payment(sol, y, atm, first, accurate=True)
 
 
 @pytest.mark.parametrize(
