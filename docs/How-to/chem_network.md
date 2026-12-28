@@ -23,7 +23,7 @@ covers and how it is used:
 - **`_lowT`**: extended with low-temperature rate fits (pair these with
   `use_lowT_limit_rates` in `config.py`).
 - **Target/variant suffixes**: `_Jupiter`, `_earth`, `_oxidising`, `_DMS`, `_C3`, `_2024`,
-  `_2025`, etc. denote application- or version-specific variants. [The two sulfur networks of PROTEUS](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus) compares `SNCHO_photo_network.txt` and `SNCHO_photo_network_2025.txt`.
+  `_2025`, etc. denote application- or version-specific variants. [4 files do not run as supplied](../Explanations/chemical_networks.md#network-hierarchy). [The two sulfur networks of PROTEUS](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus) compares `SNCHO_photo_network.txt` and `SNCHO_photo_network_2025.txt`.
 
 The main networks, grouped by element coverage:
 
@@ -123,8 +123,8 @@ Reaction types are grouped under comment headers, which the parser uses to switc
 | Section header | Contents | Numeric columns |
 |---|---|---|
 | (top, default) | two-body thermochemical reactions | `A B C` (3) |
-| `# 3-body` | three-body reactions with a high-pressure limit | `A B C  A∞ B∞ C∞` (6) |
-| `# 3-body reactions without high-pressure rates` | three-body, low-pressure only | `A B C` (3) |
+| `# 3-body` | three-body reactions with a high-pressure limit; `inf 0 0` as `A∞ B∞ C∞` stands for no limit | `A B C  A∞ B∞ C∞` (6) |
+| `# 3-body reactions without high-pressure rates` | three-body, low-pressure only; write at most 2 words after the 3 numbers, because the reader stops at a line with 6 or more columns | `A B C` (3) |
 | `# special` | hard-coded rate forms (e.g. `OH + CH3 + M -> CH3OH + M`) | — |
 | `# condensation` | condensation/evaporation pairs | (set internally) |
 | `# radiative` | radiative recombination | `A B C` |
