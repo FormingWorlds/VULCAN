@@ -50,6 +50,7 @@ The physics described in the Methods pages maps onto the source code, located in
 | `build_atm.py` | `InitialAbun` (initial mixing ratios, FastChem equilibrium, cold-trap setup) and `Atm` (T–P, $K_{zz}$, scale heights, molecular diffusion $D_{zz}$, settling, saturation pressures) |
 | `make_chem_funs.py` | Parses the network file and **generates** `chem_funs.py` (the `chemdf` source term, the `Gibbs` reversal function, and the analytic Jacobians) |
 | `op.py` | `ReadRate` (rate constants and cross sections), `Integration` (time stepping, condensation), `ODESolver`/`Ros2` (transport discretization, radiative transfer, photolysis, banded solve), `Output` (plots and saving) |
+| `water_hold.py` | `WaterHold`: keeps the water of clouds that a climate model rained out, and its budget, inside the solver step (off by default) |
 | `agni.py` | Optional coupling to the AGNI radiative–convective solver for self-consistent $T(p)$ (post-2021 addition; off by default) |
 | `phy_const.py`, `paths.py`, `logs.py` | Physical constants (cgs), path resolution, logging |
 
@@ -60,7 +61,7 @@ The physics described in the Methods pages maps onto the source code, located in
 3. [Chemical networks](chemical_networks.md)
 4. [Computing photochemistry](photochemistry.md)
 5. [Temperature-dependent UV cross sections](uv_cross_sections.md)
-6. [Condensation and rainout](condensation.md)
+6. Condensation: [condensation and rainout](condensation.md), [water that a climate model rained out](held_water.md)
 7. [Chemistry of Ti and V compounds](titanium_vanadium.md)
 8. [Photochemical haze precursors](haze_precursors.md)
 

@@ -229,5 +229,6 @@ run stops with `end_case = 4`.
 
 With `solve_rce = False`, AGNI does not solve for the temperature: the hook returns
 VULCAN's own temperature unchanged, and only $K_{zz}$ comes from AGNI. Fixed species
-(`fix_species`) and temperature-dependent cross sections (`T_cross_sp`) cannot be used with
-a climate, because both are set once, at the temperature of the start.
+(`fix_species`), temperature-dependent cross sections (`T_cross_sp`) and
+[held water](held_water.md) (`hold_water_clouds`) cannot be used with a climate, because each
+is set once, at the start.
