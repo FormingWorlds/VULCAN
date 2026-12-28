@@ -963,9 +963,10 @@ def test_cn_and_co2_react_at_the_measured_rate(tmp_path, validation_plot):
         'CN + CO2 -> CO + NCO', tmp_path, shock, limit_t, curve
     )
     fit, upper_limit = 4.98e-10 * np.exp(-18000 / shock), np.array([5.0e-16, 4.15e-15])
-    ratio = at_shock / fit
-    assert np.all((ratio > 0.5) & (ratio < 2))
-    assert np.all(at_limit < upper_limit)
+    flame = 6.14e-12  # no barrier: outside the band and above both limits
+    in_band, flame_in_band = ((k / fit > 0.5) & (k / fit < 2) for k in (at_shock, flame))
+    assert np.all(in_band) and not np.any(flame_in_band)
+    assert np.all(at_limit < upper_limit) and not np.any(flame < upper_limit)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -995,8 +996,12 @@ def test_s_and_o2_react_at_the_measured_rate(tmp_path, validation_plot):
     at_cold, at_hot, at_curve = _rates_on('S + O2 -> SO + O', tmp_path, cold, hot, curve)
     jpl = 1.6e-12 * np.exp(100 / cold)
     tsuchiya = 2.51e-11 * np.exp(-15.3e3 / (R * hot))
-    assert np.all(np.abs(np.log(at_cold / jpl)) < 2 * np.log(1.2))
-    np.testing.assert_allclose(at_hot, tsuchiya, rtol=0.05)
+    # The rate of O + S2 in place of S + O2 fits neither the review nor the hot data.
+    o_s2_cold, o_s2_hot = (2.19e-11 * np.exp(-84 / t) for t in (cold, hot))
+    fits, o_s2_fits = (np.abs(np.log(k / jpl)) < 2 * np.log(1.2) for k in (at_cold, o_s2_cold))
+    assert np.all(fits) and not np.any(o_s2_fits)
+    fits, o_s2_fits = (np.isclose(k, tsuchiya, rtol=0.05, atol=0) for k in (at_hot, o_s2_hot))
+    assert np.all(fits) and not np.any(o_s2_fits)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -1030,11 +1035,16 @@ def test_hcn_and_o_react_at_the_evaluated_total_rate(tmp_path, validation_plot, 
     assert set(channels) == {'H + NCO', 'CO + NH', 'CN + OH', 'CH + NO'}
     leading = channels['H + NCO']
     others = np.array([rate for name, rate in channels.items() if name != 'H + NCO'])
-    assert np.all(others > 0) and np.all(leading > others)
+    # The rate of the channel to OH + CN in place of NCO + H is too slow below 1500 K.
+    oh_cn = 4.50e-15 * tco**1.58 * np.exp(-13400 / tco)
+    leads, oh_cn_leads = (np.all(k > others, axis=0) for k in (leading, oh_cn))
+    assert np.all(others > 0) and np.all(leads) and not np.any(oh_cn_leads[tco < 1500])
     total = sum(channels.values())
     evaluated = 2.3e-18 * tco**2.1 * np.exp(-3075 / tco)
     reliability = np.interp(tco, [450.0, 2500.0], [0.2, 0.3])
-    assert np.all(np.abs(np.log10(total / evaluated)) < reliability)
+    sums = (total, total - leading + oh_cn)
+    in_band, oh_cn_in_band = (np.abs(np.log10(k / evaluated)) < reliability for k in sums)
+    assert np.all(in_band) and not np.any(oh_cn_in_band[tco < 1500])
 
     def figure():
         import matplotlib.pyplot as plt
