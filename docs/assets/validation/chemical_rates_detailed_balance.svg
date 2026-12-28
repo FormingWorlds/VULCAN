@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium[SNCHO_photo_network.txt]; command: pytest 'tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium[SNCHO_photo_network.txt]' --validation-plots; summary: {"v": 1, "axes": [{"scales": ["log", "log"], "categories": [null, null], "lines": [[2, 36.32451648330785, 94.69605764078379, 65.51028706204583, 29.18577057873797, 36.32451648330785, 94.69605764078379, 65.51028706204583, 29.18577057873797], [77, 36.32451648330785, 94.69605764078379, 69.87186884615866, -2.0841444171865104, 36.32451648330785, 94.69605764078379, 69.87186884615866, -2.0841444171865104], [77, 36.32451648330785, 94.69605764078379, 69.87186884615868, 6.38320464039493, 16.84739522858819, 75.21893638606413, 50.394747591439014, 6.383204640394933]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium[SNCHO_photo_network.txt]; command: pytest 'tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium[SNCHO_photo_network.txt]' --validation-plots; summary: {"v": 1, "axes": [{"scales": ["log", "log"], "categories": [null, null], "lines": [[2, 36.32451648330785, 94.69605764078379, 65.51028706204583, 29.18577057873797, 36.32451648330785, 94.69605764078379, 65.51028706204583, 29.18577057873797], [77, 36.32451648330785, 94.69605764078379, 70.0898042124533, -1.986647016475756, 36.32451648330785, 94.69605764078379, 70.0898042124533, -1.986647016475756], [77, 36.32451648330785, 94.69605764078379, 70.08980421245332, 6.18912686460001, 16.84739522858819, 75.21893638606413, 50.61268295773365, 6.189126864600013]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1243,7 +1243,7 @@ z
      <use xlink:href="#m39751e31ba" x="325.295774" y="89.24755" style="fill-opacity: 0; stroke: #10151b"/>
      <use xlink:href="#m39751e31ba" x="346.162153" y="79.046251" style="fill-opacity: 0; stroke: #10151b"/>
      <use xlink:href="#m39751e31ba" x="412.075671" y="46.822" style="fill-opacity: 0; stroke: #10151b"/>
-     <use xlink:href="#m39751e31ba" x="109.771325" y="194.614615" style="fill-opacity: 0; stroke: #10151b"/>
+     <use xlink:href="#m39751e31ba" x="203.105086" y="148.984968" style="fill-opacity: 0; stroke: #10151b"/>
      <use xlink:href="#m39751e31ba" x="199.799708" y="150.600924" style="fill-opacity: 0; stroke: #10151b"/>
      <use xlink:href="#m39751e31ba" x="226.285712" y="137.652266" style="fill-opacity: 0; stroke: #10151b"/>
      <use xlink:href="#m39751e31ba" x="211.927227" y="144.67194" style="fill-opacity: 0; stroke: #10151b"/>
@@ -1269,7 +1269,6 @@ z
    </g>
    <g id="line2d_35">
     <path d="M 87.421126 258.502 
-L 109.771325 247.575282 
 L 128.837983 238.253844 
 L 137.007469 234.259889 
 L 157.658287 224.163977 
@@ -1278,6 +1277,7 @@ L 172.622457 216.848191
 L 180.867735 212.817183 
 L 187.122955 209.759088 
 L 199.799708 203.56159 
+L 203.105086 201.945635 
 L 203.89702 201.558469 
 L 207.33008 199.88009 
 L 211.522581 197.830432 
