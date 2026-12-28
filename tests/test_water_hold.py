@@ -640,6 +640,21 @@ def test_a_budget_error_above_the_limit_stops_the_run(tmp_path, monkeypatch, dri
         _one_step(column, 1.0)
 
 
+def test_the_limit_of_the_budget_follows_the_largest_column_so_far(tmp_path):
+    """A column that grows to twice its start and then shrinks to half keeps the limit of twice."""
+    column = _start(tmp_path)
+    hold, ymix = column[1].water_hold, column[2].ymix
+    start = hold.start_column
+    hold._step_column, hold._step_error = 2.0 * start, np.zeros(2)
+    hold.accept(ymix)
+    hold._step_column, hold._step_error = 0.5 * start, 1.9e-6 * start
+    hold.accept(ymix)
+    np.testing.assert_allclose(hold.column, 2.0 * start, rtol=1e-14)
+    hold._step_error = 0.2e-6 * start
+    with pytest.raises(RuntimeError, match='limit 1e-06'):
+        hold.accept(ymix)
+
+
 def _lossy(hold, lost):
     """A rule 1 in which the layers below the clouds pay too little, by the parts in `lost`."""
     give_back = hold._give_back
