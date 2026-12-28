@@ -776,7 +776,7 @@ def test_water_can_flow_into_a_column_that_starts_dry(tmp_path, monkeypatch, cap
         _one_step(column, dt)
         entered += atm.bot_flux[H2O] * var.dt
     assert para.delta_count > 0
-    assert any(overdrawn) or dt > 1e3
+    assert any(overdrawn) is (dt < 1e4)
     assert np.all(var.y[:, H2O] >= 0.0)
     assert np.all(var.y[hold.clouds[0], H2O] == 0.0)
     # the step to a fixed density replaces some gas of the lowest layer, which is part water
@@ -902,7 +902,7 @@ def test_no_water_appears_when_the_layer_below_is_empty(tmp_path, deep, flux):
 
 def test_a_run_stops_when_the_shortest_step_overdraws_the_layer_below(tmp_path):
     """Also when no step is accurate, so that `check_payment` never stops the run itself."""
-    column = _start(tmp_path, **DRY_CLOUD, dt_min=1.0, rtol=1e-300)
+    column = _start(tmp_path, **DRY_CLOUD, dt_min=1.0, rtol=-1.0)
     _, solver, var, atm, para, _ = column
     var.y[solver.water_hold.below[0], H2O] = 0.0
     atm.top_flux[H2O] = -1e17
