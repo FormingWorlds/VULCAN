@@ -80,8 +80,8 @@ changed by more than 10 %.
 The layer below a cloud can only pay with the water that it has. When a step needs more, the solver repeats it with a shorter time step. The
 run stops when the shortest step still needs more. It also stops when the layer is empty at the start of an accurate step and has to pay
 more than flows into it. A shorter step does not help then: each one needs less water, until the payment counts as none, and the run would
-hardly move. A step is accurate when its truncation error is within `rtol`. This includes the water below the cloud, whose error can also
-be as large as the water that counts as none.
+hardly move. A step is accurate when its truncation error is within `rtol`. For the water below the cloud, the allowed error is larger:
+`rtol` times this water, plus the amount that counts as none (see below).
 
 The comparison with the inflow uses the rates at the start of the step. It counts every payment of rule 1: for water that chemistry
 destroys, for water that leaves through the trap, and for new dry gas in the cloud.
@@ -101,7 +101,7 @@ in the cloud, never stops the run. This has 2 effects in a column that starts dr
   column with `dt_max = 100` (seconds) and an inflow of 1e10 cm$^{-2}$ s$^{-1}$, the loss reached the limit after 2e4 s and stopped the run. Use a
   larger `dt_max` for such a column.
 
-Two parts of a VULCAN run lie outside this budget:
+Three parts of a VULCAN run lie outside this budget:
 
 - **The fixed density:** after each solver step, VULCAN scales each layer back to its fixed density. Rule 1 takes water from the layer below the
   cloud, while the products of the chemistry stay in the cloud. The scaling then replaces some gas of one layer with gas of the other. The error
@@ -111,6 +111,9 @@ Two parts of a VULCAN run lie outside this budget:
   still changed by 0.3 % per step after 300 steps of 1e10 s, against 0.005 % or less without a held cloud.
 - **A fixed bottom ratio:** a gas in `use_fix_sp_bot` has an outside supply, as from an ocean. If H$_2$O is such a gas and the cloud starts just
   above the lowest layer, this supply pays for the cloud. The run takes a fixed ratio below 1e-13 as no supply and refuses it there.
+- **Negative densities:** VULCAN sets a small negative density to zero after each step, with and without a held cloud. This adds atoms. In a
+  test with 1e-8 of water below the cloud, molecular diffusion and a loss of water through the top, it replaced 85 % of the loss in each step.
+  The run went on although 4 times as much water had left as lay below the cloud at the start.
 
 ## Limits
 

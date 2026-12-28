@@ -975,11 +975,10 @@ def test_a_dry_layer_stops_the_run_when_light_uses_its_water(tmp_path, lack, rto
     column = _start(tmp_path, lambda p: np.where(p <= cloud[0][0], X_DEEP, 0.0), **settings)
     _, solver, var, atm, _, _ = column
     _split(var, 'H2O', ['H', 'OH'], 1.0 * (np.arange(NZ) == 0))
-    lack = lack * solver.water_hold._empty(var.y, atm)[0] * layer_heights(atm)[0]  # [cm-2 s-1]
-    atm.top_flux[H2O], atm.bot_flux[H2O] = -1e13, 1e13 - lack
+    flux = lack * solver.water_hold._empty(var.y, atm)[0] * layer_heights(atm)[0]  # [cm-2 s-1]
+    atm.top_flux[H2O], atm.bot_flux[H2O] = -1e13, 1e13 - flux
     with pytest.raises(RuntimeError, match='no water left'):
-        for _ in range(20):
-            _one_step(column, 100.0)
+        _one_step(column, 100.0)
 
 
 @pytest.mark.physics_invariant
