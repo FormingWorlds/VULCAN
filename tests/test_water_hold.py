@@ -668,6 +668,21 @@ def test_a_rule_that_loses_water_stops_the_run(tmp_path, monkeypatch):
             _one_step(column, 1e5)
 
 
+def test_the_error_of_the_rule_is_the_water_that_a_step_loses(tmp_path, monkeypatch):
+    """Each of the 2 stages counts for half of the step.
+
+    Rule 1 pays 1 % too little in both, so the column loses what the rule books as its error.
+    """
+    column = _start(tmp_path)
+    hold = column[1].water_hold
+    monkeypatch.setattr(hold, '_give_back', _lossy(hold, cycle([0.01])))
+    before = _columns(column[2].y, column[3])[H2O]
+    _one_step(column, 1.0)
+    lost = np.array([2.0, 1.0]) * abs(_columns(column[2].y, column[3])[H2O] - before)
+    assert np.all(lost > 1e-11 * hold.start_column)
+    np.testing.assert_allclose(hold._step_error, np.abs(hold._step_drift), rtol=0.05)
+
+
 def test_an_error_of_the_rule_counts_once(tmp_path, monkeypatch):
     """The steps after a wrong one, with the correct rule, add nothing to the sum."""
     column = _start(tmp_path)
@@ -706,6 +721,65 @@ def test_a_column_without_hydrogen_has_a_closed_budget(tmp_path):
     hold = column[1].water_hold
     assert hold.start_column[0] == 0.0 < hold.start_column[1]
     assert hold.drift[0] == 0.0
+
+
+TEN_LAYERS = np.geomspace(P_BOTTOM, P_TOP, 10)  # layer centres [dyn cm-2]
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('dt', [1e2, 1e3, 1e4])
+def test_water_can_flow_into_a_column_that_starts_dry(tmp_path, caplog, dt):
+    """Water that enters at the bottom reaches the dry layer below the cloud, for any first step.
+
+    A long step gives this layer a small negative density, although it only gains water: the step
+    is repeated. The budget has no H at the start, so its limit counts the H that came in.
+    """
+    column = _start(
+        tmp_path,
+        np.zeros_like,
+        dry={'CO': 1.0},
+        atom_list=['O', 'C'],
+        nz=10,
+        hold_water_clouds=[(1.01 * TEN_LAYERS[3], 0.99 * TEN_LAYERS[6])],
+        use_botflux=True,
+    )
+    _, solver, var, atm, para, _ = column
+    hold, atm.bot_flux[H2O] = solver.water_hold, 1e17
+    assert hold.start_column[0] == 0.0
+    entered = 0.0
+    for _ in range(3):
+        _one_step(column, dt)
+        entered += atm.bot_flux[H2O] * var.dt
+    assert para.delta_count > 0
+    assert np.all(var.y[:, H2O] >= 0.0)
+    assert np.all(var.y[hold.clouds[0], H2O] == 0.0)
+    # the step to a fixed density replaces some gas of the lowest layer, which is part water
+    assert 0.5 * entered < _columns(var.y, atm)[H2O] <= (1.0 + 1e-9) * entered
+    assert 0.0 < hold.column[0] <= (2.0 + 1e-9) * entered
+    assert np.all(hold.error <= 1e-9 * hold.column)
+    assert 0.0 < hold.drift[0] <= 1e-9 * hold.column[0]
+    hold.report(var, atm)
+    assert 'solver steps changed' not in caplog.text
+
+
+@pytest.mark.physics_invariant
+def test_a_fixed_bottom_ratio_can_bring_the_first_hydrogen(tmp_path):
+    """The limit of the budget also counts H from a lowest layer with a fixed ratio."""
+    column = _start(
+        tmp_path,
+        np.zeros_like,
+        dry={'CO': 1.0},
+        atom_list=['O', 'C'],
+        use_fix_sp_bot={'H2O': 0.1},
+        const_Kzz=1e9,
+    )
+    _, solver, var, atm, _, _ = column
+    for _ in range(5):
+        _one_step(column, 1e4)
+    hold = solver.water_hold
+    assert hold.start_column[0] == 0.0 < var.y[hold.below[0], H2O]
+    assert hold.column[0] == pytest.approx(2.0 * _columns(var.y, atm)[H2O], rel=0.1)
+    assert np.all(hold.error <= 1e-9 * hold.column)
 
 
 DRY_CLOUD = dict(const_Kzz=0.0, use_topflux=True, hold_water_clouds=[(CLOUD[0], 0.9 * P_TOP)])
@@ -758,18 +832,41 @@ def test_no_water_appears_when_the_layer_below_is_empty(tmp_path, deep, flux):
 
 
 def test_a_step_that_is_too_long_does_not_stop_a_run_above_a_dry_layer(tmp_path):
-    """Only an accurate step shows that an empty layer has to pay; another one is repeated."""
+    """An empty layer has to pay when an accurate step takes water from it at its start.
+
+    Any other overdraft comes from the length of the step, which is repeated.
+    """
     _, solver, var, atm, _, _ = _start(tmp_path)
     hold, low = solver.water_hold, solver.water_hold.below[0]
     var.y[low, H2O] = 0.0
-    sol = var.y.copy()
+    sol, first = var.y.copy(), np.zeros_like(var.y)
+    first[low, H2O] = -1e-10 * atm.n_0[low]
     for left, short in ((-1e-10, True), (-1e-14, False), (0.0, False), (1e-10, False)):
         sol[low, H2O] = left * atm.n_0[low]
-        hold.check_payment(sol, var.y, atm, accurate=False)
+        hold.check_payment(sol, var.y, atm, first, accurate=False)
         assert hold.short is short
     sol[low, H2O] = -1e-10 * atm.n_0[low]
+    for start in (0.0, 1e-10, -1e-14):
+        hold.check_payment(sol, var.y, atm, start / -1e-10 * first, accurate=True)
+        assert hold.short
     with pytest.raises(RuntimeError, match='no water left'):
-        hold.check_payment(sol, var.y, atm, accurate=True)
+        hold.check_payment(sol, var.y, atm, first, accurate=True)
+
+
+def test_an_empty_layer_below_one_cloud_does_not_stop_the_step_of_another(tmp_path):
+    """Only a layer that was empty and has to pay stops the run; a wet one repeats the step."""
+    _, solver, var, atm, _, _ = _start(tmp_path, _two_cloud_water, hold_water_clouds=TWO_CLOUDS)
+    hold = solver.water_hold
+    for empty, wet in (hold.below, hold.below[::-1]):
+        y = var.y.copy()
+        y[empty, H2O] = 0.0
+        sol, first = y.copy(), np.zeros_like(y)
+        sol[wet, H2O], first[hold.below, H2O] = (
+            -1e-5 * atm.n_0[wet],
+            -1e-5 * atm.n_0[hold.below],
+        )
+        hold.check_payment(sol, y, atm, first, accurate=True)
+        assert hold.short
 
 
 @pytest.mark.parametrize(
@@ -906,6 +1003,20 @@ def test_a_run_stops_when_the_gas_below_the_cloud_turns_to_steam(tmp_path):
             _one_step(column, 1e7)
 
 
+@pytest.mark.parametrize('cloud', [0, 1], ids=['lower', 'upper'])
+def test_steam_below_any_cloud_stops_the_run(tmp_path, cloud):
+    """The limit of 90 % of water holds in the layer below each cloud, and only there."""
+    column = _start(tmp_path, _two_cloud_water, hold_water_clouds=TWO_CLOUDS)
+    hold, ymix = column[1].water_hold, column[2].ymix.copy()
+    ymix[hold.below[cloud] - 1, H2O] = 0.95
+    hold.accept(ymix)
+    ymix[hold.below[cloud], H2O] = 0.899
+    hold.accept(ymix)
+    ymix[hold.below[cloud], H2O] = 0.901
+    with pytest.raises(RuntimeError, match='below a held cloud has more than 90% of water'):
+        hold.accept(ymix)
+
+
 @pytest.mark.parametrize(
     'factor, level', [(0.899, 'WARNING'), (0.901, 'INFO'), (1.099, 'INFO'), (1.101, 'WARNING')]
 )
@@ -984,6 +1095,38 @@ def test_a_cloud_that_cannot_be_held_is_refused(tmp_path, clouds, water, match):
     assert any(
         f'{base:.3g} to {trap:.3g} dyn cm-2' in str(error.value) for base, trap in clouds
     )
+
+
+def test_a_bottom_without_water_cannot_pay_for_a_cloud(tmp_path):
+    """A lowest layer with a fixed ratio of 0 would make the water that the cloud takes from it."""
+    dry_bottom, base = {'H2O': 0.0}, 1.01 * P_LAYERS[1]
+    with pytest.raises(ValueError, match='use_fix_sp_bot'):
+        _start(
+            tmp_path, hold_water_clouds=[CLOUD, (base, P_LAYERS[4])], use_fix_sp_bot=dry_bottom
+        )
+    for clouds, bottom in (
+        ([(1.01 * P_LAYERS[2], P_LAYERS[4])], dry_bottom),
+        ([(base, P_LAYERS[4])], {'H2O': 0.1}),
+        ([(base, P_LAYERS[4])], {'CO2': 0.0}),
+        ([], dry_bottom),
+    ):
+        solver = _start(tmp_path, hold_water_clouds=clouds, use_fix_sp_bot=bottom)[1]
+        assert (solver.water_hold is None) == (not clouds)
+
+
+def test_a_table_without_water_cannot_be_held(tmp_path):
+    """A missing column counts as 0; a cloud without water needs a column of zeros."""
+
+    def start(names, clouds):
+        rows = np.column_stack([P_LAYERS, *[np.full(NZ, 0.5)] * (len(names) - 1)])
+        table = tmp_path / 'table.txt'
+        np.savetxt(table, rows, header='a table\n' + ' '.join(names), comments='')
+        return _start(tmp_path, ini_mix='table', vul_ini=str(table), hold_water_clouds=clouds)
+
+    with pytest.raises(ValueError, match='hold_water_clouds needs a column H2O in the table'):
+        start(['Pressure', 'CO'], [CLOUD])
+    assert start(['Pressure', 'CO'], [])[1].water_hold is None
+    assert start(['Pressure', 'CO', 'H2O'], [CLOUD])[1].water_hold is not None
 
 
 def test_clouds_in_any_order_and_a_cloud_of_one_layer_are_held(tmp_path):
