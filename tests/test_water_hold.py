@@ -6,6 +6,7 @@ Most have no chemistry, so that the exact result is known.
 
 from __future__ import annotations
 
+import pickle
 from itertools import cycle
 
 import numpy as np
@@ -778,6 +779,31 @@ def test_water_can_flow_into_a_column_that_starts_dry(tmp_path, caplog, dt):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('dt', [1.0, 100.0])
+@pytest.mark.parametrize('flux', [1e10, 1e13])
+def test_a_slow_flow_of_water_fills_a_column_that_starts_dry(tmp_path, flux, dt):
+    """The first water below the cloud counts as none and is cleared; this must not stop the run.
+
+    The loss is far below the water that enters in 1e6 s, which stays in the column.
+    """
+    column = _start(
+        tmp_path,
+        np.zeros_like,
+        dry={'CO': 1.0},
+        atom_list=['O', 'C'],
+        nz=10,
+        hold_water_clouds=[(1.01 * TEN_LAYERS[3], 0.99 * TEN_LAYERS[6])],
+        use_botflux=True,
+        dttry=dt,
+    )
+    _, solver, var, atm, _, _ = column
+    atm.bot_flux[H2O] = flux
+    _run(column, 1e6)
+    assert var.y[solver.water_hold.below[0], H2O] > 0.0
+    assert _columns(var.y, atm)[H2O] == pytest.approx(flux * var.t, rel=1e-3)
+
+
+@pytest.mark.physics_invariant
 def test_a_fixed_bottom_ratio_can_bring_the_first_hydrogen(tmp_path):
     """The limit of the budget also counts H from a lowest layer with a fixed ratio."""
     column = _start(
@@ -921,6 +947,33 @@ def test_the_solver_tells_the_hold_whether_a_step_is_accurate(tmp_path):
     var.y, solver.cfg.rtol = start, 0.5
     with pytest.raises(RuntimeError, match='no water left'):
         solver.solver(var, atm, para)
+
+
+def test_the_payment_check_gets_the_change_at_the_start_of_the_step(tmp_path, monkeypatch):
+    """It is the time step times the tendency of the start state, in cm-3."""
+    column = _start(tmp_path, use_topflux=True)
+    _, solver, var, atm, para, _ = column
+    atm.top_flux[H2O], var.dt, start, seen = -1e14, 1e3, var.y.copy(), []
+    monkeypatch.setattr(
+        solver.water_hold,
+        'check_payment',
+        lambda sol, y, atm, first, accurate: seen.append(first),
+    )
+    solver.solver(var, atm, para)
+    expected = 1e3 * _tendency(column, start, 'diffdf_no_mol')
+    assert np.abs(expected[:, H2O]).max() > 0.0
+    np.testing.assert_allclose(seen[0], expected, rtol=1e-9, atol=1e-9 * np.abs(expected).max())
+
+
+def test_each_cloud_sets_what_counts_as_no_water_below_it(tmp_path):
+    """The threshold is 1e-13 of the gas in the cloud above that layer, for each cloud alone."""
+    _, solver, var, atm, _, _ = _start(tmp_path, _two_cloud_water, hold_water_clouds=TWO_CLOUDS)
+    hold, heights = solver.water_hold, layer_heights(atm)
+    empty = hold._empty(var.y, atm)
+    for cloud, low, value in zip(hold.clouds, hold.below, empty):
+        gas = sum(heights[k] * var.y[k].sum() for k in cloud)
+        assert value * heights[low] == pytest.approx(1e-13 * gas, rel=1e-12)
+    assert empty[0] > 2.0 * empty[1]
 
 
 @pytest.mark.parametrize('p_bottom', [1e6, 1e8])
@@ -1130,6 +1183,32 @@ def test_a_bottom_without_water_cannot_pay_for_a_cloud(tmp_path):
     ):
         solver = _start(tmp_path, hold_water_clouds=clouds, use_fix_sp_bot=bottom)[1]
         assert (solver.water_hold is None) == (not clouds)
+
+
+def test_a_bottom_ratio_that_counts_as_no_water_cannot_pay_for_a_cloud(tmp_path):
+    """Below 1e-13 the lowest layer is empty, so a fixed ratio of 1e-14 acts like 0."""
+    cloud = [(1.01 * P_LAYERS[1], P_LAYERS[4])]
+    with pytest.raises(ValueError, match='use_fix_sp_bot'):
+        _start(tmp_path, hold_water_clouds=cloud, use_fix_sp_bot={'H2O': 1e-14})
+    held = _start(tmp_path, hold_water_clouds=cloud, use_fix_sp_bot={'H2O': 1e-12})
+    assert held[1].water_hold is not None
+
+
+def test_a_stored_state_without_water_cannot_be_held(tmp_path):
+    """The state of a network without H2O gives a cloud of 0 water, as a table does."""
+    stored = tmp_path / 'state.vul'
+
+    def start(names, clouds):
+        state = {'variable': {'species': names, 'y': np.full((NZ, len(names)), 1e15)}}
+        stored.write_bytes(pickle.dumps(state))
+        return _start(
+            tmp_path, ini_mix='vulcan_ini', vul_ini=str(stored), hold_water_clouds=clouds
+        )
+
+    with pytest.raises(ValueError, match='hold_water_clouds needs H2O in the state'):
+        start(['CO'], [CLOUD])
+    assert start(['CO'], [])[1].water_hold is None
+    assert start(['CO', 'H2O'], [CLOUD])[1].water_hold is not None
 
 
 def test_a_table_without_water_cannot_be_held(tmp_path):
