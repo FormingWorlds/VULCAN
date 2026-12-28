@@ -132,7 +132,8 @@ def cloud_layers(clouds, pco, x_water) -> list[np.ndarray]:
 
     A cloud holds the layers whose centre lies between its base and its trap. A cloud that
     reaches the lowest layer has no layer below it that can take the rain: it gives a warning
-    and is left out.
+    and is left out. The next cloud needs a free layer above it all the same, because the rain
+    of a cloud evaporates in the gas below it, not in another cloud.
 
     Parameters
     ----------
@@ -154,17 +155,18 @@ def cloud_layers(clouds, pco, x_water) -> list[np.ndarray]:
         If a cloud covers no layer or leaves no free layer above the cloud below it; or if the
         water of one of its layers or of the layer below it is not between 0 and `MAX_WATER`.
     """
-    layers = []
+    layers, top = [], -2  # `top` is the highest layer of the clouds so far, held or not
     for base, trap in sorted(map(tuple, clouds), reverse=True):
         held = np.flatnonzero((pco <= base * (1 + P_ROUND)) & (pco >= trap * (1 - P_ROUND)))
         name = f'cloud from {base:.3g} to {trap:.3g} dyn cm-2 of hold_water_clouds'
         if held.size == 0:
             raise ValueError(f'the {name} covers no layer')
+        if held[0] < top + 2:
+            raise ValueError(f'the {name} has no free layer below it to take the rain')
+        top = held[-1]
         if held[0] == 0:
             log.warning(f'The {name} reaches the lowest layer: its water is not held')
             continue
-        if layers and held[0] < layers[-1][-1] + 2:
-            raise ValueError(f'the {name} has no free layer below it to take the rain')
         x = x_water[held[0] - 1 : held[-1] + 1]
         if not np.all((x >= 0) & (x <= MAX_WATER)):
             raise ValueError(
@@ -422,6 +424,10 @@ class WaterHold:
         """
         Set `short` when the layer below a cloud lacks water that a step takes from it.
 
+        The change of its water at the start of the step has 2 parts: `first`, in which rule 1
+        has moved the change of the held water, and the water that `restore` takes for the change
+        of the dry gas in the held layers, by chemistry and transport.
+
         Parameters
         ----------
         sol : np.ndarray
@@ -438,11 +444,17 @@ class WaterHold:
         Raises
         ------
         RuntimeError
-            If a layer that is empty at the start of an accurate step has to pay from there on:
-            a shorter step cannot help.
+            If a layer that is empty at the start of an accurate step has to pay from there on
+            more than flows into it: a shorter step cannot help.
         """
-        empty = self._empty(sol, atm)
+        empty, heights = self._empty(sol, atm), layer_heights(atm)
+        dry = first[:, atm.gas_indx].sum(axis=1)  # in a held layer: its water has no change
+        refill = [
+            heights[held] @ (ratio / (1.0 - ratio) * dry[held])
+            for held, ratio in zip(self.clouds, self.ratio)
+        ]
         start, change, end = (each[self.below, self.water] for each in (y, first, sol))
+        change = change - refill / heights[self.below]
         short = end < -empty
         if accurate and np.any(short & (start <= empty) & (change < -empty)):
             raise RuntimeError(NO_WATER)

@@ -33,8 +33,8 @@ Water also rises through the cloud base by mixing. This vapour condenses and fal
 over the held layers and the layer below, the flux through the base cancels exactly. The loss of the deep gas therefore does not depend on
 the height of the layers.
 
-The number of molecules in a held layer can change in a step, because chemistry splits and joins them. The layer then gets or gives water
-until its mixing ratio is the start value again. The layer below pays this difference too.
+The dry gas of a held layer can change in a step: chemistry splits and joins molecules, and gas can flow in, for example through the top of
+the column. The layer then gets or gives water until its mixing ratio is the start value again. The layer below pays this difference too.
 
 ## Rule 2: dry gas mixes by its ratio to the dry gas
 
@@ -79,8 +79,12 @@ changed by more than 10 %.
 
 The layer below a cloud can only pay with the water that it has. When a step needs more, the solver repeats it with a shorter time step. The
 run stops when the shortest step still needs more. It stops without a retry when the layer is empty at the start of an accurate step and has
-to pay from there on, because then no step is short enough. A layer counts as empty when its water, in molecules per cm$^2$, is
-below 1e-13 of the gas in the cloud above it.
+to pay more than flows into it, because then no step is short enough. This comparison uses the rates at the start of the step. It counts
+every payment of rule 1: for water that chemistry destroys, for water that leaves through the trap, and for new dry gas in the cloud.
+
+A layer counts as empty when its water, in molecules per cm$^2$, is below 1e-13 of the gas in the cloud above it. When the layer lacks
+less than this for a payment, the run goes on: the cloud gets its water, the layer keeps none, and the budget counts the missing water as
+an error.
 
 The first water that flows into a dry column can be so little that the layer below the cloud counts as empty both before and after the
 payment. VULCAN then sets this water to zero and counts the loss in the budget. A total loss below the second limit above, 1e-12 of the gas
@@ -113,7 +117,8 @@ Two parts of a VULCAN run lie outside this budget:
 - **Much water:** a cloud with more than 90 % of water in one of its layers, or in the layer below it, stops the run, also when the layer below
   passes this limit during the run. The rain then carries more than 10 times the eddy flux. In almost pure steam the dry gas $n - n_w$ goes to zero, and the flow of steam sets the profile, not mixing.
 - **Lowest layer:** a cloud that reaches the lowest layer has no layer below it that can pay. The run warns and does not hold this cloud.
-- **Several clouds:** each cloud pays from the layer below it. At least 1 free layer must lie between 2 clouds, else the run stops.
+- **Several clouds:** each cloud pays from the layer below it. At least 1 free layer must lie between 2 clouds, else the run stops. This is
+  also true above a cloud in the lowest layer, which the run does not hold: rain evaporates in the free gas below a cloud, not in the next cloud.
 - **Ions:** the run refuses `use_ion = True` or a network with charged species because charge balance can change the gas density after the water payment.
 - **Transport:** molecular diffusion and falling particles work with both rules. The run stops with `use_vm_mol` and with
   a vertical wind (`use_vz`), which would carry water through the cloud.

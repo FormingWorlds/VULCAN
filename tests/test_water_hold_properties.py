@@ -202,9 +202,8 @@ def test_an_empty_layer_stops_the_run_when_the_water_of_a_step_is_missing(
     hold.restore(sol, var.y, atm, np.zeros(len(SPECIES)), 1.0)
     empty = hold._empty(sol, atm)
     assume(np.all(np.abs(np.abs(end) - empty) > 0.05 * empty))  # away from the limit
-    np.testing.assert_allclose(
-        sol[hold.below, 0], np.where(np.abs(end) < empty, 0.0, end), atol=0.05 * empty.min()
-    )
+    miss = np.abs(sol[hold.below, 0] - np.where(np.abs(end) < empty, 0.0, end))
+    assert np.all(miss <= 0.05 * empty), f'{miss} is more than the round-off of {empty}'
     if np.any(end < -empty):
         with pytest.raises(RuntimeError, match='no water left'):
             hold.check_payment(sol, var.y, atm, first, accurate=True)
