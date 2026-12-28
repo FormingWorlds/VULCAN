@@ -199,6 +199,11 @@ In these runs the ratios of O, C, N and S atoms to H atoms in the column stay wi
 
 The change starts between 980 and 1450 K, and mixing carries it up. In the same 2 atmospheres, the rate of S + O$_2$ or of HCN + O changes no main gas above 1 ppm by more than 0.13 %. This is the size of the numerical error, so the runs show no effect. The main gases here are H$_2$, H$_2$O, CO, CO$_2$, CH$_4$, N$_2$, NH$_3$, HCN, H$_2$S, SO$_2$ and COS. We did not test an atmosphere rich in oxygen atoms or sulfur atoms.
 
+**All 3 rates with the surface at 1688 K.** In a third PROTEUS atmosphere, 1688 K and 105 bar at the surface, we changed the 3 rates together. We ran the old and the new rates 5 times each, with start values that differ by up to 10$^{-12}$ of themselves. Such runs of one set end up to 10 % apart. No gas above 1 ppm changes by more than the runs of one set differ. 2 trace gases do:
+
+- HCN rises by up to 46 %, to 1.1 × 10$^{-7}$.
+- O$_2$ rises from 4.3 × 10$^{-11}$ to 1.4 × 10$^{-10}$ near 6 microbar. There S + O$_2$ uses almost all the O$_2$, and at 180 K its rate is now 4.6 times smaller.
+
 **The same rate on Earth.** We ran the Earth example with `NCHO_earth_photo_network.txt`, at 187 to 300 K, with a constant $2.31\times10^{-14}$ cm$^3$ s$^{-1}$ for CN + CO$_2$ and with the rate above. There the rate above is more than 10$^{17}$ times smaller than the constant. This changes 2 trace gases:
 
 - NCO falls by more than 170 times near 5 microbar, to a mixing ratio of 5 × 10$^{-13}$.
