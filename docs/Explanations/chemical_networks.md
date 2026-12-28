@@ -180,7 +180,7 @@ Each rate is easy to get wrong:
 
 All files in `thermo/` that list these reactions use the rates below, except the 2 `CRAHCNO` files, which have their own. $T$ is the temperature in K.
 
-| Reaction | Rate coefficient [cm$^3$ s$^{-1}$] | Range [K] | Source |
+| Reaction | Rate coefficient (cm$^3$ s$^{-1}$) | Range (K) | Source |
 |---|---|---|---|
 | CN + CO$_2$ → CO + NCO | $6.07\times10^{-18}\,T^{2.16}\exp(-13530/T)$ | 300 to 3500 | calculation of Wang et al. (1991)[^cite-wang1991] |
 | S + O$_2$ → SO + O | $9.02\times10^{-19}\,T^{2.11}\exp(730/T)$ | 298 to 3460 | fit listed under Lu et al. (2004)[^cite-lu2004] in the NIST Chemical Kinetics Database (Allison (2008)[^cite-allison2008]) |

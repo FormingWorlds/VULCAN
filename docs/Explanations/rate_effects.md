@@ -4,7 +4,7 @@ Which gases depend on the rates of CN + CO$_2$, S + O$_2$ and HCN + O? Mostly HC
 
 To find this, we ran the same atmosphere twice, once with the rate in the network file and once with another value from the literature. The table in [Three rates that need care](chemical_networks.md#three-rates-that-need-care) gives the rates in the files. The other values are:
 
-| Reaction | Other value [cm$^3$ s$^{-1}$] | What it is |
+| Reaction | Other value (cm$^3$ s$^{-1}$) | What it is |
 |---|---|---|
 | CN + CO$_2$ → CO + NCO | $6.14\times10^{-12}$ in the hot atmospheres | measured in a flame, listed by Wang et al. (1991)[^cite-wang1991] |
 | CN + CO$_2$ → CO + NCO | $2.31\times10^{-14}$ on Earth and Venus | measured at 300 K, perhaps raised by impurities, listed by Wang et al. (1991)[^cite-wang1991] |
