@@ -63,21 +63,22 @@ on top. Rain washes out no particles in VULCAN.
 
 The column of an element is the number of its atoms above 1 cm$^2$. The two rules only move atoms between layers, so they keep the columns
 of H and O to round-off. The run adds up the sizes of the errors that the rules make, and it stops when this sum is larger than 1e-6 of the
-column. C, N and S are not checked.
+largest column so far. An atmosphere that starts without H can get it through the bottom. C, N and S are not checked.
 
 Chemistry and transport have a round-off error of their own, with and without a cloud. In a hot column it is larger than that of the rules:
 in 600 steps of a column of HD 189733 b, the error of the O column adds up to 2e-6 in both cases. The run does not stop for this error. It
-gives a warning at the end when the sum for H or O is larger than 1e-4 of the column.
+gives a warning at the end when the sum for H or O is larger than 1e-4 of the largest column so far.
 
 At the end the run also writes the mean water below the lowest held cloud at the start and at the end to the log, as a warning when it
 changed by more than 10 %.
 
 The layer below a cloud can only pay with the water that it has. When a step needs more, the solver repeats it with a shorter time step. The
-run stops when the shortest step still needs more. If the layer already counts as empty and an accurate step needs more water than the
-round-off allowance, the run stops without a retry.
+run stops when the shortest step still needs more. It stops without a retry when the layer is empty at the start of an accurate step and has
+to pay from there on, because then no step is short enough. A layer counts as empty when its water, in molecules per cm$^2$, is
+below 1e-13 of the gas in the cloud above it.
 
-In a constructed column the layer below the cloud can be so dry that its small positive water content falls within the round-off allowance
-both before and after the payment. VULCAN then sets this water to zero and counts the loss in the budget, which can stop the run.
+In a constructed column the layer below the cloud can be so dry that it counts as empty both before and after the payment. VULCAN then
+sets this water to zero and counts the loss in the budget, which can stop the run.
 
 Two parts of a VULCAN run lie outside this budget:
 
@@ -86,13 +87,14 @@ Two parts of a VULCAN run lie outside this budget:
   is small when chemistry changes little water in the cloud. In the chemistry test of the
   [validation page](../Validation/held_water.md#dry-gas-stays-where-it-is), the columns of H, O and C stay within 1e-4 of their start values.
 - **A fixed bottom ratio:** a gas in `use_fix_sp_bot` has an outside supply, as from an ocean. If H$_2$O is such a gas and the cloud starts just
-  above the lowest layer, this supply pays for the cloud.
+  above the lowest layer, this supply pays for the cloud. The run refuses a fixed ratio of 0 there, because that layer could not pay.
 
 ## Limits
 
 - **Layers:** a cloud holds the layers whose centre lies between the pressures of its base and its trap.
 - **Refused input:** the run stops when a cloud covers no layer, when a pressure is not between 0 and 1e30 dyn cm$^{-2}$, when the pressure
   of the base is below that of the trap, or when the network has no H$_2$O.
+  With `ini_mix = 'table'` it also stops when the table has no column H2O.
 - **Much water:** a cloud with more than 90 % of water in one of its layers, or in the layer below it, stops the run, also when the layer below
   passes this limit during the run. The rain then carries more than 10 times the eddy flux. In almost pure steam the dry gas $n - n_w$ goes to zero, and the flow of steam sets the profile, not mixing.
 - **Lowest layer:** a cloud that reaches the lowest layer has no layer below it that can pay. The run warns and does not hold this cloud.

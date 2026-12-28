@@ -13,11 +13,13 @@ per second) and on the matrix of the solver.
         - check_hold_config
         - cloud_layers
         - layer_heights
-        - MAX_DRIFT
+        - MAX_ERROR
         - MAX_PRESSURE
         - MAX_WATER
         - P_ROUND
+        - ROUND_OFF
         - WARN_CHANGE
+        - WARN_DRIFT
       inherited_members: false
       show_source: true
       show_if_no_docstring: true

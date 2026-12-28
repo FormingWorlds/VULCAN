@@ -79,7 +79,7 @@ round-off. The H column changes by 4e-5 there.
     - Test id: `tests/test_water_hold.py::test_a_held_cloud_keeps_the_columns_and_the_ratios_of_the_dry_gases`
     - Command: `pytest tests/test_water_hold.py::test_a_held_cloud_keeps_the_columns_and_the_ratios_of_the_dry_gases` (add `--validation-plots` to write the plot pair)
     - Related tests in the same file:
-        - `test_held_water_moves_no_atom_out_of_the_column`: H, O and C in 1 step, to 1e-12, for each form of the transport
+        - `test_held_water_moves_no_atom_out_of_the_column`: the 2 rules add no H, O or C to the rates of change of the column, to 1e-12, for each form of the transport; no time step is taken
         - `test_the_matrix_is_the_derivative_of_the_tendency`: the solver matrix against central differences
         - `test_the_columns_keep_every_element_with_chemistry`: H, O and C in a run where chemistry destroys more than 10 % of the water, to 1e-4; the held ratios after each step, to 1e-12
         - `test_a_step_that_overdraws_the_layer_below_is_repeated`: the layer below pays no more water than it has
