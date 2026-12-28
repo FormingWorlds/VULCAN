@@ -911,10 +911,10 @@ def _wet_cloud(p):
     return np.where(p <= CLOUD[0], X_DEEP, 0.0)
 
 
-def _split_c2h4(var, rate):
-    """Let light split C2H4 into C2H2 and H2 with this rate in each layer [s-1]."""
+def _split(var, gas, products, rate):
+    """Let light split `gas` into `products` with this rate in each layer [s-1]."""
     light = var.pho_rate_index.values()
-    var.k[next(i for i in light if re_dict[i] == [['C2H4'], ['C2H2', 'H2']])] = rate
+    var.k[next(i for i in light if re_dict[i] == [[gas], products])] = rate
 
 
 @pytest.mark.physics_invariant
@@ -931,7 +931,7 @@ def test_an_empty_layer_cannot_pay_for_dry_gas_that_grows_in_the_cloud(tmp_path,
     if source == 'top flux':
         atm.top_flux[CO] = 1e15
     else:
-        _split_c2h4(var, np.full(NZ, 1e-9))
+        _split(var, 'C2H4', ['C2H2', 'H2'], np.full(NZ, 1e-9))
     with pytest.raises(RuntimeError, match='below a held cloud has no water left'):
         _one_step(column, 100.0)
     assert (var.dt, para.delta_count) == (100.0, 0)
@@ -962,6 +962,27 @@ def test_a_dry_layer_pays_with_the_water_that_flows_into_it(tmp_path, supply, st
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('rtol', [0.25, 0.02])
+@pytest.mark.parametrize('lack', [1.5, 2.0, 10.0])
+def test_a_dry_layer_stops_the_run_when_light_uses_its_water(tmp_path, lack, rtol):
+    """The layer below the cloud lacks 1.5 to 10 times what counts as water, `empty`.
+
+    An error of a step below `empty` has no meaning. If it counted, the run would clear this water
+    and repeat the same steps for ever.
+    """
+    cloud = [(1.01 * P_LAYERS[1], 0.9 * P_TOP)]
+    settings = DRY_CLOUD | {'hold_water_clouds': cloud, 'use_botflux': True, 'rtol': rtol}
+    column = _start(tmp_path, lambda p: np.where(p <= cloud[0][0], X_DEEP, 0.0), **settings)
+    _, solver, var, atm, _, _ = column
+    _split(var, 'H2O', ['H', 'OH'], 1.0 * (np.arange(NZ) == 0))
+    lack = lack * solver.water_hold._empty(var.y, atm)[0] * layer_heights(atm)[0]  # [cm-2 s-1]
+    atm.top_flux[H2O], atm.bot_flux[H2O] = -1e13, 1e13 - lack
+    with pytest.raises(RuntimeError, match='no water left'):
+        for _ in range(20):
+            _one_step(column, 100.0)
+
+
+@pytest.mark.physics_invariant
 def test_a_step_too_long_for_the_payment_is_repeated_above_a_dry_layer(tmp_path):
     """Its truncation error counts for the water below the cloud too, also when this is negative.
 
@@ -969,7 +990,7 @@ def test_a_step_too_long_for_the_payment_is_repeated_above_a_dry_layer(tmp_path)
     more after 0.02 s, so with short steps the layer below never lacks what counts as water.
     """
     dry = {'CO': 0.89, 'CO2': 0.1, 'C2H4': 0.01}
-    column = _start(tmp_path, _wet_cloud, dry, **DRY_CLOUD, use_adapt_rtol=False)
+    column = _start(tmp_path, _wet_cloud, dry, **DRY_CLOUD)
     _, solver, var, atm, para, _ = column
     hold, heights, spec = solver.water_hold, layer_heights(atm), spec_list.index
     k, low = hold.clouds[0][0], hold.below[0]
@@ -1095,11 +1116,11 @@ def test_the_solver_tells_the_hold_whether_a_step_is_accurate(tmp_path):
     _, solver, var, atm, para, _ = column
     var.y[solver.water_hold.below[0], H2O] = 0.0
     atm.top_flux[H2O], var.dt, start = -1e13, 1.0, var.y.copy()
-    _split_c2h4(var, 10.0 * (np.arange(NZ) == 0))
+    _split(var, 'C2H4', ['C2H2', 'H2'], 10.0 * (np.arange(NZ) == 0))
     solver.solver(var, atm, para)
     assert (solver.water_hold.short, para.delta) == (True, np.inf)
     var.y = start
-    _split_c2h4(var, np.zeros(NZ))
+    _split(var, 'C2H4', ['C2H2', 'H2'], np.zeros(NZ))
     with pytest.raises(RuntimeError, match='no water left'):
         solver.solver(var, atm, para)
 
