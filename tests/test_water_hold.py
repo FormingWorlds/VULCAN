@@ -15,7 +15,7 @@ import pytest
 
 from vulcan import Config, build_atm, op, run_vulcan, store
 from vulcan.build_atm import compo, compo_row
-from vulcan.chem_funs import chemdf, ni, nr, spec_list
+from vulcan.chem_funs import chemdf, ni, nr, re_dict, spec_list
 from vulcan.phy_const import Navo, kb
 from vulcan.water_hold import check_hold_config, cloud_layers, layer_heights
 
@@ -905,6 +905,56 @@ def test_no_water_appears_when_the_layer_below_is_empty(tmp_path, deep, flux):
     assert flux * time <= supply + 1e-9 * layer_heights(atm)[low] * atm.n_0[low]
 
 
+def _wet_cloud(p):
+    """10 % of water from the cloud base up, and none below it."""
+    return np.where(p <= CLOUD[0], X_DEEP, 0.0)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('kzz', [0.0, KZZ], ids=['still', 'mixed'])
+@pytest.mark.parametrize('source', ['top flux', 'chemistry'])
+def test_an_empty_layer_cannot_pay_for_dry_gas_that_grows_in_the_cloud(tmp_path, source, kzz):
+    """More dry gas in a held layer needs more water, so the first step already stops the run.
+
+    CO enters the top layer, or light splits C2H4 into C2H2 and H2. Shorter steps would take less
+    than counts as water, and the run would hardly move.
+    """
+    column = _start(tmp_path, _wet_cloud, **DRY_CLOUD | {'const_Kzz': kzz})
+    _, _, var, atm, _, _ = column
+    if source == 'top flux':
+        atm.top_flux[CO] = 1e15
+    else:
+        light = var.pho_rate_index.values()
+        split = next(i for i in light if re_dict[i] == [['C2H4'], ['C2H2', 'H2']])
+        var.k[split] = np.full(NZ, 1e-9)  # [s-1]
+    with pytest.raises(RuntimeError, match='below a held cloud has no water left'):
+        _one_step(column, 100.0)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('supply, stops', [(1.01, False), (0.99, True)])
+def test_a_dry_layer_pays_with_the_water_that_flows_into_it(tmp_path, supply, stops):
+    """CO that enters a cloud with the water ratio x needs x / (1 - x) times as much water.
+
+    The run goes on when more than this flows into the layer below the cloud, and that layer
+    keeps the rest.
+    """
+    cloud = [(1.01 * P_LAYERS[1], 0.9 * P_TOP)]
+    settings = DRY_CLOUD | {'hold_water_clouds': cloud, 'use_botflux': True}
+    column = _start(tmp_path, lambda p: np.where(p <= cloud[0][0], X_DEEP, 0.0), **settings)
+    _, _, var, atm, para, _ = column
+    atm.top_flux[CO], needed = 1e15, 1e15 * X_DEEP / (1.0 - X_DEEP)
+    atm.bot_flux[H2O] = supply * needed
+    if stops:
+        with pytest.raises(RuntimeError, match='below a held cloud has no water left'):
+            _one_step(column, 100.0)
+        return
+    _one_step(column, 100.0)
+    assert (var.dt, para.delta_count) == (100.0, 0)
+    left = layer_heights(atm)[0] * var.y[0, H2O]
+    assert left == pytest.approx((supply - 1.0) * needed * var.dt, rel=1e-6)
+
+
 def test_a_run_stops_when_the_shortest_step_overdraws_the_layer_below(tmp_path):
     """Also when no step is accurate, so that `check_payment` never stops the run itself."""
     column = _start(tmp_path, **DRY_CLOUD, dt_min=1.0, rtol=-1.0)
@@ -1198,6 +1248,9 @@ def test_the_report_counts_the_molecules_below_the_cloud(tmp_path, caplog):
             'no free layer below',
         ),
         ([(P_LAYERS[5], 1e3), (P_LAYERS[7], 1e3)], X_DEEP, 'no free layer below'),
+        ([(1e7, P_LAYERS[5]), (P_LAYERS[6], 1e3)], X_DEEP, 'no free layer below'),
+        ([(1e7, P_LAYERS[5]), (P_LAYERS[3], 1e3)], X_DEEP, 'no free layer below'),
+        ([(1e7, P_LAYERS[5]), (P_BOTTOM, P_LAYERS[3])], X_DEEP, 'no free layer below'),
         ([CLOUD], 0.95, 'more than 90% of water'),
     ],
     ids=[
@@ -1205,6 +1258,9 @@ def test_the_report_counts_the_molecules_below_the_cloud(tmp_path, caplog):
         'between-two-layers',
         'two-clouds-that-touch',
         'two-clouds-that-overlap',
+        'next-to-a-cloud-in-the-lowest-layer',
+        'over-a-cloud-in-the-lowest-layer',
+        'two-clouds-in-the-lowest-layer',
         'steam',
     ],
 )

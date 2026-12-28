@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 pytest.importorskip('hypothesis')
-from hypothesis import example, given, settings  # noqa: E402
+from hypothesis import assume, example, given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
 from vulcan import Config  # noqa: E402
@@ -98,17 +98,19 @@ def _gas(water, seed):
 
 def _expected_layers(pairs, water):
     """The held layers of each cloud from the rules of the page, or None for a refusal."""
-    layers = []
+    layers, top = [], -2  # the highest layer of the clouds so far, held or not
     for base, trap in sorted(pairs, reverse=True):
         inside = [
             k for k, p in enumerate(PRESSURES) if trap * (1 - 1e-9) <= p <= base * (1 + 1e-9)
         ]
         if not inside:
             return None
+        if inside[0] - top < 2:
+            return None
+        top = inside[-1]
         if inside[0] == 0:
             continue  # nothing below it can take the rain
-        touches = layers and inside[0] - layers[-1][-1] < 2
-        if touches or any(water[k] > 0.9 for k in [inside[0] - 1, *inside]):
+        if any(water[k] > 0.9 for k in [inside[0] - 1, *inside]):
             return None
         layers.append(inside)
     return layers
@@ -123,6 +125,8 @@ def _expected_layers(pairs, water):
     moldiff=st.booleans(),
 )
 @example(pairs=[(1e6, 1e4)], water=[0.1] * NZ, seed=0, moldiff=True)
+@example(pairs=[(1e6, 1e5), (8e4, 1e4)], water=[0.1] * NZ, seed=0, moldiff=True)
+@example(pairs=[(1e6, 1e5), (3e4, 1e4)], water=[0.1] * NZ, seed=0, moldiff=True)
 @example(pairs=[(1e5, 1e4)], water=[0.9] * NZ, seed=0, moldiff=True)
 def test_every_accepted_cloud_keeps_its_water_and_the_columns(pairs, water, seed, moldiff):
     """A start is refused only for its reason, and an accepted one closes the budget."""
@@ -158,3 +162,52 @@ def test_every_accepted_cloud_keeps_its_water_and_the_columns(pairs, water, seed
     np.testing.assert_array_equal(new[:, 1:], sol[:, 1:])
     column = heights @ np.abs(sol[:, 0]) + heights @ var.y[:, 0]
     assert abs(heights @ (new - sol)[:, 0]) <= 1e-13 * column
+
+
+@pytest.mark.physics_invariant
+@settings(deadline=None, max_examples=300)
+@given(
+    x=st.lists(st.floats(0.0, 0.9), min_size=2, max_size=2),
+    size=st.floats(-16.0, -1.0),
+    inflow=st.floats(-1.0, 1.0),
+    seed=st.integers(0, 10**6),
+)
+@example(x=[0.1, 0.1], size=-3.0, inflow=0.0, seed=0)
+@example(x=[0.0, 0.0], size=-3.0, inflow=0.0, seed=0)
+def test_an_empty_layer_stops_the_run_when_the_water_of_a_step_is_missing(
+    x, size, inflow, seed
+):
+    """The check at the start of a step and the end of the step agree on the water that is needed.
+
+    An explicit step y + first, brought back to the held ratios, gives the water of the layer
+    below each cloud. He is a particle here, so it needs no water.
+    """
+    pairs, held = [(5e5, 5e4), (3e3, 6e2)], np.zeros(NZ)
+    inside = [np.flatnonzero((PRESSURES <= b) & (PRESSURES >= t)) for b, t in pairs]
+    for layers, ratio in zip(inside, x):
+        held[layers] = ratio
+    var, atm = _gas(held, seed)
+    atm.gas_indx = np.arange(4)
+    hold = WaterHold(inside, var, atm, 0, ATOMS, False)
+    heights, rng = layer_heights(atm), np.random.default_rng(seed)
+    first = 10**size * rng.uniform(-1.0, 1.0, var.y.shape) * var.y.sum(axis=1)[:, None]
+    first[np.concatenate(inside), 0] = 0.0  # `tendency` leaves the held water alone
+    first[hold.below, 0] = inflow * 10**size * atm.n_0[hold.below]
+    needed = [
+        sum(heights[k] * r / (1 - r) * first[k, 1:4].sum() for k, r in zip(layers, ratio))
+        for layers, ratio in zip(inside, hold.ratio)
+    ]
+    end = first[hold.below, 0] - needed / heights[hold.below]
+    sol = var.y + first
+    hold.restore(sol, var.y, atm, np.zeros(len(SPECIES)), 1.0)
+    empty = hold._empty(sol, atm)
+    assume(np.all(np.abs(np.abs(end) - empty) > 0.05 * empty))  # away from the limit
+    np.testing.assert_allclose(
+        sol[hold.below, 0], np.where(np.abs(end) < empty, 0.0, end), atol=0.05 * empty.min()
+    )
+    if np.any(end < -empty):
+        with pytest.raises(RuntimeError, match='no water left'):
+            hold.check_payment(sol, var.y, atm, first, accurate=True)
+    else:
+        hold.check_payment(sol, var.y, atm, first, accurate=True)
+        assert not hold.short
