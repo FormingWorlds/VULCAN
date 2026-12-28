@@ -63,11 +63,12 @@ on top. Rain washes out no particles in VULCAN.
 
 The column of an element is the number of its atoms above 1 cm$^2$. The two rules only move atoms between layers, so they keep the columns
 of H and O to round-off. The run adds up the sizes of the errors that the rules make, and it stops when this sum is larger than 1e-6 of the
-largest column so far and larger than 10 times the water that counts as empty (see below). An atmosphere that starts without H can get it
-through the bottom. C, N and S are not checked.
+largest column so far and larger than a trace of water, 1e-12 of the gas in the cloud. An atmosphere that starts without H can get it through
+the bottom. C, N and S are not checked.
 
-The round-off grows with the time step. In a test with $K_{zz}$ = 1e9 cm$^2$ s$^{-1}$, rule 1 added 1e-11 of the column per step of 1e11 s and
-1e-8 per step of 1e14 s, so about 100 such long steps stop a run. Set `dt_max` to 1e12 s or less; its default is 1e18 s.
+The round-off grows with $K_{zz}\,\Delta t/\Delta z^2$, where $\Delta t$ is the time step and $\Delta z$ the thickness of a layer. Long steps, fast
+mixing and thin layers make it larger. In a test with 40 layers at 250 K and $K_{zz}$ = 1e9 cm$^2$ s$^{-1}$, a step of 1e11 s added 6e-10 of the
+column, and a run with steps of 1e12 s stopped after 247 steps. If long steps stop your run, reduce `dt_max`; its default is 1e18 s.
 
 Chemistry and transport have a round-off error of their own, with and without a cloud. In a hot column it is larger than that of the rules:
 in 600 steps of a column of HD 189733 b, the error of the O column adds up to 2e-6 in both cases. The run does not stop for this error. It
@@ -82,13 +83,15 @@ to pay from there on, because then no step is short enough. A layer counts as em
 below 1e-13 of the gas in the cloud above it.
 
 The first water that flows into a dry column can be so little that the layer below the cloud counts as empty both before and after the
-payment. VULCAN then sets this water to zero and counts the loss in the budget. A total loss of up to 10 times the water that counts as
-empty never stops the run. This has 2 effects in a column that starts dry:
+payment. VULCAN then sets this water to zero and counts the loss in the budget. A total loss below the second limit above, 1e-12 of the gas
+in the cloud, never stops the run. This has 2 effects in a column that starts dry:
 
-- **Lost water:** while the water is below about 1e-12 of the gas, the run can lose a large part of it without a stop. In a test with an inflow
-  of 1e6 cm$^{-2}$ s$^{-1}$, 17 % of the water was lost after 1.3e6 s. With more water the same loss is a small part.
-- **Short steps:** with a small `dt_max`, each step brings so little water that VULCAN clears it again and again. With `dt_max = 100` (seconds)
-  and an inflow of 1e10 cm$^{-2}$ s$^{-1}$, the loss reached the limit after 2e4 s and stopped the run. Use a larger `dt_max` for such a column.
+- **Lost water:** while the column has less water than about 1e-12 of the gas in the cloud, the run can lose a large part of it without a stop.
+  In a test with 10 layers and an inflow of 1e6 cm$^{-2}$ s$^{-1}$, 17 % of the water was lost after 1.3e6 s. With more water the same loss is
+  a small part.
+- **Short steps:** with a small `dt_max`, each step brings so little water that VULCAN clears it again and again. In the same
+  column with `dt_max = 100` (seconds) and an inflow of 1e10 cm$^{-2}$ s$^{-1}$, the loss reached the limit after 2e4 s and stopped the run. Use a
+  larger `dt_max` for such a column.
 
 Two parts of a VULCAN run lie outside this budget:
 
@@ -96,8 +99,8 @@ Two parts of a VULCAN run lie outside this budget:
   cloud, while the products of the chemistry stay in the cloud. The scaling then replaces some gas of one layer with gas of the other. The error
   is small when chemistry changes little water in the cloud. In the chemistry test of the
   [validation page](../Validation/held_water.md#dry-gas-stays-where-it-is), the columns of H, O and C stay within 1e-4 of their start values.
-  Where chemistry destroys water fast, the run does not come to rest. In a test at 1400 K, much hotter than a water cloud, the water still changed
-  by 0.3 % per step after 300 long steps, against 0.005 % or less without a held cloud.
+  Where chemistry destroys water fast, the run does not come to rest. In a test at 1400 K, much hotter than a water cloud, the water of a layer
+  still changed by 0.3 % per step after 300 steps of 1e10 s, against 0.005 % or less without a held cloud.
 - **A fixed bottom ratio:** a gas in `use_fix_sp_bot` has an outside supply, as from an ocean. If H$_2$O is such a gas and the cloud starts just
   above the lowest layer, this supply pays for the cloud. The run takes a fixed ratio below 1e-13 as no supply and refuses it there.
 
@@ -118,8 +121,8 @@ Two parts of a VULCAN run lie outside this budget:
   empty. Other gases can condense. H2O must be a gas, so it cannot be in `non_gas_sp`.
 - **Accuracy in time:** the solver sets the held water back to its ratio after each step. Where chemistry changes the number of molecules in
   the cloud, the error of a run then falls only in proportion to the time step (first order), not to its square. To see how much a
-  result depends on the step, repeat the run with half the `rtol` and with `use_adapt_rtol = False`. With its default `True`, VULCAN raises
-  `rtol` again during the run, up to `rtol_max`.
+  result depends on the step, compare 2 runs with `use_adapt_rtol = False`, the second with half the `rtol`. With the default `True`, VULCAN
+  changes `rtol` during a run, between `rtol_min` and `rtol_max`.
 - **Molecular diffusion:** the rule mixes each dry gas with $K_{zz} + D_i$, but the rising vapour carries all gases at 1 speed. The rule is
   therefore right only where $K_{zz}$ is far above $D_i$. Without eddies, it puts 52 % too much H$_2$ above a cloud in CO$_2$ in which the
   water falls from 50 % to 1 %. In the [example](#example-an-atmosphere-from-proteus), $D_i$ of H$_2$ is 0.6 % of $K_{zz}$ at the trap. With the
