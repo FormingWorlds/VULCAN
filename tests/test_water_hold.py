@@ -955,6 +955,41 @@ def test_a_dry_layer_pays_with_the_water_that_flows_into_it(tmp_path, supply, st
     assert left == pytest.approx((supply - 1.0) * needed * var.dt, rel=1e-6)
 
 
+@pytest.mark.physics_invariant
+def test_a_step_too_long_for_the_payment_is_repeated_above_a_dry_layer(tmp_path):
+    """Its truncation error counts for the water below the cloud too, also when this is negative.
+
+    C2H4 splits in a held layer and needs water. H + H in this layer frees 0.1 % less at first and
+    more after 0.02 s, so with short steps the layer below never lacks what counts as water.
+    """
+    dry = {'CO': 0.89, 'CO2': 0.1, 'C2H4': 0.01}
+    column = _start(tmp_path, _wet_cloud, dry, **DRY_CLOUD, use_adapt_rtol=False)
+    _, solver, var, atm, para, _ = column
+    hold, heights, spec = solver.water_hold, layer_heights(atm), spec_list.index
+    k, low = hold.clouds[0][0], hold.below[0]
+    empty = hold._empty(var.y, atm)[0]
+    unit = empty * heights[low] / heights[k] * (1.0 - X_DEEP) / X_DEEP  # needs `empty` of water
+    var.y[k, C2H4] = 4900.0 * unit
+    var.y[k, spec('H')] = 1e-4 * atm.n_0[k]
+    var.y[k, CO] += atm.n_0[k] - var.y[k].sum()
+    for loss, gain, gas, rate in (
+        (['C2H4'], ['C2H2', 'H2'], 'C2H4', 2.0429 * 4900.0 * unit),
+        (['H', 'H'], ['H2'], 'H', 2.0 * 1e4 * unit),
+        (['H', 'CO2'], ['OH', 'CO'], 'H', 1e-4 * atm.n_0[k]),
+    ):
+        only = {i: np.zeros(NZ) for i in var.k}
+        number = next(i for i, reaction in re_dict.items() if reaction == [loss, gain])
+        only[number][k] = 1.0
+        var.k[number][k] = -rate / chemdf(var.y, atm.M, only)[k, spec(gas)]  # [cm-3 s-1]
+    time, dt = 0.0, 0.3
+    while time < 5.0:
+        _one_step(column, dt)
+        time, dt = time + var.dt, min(2.0 * var.dt, 0.3)
+        assert var.y[low, H2O] >= 0.0
+    assert para.delta_count > 0
+    assert var.y[low, H2O] > 10.0 * empty
+
+
 def test_a_run_stops_when_the_shortest_step_overdraws_the_layer_below(tmp_path):
     """Also when no step is accurate, so that `check_payment` never stops the run itself."""
     column = _start(tmp_path, **DRY_CLOUD, dt_min=1.0, rtol=-1.0)
