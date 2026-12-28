@@ -206,6 +206,13 @@ The change starts between 980 and 1450 K, and mixing carries it up. In the same 
 
 For the gases above 1 ppm the runs show no effect. CO and CO$_2$ differ by up to 13 %, but 2 runs with the same CN + CO$_2$ rate, which differ only in the data of N($^2$D), are up to 18 % apart. With the constant, this reaction needs more than 10$^{12}$ s to change CO or CO$_2$, longer than the runs last.
 
+**The same rates on Venus.** We ran the Venus example with `Test_networks/SNCHO_venus_photo_network.txt`, from 1 bar to 27 microbar, at 161 to 341 K. The old file had the same constant for CN + CO$_2$ as on Earth, and $2.19\times10^{-11}\exp(-84/T)$ cm$^3$ s$^{-1}$ for S + O$_2$. We made 2 pairs of runs, old file against new file, with different step tolerances. In both pairs 2 gases almost vanish:
+
+- NCO falls from up to 5 × 10$^{-4}$ to at most 2 × 10$^{-15}$.
+- HCN falls from up to 1.4 × 10$^{-6}$ to at most 3 × 10$^{-11}$.
+
+With the constant, CN + CO$_2$ and its reverse make and use almost all the NCO near 1 bar. With the rate above they do almost nothing there. For the other gases above 1 ppm the runs show no effect of the rates: the runs of a pair end at different model times, and the 2 pairs disagree on the size of the change.
+
 **Where this is checked.** [CN + CO$_2$](../Validation/chemical_rates.md#cn-and-co2-react-as-slowly-as-measured), [S + O$_2$](../Validation/chemical_rates.md#sulfur-atoms-burn-in-o2-at-the-measured-rate) and [HCN + O](../Validation/chemical_rates.md#the-channels-of-hcn-o-add-up-to-the-known-total).
 
 ## Reversing reactions
