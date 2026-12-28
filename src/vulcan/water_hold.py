@@ -162,7 +162,7 @@ def cloud_layers(clouds, pco, x_water) -> list[np.ndarray]:
         if held.size == 0:
             raise ValueError(f'the {name} covers no layer')
         if held[0] < top + 2:
-            raise ValueError(f'the {name} has no free layer below it to take the rain')
+            raise ValueError(f'the {name} leaves no free layer above the cloud below it')
         top = held[-1]
         if held[0] == 0:
             log.warning(f'The {name} reaches the lowest layer: its water is not held')
@@ -380,6 +380,21 @@ class WaterHold:
 
         return solve_all
 
+    def _pay(self, sol, atm):
+        """
+        Set the held water of `sol` to x / (1 - x) times the dry gas, in place [cm-3].
+
+        Return what the layer below each cloud has left after it paid the difference [cm-3].
+        """
+        heights = layer_heights(atm)
+        dry = sol[:, atm.gas_indx].sum(axis=1) - sol[:, self.water]
+        for held, ratio in zip(self.clouds, self.ratio):
+            low, target = held[0] - 1, ratio / (1.0 - ratio) * dry[held]
+            excess = heights[held] @ (sol[held, self.water] - target)
+            sol[low, self.water] += excess / heights[low]
+            sol[held, self.water] = target
+        return sol[self.below, self.water]
+
     def restore(self, sol, y, atm, gain, dt):
         """
         End a step: set the held layers to their mixing ratios and book the budget.
@@ -402,13 +417,7 @@ class WaterHold:
             Time step [s]. Each of its 2 stages counts for dt / 2.
         """
         heights, free = layer_heights(atm), sol[:, self.water].copy()
-        dry = sol[:, atm.gas_indx].sum(axis=1) - sol[:, self.water]
-        for held, ratio in zip(self.clouds, self.ratio):
-            low, target = held[0] - 1, ratio / (1.0 - ratio) * dry[held]
-            excess = heights[held] @ (sol[held, self.water] - target)
-            sol[low, self.water] += excess / heights[low]
-            sol[held, self.water] = target
-        empty, left = self._empty(sol, atm), sol[self.below, self.water]
+        left, empty = self._pay(sol, atm), self._empty(sol, atm)
         cleared = (np.abs(left) <= empty) & (
             (left < 0.0) | (y[self.below, self.water] <= empty)
         )
@@ -420,13 +429,12 @@ class WaterHold:
         self._step_column = heights @ sol @ self.atoms
         self._free_error = FREE_ERROR * (heights[self.below] @ empty) * self.atoms[self.water]
 
-    def check_payment(self, sol, y, atm, first, accurate):
+    def check_payment(self, sol, y, yk2, first, atm, delta, rtol):
         """
         Set `short` when the layer below a cloud lacks water that a step takes from it.
 
-        The change of its water at the start of the step has 2 parts: `first`, in which rule 1
-        has moved the change of the held water, and the water that `restore` takes for the change
-        of the dry gas in the held layers, by chemistry and transport.
+        The layer pays for the held water that chemistry and transport remove, which is in `first`
+        by rule 1, and for the new dry gas in the held layers, which `_pay` adds.
 
         Parameters
         ----------
@@ -434,31 +442,34 @@ class WaterHold:
             Number densities after `restore`, shape (nz, ni) [cm-3].
         y : np.ndarray
             Number densities at the start of the step, shape (nz, ni) [cm-3].
-        atm : store.AtmData
-            Reads `dzi` [cm] and `gas_indx`.
+        yk2 : np.ndarray
+            First-order estimate of the end of the step, shape (nz, ni) [cm-3].
         first : np.ndarray
             Time step times the `tendency` at the start of the step, shape (nz, ni) [cm-3].
-        accurate : bool
-            Whether the truncation error of the step is within the tolerance.
+        atm : store.AtmData
+            Reads `dzi` [cm] and `gas_indx`.
+        delta : float
+            Truncation error of the step relative to `sol`. It leaves out negative densities, so
+            the water below a cloud has a test of its own.
+        rtol : float
+            Tolerance of both errors.
 
         Raises
         ------
         RuntimeError
             If a layer that is empty at the start of an accurate step has to pay from there on
-            more than flows into it: a shorter step cannot help.
+            more than flows into it. Each shorter step takes less, until the payment counts as
+            no water, so the run would hardly move.
         """
-        empty, heights = self._empty(sol, atm), layer_heights(atm)
-        dry = first[:, atm.gas_indx].sum(axis=1)  # in a held layer: its water has no change
-        refill = [
-            heights[held] @ (ratio / (1.0 - ratio) * dry[held])
-            for held, ratio in zip(self.clouds, self.ratio)
-        ]
-        start, change, end = (each[self.below, self.water] for each in (y, first, sol))
-        change = change - refill / heights[self.below]
+        empty = self._empty(sol, atm)
+        start, end = (each[self.below, self.water] for each in (y, sol))
         short = end < -empty
-        if accurate and np.any(short & (start <= empty) & (change < -empty)):
-            raise RuntimeError(NO_WATER)
         self.short = bool(np.any(short))
+        if self.short and delta <= rtol:
+            coarse, at_start_rate = self._pay(yk2.copy(), atm), self._pay(y + first, atm)
+            accurate = np.abs(end - coarse) <= rtol * np.abs(end)
+            if np.any(short & accurate & (start <= empty) & (at_start_rate < -empty)):
+                raise RuntimeError(NO_WATER)
 
     def accept(self, ymix):
         """

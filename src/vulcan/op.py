@@ -5332,7 +5332,7 @@ class Ros2(ODESolver):
 
         delta = np.amax(delta[sol > 0] / sol[sol > 0])
         if hold is not None:
-            hold.check_payment(sol, y, atm, first, accurate=delta <= self.cfg.rtol)
+            hold.check_payment(sol, y, yk2, first, atm, delta, self.cfg.rtol)
             if hold.short:
                 delta = np.inf  # repeat the step
 

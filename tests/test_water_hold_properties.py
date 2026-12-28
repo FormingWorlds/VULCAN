@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+from itertools import combinations
 from types import SimpleNamespace
 
 import numpy as np
@@ -98,22 +99,15 @@ def _gas(water, seed):
 
 def _expected_layers(pairs, water):
     """The held layers of each cloud from the rules of the page, or None for a refusal."""
-    layers, top = [], -2  # the highest layer of the clouds so far, held or not
-    for base, trap in sorted(pairs, reverse=True):
-        inside = [
-            k for k, p in enumerate(PRESSURES) if trap * (1 - 1e-9) <= p <= base * (1 + 1e-9)
-        ]
-        if not inside:
-            return None
-        if inside[0] - top < 2:
-            return None
-        top = inside[-1]
-        if inside[0] == 0:
-            continue  # nothing below it can take the rain
-        if any(water[k] > 0.9 for k in [inside[0] - 1, *inside]):
-            return None
-        layers.append(inside)
-    return layers
+    inside = sorted(
+        [k for k, p in enumerate(PRESSURES) if trap * (1 - 1e-9) <= p <= base * (1 + 1e-9)]
+        for base, trap in pairs
+    )
+    if not all(inside) or any(up[0] - low[-1] < 2 for low, up in combinations(inside, 2)):
+        return None
+    held = [layers for layers in inside if layers[0] > 0]  # the lowest layer has none below it
+    wet = any(water[k] > 0.9 for layers in held for k in [layers[0] - 1, *layers])
+    return None if wet else held
 
 
 @pytest.mark.physics_invariant
@@ -174,6 +168,7 @@ def test_every_accepted_cloud_keeps_its_water_and_the_columns(pairs, water, seed
 )
 @example(x=[0.1, 0.1], size=-3.0, inflow=0.0, seed=0)
 @example(x=[0.0, 0.0], size=-3.0, inflow=0.0, seed=0)
+@example(x=[0.0, 0.890625], size=-1.0, inflow=0.0, seed=1055)
 def test_an_empty_layer_stops_the_run_when_the_water_of_a_step_is_missing(
     x, size, inflow, seed
 ):
@@ -201,12 +196,15 @@ def test_an_empty_layer_stops_the_run_when_the_water_of_a_step_is_missing(
     sol = var.y + first
     hold.restore(sol, var.y, atm, np.zeros(len(SPECIES)), 1.0)
     empty = hold._empty(sol, atm)
-    assume(np.all(np.abs(np.abs(end) - empty) > 0.05 * empty))  # away from the limit
-    miss = np.abs(sol[hold.below, 0] - np.where(np.abs(end) < empty, 0.0, end))
-    assert np.all(miss <= 0.05 * empty), f'{miss} is more than the round-off of {empty}'
+    paid = np.abs(first[hold.below, 0]) + np.abs(needed) / heights[hold.below]
+    margin = 0.05 * empty + 1e-13 * paid  # more than the round-off
+    assume(np.all(np.abs(np.abs(end) - empty) > margin))  # away from the limit
+    np.testing.assert_array_less(
+        np.abs(sol[hold.below, 0] - np.where(np.abs(end) < empty, 0.0, end)), margin
+    )
     if np.any(end < -empty):
         with pytest.raises(RuntimeError, match='no water left'):
-            hold.check_payment(sol, var.y, atm, first, accurate=True)
+            hold.check_payment(sol, var.y, var.y + first, first, atm, delta=0.0, rtol=0.25)
     else:
-        hold.check_payment(sol, var.y, atm, first, accurate=True)
+        hold.check_payment(sol, var.y, var.y + first, first, atm, delta=0.0, rtol=0.25)
         assert not hold.short

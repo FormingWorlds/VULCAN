@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pickle
 import re
+from contextlib import nullcontext
 from itertools import cycle
 
 import numpy as np
@@ -920,7 +921,7 @@ def test_an_empty_layer_cannot_pay_for_dry_gas_that_grows_in_the_cloud(tmp_path,
     than counts as water, and the run would hardly move.
     """
     column = _start(tmp_path, _wet_cloud, **DRY_CLOUD | {'const_Kzz': kzz})
-    _, _, var, atm, _, _ = column
+    _, _, var, atm, para, _ = column
     if source == 'top flux':
         atm.top_flux[CO] = 1e15
     else:
@@ -929,6 +930,7 @@ def test_an_empty_layer_cannot_pay_for_dry_gas_that_grows_in_the_cloud(tmp_path,
         var.k[split] = np.full(NZ, 1e-9)  # [s-1]
     with pytest.raises(RuntimeError, match='below a held cloud has no water left'):
         _one_step(column, 100.0)
+    assert (var.dt, para.delta_count) == (100.0, 0)
 
 
 @pytest.mark.physics_invariant
@@ -1009,14 +1011,34 @@ def test_a_step_that_is_too_long_does_not_stop_a_run_above_a_dry_layer(tmp_path)
     first[low, H2O] = -1e-10 * atm.n_0[low]
     for left, short in ((-1e-10, True), (-1e-14, False), (0.0, False), (1e-10, False)):
         sol[low, H2O] = left * atm.n_0[low]
-        hold.check_payment(sol, var.y, atm, first, accurate=False)
+        hold.check_payment(sol, var.y, sol, first, atm, delta=0.3, rtol=0.25)
         assert hold.short is short
     sol[low, H2O] = -1e-10 * atm.n_0[low]
     for change in (0.0, 1e-10, -1e-14):  # at the start of the step, relative to the gas
-        hold.check_payment(sol, var.y, atm, change / -1e-10 * first, accurate=True)
+        hold.check_payment(sol, var.y, sol, change / -1e-10 * first, atm, delta=0.2, rtol=0.25)
         assert hold.short
-    with pytest.raises(RuntimeError, match='no water left'):
-        hold.check_payment(sol, var.y, atm, first, accurate=True)
+    coarse = sol.copy()
+    for error, stops in ((0.3, False), (-0.3, False), (0.2, True), (-0.2, True)):
+        coarse[low, H2O] = (1.0 + error) * sol[low, H2O]
+        with pytest.raises(RuntimeError, match='no water left') if stops else nullcontext():
+            hold.check_payment(sol, var.y, coarse, first, atm, delta=0.2, rtol=0.25)
+        assert hold.short
+
+
+@pytest.mark.parametrize('supply, stops', [(1.01, False), (0.99, True)])
+def test_the_rates_at_the_start_decide_on_a_step_that_is_too_long(tmp_path, supply, stops):
+    """A step that ends with too little water is repeated when more flows in at its start."""
+    _, solver, var, atm, _, _ = _start(tmp_path, _wet_cloud)
+    hold, heights = solver.water_hold, layer_heights(atm)
+    low, held = hold.below[0], hold.clouds[0][0]
+    var.y[low, H2O] = 0.0
+    sol, first = var.y.copy(), np.zeros_like(var.y)
+    sol[low, H2O], first[held, CO] = -1e-10 * atm.n_0[low], 1e-3 * atm.n_0[held]
+    needed = heights[held] * first[held, CO] * X_DEEP / (1.0 - X_DEEP)  # [cm-2]
+    first[low, H2O] = supply * needed / heights[low]
+    with pytest.raises(RuntimeError, match='no water left') if stops else nullcontext():
+        hold.check_payment(sol, var.y, sol, first, atm, delta=0.0, rtol=0.25)
+    assert hold.short
 
 
 def test_an_empty_layer_below_one_cloud_does_not_stop_the_step_of_another(tmp_path):
@@ -1031,11 +1053,11 @@ def test_an_empty_layer_below_one_cloud_does_not_stop_the_step_of_another(tmp_pa
             -1e-5 * atm.n_0[wet],
             -1e-5 * atm.n_0[hold.below],
         )
-        hold.check_payment(sol, y, atm, first, accurate=True)
+        hold.check_payment(sol, y, sol, first, atm, delta=0.0, rtol=0.25)
         assert hold.short
         sol[empty, H2O] = -1e-5 * atm.n_0[empty]
         with pytest.raises(RuntimeError, match='no water left'):
-            hold.check_payment(sol, y, atm, first, accurate=True)
+            hold.check_payment(sol, y, sol, first, atm, delta=0.0, rtol=0.25)
 
 
 @pytest.mark.parametrize(
@@ -1082,7 +1104,7 @@ def test_the_payment_check_gets_the_change_at_the_start_of_the_step(tmp_path, mo
     monkeypatch.setattr(
         solver.water_hold,
         'check_payment',
-        lambda sol, y, atm, first, accurate: seen.append(first),
+        lambda sol, y, yk2, first, *others: seen.append(first),
     )
     solver.solver(var, atm, para)
     expected = 1e3 * _tendency(column, start, 'diffdf_no_mol')
@@ -1276,12 +1298,12 @@ def test_the_report_counts_the_molecules_below_the_cloud(tmp_path, caplog):
         (
             [(P_LAYERS[5], P_LAYERS[9]), (0.99 * P_LAYERS[9], 1e3)],
             X_DEEP,
-            'no free layer below',
+            'no free layer above',
         ),
-        ([(P_LAYERS[5], 1e3), (P_LAYERS[7], 1e3)], X_DEEP, 'no free layer below'),
-        ([(1e7, P_LAYERS[5]), (P_LAYERS[6], 1e3)], X_DEEP, 'no free layer below'),
-        ([(1e7, P_LAYERS[5]), (P_LAYERS[3], 1e3)], X_DEEP, 'no free layer below'),
-        ([(1e7, P_LAYERS[5]), (P_BOTTOM, P_LAYERS[3])], X_DEEP, 'no free layer below'),
+        ([(P_LAYERS[5], 1e3), (P_LAYERS[7], 1e3)], X_DEEP, 'no free layer above'),
+        ([(1e7, P_LAYERS[5]), (P_LAYERS[6], 1e3)], X_DEEP, 'no free layer above'),
+        ([(1e7, P_LAYERS[5]), (P_LAYERS[3], 1e3)], X_DEEP, 'no free layer above'),
+        ([(1e7, P_LAYERS[5]), (P_BOTTOM, P_LAYERS[3])], X_DEEP, 'no free layer above'),
         ([CLOUD], 0.95, 'more than 90% of water'),
     ],
     ids=[

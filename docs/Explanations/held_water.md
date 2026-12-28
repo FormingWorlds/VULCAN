@@ -78,9 +78,12 @@ At the end the run also writes the mean water below the lowest held cloud at the
 changed by more than 10 %.
 
 The layer below a cloud can only pay with the water that it has. When a step needs more, the solver repeats it with a shorter time step. The
-run stops when the shortest step still needs more. It stops without a retry when the layer is empty at the start of an accurate step and has
-to pay more than flows into it, because then no step is short enough. This comparison uses the rates at the start of the step. It counts
-every payment of rule 1: for water that chemistry destroys, for water that leaves through the trap, and for new dry gas in the cloud.
+run stops when the shortest step still needs more. It also stops when the layer is empty at the start of an accurate step and has to pay
+more than flows into it. A shorter step does not help then: each one needs less water, until the payment counts as none, and the run would
+hardly move. A step is accurate when its truncation error is within `rtol`, also for the water below the cloud.
+
+The comparison with the inflow uses the rates at the start of the step. It counts every payment of rule 1: for water that chemistry
+destroys, for water that leaves through the trap, and for new dry gas in the cloud.
 
 A layer counts as empty when its water, in molecules per cm$^2$, is below 1e-13 of the gas in the cloud above it. When the layer lacks
 less than this for a payment, the run goes on: the cloud gets its water, the layer keeps none, and the budget counts the missing water as
