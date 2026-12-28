@@ -2142,7 +2142,7 @@ class Integration(object):
 
 def held_clouds(cfg, var, atm):
     """
-    Layers of the clouds in `Config.hold_water_clouds`.
+    Layers of the clouds in `Config.hold_water_clouds`, and 1 log line for each cloud.
 
     Parameters
     ----------
@@ -2151,7 +2151,7 @@ def held_clouds(cfg, var, atm):
     var : store.Variables
         Start state; reads `y` [cm-3].
     atm : store.AtmData
-        Reads `pco` [dyn cm-2] and `gas_indx`.
+        Reads `pco` [dyn cm-2], `Tco` [K] and `gas_indx`.
 
     Returns
     -------
@@ -2176,6 +2176,13 @@ def held_clouds(cfg, var, atm):
         raise ValueError(
             'the lowest layer pays for a cloud of hold_water_clouds: use_fix_sp_bot cannot keep '
             f'its H2O below {ROUND_OFF:.0e}'
+        )
+    for held in clouds:
+        low, top = held[0], held[-1]
+        log.info(
+            f'Water is held in layers {low} to {top} (0 is the lowest), '
+            f'from {atm.pco[low] / 1e6:.2e} bar and {atm.Tco[low]:.1f} K '
+            f'to {atm.pco[top] / 1e6:.2e} bar and {atm.Tco[top]:.1f} K'
         )
     return clouds
 

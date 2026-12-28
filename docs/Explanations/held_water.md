@@ -118,6 +118,8 @@ Three parts of a VULCAN run lie outside this budget:
 ## Limits
 
 - **Layers:** a cloud holds the layers whose centre lies between the pressures of its base and its trap.
+  At the start, the log gives the layers, the pressures in bar and the temperatures of each held cloud. The setting takes
+  dyn cm$^{-2}$ (1 bar is 1e6 dyn cm$^{-2}$), so a cloud near 1e-8 bar in the log can mean that its pressures were given in bar.
 - **Refused input:** the run stops when a cloud covers no layer, when a pressure is not between 0 and 1e30 dyn cm$^{-2}$, when the pressure
   of the base is below that of the trap, or when the network has no H$_2$O.
   With `ini_mix = 'table'` or `'vulcan_ini'` it also stops when the file has no H2O.
@@ -139,7 +141,7 @@ Three parts of a VULCAN run lie outside this budget:
   therefore right only where $K_{zz}$ is far above $D_i$. Without eddies, it puts 52 % too much H$_2$ above a cloud in CO$_2$ in which the
   water falls from 50 % to 1 %. In the [example](#example-an-atmosphere-from-proteus), $D_i$ of H$_2$ is 0.6 % of $K_{zz}$ at the trap. With the
   $K_{zz}$ of the trap, the two would be equal near 7e-6 bar, above the top of that column at 1e-4 bar.
-- **Climate coupling:** the run stops when a climate model changes the temperature during the run, because the cloud would move.
+- **Climate coupling:** the run does not start with a climate model (`agni_call_frq` > 0 or a climate hook), because the cloud would move.
 - **Only water:** other gases that rained out in the climate model are not held.
 
 ## Example: an atmosphere from PROTEUS
