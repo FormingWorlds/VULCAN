@@ -45,7 +45,7 @@ With the surface at 1987 K, CS$_2$ rises by 28 % even at 1 bar. At 1 microbar C$
 
 ### Main gases
 
-Where they are above 10$^{-6}$, CO, H$_2$O, CO$_2$, CH$_4$, H$_2$, N$_2$ and HCN change by less than 0.01 % in the 2 colder atmospheres, and H$_2$S and COS by less than 0.04 %. NH$_3$ rises by 0.1 % near 0.015 microbar with the surface at 1688 K. With shorter time steps no main gas of this atmosphere changes by more than 0.03 %.
+Where they are above 10$^{-6}$, CO, H$_2$O, CO$_2$, CH$_4$, H$_2$, N$_2$ and HCN change by less than 0.01 % in the 2 colder atmospheres, and H$_2$S and COS by less than 0.04 %. With the surface at 1688 K, NH$_3$ rises by 0.1 % near 0.015 microbar. This is within the error of the time steps. With shorter steps no main gas of this atmosphere changes by more than 0.03 %. And 6 runs with the rate of the file, from initial densities that differ by up to 10$^{-12}$ of their values, differ by up to 0.13 % in NH$_3$.
 
 ## Why the CS abundance rises
 
