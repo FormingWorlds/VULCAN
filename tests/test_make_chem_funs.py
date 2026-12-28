@@ -33,6 +33,7 @@ PROTEUS_NETWORKS = [
 LISTED = re.compile(r'^[^#[\n]*\[([^]\n]*->[^]\n]*)\]', re.M)  # a reaction in a network file
 HNCO_LOSS = 'HNCO + M -> H + NCO + M'
 CH_LOSS = 'CH + M -> C + H + M'
+CH_FORMATION = 'C + H + M -> CH + M'
 CH2CN_ADDITION = 'CH2CN + H + M -> CH3CN + M'
 P_STANDARD = 1e6  # standard pressure of the Gibbs energies, 1 bar in dyn cm-2
 # mass [u] and levels (2 J + 1, energy [cm-1]) of the atoms, from the NIST Atomic Spectra Database
@@ -127,6 +128,25 @@ def _forward_rate(reaction, var):
     assert len(numbers) == 1, reaction
     assert numbers[0] < var.stop_rev_indx, 'no reverse rate'
     return var.k[numbers[0]]
+
+
+def _rate(reaction, network, tco, density, tmp_path, monkeypatch):
+    """Rate coefficient of `reaction`, which the network lists in this or the other direction.
+
+    The rate has the shape to which T [K] and [M] [cm-3] broadcast.
+    """
+    tco, density = np.broadcast_arrays(tco, density)
+    chem = _compile(_reactions(network, tmp_path)[0], tmp_path)
+    monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
+    monkeypatch.setattr(op, 'nr', chem.nr)
+    reader, var, atm = _read_rates(network, tco.ravel(), density.ravel(), tmp_path)
+    var = reader.rev_rate(var, atm)
+    listed = {i: _sides(name) for i, name in var.Rf.items() if i < var.stop_rev_indx}
+    left, right = _sides(reaction)
+    (number,) = [i for i, sides in listed.items() if sides == (left, right)] + [
+        i + 1 for i, sides in listed.items() if sides == (right, left)
+    ]
+    return var.k[number].reshape(tco.shape)
 
 
 @pytest.mark.physics_invariant
@@ -258,7 +278,8 @@ def test_net_rates_vanish_at_chemical_equilibrium(network, tmp_path, request, mo
 def test_networks_keep_the_compared_reactions():
     """The number of network files that list each reaction compared below."""
     assert len(_networks_with(HNCO_LOSS)) == 13
-    assert len(_networks_with(CH_LOSS)) == 15
+    assert len(_networks_with(CH_FORMATION)) == 15
+    assert _networks_with(CH_LOSS) == []
     assert len(_networks_with(CH2CN_ADDITION)) == 11
 
 
@@ -537,46 +558,57 @@ def test_fastchem_has_the_heat_data_of_excited_nitrogen(table):
     np.testing.assert_allclose(values[2], 5 / 2, rtol=1e-12)  # cp / R of an atom
 
 
-# measured second-order rate A exp(-E / T) of a break-up: A [cm3 mol-1 s-1], E [K], range [K]
+# measured second-order rate A exp(-E / T) of a break-up: A [cm3 mol-1 s-1], E [K], range [K],
+# largest relative difference of the network
 SHOCK_TUBE = {
-    HNCO_LOSS: (1e17, 56400.0, (2120.0, 2570.0), 'Wu et al. (1990)', 'hnco'),
-    CH_LOSS: (1.9e14, 33700.0, (2500.0, 3800.0), 'Dean & Hanson (1992)', 'ch'),
+    HNCO_LOSS: (1e17, 56400.0, (2120.0, 2570.0), 5e-3, 'Wu et al. (1990)', 'hnco'),
+    CH_LOSS: (1.9e14, 33700.0, (2500.0, 3800.0), 0.25, 'Dean & Hanson (1992)', 'ch'),
 }
+# in either direction, so that a file with the break-up runs the tests below and fails them
+CH_NETWORKS = _networks_with(CH_FORMATION) + _networks_with(CH_LOSS)
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 @pytest.mark.parametrize(
     ('reaction', 'network'),
-    [(reaction, name) for reaction in SHOCK_TUBE for name in _networks_with(reaction)],
+    [(HNCO_LOSS, name) for name in _networks_with(HNCO_LOSS)]
+    + [(CH_LOSS, name) for name in CH_NETWORKS],
 )
-def test_a_break_up_follows_the_shock_tube_rate(reaction, network, tmp_path, request):
-    """The break-ups of HNCO and CH have the fits of `SHOCK_TUBE`, with the same rate at 3 densities.
+def test_a_break_up_follows_the_shock_tube_rate(
+    reaction, network, tmp_path, request, monkeypatch
+):
+    """The break-ups of HNCO and CH follow the fits of `SHOCK_TUBE`, with 1 rate at 3 densities.
 
     References: Wu et al. (1990), J. Phys. Chem. 94, 3344, https://doi.org/10.1021/j100371a028,
     reaction 2 in argon; Dean and Hanson (1992), Int. J. Chem. Kinet. 24, 517,
     https://doi.org/10.1002/kin.550240602, abstract and Table I, reaction 7, in argon at 0.5 to
-    1.3 atm. The file extends both fits to 500 K, and no limit at high density stops them.
+    1.3 atm. The files list the fit of HNCO and extend it to 500 K. They list the opposite
+    reaction of CH, whose rate was chosen to give the fit at 3150 K, the 4th temperature here.
     """
-    prefactor, barrier, (coldest, hottest), source, short = SHOCK_TUBE[reaction]
-    tco = np.r_[500.0, 1000.0, np.linspace(coldest, hottest, 7)]
+    prefactor, barrier, (coldest, hottest), tolerance, source, short = SHOCK_TUBE[reaction]
+    measured = np.linspace(coldest, hottest, 7)
+    tco = np.r_[measured, 500.0, 1000.0] if reaction == HNCO_LOSS else measured
     fit = prefactor / N_A * np.exp(-barrier / tco)
-    rates = []
-    for density in (1e12, 1e18, 1e22):  # [M] in cm-3
-        _, var, _ = _read_rates(network, tco, np.full_like(tco, density), tmp_path)
-        rates.append(_forward_rate(reaction, var))
-    rate = rates[-1]
-    np.testing.assert_allclose(rate, fit, rtol=5e-3)
-    np.testing.assert_allclose(rates[:-1], [rate, rate], rtol=1e-12)
-    limited = rate[2:] / (1 + rate[2:] * 1e22 / 1e-12)  # with a limit of 1e-12 s-1
-    assert np.all(limited < 1e-3 * fit[2:])
+    density = np.array([[1e12], [1e18], [1e22]])  # [M] in cm-3
+    *thinner, rate = _rate(reaction, network, tco, density, tmp_path, monkeypatch)
+    np.testing.assert_allclose(rate, fit, rtol=tolerance)
+    np.testing.assert_allclose(rate[3], fit[3], rtol=5e-3)
+    np.testing.assert_allclose(thinner, [rate, rate], rtol=1e-12)
+    rate, fit = rate[: measured.size], fit[: measured.size]
+    limited = rate / (1 + rate * 1e22 / 1e-12)  # with a limit of 1e-12 s-1
+    assert np.all(limited < 1e-3 * fit)
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6.4, 4.2))
-        ax.semilogy(tco[2:], rate[2:], '-', label='VULCAN network file')
-        ax.semilogy(tco[2:], fit[2:], 'o', mfc='none', label=f'{source}, fit')
+        ax.semilogy(measured, rate, '-', label='VULCAN network file')
+        ax.semilogy(measured, fit, 'o', mfc='none', label=f'{source}, fit')
+        if reaction == CH_LOSS:
+            low, high = (1 - tolerance) * fit, (1 + tolerance) * fit
+            band = f'{100 * tolerance:.0f} % around the fit'
+            ax.fill_between(measured, low, high, alpha=0.2, color='C1', label=band)
         ax.set_xlabel('Temperature [K]')
         ax.set_ylabel(r'Rate coefficient [cm$^3$ s$^{-1}$]')
         ax.legend(loc='upper left')
@@ -586,6 +618,62 @@ def test_a_break_up_follows_the_shock_tube_rate(reaction, network, tmp_path, req
         request.getfixturevalue('validation_plot')(
             figure, f'chemical_rates_{short}_dissociation'
         )
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.filterwarnings('ignore::RuntimeWarning')  # K of other bonds at 100 K
+@pytest.mark.parametrize('network', CH_NETWORKS)
+def test_c_and_h_join_more_slowly_than_they_collide(network, tmp_path, request, monkeypatch):
+    """C + H + M -> CH + M falls as 1 / T and stays below the rate of collisions, 100 to 4000 K.
+
+    The rate coefficient times [M] is the one of C + H as 2 bodies. It must stay below
+    2e-9 cm3 s-1, the largest rate coefficient that Agundez (2025), Sect. 2.1.1,
+    https://doi.org/10.48550/arXiv.2506.11658, allows for 2 neutral gases. The 1 / T is a
+    choice; the reverse of the fit in `SHOCK_TUBE` gives the size at 3150 K.
+    """
+    limit = 2e-9  # [cm3 s-1]
+    pressure = np.array([[1e6], [1e3], [1e-1]])  # [dyn cm-2]
+    tco = np.geomspace(100.0, 4000.0, 25)
+    density = pressure / kb / tco
+    rate = _rate(CH_FORMATION, network, tco, density, tmp_path, monkeypatch)
+    joined = rate * density
+    assert np.all((joined > 0) & (joined < limit))
+
+    def reverse_of_fit(tco):
+        """Fit of the break-up times n_CH / (n_C n_H) at equilibrium [cm6 s-1]."""
+        g = {sp: np.array([_gibbs_over_rt(sp, t) for t in tco]) for sp in ('C', 'H', 'CH')}
+        prefactor, barrier = SHOCK_TUBE[CH_LOSS][:2]
+        fit = prefactor / N_A * np.exp(-barrier / tco)
+        return fit * np.exp(g['C'] + g['H'] - g['CH']) * kb * tco / P_STANDARD
+
+    middle = np.array([3150.0])  # of the measured range
+    expected = np.broadcast_to(reverse_of_fit(middle) * middle / tco, rate.shape)
+    np.testing.assert_allclose(rate, expected, rtol=5e-3)
+    # below 230 K the reverse of the fit exceeds the limit, even at 1e-7 bar
+    fit = reverse_of_fit(tco)
+    assert (fit * density)[:, (tco > 200) & (tco < 230)].min() > limit
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        ax.loglog(tco, joined[0], '-', color='C0', label='VULCAN network file')
+        ax.loglog(tco, fit * density[0], '--', color='C1', label='reverse of the fit')
+        ax.axhline(limit, ls=':', color='C3', label='limit of collisions')
+        ax.set_ylim(1e-15, 1e-3)
+        ax.set_xticks([100, 300, 1000, 3000], ['100', '300', '1000', '3000'])
+        ax.set_xlabel('Temperature [K]')
+        ax.set_ylabel(r'$k\,[M]$ at 1 bar [cm$^3$ s$^{-1}$]')
+        legend = ax.legend(loc='upper right')
+        fig.canvas.draw()
+        for line in ax.get_lines():
+            path = line.get_transform().transform_path(line.get_path())
+            assert not path.intersects_bbox(legend.get_window_extent(), filled=False)
+        return fig
+
+    if network == 'SNCHO_photo_network.txt':
+        request.getfixturevalue('validation_plot')(figure, 'chemical_rates_ch_formation')
 
 
 @pytest.mark.physics_invariant
