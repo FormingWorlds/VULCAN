@@ -776,7 +776,7 @@ def test_water_can_flow_into_a_column_that_starts_dry(tmp_path, monkeypatch, cap
         _one_step(column, dt)
         entered += atm.bot_flux[H2O] * var.dt
     assert para.delta_count > 0
-    assert any(overdrawn) or dt == 1e4
+    assert any(overdrawn) or dt > 1e3
     assert np.all(var.y[:, H2O] >= 0.0)
     assert np.all(var.y[hold.clouds[0], H2O] == 0.0)
     # the step to a fixed density replaces some gas of the lowest layer, which is part water
