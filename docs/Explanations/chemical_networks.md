@@ -170,7 +170,7 @@ Which reactions with a collision partner M have a rate that keeps growing with t
 
 ### Three rates that need care
 
-Where do the rates of CN + CO$_2$, S + O$_2$ and HCN + O come from, and which gases depend on them? In 2 PROTEUS atmospheres the first rate gives more HCN and less NH$_3$. The other 2 change no main gas by more than 0.02 %.
+Where do the rates of CN + CO$_2$, S + O$_2$ and HCN + O come from, and which gases depend on them? In 2 PROTEUS atmospheres the first rate gives more HCN and less NH$_3$. The other 2 change no main gas by more than 0.13 %, the numerical error of our runs.
 
 Each rate is easy to get wrong:
 
@@ -195,7 +195,7 @@ Outside its range VULCAN uses the same formula, without a limit.
 | 1987 K, 105 bar | 31 % | 12 % |
 | 1424 K, 281 bar | 25 % | 11 % |
 
-The change starts between 980 and 1450 K, and mixing carries it up. In the same 2 atmospheres, the rate of S + O$_2$ or of HCN + O changes no main gas above 1 ppm by more than 0.02 %. The main gases here are H$_2$, H$_2$O, CO, CO$_2$, CH$_4$, N$_2$, NH$_3$, HCN, H$_2$S, SO$_2$ and COS. We did not test an atmosphere rich in oxygen atoms or sulfur atoms.
+The change starts between 980 and 1450 K, and mixing carries it up. In the same 2 atmospheres, the rate of S + O$_2$ or of HCN + O changes no main gas above 1 ppm by more than 0.13 %. This is the size of the numerical error, so the runs show no effect. The main gases here are H$_2$, H$_2$O, CO, CO$_2$, CH$_4$, N$_2$, NH$_3$, HCN, H$_2$S, SO$_2$ and COS. We did not test an atmosphere rich in oxygen atoms or sulfur atoms.
 
 **Where this is checked.** [CN + CO$_2$](../Validation/chemical_rates.md#cn-and-co2-react-as-slowly-as-measured), [S + O$_2$](../Validation/chemical_rates.md#sulfur-atoms-burn-in-o2-at-the-measured-rate) and [HCN + O](../Validation/chemical_rates.md#the-channels-of-hcn-o-add-up-to-the-known-total).
 
