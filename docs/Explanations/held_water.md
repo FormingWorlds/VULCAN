@@ -105,8 +105,8 @@ Two parts of a VULCAN run lie outside this budget:
 - **Condensation in VULCAN:** with `use_condense = True`, the run stops when `condense_sp` contains H2O or when `use_relax` or `fix_species` is not
   empty. Other gases can condense. H2O must be a gas, so it cannot be in `non_gas_sp`.
 - **Accuracy in time:** the solver sets the held water back to its ratio after each step. Where chemistry changes the number of molecules in
-  the cloud, the error of a run then falls only in proportion to the time step (first order), not to its square, so VULCAN takes shorter
-  steps. The steady state does not change: half the tolerance moves the water above the trap in the
+  the cloud, the error of a run then falls only in proportion to the time step (first order), not to its square. Reduce `rtol`
+  when the path of a run matters, not only its end. The steady state does not change: half the tolerance moves the water above the trap in the
   [first validation case](../Validation/held_water.md#water-above-the-cold-trap-follows-the-diffusion-equation) by less than 0.04 %.
 - **Molecular diffusion:** the rule mixes each dry gas with $K_{zz} + D_i$, but the rising vapour carries all gases at 1 speed. The rule is
   therefore right only where $K_{zz}$ is far above $D_i$. Without eddies, it puts 44 % too much H$_2$ above a cloud in CO$_2$ in which the
