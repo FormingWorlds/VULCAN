@@ -417,7 +417,8 @@ class WaterHold:
             Time step [s]. Each of its 2 stages counts for dt / 2.
         """
         heights, free = layer_heights(atm), sol[:, self.water].copy()
-        left, empty = self._pay(sol, atm), self._empty(sol, atm)
+        left = self._pay(sol, atm)
+        empty = self._empty(sol, atm)
         cleared = (np.abs(left) <= empty) & (
             (left < 0.0) | (y[self.below, self.water] <= empty)
         )
@@ -452,7 +453,8 @@ class WaterHold:
             Truncation error of the step relative to `sol`. It leaves out negative densities, so
             the water below a cloud has a test of its own.
         rtol : float
-            Tolerance of both errors.
+            Tolerance of both errors. The water below a cloud can also differ by what counts as
+            no water, because a run that clears it brings errors of this size.
 
         Raises
         ------
@@ -462,12 +464,12 @@ class WaterHold:
             no water, so the run would hardly move.
         """
         empty = self._empty(sol, atm)
-        start, end = (each[self.below, self.water] for each in (y, sol))
+        start, end = y[self.below, self.water], sol[self.below, self.water]
         short = end < -empty
         self.short = bool(np.any(short))
         if self.short and delta <= rtol:
             coarse, at_start_rate = self._pay(yk2.copy(), atm), self._pay(y + first, atm)
-            accurate = np.abs(end - coarse) <= rtol * np.abs(end)
+            accurate = np.abs(end - coarse) <= rtol * np.abs(end) + empty
             if np.any(short & accurate & (start <= empty) & (at_start_rate < -empty)):
                 raise RuntimeError(NO_WATER)
 

@@ -80,7 +80,8 @@ changed by more than 10 %.
 The layer below a cloud can only pay with the water that it has. When a step needs more, the solver repeats it with a shorter time step. The
 run stops when the shortest step still needs more. It also stops when the layer is empty at the start of an accurate step and has to pay
 more than flows into it. A shorter step does not help then: each one needs less water, until the payment counts as none, and the run would
-hardly move. A step is accurate when its truncation error is within `rtol`, also for the water below the cloud.
+hardly move. A step is accurate when its truncation error is within `rtol`. This includes the water below the cloud, whose error can also
+be as large as the water that counts as none.
 
 The comparison with the inflow uses the rates at the start of the step. It counts every payment of rule 1: for water that chemistry
 destroys, for water that leaves through the trap, and for new dry gas in the cloud.
