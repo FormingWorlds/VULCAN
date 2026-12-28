@@ -1231,7 +1231,7 @@ def test_a_bottom_without_water_cannot_pay_for_a_cloud(tmp_path):
 
 
 def test_a_bottom_ratio_that_counts_as_no_water_cannot_pay_for_a_cloud(tmp_path):
-    """Below 1e-13 the lowest layer is empty, so a fixed ratio of 1e-14 acts like 0."""
+    """A fixed ratio below 1e-13 counts as no supply, like 0."""
     cloud = [(1.01 * P_LAYERS[1], P_LAYERS[4])]
     with pytest.raises(ValueError, match='use_fix_sp_bot'):
         _start(tmp_path, hold_water_clouds=cloud, use_fix_sp_bot={'H2O': 1e-14})
