@@ -169,7 +169,7 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 **How we know the right answer.** Wang et al. (1991)[^cite-wang1991] collect the measurements in their Table IV. The shock tube experiment, by Lindackers et al. (1990)[^cite-lindackers1990], gives $4.98 \times 10^{-10} \exp(-18000\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$. The upper limits are $5.0 \times 10^{-16}$ cm$^3$ s$^{-1}$ at 743 K and $4.15 \times 10^{-15}$ cm$^3$ s$^{-1}$ at 1000 K. The limit at 743 K is from an experiment of Wang et al. themselves. The limit at 1000 K, the flame value and a measurement at 300 K are from other experiments in the same table.
 
-**Why it matters.** CN also reacts to form HCN. A CN + CO$_2$ rate that is too fast takes CN away, which lowers HCN and raises NH$_3$. The page [How 3 rates change an atmosphere](../Explanations/rate_effects.md) gives the size of the effect.
+**Why it matters.** With a constant rate coefficient for CN + CO$_2$, the atmospheres with surface temperatures of 1987 K and 1424 K have less HCN and more NH$_3$ than with the rate in the file. The Earth runs also give less HCN. Both Venus runs with the constant end with a higher peak HCN abundance at 1 bar, where the reverse reaction CO + NCO → CN + CO$_2$ supplies almost all the CN, and CN + H$_2$O → HCN + OH makes most of the HCN. The page [How 3 rates change an atmosphere](../Explanations/rate_effects.md) gives the size of the effect.
 
 ![Rate coefficient of CN + CO2 against temperature: network file, shock tube fit, upper limits and flame value](../assets/validation/chemical_rates_cn_co2.svg#only-light){ width="80%" }
 ![Rate coefficient of CN + CO2 against temperature: network file, shock tube fit, upper limits and flame value](../assets/validation/chemical_rates_cn_co2_dark.svg#only-dark){ width="80%" }
@@ -229,7 +229,7 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 **How to read the plot.** The axes are the temperature in K and a rate coefficient divided by the evaluated total. The solid line is the sum of the 4 channels; NCO + H is dashed, CO + NH dotted and OH + CN dash-dotted. NO + CH is below 0.02 % of the sum and is not drawn. The shaded band is the reliability that Baulch et al. give. A pass means that the solid line stays inside the band and that NCO + H lies above the other channels. The sum is 0.98 to 1.32 times the evaluated total.
 
-**Known limit.** No experiment measures the share of each channel well. The rates of NCO + H and CO + NH are calculations of Perry & Melius (1985)[^cite-perry1985], and Baulch et al. use the measurements of the same paper. The calculation covers 300 to 2400 K, so the test extrapolates it above 2400 K. OH + CN is at most 6.2 % of the sum and NO + CH below 0.02 %, so for these 2 the test only checks that the rate is above 0.
+**Known limit.** No experiment measures the share of each channel well. The rates of NCO + H and CO + NH are calculations of Perry & Melius (1985)[^cite-perry1985], and Baulch et al. use the measurements of the same paper. The calculation covers 300 to 2400 K, so the test extrapolates it above 2400 K. OH + CN accounts for at most 6.2 % of the total and NO + CH for less than 0.02 %. The test sets no separate tolerance for either rate. Each must be positive and below the rate for NCO + H, and the sum of all 4 rates must stay inside the shaded band.
 
 ??? info "Test details"
     - Reference: Baulch et al. (2005)[^cite-baulch2005], p. 833
