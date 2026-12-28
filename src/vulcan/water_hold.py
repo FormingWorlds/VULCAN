@@ -37,7 +37,7 @@ MAX_PRESSURE = 1e30
 # Largest water mixing ratio of a held layer or of the layer below the cloud. The rain carries
 # 1 / (1 - x) times the water that eddies mix up: 10 times at this limit.
 MAX_WATER = 0.9
-# Largest sum of the errors that the rules make, relative to the H and O columns at the start
+# Largest sum of the errors that the rules make, relative to the largest H and O columns so far
 MAX_ERROR = 1e-6
 # The same sum for the whole solver step, from which `WaterHold.report` warns
 WARN_DRIFT = 1e-4
@@ -189,6 +189,8 @@ class WaterHold:
     error : np.ndarray
         Sizes of the changes of the H and O columns [cm-2] that the 2 rules make, added up over
         all accepted steps. They are zero in exact arithmetic.
+    column : np.ndarray
+        Largest H and O columns so far [cm-2]: a start without H can get it through the bottom.
     drift : np.ndarray
         The same for the whole solver step, without the boundary fluxes. It also holds the
         round-off of chemistry, transport and the band solver, which a run without a cloud
@@ -223,6 +225,7 @@ class WaterHold:
         self.interfaces = np.concatenate([held - 1 for held in clouds])
         self.start_water = self._water_below(var, atm)
         self.start_column = layer_heights(atm) @ var.y @ atoms
+        self.column = self._step_column = self.start_column
         self.error, self.drift = np.zeros(2), np.zeros(2)
         self._step_error, self._step_drift = np.zeros(2), np.zeros(2)
         self._leak = np.zeros(2)  # sum of the errors of the stages of a step [cm-2 s-1]
@@ -409,8 +412,9 @@ class WaterHold:
         self._step_error = 0.5 * dt * self._leak + np.abs(moved)
         self._leak = np.zeros(2)
         self._step_drift = (heights @ (sol - y) - gain) @ self.atoms
+        self._step_column = heights @ sol @ self.atoms
 
-    def check_payment(self, sol, y, atm, accurate):
+    def check_payment(self, sol, y, atm, first, accurate):
         """
         Set `short` when the layer below a cloud lacks water that a step takes from it.
 
@@ -422,18 +426,21 @@ class WaterHold:
             Number densities at the start of the step, shape (nz, ni) [cm-3].
         atm : store.AtmData
             Reads `dzi` [cm] and `gas_indx`.
+        first : np.ndarray
+            Time step times the `tendency` at the start of the step, shape (nz, ni) [cm-3].
         accurate : bool
             Whether the truncation error of the step is within the tolerance.
 
         Raises
         ------
         RuntimeError
-            If a layer that was empty before an accurate step has to pay: a shorter step
-            cannot help.
+            If a layer that is empty at the start of an accurate step has to pay from there on:
+            a shorter step cannot help.
         """
         empty = self._empty(sol, atm)
-        short = sol[self.below, self.water] < -empty
-        if accurate and np.any(short & (y[self.below, self.water] <= empty)):
+        start, change, end = (each[self.below, self.water] for each in (y, first, sol))
+        short = end < -empty
+        if accurate and np.any(short & (start <= empty) & (change < -empty)):
             raise RuntimeError(NO_WATER)
         self.short = bool(np.any(short))
 
@@ -449,12 +456,13 @@ class WaterHold:
         Raises
         ------
         RuntimeError
-            If the errors of the rules for H or O add up to more than `MAX_ERROR` of the start
-            column, or if a layer below a cloud has more water than `MAX_WATER`.
+            If the errors of the rules for H or O add up to more than `MAX_ERROR` of the largest
+            column so far, or if a layer below a cloud has more water than `MAX_WATER`.
         """
+        self.column = np.maximum(self.column, self._step_column)
         self.error += self._step_error
         self.drift += np.abs(self._step_drift)
-        if not np.all(self.error <= MAX_ERROR * self.start_column):
+        if not np.all(self.error <= MAX_ERROR * self.column):
             raise RuntimeError(
                 f'The rules of held water {self._change(self.error)} (limit {MAX_ERROR:.0e})'
             )
@@ -468,14 +476,14 @@ class WaterHold:
         """Text on a change of the H and O columns [cm-2]."""
         return (
             f'changed the columns of H and O by {change[0]:.1e} and {change[1]:.1e} cm-2, of '
-            f'{self.start_column[0]:.1e} and {self.start_column[1]:.1e} cm-2 at the start'
+            f'at most {self.column[0]:.1e} and {self.column[1]:.1e} cm-2 so far'
         )
 
     def report(self, var, atm):
         """
         Log the water below the lowest held cloud, and warn when it changed by more than 10 %.
 
-        It also warns when `drift` is above `WARN_DRIFT` of the start column.
+        It also warns when `drift` is above `WARN_DRIFT` of the largest column so far.
 
         Parameters
         ----------
@@ -491,5 +499,5 @@ class WaterHold:
             f'Water held in {sum(map(len, self.clouds))} layers; the mean mixing ratio of water '
             f'below the lowest held cloud went from {start:.3e} to {end:.3e}',
         )
-        if np.any(self.drift > WARN_DRIFT * self.start_column):
+        if np.any(self.drift > WARN_DRIFT * self.column):
             log.warning(f'The solver steps {self._change(self.drift)}')

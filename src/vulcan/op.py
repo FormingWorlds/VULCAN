@@ -2161,7 +2161,8 @@ def held_clouds(cfg, var, atm):
     Raises
     ------
     ValueError
-        If the network lacks H2O, contains ions or has an invalid cloud.
+        If the network lacks H2O or contains ions, if a cloud is invalid, or if the lowest layer
+        has to pay for a cloud and `use_fix_sp_bot` keeps it without water.
     """
     if not cfg.hold_water_clouds:
         return []
@@ -2170,7 +2171,13 @@ def held_clouds(cfg, var, atm):
     if any(compo[compo_row.index(sp)]['e'] != 0 for sp in species):
         raise ValueError('hold_water_clouds needs a network without ions')
     x = var.y[:, species.index('H2O')] / var.y[:, atm.gas_indx].sum(axis=1)
-    return cloud_layers(cfg.hold_water_clouds, atm.pco, x)
+    clouds = cloud_layers(cfg.hold_water_clouds, atm.pco, x)
+    if any(held[0] == 1 for held in clouds) and cfg.use_fix_sp_bot.get('H2O') == 0:
+        raise ValueError(
+            'the lowest layer pays for a cloud of hold_water_clouds: use_fix_sp_bot cannot keep '
+            'its H2O at 0'
+        )
+    return clouds
 
 
 class ODESolver(object):
@@ -5206,6 +5213,7 @@ class Ros2(ODESolver):
         hold = self.water_hold
         if hold is not None:
             df = hold.tendency(y, atm, df)
+            first = h * df.reshape(y.shape)
             hold.matrix(y, atm, lhs, 1.0 / (r * h))
 
         # Fixed species including only below the cold trap # TEST 2022
@@ -5324,7 +5332,7 @@ class Ros2(ODESolver):
 
         delta = np.amax(delta[sol > 0] / sol[sol > 0])
         if hold is not None:
-            hold.check_payment(sol, y, atm, accurate=delta <= self.cfg.rtol)
+            hold.check_payment(sol, y, atm, first, accurate=delta <= self.cfg.rtol)
             if hold.short:
                 delta = np.inf  # repeat the step
 
