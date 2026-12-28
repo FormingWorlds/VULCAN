@@ -27,7 +27,7 @@ The barrier of the fit (33,700 K) is lower than the energy of the bond (40,570 K
 
 ## What the rate changes
 
-Which gases does this rate change? We compared it with the reverse of the fit in 3 atmospheres of PROTEUS, with `SNCHO_photo_network_2025.txt`. CS and CS$_2$ rise in the 2 atmospheres that are colder than about 240 K above 1 mbar. Each entry of the table is the mixing ratio with the reverse of the fit → with the rate of the file, interpolated between the layers:
+Which gases does this rate change? We compared it with the reverse of the fit in 3 atmospheres of PROTEUS, with `SNCHO_photo_network_2025.txt`. In the 2 atmospheres that are colder than about 240 K above 1 mbar, CS$_2$ rises at all 3 pressures of the table, and CS rises at 0.01 mbar and 1 microbar. Each entry of the table is the mixing ratio with the reverse of the fit → with the rate of the file, interpolated between the layers:
 
 | Atmosphere | Pressure | CS | CS$_2$ | H$_2$CS | H$_2$CO |
 |---|---|---|---|---|---|

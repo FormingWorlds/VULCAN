@@ -106,6 +106,7 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 - The 25 % are the agreement that the authors reach with their CH and C, with the whole mechanism. They give no uncertainty for this single rate.
 - No experiment tests the rate below 2500 K, or for a collision partner other than argon; the model uses it there too.
+- This check does not show that C + H + M falls as $1/T$. A rate that falls as $1/T^2$, with the same value at 3150 K, passes too: it stays within 8.2 % of the fit. The [next section](#c-and-h-join-more-slowly-than-they-collide) tests the $1/T$ in the files.
 
 ??? info "Test details"
     - Reference: Dean & Hanson (1992)[^cite-dean1992], abstract and Table I, reaction 7

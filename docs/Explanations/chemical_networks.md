@@ -104,7 +104,9 @@ The atmosphere with the surface at 894 K does not reach a steady state. Between 
 
 In our runs S$_4$ ends high, after the time steps have grown to more than 9 × 10$^6$ s. We started 1 run with rate (a) again from its last state with a small first step, once with steps of at most 1000 s (`dt_max = 1e3`) and once without a limit. S$_4$ fell within about 10$^4$ s both times. It jumped again after 3.5 × 10$^6$ s with the limit and after 3.7 × 10$^6$ s without it. So we infer that the very long steps hold a state that is not stable.
 
-**How to take a time mean.** In a test with another rate of C + H + M, 46 layers and `dt_max = 1e3` s, the period between successive rises in the peak S$_4$ mixing ratio was about $1.4 \times 10^6$ s. Larger time steps gave longer periods. With the present rate, S$_4$ stayed low for 3.5 × 10$^6$ s in the run above with `dt_max = 1e3` s, so expect cycles at least that long.
+**The last output is not enough.** In a test with another rate of C + H + M, the gases went through repeated cycles, SH and SO too. 3 runs, from initial densities that differ by 10$^{-12}$ of their values, stopped at different points of the cycle. At 0.74 mbar they ended a factor of 3.8 apart in COS, 3.4 in S and 69 in S$_4$. So do not take the last output as the answer for these gases.
+
+**How to take a time mean.** With that other rate, 46 layers and `dt_max = 1e3` s, the period between successive rises in the peak S$_4$ mixing ratio was about $1.4 \times 10^6$ s. Larger time steps gave longer periods. With the present rate, S$_4$ stayed low for 3.5 × 10$^6$ s in the run above with `dt_max = 1e3` s, so expect cycles at least that long.
 
 1. Set `dt_max = 1e3` s. The default `count_max = 30000` then allows at most about $3 \times 10^7$ s. For a run to $10^8$ s, set `trun_min = runtime = 1e8` s and try `count_max = 200000`. Check the final time. Shorter steps can exhaust this allowance.
 2. Set `save_evolution = True` and `save_evo_frq = 1`. The pickle output stores the times `t_time` and number densities `y_time`.
@@ -143,14 +145,14 @@ $a, n, E$ (and $a_\infty, n_\infty, E_\infty$ for three-body reactions) and buil
 
 Which reactions with a collision partner M have a rate that keeps growing with the density of the gas? Those whose line in the network file gives no limit at high density. VULCAN then uses $k_0$ at every density. A line gives no limit in 1 of 2 ways:
 
-- it has `inf` in the column of $a_\infty$, as C + H + M → CH + M has,
+- it has `inf 0 0` in the 3 columns of $a_\infty$, $n_\infty$ and $E_\infty$, as C + H + M → CH + M has: all 3 numbers are needed,
 - it stands below the header `# 3-body reactions without high-pressure rates`.
 
 **Example.** The [rate of C + H + M](#the-rate-of-c-h-m-is-an-estimate) and its reverse, the break-up of CH, have no limit at high density. The shock tube experiments of Dean & Hanson (1992)[^cite-dean1992] on the break-up give none. CH has only 1 vibration and cannot keep the energy of a collision for long, so we take both rates for every density.
 
 **Known limits.**
 
-- The high-pressure columns of N$_2$H$_2$ + M → N$_2$H + H + M hold a fit for N$_2$ at 10 atm (Dean & Bozzelli (2000)[^cite-dean2000], Table 2.19(d)), which is no limit at high density. The source gives none. With these columns the reaction is 2×10$^{14}$ times slower than $k_0$ at 1000 K and 1 bar.
+- 13 files list N$_2$H$_2$ + M → N$_2$H + H + M. In 9 of them its high-pressure columns hold a fit for N$_2$ at 10 atm (Dean & Bozzelli (2000)[^cite-dean2000], Table 2.19(d)), which is no limit at high density. The source gives none. With these columns the reaction is 2×10$^{14}$ times slower than $k_0$ at 1000 K and 1 bar. The other 4 files give the reaction no limit: `NCHO_full_photo_network.txt`, `NCHO_photo_network_lowT.txt`, `NCHO_photo_oxidising_network.txt` and `SNCHO_full_photo_network.txt`.
 - N + N + M → N$_2$ + M and S + S + M → S$_2$ + M also join 2 atoms, but the file gives them a limit. At 1000 K and 1 bar it slows them by factors of 34 and 1.5. We did not check the sources of these 2 limits.
 
 **Where this is checked.** [CH breaks up at the measured rate](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate).
@@ -158,7 +160,7 @@ Which reactions with a collision partner M have a rate that keeps growing with t
 ### Reactions with their own formula
 
 1 reaction has a **formula in the code**: the methanol-forming reaction
-`OH + CH3 + M -> CH3OH + M` uses the Jasper et al. (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. The rate coefficient of `CH3OH + H -> CH3 + H2O` needs no such formula: the network files hold the values of Moses et al. (2011)[^cite-moses2011].
+`OH + CH3 + M -> CH3OH + M` uses the Jasper et al. (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. This holds for each network file that lists the reaction below `# special`. The 2 `CRAHCNO` files list it with the 3-body reactions, and VULCAN then uses the numbers in the file. The rate coefficient of `CH3OH + H -> CH3 + H2O` needs no such formula: the network files hold the values of Moses et al. (2011)[^cite-moses2011].
 
 ## Reversing reactions
 
