@@ -195,6 +195,8 @@ Outside its range VULCAN uses the same formula, without a limit.
 | 1987 K, 105 bar | 31 % | 12 % |
 | 1424 K, 281 bar | 25 % | 11 % |
 
+In these runs the ratios of O, C, N and S atoms to H atoms in the column stay within 0.4 % of their start. A repeat at 1424 K with the rate above ran 2,500 times longer in model time, and these ratios drifted by up to 1.5 %. It gives 26 % and 10 %, so read the table to about 1 percentage point.
+
 The change starts between 980 and 1450 K, and mixing carries it up. In the same 2 atmospheres, the rate of S + O$_2$ or of HCN + O changes no main gas above 1 ppm by more than 0.13 %. This is the size of the numerical error, so the runs show no effect. The main gases here are H$_2$, H$_2$O, CO, CO$_2$, CH$_4$, N$_2$, NH$_3$, HCN, H$_2$S, SO$_2$ and COS. We did not test an atmosphere rich in oxygen atoms or sulfur atoms.
 
 **Where this is checked.** [CN + CO$_2$](../Validation/chemical_rates.md#cn-and-co2-react-as-slowly-as-measured), [S + O$_2$](../Validation/chemical_rates.md#sulfur-atoms-burn-in-o2-at-the-measured-rate) and [HCN + O](../Validation/chemical_rates.md#the-channels-of-hcn-o-add-up-to-the-known-total).
