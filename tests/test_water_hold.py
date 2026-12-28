@@ -1313,6 +1313,32 @@ def test_the_report_counts_the_molecules_below_the_cloud(tmp_path, caplog):
     assert f'to {0.1 * (1.0 - lost):.3e}' in caplog.records[-1].message
 
 
+def test_the_start_logs_the_place_of_each_cloud(tmp_path, caplog):
+    """One line for each cloud, with the layers, pressures and temperatures of its 2 ends."""
+    settings = {'water': _two_cloud_water, 'hold_water_clouds': TWO_CLOUDS}
+    integ, _, var, atm, _, _ = _start(tmp_path, **settings)
+    atm.Tco = 300.0 - np.arange(NZ)  # [K]
+    caplog.set_level('INFO', logger='fwl')
+    caplog.clear()
+    ends = [(held[0], held[-1]) for held in op.held_clouds(integ.cfg, var, atm)]
+    assert ends == [(8, 15), (24, 31)]
+    assert [record.message for record in caplog.records] == [
+        f'Water is held in layers {low} to {top} (0 is the lowest), '
+        f'from {P_LAYERS[low] / 1e6:.2e} bar and {300 - low}.0 K '
+        f'to {P_LAYERS[top] / 1e6:.2e} bar and {300 - top}.0 K'
+        for low, top in ends
+    ]
+    assert {record.levelname for record in caplog.records} == {'INFO'}
+
+
+def test_the_start_shows_a_cloud_that_was_given_in_bar(tmp_path, caplog):
+    """A cloud from 13 to 1.4 mbar, typed in bar, holds only the thin gas near 1e-8 bar."""
+    caplog.set_level('INFO', logger='fwl')
+    solver = _start(tmp_path, P_t=1e-2, hold_water_clouds=[(13e-3, 1.4e-3)])[1]
+    assert [list(held) for held in solver.water_hold.clouds] == [[NZ - 1]]
+    assert 'layers 39 to 39 (0 is the lowest), from 1.00e-08 bar and 250.0 K' in caplog.text
+
+
 # ---------------------------------------------------------------------------
 # Refused settings
 # ---------------------------------------------------------------------------
