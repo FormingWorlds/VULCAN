@@ -199,6 +199,13 @@ In these runs the ratios of O, C, N and S atoms to H atoms in the column stay wi
 
 The change starts between 980 and 1450 K, and mixing carries it up. In the same 2 atmospheres, the rate of S + O$_2$ or of HCN + O changes no main gas above 1 ppm by more than 0.13 %. This is the size of the numerical error, so the runs show no effect. The main gases here are H$_2$, H$_2$O, CO, CO$_2$, CH$_4$, N$_2$, NH$_3$, HCN, H$_2$S, SO$_2$ and COS. We did not test an atmosphere rich in oxygen atoms or sulfur atoms.
 
+**The same rate on Earth.** We ran the Earth example with `NCHO_earth_photo_network.txt`, at 187 to 300 K, with a constant $2.31\times10^{-14}$ cm$^3$ s$^{-1}$ for CN + CO$_2$ and with the rate above. There the rate above is more than 10$^{17}$ times smaller than the constant. This changes 2 trace gases:
+
+- NCO falls by more than 170 times near 5 microbar, to a mixing ratio of 5 × 10$^{-13}$.
+- HCN rises by up to 20 %, near 14 microbar, to 4.5 × 10$^{-11}$.
+
+For the gases above 1 ppm the runs show no effect. CO and CO$_2$ differ by up to 13 %, but 2 runs with the same CN + CO$_2$ rate, which differ only in the data of N($^2$D), are up to 18 % apart. With the constant, this reaction needs more than 10$^{12}$ s to change CO or CO$_2$, longer than the runs last.
+
 **Where this is checked.** [CN + CO$_2$](../Validation/chemical_rates.md#cn-and-co2-react-as-slowly-as-measured), [S + O$_2$](../Validation/chemical_rates.md#sulfur-atoms-burn-in-o2-at-the-measured-rate) and [HCN + O](../Validation/chemical_rates.md#the-channels-of-hcn-o-add-up-to-the-known-total).
 
 ## Reversing reactions
