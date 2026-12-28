@@ -18,13 +18,15 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 `thermo/CHO_photo_network.txt`) and `config.atom_list`. The reaction files live under
 `thermo/` in the repository.
 
+4 files in `thermo/` do not run as supplied, because VULCAN lacks data for some of their species: `SNCHO_photo_network_C3.txt` (C$_3$, C$_3$H and C$_4$), `SNCHO_DMS_photo_network_Tsai2024.txt` (4 organic sulfur gases), `PHO_full_photo_network.txt` (22 phosphorus species) and `CRAHCNO_network_old.txt` (3 hydrocarbons and nitriles). The run stops before it starts to integrate.
+
 ## The two sulfur networks of PROTEUS
 
 Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the default of PROTEUS. `SNCHO_photo_network.txt` is the older file, for repeats of earlier runs.
 
-The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. This repository uses a modified copy. It differs in 4 reactions. One is [N + CS](#the-rate-of-n-cs-is-an-estimate). The other 3 are CN + CO$_2$, S + O$_2$ and HCN + O → NCO + H, see [Three rates that need care](#three-rates-that-need-care). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
+The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. This repository uses a modified copy. It differs in 5 reactions. 2 of them are [N + CS](#the-rate-of-n-cs-is-an-estimate) and [C + H + M](cold_c_h_rate.md), where M is a collision partner, any other molecule of the gas. The other 3 are CN + CO$_2$, S + O$_2$ and HCN + O → NCO + H, see [Three rates that need care](#three-rates-that-need-care). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
 
-Counting reactions in the direction listed, 27 occur only in the modified 2025 file. These include the reactions of thioformaldehyde (H$_2$CS). It treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). The 7 reactions below occur only in the older file in the direction shown. M is a collision partner, any other molecule of the gas.
+Counting reactions in the direction listed, 27 occur only in the modified 2025 file. These include the reactions of thioformaldehyde (H$_2$CS). It treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). The 7 reactions below occur only in the older file in the direction shown.
 
 | Reaction in the older file | In the 2025 file |
 |---|---|
@@ -38,16 +40,16 @@ Counting reactions in the direction listed, 27 occur only in the modified 2025 f
 
 ### How H2CS changes CS and CS2
 
-In hot, deep gas the H$_2$CS reactions keep CS and CS$_2$ close to equilibrium with CH$_4$ and H$_2$S. Where CO turns into CH$_4$ too slowly, CH$_4$ falls below its equilibrium with CO, and the 2025 file then gives less CS and CS$_2$ than the older one. We compared the older file and the unmodified 2025 file in a PROTEUS atmosphere rich in CO and H$_2$, with a surface at 1987 K and 105 bar.
+In hot, deep gas the H$_2$CS reactions keep CS and CS$_2$ close to equilibrium with CH$_4$ and H$_2$S. Where CO turns into CH$_4$ too slowly, CH$_4$ falls below its equilibrium with CO, and the 2025 file then gives less CS and CS$_2$ than the older one. We compared the 2 files in a PROTEUS atmosphere rich in CO and H$_2$, with a surface at 1987 K and 105 bar.
 
-- At 1 bar, the 2025 file gives about a sixth as much CS$_2$. When we suppress the thermal reactions of H$_2$CS, the result differs from the older file by only 0.1 %.
-- At 1 microbar, the 2025 file gives 4 times as much CS$_2$. With the same reactions suppressed, it still gives 2.2 times as much. H$_2$CS explains only part of the increase.
+- At 1 bar, the 2025 file gives 4.3 times less CS$_2$. In a test with another rate of C + H + M it gave about 6 times less. When we then suppressed the thermal reactions of H$_2$CS, the result differed from the older file by only 0.1 %.
+- At 1 microbar it is the other way round: the 2025 file gives 2.3 times as much CS$_2$. How much of this H$_2$CS causes is not tested with the present rate.
 
 ### Limits of the 2025 file
 
 - **C$_3$H$_4$ and SH.** The last row of the table is a real reaction (Zeng et al. (2016)[^cite-zeng2016]). Without it, SH does not destroy propyne and allene. How much this changes their amounts is not tested.
 - **Source of the CS$_2$ rate.** The file names "KIDA/Alzueta+19" for SH + CS → CS$_2$ + H. Alzueta et al. (2019)[^cite-alzueta2019] form CS$_2$ from HCS with S or S$_2$ and do not give this rate. At 1170 to 1810 K, the rate coefficient for the opposite reaction is about half the value measured in a shock tube. See [the validation case](../Validation/chemical_rates.md#cs2-is-lost-to-hydrogen-within-a-factor-of-2-of-the-measured-rate).
-- **An estimated rate.** We know of no measurement of N + CS → S + CN. See [The rate of N + CS is an estimate](#the-rate-of-n-cs-is-an-estimate).
+- **2 estimated rates.** We know of no measurement of N + CS → S + CN, and of none of C + H + M → CH + M. See [The rate of N + CS is an estimate](#the-rate-of-n-cs-is-an-estimate) and [The rate of C + H + M is an estimate](#the-rate-of-c-h-m-is-an-estimate).
 - **Start from equilibrium.** FastChem has no data for H$_2$CS, so a run with `ini_mix = 'eq'` starts without it. The log names each species that FastChem lacks.
 - **Water.** The file lets H$_2$O condense. This acts only with `use_condense`, see [Condensation and rainout](condensation.md).
 
@@ -59,7 +61,7 @@ $$k = 3.80 \times 10^{-11} \left(\frac{T}{300\,\mathrm{K}}\right)^{0.5} \exp\lef
 
 The file writes it as $2.19 \times 10^{-12}\,T^{0.5} \exp(-1160\,\mathrm{K}/T)$ cm$^3$ s$^{-1}$. The rate comes from a report that estimates rates with general rules (Benson et al. (1975)[^cite-benson1975]), by way of the tables of Westley (1980)[^cite-westley1980] and Mitchell (1984)[^cite-mitchell1984].
 
-**The barrier is uncertain.** The report assigns CS a heat of formation of 55.0 ± 5.0 kcal mol$^{-1}$ (230 ± 21 kJ mol$^{-1}$). Its data give an endothermic reaction with $\Delta H/\mathcal{R} \simeq 1160$ K. With the present heats of formation of the 4 species (Ruscic & Bross (2024)[^cite-ruscic2024]), where CS has 282.2 ± 0.7 kJ mol$^{-1}$, the reaction releases 35.5 kJ mol$^{-1}$. These data give no thermochemical basis for the 1160 K barrier. They do not rule out a kinetic barrier. For a reaction that releases heat, the rule of Benson et al. gives $1.05 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$. Without the barrier, this rate is about 160 times as fast as the rate in the file at 200 K and 23 times as fast at 300 K. We inferred this rate and did not use it in the runs below.
+**The barrier is uncertain.** The report assigns CS a heat of formation of 55.0 ± 5.0 kcal mol$^{-1}$ (230 ± 21 kJ mol$^{-1}$). Its data give an endothermic reaction with $\Delta H/\mathcal{R} \simeq 1160$ K. With the present heats of formation of the 4 species (Ruscic & Bross (2024)[^cite-ruscic2024]), where CS has 282.2 ± 0.7 kJ mol$^{-1}$, the reaction releases 35.5 kJ mol$^{-1}$. These data give no thermochemical basis for the 1160 K barrier. They do not rule out a kinetic barrier. For a reaction that releases heat, the rule of Benson et al. gives $1.05 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$. This rate has no barrier. It is about 160 times as fast as the rate in the file at 200 K and 23 times as fast at 300 K. We inferred this rate and did not use it in the runs below.
 
 ### Why the direction of N + CS matters
 
@@ -82,40 +84,36 @@ We compared 3 rates in 2 CO$_2$-rich PROTEUS atmospheres.
 - (b) the same prefactor without the barrier, $2.19 \times 10^{-12}\,T^{0.5}$ cm$^3$ s$^{-1}$,
 - (c) S + CN → N + CS from the unmodified 2025 file.
 
-The first atmosphere has a surface at 1688 K and 105 bar. Every gas above a mixing ratio of 10$^{-12}$ agrees within 0.4 % between the 3 rates, in every layer.
+With the original line, (c), nearly all CS in the upper atmosphere is lost. The table gives its mixing ratio in 2 layers:
 
-The second atmosphere has a surface at 895 K and 2.2 bar. At 0.92 mbar the temperature is near 200 K and the sulfur gases [oscillate](#gases-without-a-steady-value). The table gives snapshots of mixing ratios there at the first step past 10$^8$ s. Each range spans 3 runs with relative differences of 10$^{-12}$ in the initial amounts.
+| Surface | Layer | (a) | (b) | (c) |
+|---|---|---|---|---|
+| 1688 K, 105 bar | 1.22 microbar, 180 K | 5.55 × 10$^{-10}$ | 5.55 × 10$^{-10}$ | 2.72 × 10$^{-17}$ |
+| 894 K, 2.2 bar | 0.38 mbar, 200 K | 1.64 × 10$^{-11}$ | 1.81 × 10$^{-11}$ | 6.63 × 10$^{-14}$ |
 
-| Gas | (a), 3 runs | (b), 3 runs | (c), 1 run |
-|---|---|---|---|
-| CS | 1.9 to 3.4 × 10$^{-11}$ | 2.0 to 3.9 × 10$^{-11}$ | 2.1 × 10$^{-11}$ |
-| CS$_2$ | 6.3 to 7.0 × 10$^{-8}$ | 6.7 to 7.0 × 10$^{-8}$ | 6.5 × 10$^{-8}$ |
-| S | 4.8 to 7.8 × 10$^{-7}$ | 4.6 to 7.7 × 10$^{-7}$ | 6.6 × 10$^{-7}$ |
-| S$_4$ | 0.7 to 6.4 × 10$^{-11}$ | 0.5 to 5.9 × 10$^{-11}$ | 2.7 × 10$^{-11}$ |
-| SO$_2$ | 2.8 to 4.3 × 10$^{-12}$ | 3.1 to 4.3 × 10$^{-12}$ | 3.8 × 10$^{-12}$ |
-| COS | 1.0 to 1.9 × 10$^{-6}$ | 0.9 to 1.8 × 10$^{-6}$ | 1.6 × 10$^{-6}$ |
-| N | 1.7 to 2.6 × 10$^{-17}$ | 1.7 to 2.9 × 10$^{-17}$ | 4.2 × 10$^{-21}$ |
-| CN | 3.9 to 4.1 × 10$^{-24}$ | 4.2 × 10$^{-24}$ | 1.4 × 10$^{-21}$ |
+**Surface at 1688 K.** We ran each rate once, and all 3 runs met the steady state criterion. Without the barrier, no gas above a mixing ratio of 10$^{-10}$ changes by more than 0.32 %. The original line also lowers CS$_2$ by up to 85 % and raises CN from 1.9 × 10$^{-13}$ to 3.1 × 10$^{-9}$ at 0.015 microbar.
 
-In each layer, the snapshot ranges of (a) and (b) overlap or differ by at most 2.2 % for every gas above 10$^{-12}$ in either set. We did not compare time means. Higher up, where N is more abundant, rate (c) destroys CS. At 0.38 mbar the snapshot with (c) gives 3.6 × 10$^{-15}$ of CS, against 1.1 to 1.5 × 10$^{-11}$ with (a) and (b).
+**Surface at 894 K.** We ran (a) and (b) 3 times each, from initial densities that differ by up to 10$^{-12}$ of their values, and (c) once. The 3 runs of each rate agree within 0.1 % in CS. All 7 runs stopped at the time limit of 10$^8$ s and are not steady (next section). They end with much S$_4$ in different layers, at 0.59 mbar with (a) and at 0.74 mbar with (b) and (c). So we cannot assign the 10 % between (a) and (b) to the barrier.
 
 ### Gases without a steady value
 
-In the second atmosphere, S, S$_2$, S$_3$, S$_4$, SH, SO, COS and CS oscillate between about 4 and 0.3 mbar. We saw oscillations up to the end of the runs. The last values depend on the phase of the oscillation. At 0.74 mbar the 3 runs with (a) end a factor of 3.8 apart in COS, 3.4 in S and 69 in S$_4$.
+The atmosphere with the surface at 894 K does not reach a steady state. Between 0.9 and 0.5 mbar, S$_4$ jumps from a low to a high value and back. S, S$_2$ and COS change with it, each by more than a factor of 3 between 0.9 and 0.7 mbar. The likely cause is the chemistry: S$_2$ + S$_2$ + M → S$_4$ + M, S$_4$ + S → S$_2$ + S$_3$ and S$_3$ + S → 2 S$_2$ turn 2 S atoms into 1 more S$_2$, so S$_2$ speeds up its own formation.
 
-Three reactions convert 2 S atoms into 1 extra S$_2$ molecule.
+In our runs S$_4$ ends high, after the time steps have grown to more than 9 × 10$^6$ s. We started 1 run with rate (a) again from its last state with a small first step, once with steps of at most 1000 s (`dt_max = 1e3`) and once without a limit. S$_4$ fell within about 10$^4$ s both times. It jumped again after 3.5 × 10$^6$ s with the limit and after 3.7 × 10$^6$ s without it. So we infer that the very long steps hold a state that is not stable.
 
-1. S$_2$ + S$_2$ + M → S$_4$ + M
-2. S$_4$ + S → S$_2$ + S$_3$
-3. S$_3$ + S → 2 S$_2$
+**The last output is not enough.** In a test with another rate of C + H + M, the gases went through repeated cycles, SH and SO too. 3 runs, from initial densities that differ by 10$^{-12}$ of their values, stopped at different points of the cycle. At 0.74 mbar they ended a factor of 3.8 apart in COS, 3.4 in S and 69 in S$_4$. So do not take the last output as the answer for these gases.
 
-The oscillations disappeared when we used both pressure limits of Zahnle et al. (2016)[^cite-zahnle2016], reaction R5, for the first reaction. At 200 K their low-pressure rate coefficient is about 1/16 of the value in the network and their high-pressure coefficient is 1/10. We tested this change only in this atmosphere.
-
-**How to take a time mean.** With 46 layers and `dt_max = 1e3` s, the period between successive rises in the peak S$_4$ mixing ratio was about $1.4 \times 10^6$ s. Larger time steps gave longer periods.
+**How to take a time mean.** With that other rate, 46 layers and `dt_max = 1e3` s, the period between successive rises in the peak S$_4$ mixing ratio was about $1.4 \times 10^6$ s. Larger time steps gave longer periods. With the present rate, S$_4$ stayed low for 3.5 × 10$^6$ s in the run above with `dt_max = 1e3` s, so expect cycles at least that long.
 
 1. Set `dt_max = 1e3` s. The default `count_max = 30000` then allows at most about $3 \times 10^7$ s. For a run to $10^8$ s, set `trun_min = runtime = 1e8` s and try `count_max = 200000`. Check the final time. Shorter steps can exhaust this allowance.
 2. Set `save_evolution = True` and `save_evo_frq = 1`. The pickle output stores the times `t_time` and number densities `y_time`.
 3. Take at least 3 complete cycles after the initial transient. For each interval, multiply the mean of the 2 endpoint mixing ratios by the time interval. Sum these products and divide by the total time of the cycles.
+
+**Known limits.** We tested 1 atmosphere. In a test with another rate of C + H + M, the jumps stopped when S$_2$ + S$_2$ + M used both pressure limits of Zahnle et al. (2016)[^cite-zahnle2016], reaction R5. At 200 K their low-pressure rate coefficient is about 1/16 of the value in the network and their high-pressure coefficient is 1/10.
+
+### The rate of C + H + M is an estimate
+
+We know of no measurement of C + H + M → CH + M. The number in the 15 network files with this reaction comes from the measured break-up of CH in hot gas. In cold gas it gives other amounts of CS and CS$_2$ than the reverse of the measured break-up, see [the rate of C + H + M in cold gas](cold_c_h_rate.md).
 
 ## Limits of the C3 network
 
@@ -149,8 +147,26 @@ $a, n, E$ (and $a_\infty, n_\infty, E_\infty$ for three-body reactions) and buil
 `k_fun[i]`. The three-body rate is assembled as
 `k = k0 / (1 + k0·M / k_inf)` with $M$ the third-body number density ($M = p/k_B T$).
 
-A few reactions use **hard-coded special forms**: the methanol-forming reaction
-`OH + CH3 + M -> CH3OH + M` uses the Jasper et al. (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. For the reaction `CH3OH + H -> CH3 + H2O` the rate coefficient by Moses et al. (2011)[^cite-moses2011] is used. 
+### Reactions without a high-density limit
+
+Which reactions with a collision partner M have a rate that keeps growing with the density of the gas? Those whose line in the network file gives no limit at high density. VULCAN then uses $k_0$ at every density. A line gives no limit in 1 of 2 ways:
+
+- it has `inf 0 0` in the 3 columns of $a_\infty$, $n_\infty$ and $E_\infty$, as C + H + M → CH + M has: all 3 numbers are needed,
+- it stands below the header `# 3-body reactions without high-pressure rates`.
+
+**Example.** The [rate of C + H + M](#the-rate-of-c-h-m-is-an-estimate) and its reverse, the break-up of CH, have no limit at high density. The shock tube experiments of Dean & Hanson (1992)[^cite-dean1992] on the break-up give none. CH has only 1 vibration and cannot keep the energy of a collision for long, so we take both rates for every density.
+
+**Known limits.**
+
+- 13 files list N$_2$H$_2$ + M → N$_2$H + H + M. In 9 of them its high-pressure columns hold a fit for N$_2$ at 10 atm (Dean & Bozzelli (2000)[^cite-dean2000], Table 2.19(d)), which is no limit at high density. The source gives none. With these columns the reaction is 2×10$^{14}$ times slower than $k_0$ at 1000 K and 1 bar. The other 4 files give the reaction no limit: `NCHO_full_photo_network.txt`, `NCHO_photo_network_lowT.txt`, `NCHO_photo_oxidising_network.txt` and `SNCHO_full_photo_network.txt`.
+- N + N + M → N$_2$ + M and S + S + M → S$_2$ + M also join 2 atoms, but the file gives them a limit. At 1000 K and 1 bar it slows them by factors of 34 and 1.5. We did not check the sources of these 2 limits.
+
+**Where this is checked.** [CH breaks up at the measured rate](../Validation/chemical_rates.md#ch-breaks-up-at-the-measured-rate).
+
+### Reactions with their own formula
+
+1 reaction has a **formula in the code**: the methanol-forming reaction
+`OH + CH3 + M -> CH3OH + M` uses the Jasper et al. (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. This holds for each network file that lists the reaction below `# special`. The 2 `CRAHCNO` files list it with the 3-body reactions, and VULCAN then uses the numbers in the file. The rate coefficient of `CH3OH + H -> CH3 + H2O` needs no such formula: the network files hold the values of Moses et al. (2011)[^cite-moses2011].
 
 ### Three rates that need care
 
@@ -215,12 +231,27 @@ A collision partner M cancels in $K_\mathrm{eq}$, because it is not used up. It 
 of the reaction in the network file: VULCAN multiplies the forward and the reverse rate by the total density
 only on the side that lists M.
 
-**Where this is checked.** [Reactions balance at chemical equilibrium](../Validation/chemical_rates.md#reactions-balance-at-chemical-equilibrium).
-
 !!! warning "CH$_2$NH discrepancy"
     There is a significant discrepancy in the newer NASA-9 polynomial for CH$_2$NH
     relative to the NASA-7 fit, which can cause errors of several orders of magnitude; the
     NASA-7 fit is used for that species instead.
+
+**Where this is checked.** [Reactions balance at chemical equilibrium](../Validation/chemical_rates.md#reactions-balance-at-chemical-equilibrium).
+
+### The excited nitrogen atom N(2D)
+
+What are the heat capacity, the entropy and the enthalpy of an excited atom? N($^2$D), `N_2D` in the networks, is a nitrogen atom with 2.38 eV of extra energy. It is a species of its own, with its own file `thermo/NASA9/N_2D.txt`.
+
+An atom does not rotate or vibrate, so only its motion and its energy levels hold heat. The 2 levels of N($^2$D) lie so close together that its heat capacity is 5/2 $R$, with $R$ the gas constant. Its entropy follows from its mass and its 10 quantum states: 160.9 J mol$^{-1}$ K$^{-1}$ at 298 K and 1 bar. Its enthalpy is 230.0 kJ mol$^{-1}$ above that of the normal atom.
+
+FastChem, which computes the equilibrium at the start of a run, has the same numbers in its tables. No other module of PROTEUS has N($^2$D). AGNI, the climate model, has the normal nitrogen atom, and its heat capacity agrees with that of VULCAN within 0.04 % from 300 to 3000 K.
+
+Known limits:
+
+- Above 1000 K the data of the normal atom, `N.txt`, include its excited states, so N($^2$D) counts twice there. The ratio of N($^2$D) to the normal atom at equilibrium is therefore 0.02 % too small at 3000 K and 2.6 % at 6000 K.
+- Light that splits N$_2$ gives 2 normal atoms in every network here, N$_2$ → N + N. The networks of PROTEUS make N($^2$D) only in reverse reactions, for example NH + H → N($^2$D) + H$_2$. The N($^2$D) that light makes in a real upper atmosphere is missing.
+
+**Where this is checked.** [Atoms have the heat data of their energy levels](../Validation/chemical_rates.md#atoms-have-the-heat-data-of-their-energy-levels).
 
 ## Code generation
 
@@ -261,6 +292,8 @@ care is needed to keep important trace intermediates in the subset.
 [^cite-benson1975]: S. W. Benson, D. M. Golden, R. W. Lawrence, R. Shaw, R. W. Woolfolk, *[Estimating the Kinetics of Combustion Including Reactions Involving Oxides of Nitrogen and Sulfur](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=20006BK5.TXT)*, EPA-600/2-75-019, U.S. Environmental Protection Agency, 1975.
 [^cite-ruscic2024]: B. Ruscic, D. H. Bross, *[Active Thermochemical Tables](https://doi.org/10.17038/CSE/2440256)*, version 1.202, Argonne National Laboratory, 2024.
 [^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
+[^cite-dean1992]: A. J. Dean, R. K. Hanson, *[CH and C-atom time histories in dilute hydrocarbon pyrolysis: Measurements and kinetics calculations](https://doi.org/10.1002/kin.550240602)*, International Journal of Chemical Kinetics, 24, 517-532, 1992.
+[^cite-dean2000]: A. M. Dean, J. W. Bozzelli, *[Combustion Chemistry of Nitrogen](https://doi.org/10.1007/978-1-4612-1310-9_2)*, in Gas-Phase Combustion Chemistry, W. C. Gardiner (ed.), Springer, 125-341, 2000.
 [^cite-jasper2007]: A. W. Jasper, S. J. Klippenstein, L. B. Harding, B. Ruscic, *[Kinetics of the Reaction of Methyl Radical with Hydroxyl Radical and Methanol Decomposition](https://doi.org/10.1021/jp067585p)*, The Journal of Physical Chemistry A, 111, 3932-3950, 2007. [SciX](https://scixplorer.org/abs/2007JPCA..111.3932J/abstract).
 [^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
 [^cite-frenklach2002]: M. Frenklach, *[Reaction mechanism of soot formation in flames](https://doi.org/10.1039/b110045a)*, Physical Chemistry Chemical Physics, 4, 2028-2037, 2002. [SciX](https://scixplorer.org/abs/2002PCCP....4.2028F/abstract).
