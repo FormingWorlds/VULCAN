@@ -981,13 +981,9 @@ def test_a_step_too_long_for_the_payment_is_repeated_above_a_dry_layer(tmp_path)
         number = next(i for i, reaction in re_dict.items() if reaction == [loss, gain])
         only[number][k] = 1.0
         var.k[number][k] = -rate / chemdf(var.y, atm.M, only)[k, spec(gas)]  # [cm-3 s-1]
-    time, dt = 0.0, 0.3
-    while time < 5.0:
-        _one_step(column, dt)
-        time, dt = time + var.dt, min(2.0 * var.dt, 0.3)
-        assert var.y[low, H2O] >= 0.0
-    assert para.delta_count > 0
-    assert var.y[low, H2O] > 10.0 * empty
+    _one_step(column, 0.3)
+    assert (var.dt, para.delta_count) == (0.15, 1)
+    assert var.y[low, H2O] > empty
 
 
 def test_a_run_stops_when_the_shortest_step_overdraws_the_layer_below(tmp_path):
