@@ -386,8 +386,9 @@ class InitialAbun(object):
         Raises
         ------
         ValueError
-            If a 'table' file has a different number of layers, or `use_ion` is set and no
-            charged species were found (always the case for `ini_mix = 'table'`).
+            If a 'table' file has a different number of layers; if a 'table' or 'vulcan_ini' file
+            has no H2O although `hold_water_clouds` holds a cloud; or if `use_ion` is set and no charged species were
+            found (always the case for `ini_mix = 'table'`).
         IOError
             If `ini_mix` is not recognised.
         """
@@ -435,6 +436,8 @@ class InitialAbun(object):
             log.info('Initializing with compositions from pickle file ' + self.cfg.vul_ini)
             with open(self.cfg.vul_ini, 'rb') as handle:
                 vul_data = pickle.load(handle)
+            if self.cfg.hold_water_clouds and 'H2O' not in vul_data['variable']['species']:
+                raise ValueError(f'hold_water_clouds needs H2O in the state {self.cfg.vul_ini}')
 
             # y_ini = np.copy(vul_data['variable']['y'])
             # data_var.y = np.copy(y_ini)
@@ -458,6 +461,10 @@ class InitialAbun(object):
             if not len(data_atm.pco) == len(table['Pressure']):
                 raise ValueError(
                     'The input profile has different layers than the current setting'
+                )
+            if self.cfg.hold_water_clouds and 'H2O' not in table.dtype.names:
+                raise ValueError(
+                    f'hold_water_clouds needs a column H2O in the table {self.cfg.vul_ini}'
                 )
             for sp in species:
                 try:
