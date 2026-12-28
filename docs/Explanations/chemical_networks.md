@@ -18,7 +18,7 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 `thermo/CHO_photo_network.txt`) and `config.atom_list`. The reaction files live under
 `thermo/` in the repository.
 
-4 files in `thermo/` do not run as supplied, because VULCAN lacks data for some of their species: `SNCHO_photo_network_C3.txt` (C$_3$, C$_3$H and C$_4$), `SNCHO_DMS_photo_network_Tsai2024.txt` (4 organic sulfur gases), `PHO_full_photo_network.txt` (22 phosphorus species) and `CRAHCNO_network_old.txt` (3 hydrocarbons and nitriles). The run stops before it starts to integrate.
+3 files in `thermo/` do not run as supplied, because VULCAN lacks data for some of their species: `SNCHO_DMS_photo_network_Tsai2024.txt` (4 organic sulfur gases), `PHO_full_photo_network.txt` (22 phosphorus species) and `CRAHCNO_network_old.txt` (3 hydrocarbons and nitriles). The run stops before it starts to integrate. The file `SNCHO_photo_network_C3.txt` runs, but 2 of its rates are doubtful, see [Limits of the C3 network](#limits-of-the-c3-network).
 
 ## The two sulfur networks of PROTEUS
 
@@ -117,7 +117,7 @@ We know of no measurement of C + H + M → CH + M. The number in the 15 network 
 
 ## Limits of the C3 network
 
-Can a run use C$_3$ and C$_3$H from `SNCHO_photo_network_C3.txt`, the only network file with these species? Not yet: 2 of its lines conflict with Hickson et al. (2016)[^cite-hickson2016].
+Can you trust the C$_3$ and C$_3$H of a run with `SNCHO_photo_network_C3.txt`, the only network file with these species? Not yet: 2 of its lines conflict with Hickson et al. (2016)[^cite-hickson2016].
 
 - **C$_3$ + H$_2$ → C$_3$H + H** has a barrier of 1420 K in the file. The reaction energies of Hickson et al. show that the reaction takes up about 92 kJ mol$^{-1}$, equal to 11 000 K, when it makes cyclic C$_3$H. VULCAN then computes about $10^{4}$ cm$^3$ s$^{-1}$ for the reverse reaction at 300 K, where collisions allow about $10^{-10}$.
 - **C + C$_2$H$_2$** has 3 channels in the paper, at low temperature and pressure: cyclic C$_3$H + H, linear C$_3$H + H, and C$_3$ + H$_2$. The file has these 3 and also C + C$_2$H$_2$ → C$_3$H$_2$. The total is therefore too high, by a factor of 1.55 at 52 K and 1.85 at 296 K.
@@ -170,7 +170,7 @@ Which reactions with a collision partner M have a rate that keeps growing with t
 
 ### Three rates that need care
 
-Where do the rates of CN + CO$_2$, S + O$_2$ and HCN + O come from, and which gases depend on them? In 2 PROTEUS atmospheres the first rate gives more HCN and less NH$_3$. The other 2 change no main gas by more than 0.13 %, the numerical error of our runs.
+Where do the rates of CN + CO$_2$, S + O$_2$ and HCN + O come from, and which gases depend on them? In 2 hot PROTEUS atmospheres the first rate decides how much HCN and NH$_3$ there is. The other 2 change no main gas there by more than 0.13 %. The page [How 3 rates change an atmosphere](rate_effects.md) has the results.
 
 Each rate is easy to get wrong:
 
@@ -187,36 +187,6 @@ All files in `thermo/` that list these reactions use the rates below, except the
 | HCN + O → NCO + H | $3.30\times10^{-16}\,T^{1.47}\exp(-3770/T)$ | 300 to 2400 | calculation of Perry & Melius (1985)[^cite-perry1985] |
 
 Outside its range VULCAN uses the same formula, without a limit.
-
-**Effect of the CN + CO$_2$ rate.** A flame experiment, listed by Wang et al. (1991)[^cite-wang1991], gave a constant $6.14\times10^{-12}$ cm$^3$ s$^{-1}$, 65 times the rate above at 2000 K. We compared runs with this constant and with the rate above in 2 PROTEUS atmospheres, with the 2025 network. The table gives the largest relative change of the mixing ratio, from the constant to the rate above, in any layer where the gas exceeds 1 ppm in either run.
-
-| Surface of the atmosphere | HCN rises by | NH$_3$ falls by |
-|---|---|---|
-| 1987 K, 105 bar | 31 % | 12 % |
-| 1424 K, 281 bar | 25 % | 11 % |
-
-In these runs the ratios of O, C, N and S atoms to H atoms in the column stay within 0.4 % of their start. A repeat at 1424 K with the rate above ran 2,500 times longer in model time, and these ratios drifted by up to 1.5 %. It gives 26 % and 10 %, so read the table to about 1 percentage point.
-
-The change starts between 980 and 1450 K, and mixing carries it up. In the same 2 atmospheres, the rate of S + O$_2$ or of HCN + O changes no main gas above 1 ppm by more than 0.13 %. This is the size of the numerical error, so the runs show no effect. The main gases here are H$_2$, H$_2$O, CO, CO$_2$, CH$_4$, N$_2$, NH$_3$, HCN, H$_2$S, SO$_2$ and COS. We did not test an atmosphere rich in oxygen atoms or sulfur atoms.
-
-**All 3 rates with the surface at 1688 K.** In a third PROTEUS atmosphere, 1688 K and 105 bar at the surface, we changed the 3 rates together. We ran the old and the new rates 5 times each, with start values that differ by up to 10$^{-12}$ of themselves. Such runs of one set end up to 10 % apart. No gas above 1 ppm changes by more than the runs of one set differ. 2 trace gases do:
-
-- HCN rises by up to 46 %, to 1.1 × 10$^{-7}$.
-- O$_2$ rises from 4.3 × 10$^{-11}$ to 1.4 × 10$^{-10}$ near 6 microbar. There S + O$_2$ uses almost all the O$_2$, and at 180 K its rate is now 4.6 times smaller.
-
-**The same rate on Earth.** We ran the Earth example with `NCHO_earth_photo_network.txt`, at 187 to 300 K, with a constant $2.31\times10^{-14}$ cm$^3$ s$^{-1}$ for CN + CO$_2$ and with the rate above. There the rate above is more than 10$^{17}$ times smaller than the constant. This changes 2 trace gases:
-
-- NCO falls by more than 170 times near 5 microbar, to a mixing ratio of 5 × 10$^{-13}$.
-- HCN rises by up to 20 %, near 14 microbar, to 4.5 × 10$^{-11}$.
-
-For the gases above 1 ppm the runs show no effect. CO and CO$_2$ differ by up to 13 %, but 2 runs with the same CN + CO$_2$ rate, which differ only in the data of N($^2$D), are up to 18 % apart. With the constant, this reaction needs more than 10$^{12}$ s to change CO or CO$_2$, longer than the runs last.
-
-**The same rates on Venus.** We ran a dry CO$_2$ column with `Test_networks/SNCHO_venus_photo_network.txt` and the temperatures of `atm/venus.txt`, from 1 bar to 27 microbar, at 161 to 341 K. The gas starts with 3.5 % N$_2$, 45 ppm CO, 1 ppm SO$_2$ and 1 ppm H$_2$O, and $K_{zz}$ is 10$^5$ cm$^2$ s$^{-1}$. VULCAN cannot read this file without a line `# reverse stops` before the photolysis list, so we added it. In all these runs we left out SO + M and the reverse of C$_2$H$_2$ + S and of S + CN, because at 161 K the reverse rates of these 3 are far faster than molecules collide. The old file had the same constant for CN + CO$_2$ as on Earth, and $2.19\times10^{-11}\exp(-84/T)$ cm$^3$ s$^{-1}$ for S + O$_2$. We made 2 pairs of runs, old file against new file, with different step tolerances. In both pairs 2 gases almost vanish:
-
-- NCO falls from up to 5 × 10$^{-4}$ to at most 2 × 10$^{-15}$.
-- HCN falls from up to 1.4 × 10$^{-6}$ to at most 3 × 10$^{-11}$.
-
-With the constant, CN + CO$_2$ and its reverse make and use almost all the NCO near 1 bar. With the rate above they do almost nothing there. For the other gases above 1 ppm the runs show no effect of the rates: the runs of a pair end at different model times, and the 2 pairs disagree on the size of the change.
 
 **Where this is checked.** [CN + CO$_2$](../Validation/chemical_rates.md#cn-and-co2-react-as-slowly-as-measured), [S + O$_2$](../Validation/chemical_rates.md#sulfur-atoms-burn-in-o2-at-the-measured-rate) and [HCN + O](../Validation/chemical_rates.md#the-channels-of-hcn-o-add-up-to-the-known-total).
 
@@ -304,7 +274,7 @@ care is needed to keep important trace intermediates in the subset.
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
 [^cite-blitz2012]: M. A. Blitz, D. Talbi, P. W. Seakins, I. W. M. Smith, *[Rate Constants and Branching Ratios for the Reaction of CH Radicals with NH3: A Combined Experimental and Theoretical Study](https://doi.org/10.1021/jp209383t)*, The Journal of Physical Chemistry A, 116, 5877-5885, 2012.
-[^cite-yang2026]: J. Yang, V. Nagpal, M. Zhang, et al., *[Photochemical Production of CS2 in Temperate-to-Warm Gas Giant Exoplanet Atmospheres](https://arxiv.org/abs/2606.23820)*, arXiv:2606.23820, 2026.
+[^cite-yang2026]: J. Yang, V. Nagpal, M. Zhang, Q. Xue, E. M.-R. Kempton, J. L. Bean, M. R. Line, J. J. Fortney, P. Gao, M. C. Nixon, C. Piaulet-Ghorayeb, K. B. Stevenson, M. Brady, J. P. Wardenier, L. Welbanks, J.-M. Désert, G. Fu, V. Parmentier, D. Powell, *[Photochemical Production of CS2 in Temperate-to-warm Gas Giant Exoplanet Atmospheres](https://doi.org/10.3847/2041-8213/aea4af)*, The Astrophysical Journal Letters, 1009, L29, 2026.
 [^cite-zeng2016]: Z. Zeng, M. Altarawneh, I. Oluwoye, P. Glarborg, B. Z. Dlugogorski, *[Inhibition and Promotion of Pyrolysis by Hydrogen Sulfide (H2S) and Sulfanyl Radical (SH)](https://doi.org/10.1021/acs.jpca.6b09357)*, The Journal of Physical Chemistry A, 120, 8941-8948, 2016.
 [^cite-alzueta2019]: M. U. Alzueta, R. Pernía, M. Abián, Á. Millera, R. Bilbao, *[CH3SH conversion in a tubular flow reactor. Experiments and kinetic modelling](https://doi.org/10.1016/j.combustflame.2019.01.017)*, Combustion and Flame, 203, 23-30, 2019.
 [^cite-millar2024]: T. J. Millar, C. Walsh, M. Van de Sande, A. J. Markwick, *[The UMIST Database for Astrochemistry 2022](https://doi.org/10.1051/0004-6361/202346908)*, Astronomy & Astrophysics, 682, A109, 2024. [SciX](https://scixplorer.org/abs/2024A%26A...682A.109M/abstract).

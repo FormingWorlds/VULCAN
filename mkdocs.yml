@@ -25,6 +25,7 @@ nav:
         - Boundary conditions: Explanations/boundary_conditions.md
         - Chemical networks: Explanations/chemical_networks.md
         - The rate of C + H + M in cold gas: Explanations/cold_c_h_rate.md
+        - How 3 rates change an atmosphere: Explanations/rate_effects.md
         - Photochemistry: Explanations/photochemistry.md
         - UV cross sections: Explanations/uv_cross_sections.md
         - Condensation and rainout: Explanations/condensation.md
