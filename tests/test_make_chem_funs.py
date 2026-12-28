@@ -10,11 +10,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from scipy.constants import N_A, R
+from scipy.constants import N_A, R, atomic_mass, c, h, k
 
 from vulcan import Config, op, store
 from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
-from vulcan.paths import THERMO_DIR
+from vulcan.paths import FASTCHEM_DIR, THERMO_DIR
 from vulcan.phy_const import kb
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
@@ -34,6 +34,28 @@ LISTED = re.compile(r'^[^#[\n]*\[([^]\n]*->[^]\n]*)\]', re.M)  # a reaction in a
 HNCO_LOSS = 'HNCO + M -> H + NCO + M'
 CH2CN_ADDITION = 'CH2CN + H + M -> CH3CN + M'
 P_STANDARD = 1e6  # standard pressure of the Gibbs energies, 1 bar in dyn cm-2
+# mass [u] and levels (2 J + 1, energy [cm-1]) of the atoms, from the NIST Atomic Spectra Database
+# (https://physics.nist.gov/asd); an excited atom has only the levels that its file covers
+_C = [(1, 0.0), (3, 16.417), (5, 43.413), (5, 10192.657), (1, 21648.030), (5, 33735.121)]
+_N_2D = [(6, 19224.464), (4, 19233.177)]
+_O_1 = [(5, 15867.862), (1, 33792.583)]  # 1D and 1S
+ATOMS = {
+    'H': (1.008, [(2, 0.0)]),
+    'C': (12.011, _C),
+    'N': (14.007, [(4, 0.0), *_N_2D, (2, 28838.920), (4, 28839.306)]),
+    'N_2D': (14.007, _N_2D),
+    'O': (15.999, [(5, 0.0), (3, 158.265), (1, 226.977), *_O_1]),
+    'O_1': (15.999, _O_1),
+    'S': (32.06, [(5, 0.0), (3, 396.056), (1, 573.596), (5, 9238.609), (1, 22179.954)]),
+}
+# heat of formation at 298.15 K and its uncertainty [kJ mol-1]: CODATA key values, Cox et al. (1989)
+FORMATION = {
+    'H': (217.998, 0.006),
+    'C': (716.68, 0.45),
+    'N': (472.68, 0.40),
+    'O': (249.18, 0.10),
+    'S': (277.17, 0.15),
+}
 
 
 def _sides(reaction):
@@ -380,6 +402,137 @@ def test_n_and_cs_react_with_the_published_rate(tmp_path, monkeypatch):
     heat = R * (log_k[0] - log_k[1]) / (1 / 200.0 - 1 / 300.0)  # J/mol, van 't Hoff
     assert heat == pytest.approx(35.5e3, abs=1e3)
     assert np.all(var.k[j + 1] < 0.1 * forward) and np.all(forward < 1e-10)
+
+
+def _level_sums(atom, temperature):
+    """cp / R, S / R and H / R [K] of an ideal gas of `atom` at 1 bar, from its energy levels.
+
+    H counts from the lowest level of the neutral atom at 0 K; `temperature` in K.
+    """
+    mass, levels = ATOMS[atom]
+    weight, energy = np.array(levels).T
+    energy = 100 * h * c / k * energy  # cm-1 to K
+    share = weight * np.exp((energy[0] - energy) / temperature[:, None])
+    q = share.sum(axis=1)
+    mean, square = share @ energy / q, share @ energy**2 / q
+    states = (2 * np.pi * mass * atomic_mass * k * temperature / h**2) ** 1.5  # [m-3]
+    s = 2.5 + np.log(q * states * k * temperature / 1e5) + (mean - energy[0]) / temperature
+    return 2.5 + (square - mean**2) / temperature**2, s, 2.5 * temperature + mean
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_atoms_have_the_heat_data_of_their_energy_levels(tmp_path, validation_plot):
+    """Heat capacity, entropy and enthalpy of each atom are those of its energy levels.
+
+    The levels are those of the NIST Atomic Spectra Database. For N(2D), cp / R = 5/2 leaves out
+    the 12.5 K between its 2 levels: 3.7e-4 at 200 K and 1.7e-4 at 298 K. The heats of formation
+    at 298.15 K are the CODATA key values,
+    https://www.codata.info/resources/databases/key1.html; those of N(2D) and O(1D) follow from
+    the levels.
+    """
+    chem = _compile(_reactions('SNCHO_photo_network_2025.txt', tmp_path)[0], tmp_path)
+    # K; the first one is the reference of the enthalpies; 2 ranges of a file meet at 1000 K
+    t = np.array([298.15, 200.0, 999.9, 1000.0, 3000.0])
+
+    def of_file(atom, temperature):
+        low, high = chem.nasa9[atom, 'low'], chem.nasa9[atom, 'high']
+        return [
+            np.where(temperature < 1000, f(temperature, low), f(temperature, high)) * factor
+            for f, factor in ((chem.cp_R, 1), (chem.s_R, 1), (chem.h_RT, temperature))
+        ]
+
+    deviation, h_file, h_levels = {}, {}, {}  # h: H / R [K]
+    for atom in ATOMS:
+        cp, s, heat = of_file(atom, t)
+        np.testing.assert_allclose(chem.cp_R_sp(atom, t), cp, rtol=1e-14)
+        np.testing.assert_allclose(chem.gibbs_sp(atom, t), heat / t - s, rtol=1e-12)
+        cp_levels, s_levels, heat_levels = _level_sums(atom, t)
+        h_file[atom], h_levels[atom] = heat, heat_levels
+        warmed, warmed_levels = heat[1:] - heat[0], heat_levels[1:] - heat_levels[0]
+        deviation[atom] = [
+            np.max(np.abs(cp / cp_levels - 1)),
+            np.max(np.abs(s / s_levels - 1)),
+            np.abs(warmed[-1] / warmed_levels[-1] - 1),
+        ]
+        limit = np.array([4e-4 if atom == 'N_2D' else 2e-4, 1e-4, 1e-4])
+        assert np.all(deviation[atom] < limit), (atom, deviation[atom])
+        np.testing.assert_allclose(warmed, warmed_levels, rtol=5e-4)
+        assert np.all(cp < 3)  # a molecule that rotates has at least 7/2
+    for atom, (formation, uncertainty) in FORMATION.items():
+        assert R * h_file[atom][0] / 1e3 == pytest.approx(formation, abs=uncertainty), atom
+    for excited, atom, rtol in (('N_2D', 'N', 1e-4), ('O_1', 'O', 5e-4)):
+        excitation = h_file[excited] - h_file[atom]
+        np.testing.assert_allclose(excitation, h_levels[excited] - h_levels[atom], rtol=rtol)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (left, right) = plt.subplots(1, 2, figsize=(8.4, 4.0), layout='constrained')
+        grid = np.linspace(200, 3000, 29)
+        for atom, name, color in (('N_2D', 'N($^2$D)', 'C1'), ('N', 'N', 'C0')):
+            left.plot(grid, R * _level_sums(atom, grid)[1], color=color, label=name)
+            left.plot(grid[::4], R * of_file(atom, grid[::4])[1], 'o', mfc='none', color=color)
+        left.set_xticks([1000, 2000, 3000])
+        left.set_xlabel('Temperature [K]')
+        left.set_ylabel(r'Entropy [J mol$^{-1}$ K$^{-1}$]')
+        names = [atom.replace('_2D', '($^2$D)').replace('_1', '($^1$D)') for atom in ATOMS]
+        parts = ('heat capacity', 'entropy', 'warming')
+        for marker, part, values in zip('osx', parts, np.transpose([*deviation.values()])):
+            right.plot(1e4 * values, names, marker, mfc='none', label=part)
+        right.invert_yaxis()
+        right.set_xlim(-0.1, 6.0)
+        right.set_xticks([0, 2, 4])
+        right.set_xlabel(r'Deviation [$10^{-4}$]')
+        left.legend(loc='lower right')
+        right.legend(loc='upper right')
+        fig.canvas.draw()
+        for ax in (left, right):
+            box = ax.get_legend().get_window_extent()
+            for line in ax.lines:
+                assert not box.count_contains(ax.transData.transform(line.get_xydata()))
+        return fig
+
+    validation_plot(figure, 'chemical_rates_atom_heat_data')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_collisions_leave_the_thermal_share_of_excited_nitrogen(tmp_path, monkeypatch):
+    """N(2D) + M -> N + M and its reverse balance at n(2D) / n(4S) = 10/4 exp(-E / kT).
+
+    E is the mean energy of the 2 levels of N(2D) in the NIST Atomic Spectra Database. The data of
+    a molecule give a share that is 1.6e3 times larger at 300 K and 8.5e3 times at 2000 K.
+    """
+    network = 'SNCHO_photo_network_2025.txt'
+    chem = _compile(_reactions(network, tmp_path)[0], tmp_path)
+    monkeypatch.setattr(op, 'Gibbs', chem.Gibbs)
+    monkeypatch.setattr(op, 'nr', chem.nr)
+    t = np.array([300.0, 1000.0, 2000.0])  # K
+    reader, var, atm = _read_rates(network, t, np.full(3, 1e19), tmp_path)
+    var = reader.rev_rate(var, atm)
+    (j,) = [i for i, name in var.Rf.items() if name == 'N_2D + M -> N + M']
+    weight, energy = np.array(_N_2D).T
+    mean = 100 * h * c / k * np.average(energy, weights=weight)  # [K]
+    share = 10 / 4 * np.exp(-mean / t)
+    assert np.all(np.isfinite(var.k[j]) & (var.k[j] > 0))
+    np.testing.assert_allclose(var.k[j + 1] / var.k[j], share, rtol=1e-3)
+    unweighted = 10 / 4 * np.exp(-100 * h * c / k * np.mean(energy) / t)
+    assert abs(unweighted[0] / share[0] - 1) > 4e-3
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('table', ['SNCHOPTi', 'SNCHOTi', 'SNCHOTi_ion'])
+def test_fastchem_has_the_heat_data_of_excited_nitrogen(table):
+    """The equilibrium at the start of a run and the reverse rates use the same N(2D)."""
+    path = Path(FASTCHEM_DIR) / 'input' / f'nasa9_logK_{table}.dat'
+    lines = path.read_text().splitlines()
+    (row,) = [i for i, line in enumerate(lines) if line.startswith('N_2D ')]
+    assert lines[row].partition('#')[0].split() == ['N_2D', ':', 'N', '1']  # 1 atom of N
+    values = np.array(lines[row + 1].split(), dtype=float)
+    stored = np.loadtxt(THERMO / 'NASA9' / 'N_2D.txt').ravel()
+    np.testing.assert_array_equal(values, stored)
+    np.testing.assert_allclose(values[2], 5 / 2, rtol=1e-12)  # cp / R of an atom
 
 
 @pytest.mark.physics_invariant
