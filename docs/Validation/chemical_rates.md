@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, 2 shock tube measurements, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
+A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, the energy levels of the atoms, 3 shock tube measurements, the limit of collisions, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
 
 ## Reactions balance at chemical equilibrium
 
@@ -23,7 +23,7 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
 
 **How to read the plot.** Each circle is one reaction with M in `SNCHO_photo_network.txt`, the older of the 2 sulfur networks of PROTEUS, at 2500 K. The horizontal axis is its forward rate and the vertical axis its reverse rate, both in cm$^{-3}$ s$^{-1}$. The size of a rate has no meaning here, because the test chooses the rate coefficients; only the comparison of the 2 directions counts. A pass means that all circles lie on the dashed line of equal rates. The dotted line shows the same reactions with the reverse rate divided by $[M]$, as if M were missing from the products: it lies more than 19 powers of 10 too low. The test also checks 800 K and the reactions without M, which the plot leaves out.
 
-**Known limit.** This case cannot detect an incorrect forward rate. It also cannot detect an incorrect Gibbs energy because the densities and the reverse rates use the same Gibbs energies. The other cases on this page check rate coefficients for individual reactions against independent references.
+**Known limit.** This case cannot detect an incorrect forward rate. Other cases on this page check rate coefficients for individual reactions against independent references. This case also cannot detect an incorrect Gibbs energy because the densities and the reverse rates use the same Gibbs energies. The [next case](#atoms-have-the-heat-data-of-their-energy-levels) does that for the atoms.
 
 ??? info "Test details"
     - Reference: detailed balance at the equilibrium composition of the NASA 9-coefficient Gibbs energies
@@ -34,11 +34,41 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
     - Related test in the same file: `test_each_reaction_changes_its_own_species` checks, one reaction at a time, which species the solver changes and by how much, for the same 6 networks
     - Related test in the same file: `test_forward_rate_reaches_both_density_limits` checks the temperature and density dependence of CH3 + CH3 + M → C2H6 + M against the 6 coefficients of its line
 
+## Atoms have the heat data of their energy levels
+
+**Why this check exists.** VULCAN computes each reverse rate from the heat capacity, the entropy and the enthalpy of the gases. The numbers come from a small text file for each gas in `thermo/NASA9/`. A file with the data of another gas gives no error message, but each reaction with this gas then runs backwards too fast or too slowly. With the data of a molecule in place of an atom, a reaction that forms 1 atom of excited nitrogen N($^2$D) in reverse would run 1,600 times too fast at 300 K. At 2000 K it would run 8,500 times too fast.
+
+**What it tests.** An atom cannot rotate or vibrate, so its heat data follow from its mass and its energy levels alone. The test computes them for H, C, N, O, S and the excited atoms N($^2$D) and O($^1$D), and compares them with the files at 200 K, 298.15 K, just below 1000 K, at 1000 K and at 3000 K. A file has 2 sets of numbers, which meet at 1000 K. The test compares 2 parts of the enthalpy. The first is the heat that warms the gas from 298.15 K to each of the other temperatures. The second is the heat that forms the atom at 298.15 K; for an excited atom it is the enthalpy above that of the normal atom.
+
+A second test checks the result in a reaction, N($^2$D) + M → N + M, where M is any collision partner. The forward and the reverse rate must balance when the ratio of the number densities $n$ of N($^2$D) and the normal atom N($^4$S) is
+
+$$\frac{n(^2\mathrm{D})}{n(^4\mathrm{S})} = \frac{10}{4} \exp\left(-\frac{E}{T}\right).$$
+
+Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the temperature in K. $E$ = 27,665 K is the mean energy of N($^2$D) above N($^4$S), divided by the Boltzmann constant. A third test runs FastChem with each of its 3 tables that have N($^2$D) and finds the same ratio in its result.
+
+**How we know the right answer.** The energy levels are laboratory data from the Atomic Spectra Database of the National Institute of Standards and Technology (NIST), Kramida et al. (1999)[^cite-kramida1999]. Statistical mechanics gives the entropy and the heat capacity: the entropy of an ideal gas of atoms is the Sackur-Tetrode law, and each level adds its share. The heats of formation of H, C, N, O and S are the key values of CODATA (Cox et al. (1989)[^cite-cox1989]).
+
+**Why it matters.** The networks of PROTEUS make N($^2$D) only in such reverse reactions, for example NH + H → N($^2$D) + H$_2$. The heat data of N($^2$D) therefore set how much of it a run has. With the data of a molecule, each gas with a volume mixing ratio above 10$^{-10}$ changes by at most 1.3 % in 3 PROTEUS atmospheres that are not part of this test. The largest change is in NCO; NH$_3$ and HCN change by less than 1 %.
+
+![Left: entropy of the normal and the excited nitrogen atom against temperature. Right: deviation of the heat capacity, the entropy and the warming of 7 atoms from the values of their energy levels](../assets/validation/chemical_rates_atom_heat_data.svg#only-light){ width="100%" }
+![Left: entropy of the normal and the excited nitrogen atom against temperature. Right: deviation of the heat capacity, the entropy and the warming of 7 atoms from the values of their energy levels](../assets/validation/chemical_rates_atom_heat_data_dark.svg#only-dark){ width="100%" }
+
+**How to read the plot.** Left: the horizontal axis is the temperature in K and the vertical axis the entropy at 1 bar in J mol$^{-1}$ K$^{-1}$. Lines come from the energy levels and circles from the files. Right: each row is an atom, and the horizontal axis is its largest relative deviation in units of 10$^{-4}$: circles for the heat capacity, squares for the entropy and crosses ("warming") for the heat that warms the gas from 298.15 to 3000 K. A pass means that the circles on the right lie below 2 (for N($^2$D) below 4) and the squares and crosses below 1. The heats of formation and the enthalpies above the normal atom are checked, but not shown. The left panel is the context: the test itself uses 5 temperatures.
+
+**Known limit.** The file of N($^2$D) has the heat capacity 5/2 $R$ at every temperature, with $R$ the gas constant. It leaves out that the 2 levels of N($^2$D) lie 12.5 K apart, which adds 0.017 % at 298 K and 0.037 % at 200 K. The file of O($^1$D) also holds the level $^1$S, which lies higher. The reaction test ends at 2000 K, because the [data of the normal atom include the excited states](../Explanations/chemical_networks.md#the-excited-nitrogen-atom-n2d) above 1000 K. The case does not test molecules.
+
+??? info "Test details"
+    - Reference: energy levels of the NIST Atomic Spectra Database below 35,000 cm$^{-1}$, with the physical constants of `scipy.constants`; heats of formation of Cox et al. (1989)
+    - Tolerance (relative): entropy and warming to 3000 K 1e-4, warming to the other temperatures 5e-4, heat capacity 2e-4 and for N($^2$D) 4e-4; enthalpy above the normal atom 1e-4 for N($^2$D) and 5e-4 for O($^1$D); heat of formation within the uncertainty of the reference, 0.006 to 0.45 kJ mol$^{-1}$; ratio of the rates `rtol=1e-3` at 300, 1000 and 2000 K; ratio in FastChem `rtol=1e-3` at 1500, 2000 and 3000 K
+    - Test id: `tests/test_make_chem_funs.py::test_atoms_have_the_heat_data_of_their_energy_levels`, `tests/test_make_chem_funs.py::test_collisions_leave_the_thermal_share_of_excited_nitrogen`, `tests/test_fastchem.py::test_fastchem_gives_the_thermal_share_of_excited_nitrogen`
+    - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_make_chem_funs.py tests/test_fastchem.py -k "heat_data or thermal_share"` (add `--validation-plots` to write the plot pair)
+    - Related test: `tests/test_make_chem_funs.py::test_fastchem_has_the_heat_data_of_excited_nitrogen` checks that the 3 FastChem tables with N($^2$D) hold the same numbers
+
 ## HNCO breaks up at the measured rate
 
 **Why this check exists.** A rate coefficient reaches the network file by hand. A wrong exponent, a wrong unit or a missing product changes the chemistry without an error message.
 
-**What it tests.** Heat breaks isocyanic acid (HNCO) into H and NCO. The test reads the rate of HNCO + M → H + NCO + M from each of the 13 network files that list it, at 7 temperatures from 2120 to 2570 K, and compares it with the published fit. The published coefficient is per mole; the test divides it by the Avogadro constant.
+**What it tests.** Heat breaks isocyanic acid (HNCO) into H and NCO. The test reads the rate of HNCO + M → H + NCO + M from each of the 13 network files that list it, at 7 temperatures from 2120 to 2570 K, and at 500 and 1000 K. It compares it with the published fit at gas densities of $10^{12}$, $10^{18}$ and $10^{22}$ cm$^{-3}$. The rate must be the same at all 3, because the files give this reaction no limit at high density. That is a property of the files, not a measurement. The published coefficient is per mole; the test divides it by the Avogadro constant.
 
 **How we know the right answer.** Wu et al. (1990)[^cite-wu1990] measured the CO and the H atoms that HNCO makes in argon behind shock waves, and derived the rate from them with a kinetic model. They give $k = 10^{17.0} \exp(-56400/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$ for HNCO + Ar → H + NCO + Ar.
 
@@ -54,8 +84,58 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
 ??? info "Test details"
     - Reference: Wu et al. (1990)[^cite-wu1990], abstract, rate constant of reaction 2
     - Tolerance: `rtol=5e-3`, the rounding of the coefficient 1.66e-7 cm$^3$ s$^{-1}$ in the file
-    - Test id: `tests/test_make_chem_funs.py::test_hnco_dissociation_follows_the_shock_tube_rate`
-    - Command: `pytest tests/test_make_chem_funs.py::test_hnco_dissociation_follows_the_shock_tube_rate` (add `--validation-plots` to write the plot pair)
+    - Test id: `tests/test_make_chem_funs.py::test_a_break_up_follows_the_shock_tube_rate`
+    - Command: `pytest tests/test_make_chem_funs.py -k "break_up and HNCO"` (add `--validation-plots` to write the plot pair)
+
+## CH breaks up at the measured rate
+
+**Why this check exists.** The network files list the reaction of C and H atoms to CH, and VULCAN computes the break-up of CH from it. Only the break-up is measured. A wrong number in the file, wrong heat data of C, H or CH, or a limit at high density that does not belong to the reaction makes the break-up too fast or too slow.
+
+**What it tests.** Heat breaks the radical CH into C and H. The test computes the rate of CH + M → C + H + M with each of the 15 network files that list C + H + M → CH + M, at 7 temperatures from 2500 to 3800 K. The rate coefficient must lie within 25 % of the published fit, and within 0.5 % at 3150 K. It must be the same at 3 densities of the gas, $10^{12}$, $10^{18}$ and $10^{22}$ cm$^{-3}$.
+
+**How we know the right answer.** Dean & Hanson (1992)[^cite-dean1992] measured CH and C behind shock waves in argon at 0.5 to 1.3 atm, and fitted the rates of a reaction mechanism to them. For CH + Ar → C + H + Ar they give $k = 1.9 \times 10^{14} \exp(-33700\,\mathrm{K}/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$. The paper gives no limit at high density. CH has 2 atoms and 1 vibration, so it cannot keep the energy of a collision for long. From this we infer that the rate holds at every density; the experiment covers only its own pressures.
+
+**Why it matters.** The fit at 3150 K sets the size of the rate at which C and H join. How this rate changes towards cold gas is a choice, see [the rate of C + H + M](../Explanations/cold_c_h_rate.md).
+
+![Rate coefficient of the break-up of CH against temperature, from the network file and from the shock tube fit](../assets/validation/chemical_rates_ch_dissociation.svg#only-light){ width="80%" }
+![Rate coefficient of the break-up of CH against temperature, from the network file and from the shock tube fit](../assets/validation/chemical_rates_ch_dissociation_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The horizontal axis is the temperature in K, over the range of the experiment. The vertical axis is the rate coefficient in cm$^3$ s$^{-1}$. The line comes from the network file at $10^{22}$ cm$^{-3}$ and the circles are the published fit, not the single measurements. The band is 25 % around the fit. A pass means that the line stays in the band and meets the circle at 3150 K within 0.5 %. It lies 23 % below the fit at 2500 K and 11 % above it at 3800 K.
+
+**Known limits.**
+
+- The 25 % are the agreement that the authors reach with their CH and C, with the whole mechanism. They give no uncertainty for this single rate.
+- No experiment tests the rate below 2500 K, or for a collision partner other than argon; the model uses it there too.
+- This check does not show that C + H + M falls as $1/T$. A rate that falls as $1/T^2$, with the same value at 3150 K, passes too: it stays within 8.2 % of the fit. The [next section](#c-and-h-join-more-slowly-than-they-collide) tests the $1/T$ in the files.
+
+??? info "Test details"
+    - Reference: Dean & Hanson (1992)[^cite-dean1992], abstract and Table I, reaction 7
+    - Tolerance: `rtol=0.25` from 2500 to 3800 K, `rtol=5e-3` at 3150 K; the 3 densities agree to `rtol=1e-12`
+    - Test id: `tests/test_make_chem_funs.py::test_a_break_up_follows_the_shock_tube_rate`
+    - Command: `pytest tests/test_make_chem_funs.py -k "break_up and not HNCO"` (add `--validation-plots` to write the plot pair)
+
+## C and H join more slowly than they collide
+
+**Why this check exists.** VULCAN computes the reverse of each reaction in its list. A fit of a break-up in hot gas can have a barrier below the energy of the bond. The reverse rate then grows without limit in cold gas, and 2 atoms react faster than they can meet.
+
+**What it tests.** The test takes the rate of C + H + M → CH + M from each of the 15 network files that list it, at 25 temperatures from 100 to 4000 K and at 1 bar, 1 mbar and 0.1 microbar. The rate coefficient times the density of the gas, $k\,[M]$, is the rate coefficient of C and H as 2 bodies. It must stay below $2 \times 10^{-9}$ cm$^3$ s$^{-1}$. The test also checks the form of the rate: it must fall as $1/T$ and equal the reverse of the shock tube fit at 3150 K within 0.5 %. The second part is a check of the number in the file, since we chose this number to fit there.
+
+**How we know the right answer.** 2 atoms cannot react faster than they collide. Agúndez (2025)[^cite-agundez2025], Sect. 2.1.1, sets a limit of $2 \times 10^{-9}$ cm$^3$ s$^{-1}$ for reactions of 2 bodies. We compare $k\,[M]$ with it, because at a given density $k\,[M]$ is a rate coefficient for 2 atoms. For reactions of 3 bodies the same section gives $\log_{10} k \le -29.5 + 2.15\,N_\mathrm{C}$, an empirical bound with $k$ in cm$^6$ s$^{-1}$ and $N_\mathrm{C}$ the number of carbon atoms. For 1 carbon atom this is $4.5 \times 10^{-28}$ cm$^6$ s$^{-1}$, about 3000 times the rate of the files at 100 K. Both are upper limits and not the rate itself: we know of no measurement of C + H + M in cold gas.
+
+**Why it matters.** With the reverse of the shock tube fit, nearly all carbon atoms between 0.01 mbar and 0.1 microbar in a cold atmosphere join with H. With the rate of the files they react with H$_2$S and COS and make CS instead: in one atmosphere this gives 18 times more CS at 1 microbar and 180 K, see [what the rate changes](../Explanations/cold_c_h_rate.md#what-the-rate-changes).
+
+![Rate coefficient of C + H + M times the density of the gas at 1 bar against temperature, from the network file and from the reverse of the shock tube fit, with the limit of collisions](../assets/validation/chemical_rates_ch_formation.svg#only-light){ width="80%" }
+![Rate coefficient of C + H + M times the density of the gas at 1 bar against temperature, from the network file and from the reverse of the shock tube fit, with the limit of collisions](../assets/validation/chemical_rates_ch_formation_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is $k\,[M]$ at 1 bar in cm$^3$ s$^{-1}$. The solid line comes from the network file, and the dotted line is the limit. A pass means that the solid line stays below the dotted one. The dashed line is the reverse of the shock tube fit: it crosses the limit at about 530 K. The test also computes the reverse of the fit near 216 K at all 3 pressures and checks that it lies above the limit, so it would find such a rate.
+
+**Known limit.** The rate in cold gas is an estimate. The check excludes an impossible rate, and it does not show that the $1/T$ is right. The heat data start at 200 K, so the dashed line extends them below that. The rate of the files does not need them there, because the files list this direction.
+
+??? info "Test details"
+    - Reference: bimolecular limit of Agúndez (2025)[^cite-agundez2025], Sect. 2.1.1, and the fit of Dean & Hanson (1992)[^cite-dean1992], Table I, reaction 7, at 3150 K
+    - Tolerance: $k\,[M]$ above 0 and below the limit at each temperature and pressure; `rtol=5e-3` for the $1/T$ through the reverse of the fit at 3150 K
+    - Test id: `tests/test_make_chem_funs.py::test_c_and_h_join_more_slowly_than_they_collide`
+    - Command: `pytest tests/test_make_chem_funs.py -k join_more_slowly` (add `--validation-plots` to write the plot pair)
 
 ## CS2 is lost to hydrogen within a factor of 2 of the measured rate
 
@@ -121,6 +201,10 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
     - Test id: `tests/test_make_chem_funs.py::test_n_and_cs_react_with_the_published_rate`
     - Command: `pytest tests/test_make_chem_funs.py::test_n_and_cs_react_with_the_published_rate`
 
+[^cite-agundez2025]: M. Agúndez, *[The mutual influence of disequilibrium composition and temperature in exoplanet atmospheres](https://doi.org/10.1051/0004-6361/202554732)*, Astronomy & Astrophysics, 699, A306, 2025. [SciX](https://scixplorer.org/abs/2025A%26A...699A.306A/abstract).
+[^cite-cox1989]: J. D. Cox, D. D. Wagman, V. A. Medvedev, *CODATA Key Values for Thermodynamics*, Hemisphere Publishing, New York, 1989. Values as listed at <https://www.codata.info/resources/databases/key1.html>.
+[^cite-kramida1999]: A. Kramida, Yu. Ralchenko, J. Reader, NIST ASD Team, *[NIST Atomic Spectra Database](https://doi.org/10.18434/T4W30F)*, NIST Standard Reference Database 78, National Institute of Standards and Technology, 1999. Energy levels as listed in December 2026.
+[^cite-dean1992]: A. J. Dean, R. K. Hanson, *[CH and C-atom time histories in dilute hydrocarbon pyrolysis: Measurements and kinetics calculations](https://doi.org/10.1002/kin.550240602)*, International Journal of Chemical Kinetics, 24, 517-532, 1992.
 [^cite-wu1990]: C. H. Wu, H. T. Wang, M. C. Lin, R. A. Fifer, *[Kinetics of carbon monoxide and hydrogen-atom production from the decomposition of cyanic acid in shock waves](https://doi.org/10.1021/j100371a028)*, The Journal of Physical Chemistry, 94, 3344-3347, 1990.
 [^cite-woiki1996]: D. Woiki, P. Roth, *[A Shock Tube Study of the Reactions of H Atoms with COS, CS2, and H2S](https://doi.org/10.1002/ijch.199600039)*, Israel Journal of Chemistry, 36, 279-283, 1996.
 [^cite-kerr2019]: K. E. Kerr, Y. Gao, P. Marshall, *[Experimental and computational studies of the kinetics of the reaction of hydrogen atoms with carbon disulfide](https://doi.org/10.1016/j.proci.2018.06.091)*, Proceedings of the Combustion Institute, 37, 373-379, 2019.
