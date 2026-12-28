@@ -468,8 +468,10 @@ class WaterHold:
         self.error += self._step_error
         self.drift += np.abs(self._step_drift)
         if not np.all(self.error <= np.maximum(MAX_ERROR * self.column, self._free_error)):
+            free = self._free_error
             raise RuntimeError(
-                f'The rules of held water {self._change(self.error)} (limit {MAX_ERROR:.0e})'
+                f'The rules of held water {self._change(self.error)} (limit {MAX_ERROR:.0e} of '
+                f'these, but at least {free[0]:.1e} and {free[1]:.1e} cm-2)'
             )
         if np.any(ymix[self.below, self.water] > MAX_WATER):
             raise RuntimeError(
