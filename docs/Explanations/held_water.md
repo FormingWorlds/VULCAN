@@ -104,6 +104,14 @@ Two parts of a VULCAN run lie outside this budget:
   a vertical wind (`use_vz`), which would carry water through the cloud.
 - **Condensation in VULCAN:** with `use_condense = True`, the run stops when `condense_sp` contains H2O or when `use_relax` or `fix_species` is not
   empty. Other gases can condense. H2O must be a gas, so it cannot be in `non_gas_sp`.
+- **Accuracy in time:** the solver sets the held water back to its ratio after each step. Where chemistry changes the number of molecules in
+  the cloud, the error of a run then falls only in proportion to the time step (first order), not to its square, so VULCAN takes shorter
+  steps. The steady state does not change: half the tolerance moves the water above the trap in the
+  [first validation case](../Validation/held_water.md#water-above-the-cold-trap-follows-the-diffusion-equation) by less than 0.04 %.
+- **Molecular diffusion:** the rule mixes each dry gas with $K_{zz} + D_i$, but the rising vapour carries all gases at 1 speed. The rule is
+  therefore right only where $K_{zz}$ is far above $D_i$. Without eddies, it puts 44 % too much H$_2$ above a cloud in CO$_2$ in which the
+  water falls from 50 % to 1 %. In the [example](#example-an-atmosphere-from-proteus), $D_i$ of H$_2$ is 0.6 % of $K_{zz}$ at the trap. With the
+  $K_{zz}$ of the trap, the two would be equal near 7e-6 bar, above the top of that column at 1e-4 bar.
 - **Climate coupling:** the run stops when a climate model changes the temperature during the run, because the cloud would move.
 - **Only water:** other gases that rained out in the climate model are not held.
 
