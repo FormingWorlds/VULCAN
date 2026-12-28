@@ -56,7 +56,7 @@ from vulcan.phy_const import (  # hc is used to convert to the actinic flux
     kb,
     spacer,
 )
-from vulcan.water_hold import NO_WATER, WaterHold, cloud_layers
+from vulcan.water_hold import NO_WATER, ROUND_OFF, WaterHold, cloud_layers
 
 from .chem_funs import (  # number of species and reactions in the network
     Gibbs,
@@ -2162,7 +2162,7 @@ def held_clouds(cfg, var, atm):
     ------
     ValueError
         If the network lacks H2O or contains ions, if a cloud is invalid, or if the lowest layer
-        has to pay for a cloud and `use_fix_sp_bot` keeps it without water.
+        has to pay for a cloud and `use_fix_sp_bot` keeps its H2O below `water_hold.ROUND_OFF`.
     """
     if not cfg.hold_water_clouds:
         return []
@@ -2172,10 +2172,10 @@ def held_clouds(cfg, var, atm):
         raise ValueError('hold_water_clouds needs a network without ions')
     x = var.y[:, species.index('H2O')] / var.y[:, atm.gas_indx].sum(axis=1)
     clouds = cloud_layers(cfg.hold_water_clouds, atm.pco, x)
-    if any(held[0] == 1 for held in clouds) and cfg.use_fix_sp_bot.get('H2O') == 0:
+    if any(held[0] == 1 for held in clouds) and cfg.use_fix_sp_bot.get('H2O', 1) < ROUND_OFF:
         raise ValueError(
             'the lowest layer pays for a cloud of hold_water_clouds: use_fix_sp_bot cannot keep '
-            'its H2O at 0'
+            f'its H2O below {ROUND_OFF:.0e}'
         )
     return clouds
 

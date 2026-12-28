@@ -13,6 +13,7 @@ per second) and on the matrix of the solver.
         - check_hold_config
         - cloud_layers
         - layer_heights
+        - FREE_ERROR
         - MAX_ERROR
         - MAX_PRESSURE
         - MAX_WATER

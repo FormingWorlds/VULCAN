@@ -77,8 +77,9 @@ run stops when the shortest step still needs more. It stops without a retry when
 to pay from there on, because then no step is short enough. A layer counts as empty when its water, in molecules per cm$^2$, is
 below 1e-13 of the gas in the cloud above it.
 
-In a constructed column the layer below the cloud can be so dry that it counts as empty both before and after the payment. VULCAN then
-sets this water to zero and counts the loss in the budget, which can stop the run.
+The first water that flows into a dry column can be so little that the layer below the cloud counts as empty both before and after the
+payment. VULCAN then sets this water to zero and counts the loss in the budget. A total loss of up to 10 times the water that counts as
+empty never stops the run.
 
 Two parts of a VULCAN run lie outside this budget:
 
@@ -87,14 +88,14 @@ Two parts of a VULCAN run lie outside this budget:
   is small when chemistry changes little water in the cloud. In the chemistry test of the
   [validation page](../Validation/held_water.md#dry-gas-stays-where-it-is), the columns of H, O and C stay within 1e-4 of their start values.
 - **A fixed bottom ratio:** a gas in `use_fix_sp_bot` has an outside supply, as from an ocean. If H$_2$O is such a gas and the cloud starts just
-  above the lowest layer, this supply pays for the cloud. The run refuses a fixed ratio of 0 there, because that layer could not pay.
+  above the lowest layer, this supply pays for the cloud. The run refuses a fixed ratio below 1e-13 there, because that layer could not pay.
 
 ## Limits
 
 - **Layers:** a cloud holds the layers whose centre lies between the pressures of its base and its trap.
 - **Refused input:** the run stops when a cloud covers no layer, when a pressure is not between 0 and 1e30 dyn cm$^{-2}$, when the pressure
   of the base is below that of the trap, or when the network has no H$_2$O.
-  With `ini_mix = 'table'` it also stops when the table has no column H2O.
+  With `ini_mix = 'table'` or `'vulcan_ini'` it also stops when the file has no H2O.
 - **Much water:** a cloud with more than 90 % of water in one of its layers, or in the layer below it, stops the run, also when the layer below
   passes this limit during the run. The rain then carries more than 10 times the eddy flux. In almost pure steam the dry gas $n - n_w$ goes to zero, and the flow of steam sets the profile, not mixing.
 - **Lowest layer:** a cloud that reaches the lowest layer has no layer below it that can pay. The run warns and does not hold this cloud.
@@ -109,7 +110,7 @@ Two parts of a VULCAN run lie outside this budget:
   when the path of a run matters, not only its end. The steady state does not change: half the tolerance moves the water above the trap in the
   [first validation case](../Validation/held_water.md#water-above-the-cold-trap-follows-the-diffusion-equation) by less than 0.04 %.
 - **Molecular diffusion:** the rule mixes each dry gas with $K_{zz} + D_i$, but the rising vapour carries all gases at 1 speed. The rule is
-  therefore right only where $K_{zz}$ is far above $D_i$. Without eddies, it puts 44 % too much H$_2$ above a cloud in CO$_2$ in which the
+  therefore right only where $K_{zz}$ is far above $D_i$. Without eddies, it puts 52 % too much H$_2$ above a cloud in CO$_2$ in which the
   water falls from 50 % to 1 %. In the [example](#example-an-atmosphere-from-proteus), $D_i$ of H$_2$ is 0.6 % of $K_{zz}$ at the trap. With the
   $K_{zz}$ of the trap, the two would be equal near 7e-6 bar, above the top of that column at 1e-4 bar.
 - **Climate coupling:** the run stops when a climate model changes the temperature during the run, because the cloud would move.

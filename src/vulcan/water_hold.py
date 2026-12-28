@@ -43,6 +43,8 @@ MAX_ERROR = 1e-6
 WARN_DRIFT = 1e-4
 # Round-off of the water that a layer pays, relative to the gas of the cloud above it
 ROUND_OFF = 1e-13
+# An error up to this many times the water that counts as none never stops a run
+FREE_ERROR = 10
 # Relative tolerance of the pressures of a cloud: the grid misses `P_b` and `P_t` by round-off
 P_ROUND = 1e-9
 # Relative change of the water below the clouds from which `WaterHold.report` warns
@@ -229,6 +231,7 @@ class WaterHold:
         self.error, self.drift = np.zeros(2), np.zeros(2)
         self._step_error, self._step_drift = np.zeros(2), np.zeros(2)
         self._leak = np.zeros(2)  # sum of the errors of the stages of a step [cm-2 s-1]
+        self._free_error = np.zeros(2)  # [cm-2]
         self.short = False
 
     def _water_below(self, var, atm) -> float:
@@ -413,6 +416,7 @@ class WaterHold:
         self._leak = np.zeros(2)
         self._step_drift = (heights @ (sol - y) - gain) @ self.atoms
         self._step_column = heights @ sol @ self.atoms
+        self._free_error = FREE_ERROR * (heights[self.below] @ empty) * self.atoms[self.water]
 
     def check_payment(self, sol, y, atm, first, accurate):
         """
@@ -457,12 +461,13 @@ class WaterHold:
         ------
         RuntimeError
             If the errors of the rules for H or O add up to more than `MAX_ERROR` of the largest
-            column so far, or if a layer below a cloud has more water than `MAX_WATER`.
+            column so far and to more than `FREE_ERROR` times the water that counts as none; or
+            if a layer below a cloud has more water than `MAX_WATER`.
         """
         self.column = np.maximum(self.column, self._step_column)
         self.error += self._step_error
         self.drift += np.abs(self._step_drift)
-        if not np.all(self.error <= MAX_ERROR * self.column):
+        if not np.all(self.error <= np.maximum(MAX_ERROR * self.column, self._free_error)):
             raise RuntimeError(
                 f'The rules of held water {self._change(self.error)} (limit {MAX_ERROR:.0e})'
             )

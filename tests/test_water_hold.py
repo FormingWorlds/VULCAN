@@ -803,6 +803,23 @@ def test_a_slow_flow_of_water_fills_a_column_that_starts_dry(tmp_path, flux, dt)
     assert _columns(var.y, atm)[H2O] == pytest.approx(flux * var.t, rel=1e-3)
 
 
+@pytest.mark.parametrize('atom', [0, 1], ids=['H', 'O'])
+def test_only_a_loss_of_almost_no_water_is_free(tmp_path, atom):
+    """Without H and O, a run may lose 10 times the water that counts as none, and not more."""
+    _, solver, var, atm, _, _ = _start(tmp_path)
+    hold = solver.water_hold
+    hold.restore(var.y.copy(), var.y, atm, np.zeros(ni), 1.0)
+    hold.column = hold._step_column = np.zeros(2)
+    cloud = hold.clouds[0]
+    gas = layer_heights(atm)[cloud] @ var.y[cloud].sum(axis=1)  # [cm-2]
+    free = 10 * 1e-13 * gas * np.array([2.0, 1.0]) * np.eye(2)[atom]
+    hold._step_error = 0.99 * free
+    hold.accept(var.ymix)
+    hold._step_error = 0.02 * free
+    with pytest.raises(RuntimeError, match='changed the columns of H and O'):
+        hold.accept(var.ymix)
+
+
 @pytest.mark.physics_invariant
 def test_a_fixed_bottom_ratio_can_bring_the_first_hydrogen(tmp_path):
     """The limit of the budget also counts H from a lowest layer with a fixed ratio."""
@@ -974,6 +991,12 @@ def test_each_cloud_sets_what_counts_as_no_water_below_it(tmp_path):
         gas = sum(heights[k] * var.y[k].sum() for k in cloud)
         assert value * heights[low] == pytest.approx(1e-13 * gas, rel=1e-12)
     assert empty[0] > 2.0 * empty[1]
+    y = var.y.copy()
+    y[hold.below, H2O] = 0.0
+    sol = y.copy()
+    sol[hold.below, H2O] = 0.5 * empty
+    hold.restore(sol, y, atm, np.zeros(ni), 1.0)
+    np.testing.assert_array_equal(sol[hold.below, H2O], 0.0)
 
 
 @pytest.mark.parametrize('p_bottom', [1e6, 1e8])
