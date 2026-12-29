@@ -977,6 +977,34 @@ def test_the_log_names_no_gas_for_a_step_without_an_error(state, caplog):
     assert caplog.records[-1].getMessage() == 'No layer has a truncation error'
 
 
+def test_a_nonfinite_step_stops_before_the_run_saves_it(mixed_state, monkeypatch):
+    """A NaN in the second stage at the shortest step must never reach the time series."""
+    cfg, var, atm, para = mixed_state
+    cfg.count_max, cfg.use_print_prog = 0, False
+    var.dt = cfg.dt_min
+    para.start_time = 0.0
+    solver = op.Ros2(cfg)
+    solver.naming_solver(para)
+    stages = iter([np.zeros(var.y.size), np.full(var.y.size, np.nan)])
+    monkeypatch.setattr(solver, 'band_solve', lambda *_: next(stages))
+    integrate = op.Integration(solver, op.Output(cfg), cfg)
+    with pytest.raises(RuntimeError, match='Non-finite truncation error.*dt_min'):
+        integrate(var, atm, para, build_atm.Atm(cfg))
+    assert para.count == 0 and var.t == 0
+    assert not var.y_time and not var.t_time
+    assert np.isfinite(var.y).all()
+
+
+def test_a_step_without_positive_densities_has_infinite_error(mixed_state, monkeypatch):
+    """A second stage of -4 r y gives a solution of -y in every layer."""
+    cfg, var, atm, para = mixed_state
+    stages = iter([np.zeros(var.y.size), -4 * R_ROS2 * var.y.ravel()])
+    monkeypatch.setattr(op.Ros2, 'band_solve', staticmethod(lambda *_: next(stages)))
+    v, p = _ros2_step(cfg, var, atm, para, dt=1e-3)
+    assert np.all(v.y < 0)
+    assert p.delta == np.inf
+
+
 def test_a_step_that_is_not_a_number_counts_as_a_truncation_error(mixed_state, monkeypatch):
     """One NaN in the solution makes the error of the step NaN, which is not below any limit."""
     cfg, var, atm, para = mixed_state
