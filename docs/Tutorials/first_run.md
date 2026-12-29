@@ -17,7 +17,7 @@ If you haven't installed VULCAN yet, follow the [installation guide](../How-to/i
 
 ## 1. Run the default model
 
-From the top-level `VULCAN/` directory:
+Run all commands from the top-level `VULCAN/` directory.
 
 ```sh
 python run_vulcan.py
@@ -82,7 +82,7 @@ self.O_H       = 5.37e-4
 self.C_H       = 5.37e-4   # C/O = 1.0  (raise C_H above O_H for C/O > 1)
 ```
 
-`ini_mix = 'eq'` (the default) reads your `*_H` values only with `use_solar = False`. `ini_mix = 'const_lowt'` always reads `O_H`, `C_H`, `N_H` and `He_H`.
+`ini_mix = 'eq'` (the default) reads your `*_H` values only with `use_solar = False`. `ini_mix = 'const_lowt'` always reads `O_H`, `C_H`, `N_H` and `He_H` and requires H2, H2O, CH4, NH3 and He in the network.
 
 ### Disable live plotting (faster)
 
@@ -98,19 +98,18 @@ A plotting helper lives in `tools/`. It reads the pickle output, which the defau
 writes:
 
 ```sh
-cd tools/
-python plot_vulcan.py <vulcan_output.pkl> <species> <plot_name> [-h for height axis]
+python tools/plot_vulcan.py <vulcan_output.pkl> <species> <plot_name> [-h for height axis]
 ```
 
 For example, to plot the default species from the HD 189733b run:
 
 ```sh
-python plot_vulcan.py ../output/example.pkl H2,H,H2O,CH4,CO,CO2,C2H2 hd189b
+python tools/plot_vulcan.py output/example.pkl H2,H,H2O,CH4,CO,CO2,C2H2 hd189b
 ```
 
 This reads the pickled output and writes `hd189b.png` to `plot_dir`, showing mixing ratio
 versus pressure (or height with `-h`), with the initial (equilibrium) abundances shown as
-dotted lines.
+dotted lines. Keep `vulcan_cfg.txt` beside the pickle so that the dotted lines use the initial density sum of the run. The horizontal axis spans the positive values of all requested profiles.
 
 ---
 
@@ -123,6 +122,7 @@ dotted lines.
   Only use `-n` if `network`, `use_photo` and the reactions in the network file, with their order, are the same as
   in the last run without `-n`, see
   [editing the chemical network](../How-to/chem_network.md).
+  Every reaction needs an integer before the opening bracket, so run without `-n` after you restore a network file.
 - **Turn off live plotting:** `self.use_live_plot = False`.
 - **Lower the vertical resolution.** The number of layers is `nz` (default 50). Fewer layers
   run faster at the cost of vertical detail; more layers, for example 100, run slower and resolve more:
@@ -137,7 +137,7 @@ dotted lines.
 !!! failure "FastChem not found"
     Compile it once, then re-run:
     ```sh
-    cd fastchem_vulcan && make && cd ..
+    make -C fastchem_vulcan
     ```
     VULCAN looks for the `fastchem` binary inside `fastchem_vulcan/`.
 

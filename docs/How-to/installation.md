@@ -121,7 +121,7 @@ If it succeeds, results are written to the `output/` folder (the NetCDF output
 `output/example.nc` and diagnostic plots under `output/plot/`).
 
 !!! tip "Skip network regeneration"
-    `chem_funs.py` must be built again only after a change of `network`, of `use_photo` or of the reactions in the network file or their order. VULCAN reads the rate coefficients and the thermodynamic data again at each start. Without such a change, pass `-n` to reuse the file of the last run and start faster:
+    Run without `-n` if you change `network`, `use_photo`, the reactions or their order. Every reaction needs an integer before the opening bracket, so run without `-n` after you restore a network file. VULCAN reads the rate coefficients and the thermodynamic data again at each start. To reuse `chem_funs.py` and the numbered network, run
     ```sh
     python run_vulcan.py -n
     ```

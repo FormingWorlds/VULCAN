@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import pickle
 import sys
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -117,7 +118,19 @@ with open(vul_data, 'rb') as handle:
 vertical = data['atm']['zmco'] / 1e5 if use_height else data['atm']['pco'] / 1e6
 vulcan_spec = data['variable']['species']
 y_ini = data['variable']['y_ini']
-ymix_ini = y_ini / y_ini[:, data['atm']['gas_indx']].sum(axis=1, keepdims=True)
+# The run records use_condense in vulcan_cfg.txt. A standalone pickle can still
+# contain particle properties and saturation profiles from a run with condensation.
+atm = data['atm']
+condense = bool(atm.get('r_p', True) or atm.get('rho_p') or atm.get('sat_mix'))
+settings = Path(vul_data).with_name('vulcan_cfg.txt')
+if settings.is_file():
+    for line in settings.read_text().splitlines():
+        fields = line.split()
+        if fields in (['use_condense', 'True'], ['use_condense', 'False']):
+            condense = fields[1] == 'True'
+            break
+initial = y_ini[:, atm['gas_indx']] if condense else y_ini
+ymix_ini = y_ini / initial.sum(axis=1, keepdims=True)
 for color_index, sp in enumerate(plot_spec):
     if color_index == len(tableau20):  # when running out of colors
         tableau20.append(tuple(np.random.rand(3)))
@@ -142,7 +155,7 @@ plt.xlabel('Mixing ratio')
 # plt.title('T1400')
 
 plt.gca().set_xscale('log')
-plt.xlim((1.0e-14, 1.5))
+plt.margins(x=0.05)
 plt.legend(frameon=0, prop={'size': 12}, loc='best')
 # handles, labels = plt.gca().get_legend_handles_labels()
 # display = range(len(sp_list))

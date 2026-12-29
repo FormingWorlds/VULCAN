@@ -77,6 +77,8 @@ self.atom_list = ['H', 'O', 'C', 'N']
 # make sure N_H (and S_H for an S network, etc.) are set
 ```
 
+Set `use_photo = False` for `CHO_thermo_network.txt` and `NCHO_thermo_network.txt`.
+
 Then run **without** `-n`:
 
 ```sh
@@ -130,8 +132,8 @@ Reaction types are grouped under comment headers, which the parser uses to switc
 | `# special` | hard-coded rate forms (e.g. `OH + CH3 + M -> CH3OH + M`) | — |
 | `# condensation` | condensation/evaporation pairs | (set internally) |
 | `# radiative` | radiative recombination | `A B C` |
-| `# photo` | photodissociation branches | branch index (not Arrhenius) |
-| `# ionisation` | photoionization branches | branch index |
+| `# photo` | photodissociation branches | species and branch index |
+| `# ionisation` | photoionization branches | species and branch index |
 
 ---
 
@@ -195,10 +197,11 @@ This file drives the element-conservation check, so an incorrect atom count will
 
 ### 3. (Photodissociating species only) cross sections
 
+Write the species and branch number after each reaction, for example `[ H2O -> H + OH ] H2O 1`, and list its threshold in nm in `thermo/photo_cross/thresholds.txt`.
+
 A species that appears in the `# photo` section also needs photoabsorption / dissociation
 cross sections and branching ratios under `thermo/photo_cross/<SPECIES>/` (read by
-`op.ReadRate.make_bins_read_cross`). Without them the run stops with a
-`Missing the cross section from <SPECIES>` error.
+`op.ReadRate.make_bins_read_cross`). If the run reports `Missing the cross section`, check `<SPECIES>_cross.csv`, and for `Missing the branching ratio`, check `<SPECIES>_branch.csv`.
 
 ### 4. Run
 

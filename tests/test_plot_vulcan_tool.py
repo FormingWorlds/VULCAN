@@ -85,12 +85,14 @@ def test_the_end_and_the_start_of_a_run_share_one_vertical_axis(
 
 
 @pytest.mark.parametrize('condense', [False, True])
-def test_initial_sum_and_limits_follow_the_run(tmp_path, monkeypatch, condense):
+@pytest.mark.parametrize('settings', [False, True])
+def test_initial_sum_and_limits_follow_the_run(tmp_path, monkeypatch, condense, settings):
     """The dotted CO ratio uses the initial sum, even if the current settings differ."""
     cfg = Config()
     cfg.output_dir = cfg.plot_dir = str(tmp_path)
     cfg.use_condense = condense
-    cfg.write_file()
+    if settings:
+        cfg.write_file()
     cfg.use_condense = not condense
     monkeypatch.setattr(vulcan.config, 'Config', lambda: cfg)
     data = {
@@ -101,6 +103,8 @@ def test_initial_sum_and_limits_follow_the_run(tmp_path, monkeypatch, condense):
         },
         'atm': {'pco': PRESSURE, 'gas_indx': [0, 1]},
     }
+    if not settings:
+        data['atm']['r_p'] = cfg.r_p if condense else {}
     source = tmp_path / 'run.pkl'
     source.write_bytes(pickle.dumps(data))
     monkeypatch.setattr(sys, 'argv', [str(SCRIPT), str(source), 'CO,H2O_l_s', 'cloud'])

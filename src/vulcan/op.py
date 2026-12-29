@@ -1740,7 +1740,7 @@ class Integration(object):
         coefficient of X, m its molecular mass, and rho_p and r_p the particle density and
         radius. The positive part is the condensation coefficient and the magnitude of the
         negative part the evaporation coefficient of the reverse reaction [s-1]. Handles
-        H2O (with `Config.humidity`), NH3 (only as `NH3 -> NH3_l`), H2SO4, S2, S8 and C. The
+        H2O (with `Config.humidity`), NH3 (only as `NH3 -> NH3_l`), H2SO4, S2, S4, S8 and C. The
         rate of H2O or NH3 is zero if `Config.use_relax` lists the species.
 
         Parameters

@@ -111,7 +111,7 @@ To use a fixed eddy diffusivity rather than the profile computed by AGNI, set `K
     clip_vmr    = 1e-10     # the "outgas" start and the fixed surface take only gases with a surface VMR above this
 ```
 
-The defaults work for most cases. Tighten `yconv_cri` and `slope_cri` if you need stricter convergence; loosen them to speed up runs.
+Once the flux settles, the change in mixing ratio and its slope must fall below one of 2 pairs of limits, either `yconv_cri` and `slope_cri` or `yconv_min` and a slope limit from eddy diffusion. For stricter convergence, reduce `yconv_min` as well as `yconv_cri` and `slope_cri`.
 
 ---
 

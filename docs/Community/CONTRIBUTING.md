@@ -107,11 +107,10 @@ Or to run a specific test containing a keyword:
 pytest -k keyword
 ```
 
-To check the 'coverage' of the tests:
+Use Python 3.13 for the nightly coverage command.
 
 ```console
-coverage run -m pytest -m "not slow"
-coverage report  # to output to terminal
+pytest -m "not slow" --cov=vulcan
 coverage html    # to generate html report
 ```
 

@@ -45,8 +45,9 @@ class Variables(object):
     y_ini : np.ndarray
         Initial number densities, shape (nz, ni) [cm-3].
     ymix : np.ndarray
-        Mixing ratios, shape (nz, ni) [dimensionless]. With species in `Config.non_gas_sp`,
-        normalised by the sum over the gas species only (`AtmData.gas_indx`).
+        Mixing ratios, shape (nz, ni) [dimensionless]. The solver sums only gas densities
+        (`AtmData.gas_indx`), but the initial sum includes all species when
+        `Config.use_condense` is false.
     k : dict
         Rate coefficients keyed by reaction number, each of shape (nz,): [s-1] for
         unimolecular and photochemical reactions, [cm3 s-1] for two-body reactions and
@@ -147,7 +148,7 @@ class Variables(object):
         self.dt = vulcan_cfg.dttry  # time step
         self.dy = 1.0  # the max change of y from the previous step to current step
         self.dy_prev = 1.0  # the max change of y from i-2 step to i-1 step
-        self.dydt = 1.0  # dy / dt [s-1]
+        self.dydt = 1.0  # 1 on the first step, then dy / dt [s-1]
         self.longdy = 1.0  # the max change of y over a period of time
         # for checking the steady state (dn in (10) in Tsai et al 2017)
         self.longdydt = 1.0  # longdy divided by this period [s-1]
