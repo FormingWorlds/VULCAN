@@ -18,9 +18,10 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 SCRIPT = Path(__file__).parents[1] / 'tools' / 'plot_vulcan.py'
 PRESSURE = np.array([1e6, 1e4, 1e2])  # layer centres [dyn cm-2]
-HEIGHT = np.array([1e6, 5e6, 9e6])  # layer centres [cm]
+INTERFACES = np.array([0.0, 3e6, 7e6, 1.1e7])  # [cm]
+HEIGHT = (INTERFACES[1:] + INTERFACES[:-1]) / 2  # layer centres [cm]
 # mixing ratios of CH4 and H2 in the 3 layers, as in the output
-X_END = np.array([[1e-3, 0.9], [1e-4, 0.8], [1e-5, 0.7]])
+X_END = np.array([[1e-3, 0.999], [1e-4, 0.9999], [1e-5, 0.99999]])
 X_START = np.array([[2e-3, 0.998], [3e-3, 0.997], [4e-3, 0.996]])
 
 
@@ -46,20 +47,20 @@ def test_the_end_and_the_start_of_a_run_share_one_vertical_axis(
     has 1e5 times the density of the gas. Neither changes the mixing ratios of the start.
     """
     cfg = Config()
-    cfg.plot_dir = f'{tmp_path}/output/plot/'
+    cfg.plot_dir = str(tmp_path / 'output' / 'plot')  # no `/` at the end
     monkeypatch.setattr(vulcan.config, 'Config', lambda: cfg)
     start = np.array([[1e19], [1e17], [1e15]])  # gas density at the start [cm-3]
     output = {
         'variable': {
-            'species': ['CH4', 'H2', 'H2O_l_s'],
-            'ymix': np.column_stack([X_END, np.zeros(3)]),
-            'y_ini': np.column_stack([X_START * start, 1e5 * start]),
+            'species': ['CH4', 'H2O_l_s', 'H2'],
+            'ymix': np.insert(X_END, 1, 0.0, axis=1),
+            'y_ini': np.insert(X_START, 1, 1e5, axis=1) * start,
         },
         'atm': {
             'pco': PRESSURE,
             'n_0': start[:, 0] / 2,
-            'gas_indx': [0, 1],
-            'zco': np.array([0.0, 3e6, 7e6, 1.1e7]),  # interfaces [cm], not for the plot
+            'gas_indx': [0, 2],
+            'zco': INTERFACES,
             'zmco': HEIGHT,
         },
     }
