@@ -622,7 +622,7 @@ KNOWN_DIFFERENCES = {
     'C4H2': ('C4H2  1,3-Butadiyne', 'H = 460.4 for 450.0 kJ/mol, ATcT'),
     'C4H6': ('C4H6  1,3-butadiene', 'calculated entropy, 15 J/(mol K) higher'),
     'C4H8': ('C4H8  Isobuten', 'calculated entropy, 6 J/(mol K) lower'),
-    'C4H9': (None, 'H = 73.8 for 57.3 kJ/mol, calculated; the file names Burcat'),
+    'C4H9': ('C4H9   ISOBUTYL', 'H = 73.8 for 57.3 kJ/mol, calculated'),
     'C4H9_1': ('C4H9  n-butyl', 'H = 81.8 for 66.5 kJ/mol, calculated'),
     'C4H9_2': ('t-C4H9  t-Butyl', 'H = 55.0 for 51.7 kJ/mol, calculated'),
     'CH3CN': ('CH3CN Methyl-Cyanid', 'H = 74.0 for 66.4 kJ/mol, source given as Melius'),
@@ -644,7 +644,6 @@ UNREADABLE = ('C5', 'CH3Cl')  # 2 numbers of a line touch, so the model cannot r
 # G / (R T) minus that of the table at `TABLE_T`, for the known differences without a source row
 TABLE_T = np.array([500.0, 1000.0, 2000.0, 6000.0])  # [K]
 NO_SOURCE_ROW = {
-    'C4H9': (5.617, 3.585, 2.574, 1.727),
     'PN': (-0.204, 0.0, 0.0, 0.0),
     'VN': (0.429, 0.212, 0.108, 0.035),
 }
@@ -659,7 +658,14 @@ JUMPS = {
     'VN': (-0.0087, 0.0, 0.0),
 }
 # entropy of NaOH [J mol-1 K-1] at T [K] and 1 bar, Gurvich et al. (1996), Table 3-22
-NAOH_ENTROPY = {298.15: 228.975, 500: 254.821, 1000: 291.575, 2000: 330.791, 3000: 354.952}
+NAOH_ENTROPY = {
+    200: 210.715,
+    298.15: 228.975,
+    500: 254.821,
+    1000: 291.575,
+    2000: 330.791,
+    3000: 354.952,
+}
 
 
 def _species_files():
@@ -672,15 +678,23 @@ def _species_files():
 
 
 def _table_rows(table):
-    """Rows of a NASA-9 table: {first line of the row: [10 numbers as text, for each range]}."""
+    """Rows of a NASA-9 table: {first line of the row: [10 numbers as text, for each range]}.
+
+    Most ranges have 7 powers of T, from -2 to 4. Some rows leave out T^-2 and T^-1, and then
+    their 5 numbers stand first; they get their usual places here.
+    """
     lines = (THERMO / 'NASA9' / table).read_text().splitlines()
-    starts = {i for i, line in enumerate(lines) if re.match(r'.{22} ?7 -2\.0 -1\.0', line)}
+    powers = r'.{22} ?[567] +(-2\.0 -1\.0|0\.0  1\.0  2\.0)'
+    starts = {i for i, line in enumerate(lines) if re.match(powers, line)}
     rows = {}
     for i in sorted(starts):
         if i - 3 not in starts:
             ranges = rows[lines[i - 2]] = []
         text = lines[i + 1].ljust(80) + lines[i + 2].ljust(80)
-        ranges.append([text[j : j + 16].strip() or '0' for j in range(0, 160, 16)])
+        numbers = [text[j : j + 16].strip() or '0' for j in range(0, 160, 16)]
+        if '-2.0' not in lines[i]:
+            numbers = numbers[5:7] + numbers[:5] + numbers[7:]
+        ranges.append(numbers)
     return rows
 
 
@@ -692,8 +706,9 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
     The table is `thermo/NASA9/nasa9_2002_E.txt` (NASA/TP-2002-211556). The limits are
     0.5 J mol-1 K-1 for S at 298.15 K and 0.1 for G / (R T) at `TABLE_T`, which is 10 % of
     exp(-G / RT), the factor of a gas in an equilibrium constant. `KNOWN_DIFFERENCES` lists every
-    file outside them, and both ranges of such a file repeat the row of its source. The entropy of NaOH is that of Gurvich et al. (1996), J. Phys. Chem. Ref. Data 25,
-    1211, https://doi.org/10.1063/1.555982.
+    file outside them, and both ranges of such a file repeat the row of its source. The entropy
+    of NaOH is that of Gurvich et al. (1996), J. Phys. Chem. Ref. Data 25, 1211,
+    https://doi.org/10.1063/1.555982; the row of NaOH in `new_nasa9.TXT` is far from it.
     """
     chem = _compile(_reactions('CHO_thermo_network.txt', tmp_path)[0], tmp_path)
     files = _species_files()
@@ -726,19 +741,23 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
         expected = np.array(ranges, dtype=float)
         np.testing.assert_allclose(files[species], expected, rtol=1e-6, err_msg=species)
 
-    def naoh(temperature):
-        low, high = (chem.s_R(temperature, numbers) for numbers in files['NaOH'])
+    def naoh(temperature, ranges):
+        low, high = (chem.s_R(temperature, numbers) for numbers in ranges)
         return R * np.where(temperature < 1000, low, high)
 
     published = np.array([*NAOH_ENTROPY.items()]).T
-    np.testing.assert_allclose(naoh(published[0]), published[1], atol=0.02, rtol=0)
+    np.testing.assert_allclose(
+        naoh(published[0], files['NaOH']), published[1], atol=0.02, rtol=0
+    )
+    (burcat,) = [rows[head][-2:] for head in rows if head.startswith('NaOH  gas')]
+    assert np.all(naoh(published[0], np.array(burcat, dtype=float)) - published[1] > 15)
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, (left, right) = plt.subplots(1, 2, figsize=(8.4, 4.0), layout='constrained')
         grid = np.linspace(200, 3000, 29)
-        left.plot(grid, naoh(grid), label='species file')
+        left.plot(grid, naoh(grid, files['NaOH']), label='species file')
         left.plot(*published, 'o', mfc='none', label='Gurvich et al.')
         left.set_xticks([1000, 2000, 3000])
         left.set_xlabel('Temperature [K]')

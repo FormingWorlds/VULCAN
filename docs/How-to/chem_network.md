@@ -185,7 +185,10 @@ The [check of the species files](../Validation/chemical_rates.md#molecules-have-
 compares your file with its row in `nasa9_2002_E.txt`. If the row has another name than your
 file, add the name to `TABLE_NAMES` in `tests/test_make_chem_funs.py`. If your file is outside
 the limits of the check because it follows another source, add it to `KNOWN_DIFFERENCES` there,
-with that source.
+with the start of the source row and the reason. If the source has no row in
+`nasa9_2002_E.txt` or `new_nasa9.TXT`, put `None` in place of the row and add the difference to
+`NO_SOURCE_ROW`. A gas of a network in `thermo/` also appears in the plot of the check, so run
+the test with `--validation-plots` and commit the 2 plots.
 
 ### 2. Composition (element) entry
 

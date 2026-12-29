@@ -76,7 +76,7 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 A gas enters an equilibrium constant with the factor $\exp(-G/RT)$, where $R$ is the gas constant and $T$ the temperature in K. This text calls it the Gibbs factor. The limit is a difference of 0.1 in $G/RT$, which is about 10 % of the Gibbs factor.
 
-Of the 196 files, 26 are outside the limits, because they follow a different source or have a fault. The dictionary `KNOWN_DIFFERENCES` in the test gives the reason for each. For 23 of them the test checks that both sets of numbers in the file repeat the row of the named source. The other 3 have no such row, so the test stores the size of their difference.
+Of the 196 files, 26 are outside the limits, because they follow a different source or have a fault. The dictionary `KNOWN_DIFFERENCES` in the test gives the reason for each. For 24 of them the test checks that both sets of numbers in the file repeat the row of the named source. The other 2 have no such row, so the test stores the size of their difference.
 
 A second test checks that the 2 sets of numbers in a file meet at 1000 K. The heat capacity, the entropy and the enthalpy may jump by at most 0.5 %. Six files have a larger jump, which the test stores: `C_graphite`, `H2O_l_s`, `HNO3`, `PN`, `TiH` and `VN`. The sets of graphite and liquid water meet at another temperature.
 
@@ -98,8 +98,8 @@ A second test checks that the 2 sets of numbers in a file meet at 1000 K. The he
 Another 99 files have no row in the table, or belong to a liquid or a solid. Only the second test covers them.
 
 ??? info "Test details"
-    - Reference: McBride et al. (2002); for NaOH Gurvich et al. (1996), Table 3-22, at 298.15, 500, 1000, 2000 and 3000 K
-    - Tolerance: entropy at 298.15 K 0.5 J mol$^{-1}$ K$^{-1}$; $G/RT$ 0.1 at 500, 1000, 2000 and 6000 K; numbers of a named source `rtol=1e-6`; entropy of NaOH 0.02 J mol$^{-1}$ K$^{-1}$, where the paper gives an uncertainty of 1.2 at 298.15 K; jump at 1000 K 0.5 %
+    - Reference: McBride et al. (2002); for NaOH Gurvich et al. (1996), Table 3-22, at 200, 298.15, 500, 1000, 2000 and 3000 K
+    - Tolerance: entropy at 298.15 K 0.5 J mol$^{-1}$ K$^{-1}$; $G/RT$ 0.1 at 500, 1000, 2000 and 6000 K; numbers of a named source `rtol=1e-6`; entropy of NaOH 0.02 J mol$^{-1}$ K$^{-1}$, where the paper gives an uncertainty of 1.2 at 298.15 K and the row of Goos et al. (2016) is at least 15 too high; jump at 1000 K 0.5 %
     - Test id: `tests/test_make_chem_funs.py::test_species_files_agree_with_the_table_of_2002`, `tests/test_make_chem_funs.py::test_two_ranges_of_a_species_file_meet_at_1000_k`
     - Command: `pytest tests/test_make_chem_funs.py -k "table_of_2002 or meet_at"` (add `--validation-plots` to write the plot pair)
 
