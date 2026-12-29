@@ -19,11 +19,11 @@ Light from the star drives the photochemistry and heats the atmosphere. VULCAN r
 
 **How to read the plot.** The horizontal axis is the wavelength in nm. The upper panel shows the flux in erg cm$^{-2}$ s$^{-1}$ nm$^{-1}$ on a logarithmic scale. The line is the diluted spectrum and the dots are the flux in the top interface of the run. The lower panel shows their relative difference, with the tolerance as a dashed line; bins that agree exactly are drawn at 1e-18. The test compares all 2588 bins from 2 to 654 nm. The plot shows every 25th bin as the line, every 100th as a dot and every 50th difference. A pass means that all points lie below the dashed line.
 
-**Known limit.** The case compares the output of one step with its input. It does not test how the light is absorbed and scattered below the top interface.
+**Known limit.** The case compares the final saved spectrum of the photochemical run with the diluted input spectrum. It does not test how the light is absorbed and scattered below the top interface.
 
 ??? info "Test details"
     - Reference: the input file of the star times $(R_\star/a)^2$, interpolated with `np.interp`
-    - Tolerance: `rtol=1e-12` on every bin
+    - Tolerance: `rtol=1e-12` on every bin and `rtol=1e-5` on the dilution of 0.0141962
     - Test id: `tests/test_integration_quick.py::test_top_of_atmosphere_flux_is_diluted_stellar_spectrum`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_integration_quick.py::test_top_of_atmosphere_flux_is_diluted_stellar_spectrum` (add `--validation-plots` to write the plot pair)
 

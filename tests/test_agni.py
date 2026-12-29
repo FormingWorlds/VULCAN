@@ -146,9 +146,9 @@ def column(tmp_path):
         pico=np.array([3e5, 3e4, 3e3, 3e2, 3e1]),
         Tco=np.array([800.0, 700.0, 600.0, 500.0]),  # 100 K per decade of pressure
     )
-    # layers at 4, 1, 40 and 2 units of a species: median 3, mean 11.75
+    # layers at 1, 4, 40 and 2 units of a species: median 3, mean 11.75
     var = SimpleNamespace(
-        ymix=np.outer([4.0, 1.0, 40.0, 2.0], np.arange(1, len(spec_list) + 1))
+        ymix=np.outer([1.0, 4.0, 40.0, 2.0], np.arange(1, len(spec_list) + 1))
     )
     return cfg, atm, var
 
@@ -173,6 +173,15 @@ def test_the_solar_spectrum_gives_the_solar_constant():
     assert agni._instellation(cfg) == pytest.approx(solar * 9 / 4, rel=1e-12)
 
 
+def _linear_spectrum(cfg, tmp_path):
+    """Set a linear spectrum with unit dilution and an integral of 40 W/m2."""
+    cfg.sflux_file = str(tmp_path / 'spectrum.txt')
+    cfg.r_star, cfg.orbit_radius = 1.0, phy_const.r_sun / phy_const.au
+    nm = np.array([100.0, 120.0, 200.0, 300.0])
+    np.savetxt(cfg.sflux_file, np.column_stack([nm, nm]))
+    return nm
+
+
 @pytest.mark.physics_invariant
 def test_the_energy_flux_is_the_integral_of_the_spectrum(tmp_path):
     """A spectrum that rises as the wavelength has the integral (b^2 - a^2) / 2 on uneven steps.
@@ -180,10 +189,7 @@ def test_the_energy_flux_is_the_integral_of_the_spectrum(tmp_path):
     1 erg cm-2 s-1 is 1e-3 W m-2. The sums over the left or the right ends give 0.79 or 1.21.
     """
     cfg = Config()
-    cfg.sflux_file = str(tmp_path / 'spectrum.txt')
-    cfg.r_star, cfg.orbit_radius = 1.0, phy_const.r_sun / phy_const.au
-    nm = np.array([100.0, 120.0, 200.0, 300.0])
-    np.savetxt(cfg.sflux_file, np.column_stack([nm, nm]))
+    nm = _linear_spectrum(cfg, tmp_path)
     integral = (300.0**2 - 100.0**2) / 2  # 4e4 erg cm-2 s-1 at the surface of the star
     flux = agni._instellation(cfg)
     assert flux == pytest.approx(1e-3 * integral, rel=1e-12)
@@ -216,7 +222,9 @@ def test_agni_is_loaded_from_its_folder_only_when_it_is_there(column, monkeypatc
     assert os.path.dirname(logfile) == cfg.output_dir
 
 
-def test_a_new_agni_atmosphere_has_the_column_in_the_units_of_agni(column, monkeypatch):
+def test_a_new_agni_atmosphere_has_the_column_in_the_units_of_agni(
+    column, monkeypatch, tmp_path
+):
     """AGNI gets pressures in bar, gravity and radius in SI, W m-2 and the zenith angle in degrees.
 
     1 bar is 1e6 dyn cm-2. The two ends must span the VULCAN column, and the start temperature
@@ -224,6 +232,7 @@ def test_a_new_agni_atmosphere_has_the_column_in_the_units_of_agni(column, monke
     100 K more for each decade between. Each gas starts with the median of its column.
     """
     cfg, atm, var = column
+    _linear_spectrum(cfg, tmp_path)
     cfg.gs, cfg.Rp, cfg.sl_angle, cfg.f_diurnal = 981.0, 6.371e8, np.pi / 3, 0.4
     julia = _julia_double(monkeypatch)
     climate = agni.AgniClimate(cfg, atm, var)
@@ -231,7 +240,7 @@ def test_a_new_agni_atmosphere_has_the_column_in_the_units_of_agni(column, monke
     instellation, f_diurnal, _, zenith, _, gravity, radius, _, p_bottom, p_top, gases = (
         arguments[4:15]
     )
-    assert instellation == agni._instellation(cfg) > 0  # W m-2
+    assert instellation == pytest.approx(40.0, rel=1e-12)  # W m-2
     np.testing.assert_allclose([f_diurnal, zenith], [0.4, 60.0], rtol=1e-12)  # -, degrees
     assert gravity == pytest.approx(9.81, rel=1e-12)  # m s-2
     assert radius == pytest.approx(6.371e6, rel=1e-12)  # m

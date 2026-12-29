@@ -122,7 +122,7 @@ This case compares one number, so it has no plot.
 ??? info "Test details"
     - Reference: Murphy & Koop (2005)[^cite-murphy2005], Eq. (7)
     - Tolerance: `rtol=0.05` for the water in every layer
-    - Also asserted, without an independent reference: with `use_lowT_limit_rates = True` the code gives H + C$_2$H$_4$ + M → C$_2$H$_5$ + M the rate coefficient 3.7 × 10$^{-30}$ cm$^6$/s in every layer at 300 K or below. The test reads it where the gas has less than 10$^{13}$ molecules per cm$^3$, to `rtol=1e-3`
+    - Regression check: with `use_lowT_limit_rates = True` the code gives H + C$_2$H$_4$ + M → C$_2$H$_5$ + M the rate coefficient 3.7 × 10$^{-30}$ cm$^6$/s in every layer at 300 K or below. The test checks every layer of the 190 K column to `rtol=1e-3`
     - Test id: `tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap`
     - Command: `pytest tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap`
 

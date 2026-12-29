@@ -438,6 +438,10 @@ def test_the_diffusion_between_two_layers_takes_their_mean_temperature_and_densi
     expected = _diffusion_in('H2', 'CH4', [400.0, 700.0]) / [2, 5.25]
     diffusion = atm.Dzz[:, spec_list.index('CH4')]
     np.testing.assert_allclose(diffusion, expected, rtol=1e-12)
+    # Marrero and Mason (1972), Table 13, with the interface pressures in atm.
+    a, exponent, *_ = MEASURED_PAIRS['H2', 'CH4']
+    measured = a * np.array([400.0, 700.0]) ** exponent / [2.0, 5.25]
+    np.testing.assert_allclose(diffusion, measured, rtol=0.03)
     of_the_layer_below = _diffusion_in('H2', 'CH4', [300.0, 500.0]) / [3 / 4, 15 / 4]
     assert np.all(np.abs(diffusion / of_the_layer_below - 1) > 0.2)
 
@@ -532,6 +536,21 @@ def test_particles_fall_through_each_gas_at_the_speed_of_its_viscosity(validatio
         return fig
 
     validation_plot(figure, 'viscosity_background_gases')
+
+
+def test_fall_speed_scales_with_gravity_at_each_interface():
+    """Stokes speed varies with the mean gravity of the two adjacent layers."""
+    make_atm, atm = _layers([400.0] * 4, atm_base='N2', non_gas_sp=['H2O'])
+    atm.rho_p, atm.r_p = {'H2O': 3.0}, {'H2O': 2e-3}
+    solid = spec_list.index('H2O')
+    atm.g[:] = 1000.0  # cm/s2
+    make_atm.settling_velocity(atm)
+    reference = atm.vs[:, solid].copy()
+    assert np.all(reference < 0)
+    atm.g[:] = np.linspace(1000.0, 700.0, 4)
+    make_atm.settling_velocity(atm)
+    ratio = (atm.g[:-1] + atm.g[1:]) / 2000.0
+    np.testing.assert_allclose(atm.vs[:, solid] / reference, ratio, rtol=1e-12)
 
 
 def test_a_particle_without_size_is_refused():

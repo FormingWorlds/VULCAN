@@ -667,6 +667,11 @@ def test_a_condensate_is_no_part_of_the_gas_that_mixes(mixed_state, settling):
     solver = op.Ros2(cfg)
     matrix = solver.lhs_jac_settling if settling else solver.lhs_jac_tot
     tendency = solver.diffdf_settling if settling else solver.diffdf
+    if settling:
+        stationary = tendency(var.y, atm)[:, solid]
+        atm.vs[:, solid] = -10.0  # cm/s
+        change = tendency(var.y, atm)[:, solid] - stationary
+        assert change[-1] < 0 < change[0]
     gas = np.array([i * ni + j for i in range(NZ) for j in atm.gas_indx])
 
     columns = list(atm.gas_indx)  # the species that are gases in both cases
@@ -1833,7 +1838,8 @@ def test_climate_update_gives_the_light_of_the_new_temperature(state):
     assert not np.array_equal(var.tau, old)
     direct = var.sflux_top * np.exp(-var.tau / np.cos(cfg.sl_angle))  # law of Beer
     np.testing.assert_allclose(var.sflux, direct, rtol=1e-12)
-    edge = var.sflux_din12_indx  # first bin of the second width
+    edge = np.searchsorted(var.bins, cfg.dbin_12trans)
+    assert var.sflux_din12_indx == edge
     # J is the absorbed photons that split the gas, over each part of the grid
     for sp in var.photo_sp:
         total = var.J_sp[(sp, 0)]
@@ -1852,10 +1858,7 @@ def test_climate_update_gives_the_light_of_the_new_temperature(state):
 
 
 def test_climate_update_keeps_the_limits_of_the_cold_rates(state):
-    """After an update to 195 K, H + C2H4 + M in thin gas has the limit of 3.7e-30 cm6 s-1.
-
-    The limit is for three-body collisions, so it holds where the density is low.
-    """
+    """At 195 K the rate of H + C2H4 + M has the regression value 3.7e-30 cm6 s-1 in every layer."""
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
     index = _reaction_index(var, 'H + C2H4 + M -> C2H5 + M')
 
@@ -1869,7 +1872,7 @@ def test_climate_update_keeps_the_limits_of_the_cold_rates(state):
     )
     cfg.use_lowT_limit_rates = True
     integ.update_climate(cold, var, atm, para, make_atm)
-    np.testing.assert_allclose(var.k[index][thin], 3.7e-30, rtol=1e-3)
+    np.testing.assert_allclose(var.k[index], 3.7e-30, rtol=1e-3)
 
 
 @pytest.mark.physics_invariant

@@ -1076,29 +1076,34 @@ def test_without_light_only_the_photolysis_leaves_the_table(network, tmp_path):
     Both tables together hold each reaction of the file once. A thermal reaction keeps the number
     that it has with light, so the rates that are read from the file belong to it.
     """
+    original = (THERMO / network).read_text()
+    headers = r'^# (3-body|special|condensation|photo)'
+    thermal, *sections = re.split(headers, original, flags=re.M)
+    labels = {'two-body': 'R', '3-body': 'M', 'special': 'S', 'condensation': 'C', 'photo': 'P'}
+    expected, light = [], []
+    first = 0
+    for name, text in zip(['two-body', *sections[::2]], [thermal, *sections[1::2]]):
+        if name == 'photo':
+            first = len(expected) + 1
+        for reaction in LISTED.findall(text):
+            number = len(expected) + len(light) + 1  # each entry takes 2 lines
+            table = light if name == 'photo' else expected
+            table.extend([f'#{labels[name]}{number}', reaction.strip()])
+
     with_light, _ = _reactions(network, tmp_path)
+    assert [line for line in with_light.splitlines() if line.strip()][1:] == expected + light
     cfg = Config()
-    cfg.network, cfg.use_photo = str(shutil.copy(THERMO / network, tmp_path)), False
-    dark, photolysis, first = read_network(cfg)
-
-    def numbered(table):
-        lines = [line for line in table.splitlines() if line.strip()][1:]
-        labels, reactions = lines[::2], lines[1::2]
-        assert len(labels) == len(reactions) == len(set(labels))
-        return dict(zip(labels, reactions))
-
-    dark, photolysis = numbered(dark), numbered(photolysis)
-    assert not dark.keys() & photolysis.keys()
-    assert dark | photolysis == numbered(with_light)
-    assert len(dark) > 100 and all(label[1] in 'RMSC' for label in dark)
-    assert all(label[1] in 'PR' for label in photolysis)
-    assert bool(photolysis) == ('thermo' not in network)
-    if photolysis:
-        assert first == min(int(label[2:]) for label in photolysis)
-    else:  # the number that the first reaction after the header would have
-        last = max(int(label[2:]) for label in dark)
-        header = re.search('^# photo', (THERMO / network).read_text(), re.M)
-        assert first == (last + 2 if header else 0)
+    cfg.network, cfg.use_photo = str(tmp_path / network), False
+    # Start with even numbers so that an unchanged file fails the check.
+    Path(cfg.network).write_text(re.sub(r'^\d+(?=\s*\[)', '0', original, flags=re.M))
+    dark, photolysis, start = read_network(cfg)
+    assert start == first
+    assert [line for line in dark.splitlines() if line.strip()][1:] == expected
+    assert [line for line in photolysis.splitlines() if line.strip()][1:] == light
+    rewritten = Path(cfg.network).read_text()
+    numbers = [int(n) for n in re.findall(r'^\s*(\d+)\s*\[', rewritten, re.M)]
+    assert numbers == list(range(1, len(expected) + len(light), 2))
+    assert bool(light) == ('thermo' not in network)
 
 
 def test_a_network_that_makes_atoms_is_refused(monkeypatch, caplog):

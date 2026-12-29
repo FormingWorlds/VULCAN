@@ -156,9 +156,8 @@ def test_a_cold_column_starts_with_the_water_of_its_cold_trap(tmp_path):
     start = var['y_ini'][:, H2O] / var['y_ini'].sum(axis=1)
     np.testing.assert_allclose(start, 10 * over_ice / atm['pco'][0], rtol=0.05)
     (number,) = [i for i, r in var['Rf'].items() if r == 'H + C2H4 + M -> C2H5 + M']
-    thin = atm['n_0'] < 1e13  # [cm-3], far below the density where the rate stops to grow
-    assert np.any(thin)
-    np.testing.assert_allclose(var['k'][number][thin], 3.7e-30, rtol=1e-3)
+    # Regression value for the cold rate [cm6 s-1], also in the dense lower layers.
+    np.testing.assert_allclose(var['k'][number], 3.7e-30, rtol=1e-3)
 
 
 @pytest.mark.parametrize('fails', [False, True])
