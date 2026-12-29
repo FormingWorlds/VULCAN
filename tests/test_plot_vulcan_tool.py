@@ -60,6 +60,7 @@ def test_the_end_and_the_start_of_a_run_share_one_vertical_axis(
             'pco': PRESSURE,
             'n_0': start[:, 0] / 2,
             'gas_indx': [0, 2],
+            'r_p': {'H2O_l_s': 5e-3},
             'zco': INTERFACES,
             'zmco': HEIGHT,
         },
@@ -84,16 +85,30 @@ def test_the_end_and_the_start_of_a_run_share_one_vertical_axis(
     assert ax.get_xlim()[0] < X_END.min() and X_END.max() < ax.get_xlim()[1]
 
 
-@pytest.mark.parametrize('condense', [False, True])
-@pytest.mark.parametrize('settings', [False, True])
-def test_initial_sum_and_limits_follow_the_run(tmp_path, monkeypatch, condense, settings):
-    """The dotted CO ratio uses the initial sum, even if the current settings differ."""
+@pytest.mark.parametrize(
+    ('metadata', 'name', 'flag', 'condense'),
+    [
+        ('r_p', 'run', False, True),
+        ('rho_p', None, False, True),
+        ('sat_mix', None, False, True),
+        (None, 'run', False, False),
+        (None, 'run.nc', True, True),
+        (None, 'run.pkl', True, True),
+        (None, 'another', True, None),
+        (None, None, False, None),
+    ],
+)
+def test_initial_sum_and_limits_follow_the_run(
+    tmp_path, monkeypatch, metadata, name, flag, condense
+):
+    """Use particle data or the settings of the named run to recover the initial sum."""
     cfg = Config()
     cfg.output_dir = cfg.plot_dir = str(tmp_path)
-    cfg.use_condense = condense
-    if settings:
+    if name:
+        cfg.out_name = name
+        cfg.use_condense = flag
         cfg.write_file()
-    cfg.use_condense = not condense
+    cfg.use_condense = not flag
     monkeypatch.setattr(vulcan.config, 'Config', lambda: cfg)
     data = {
         'variable': {
@@ -101,16 +116,43 @@ def test_initial_sum_and_limits_follow_the_run(tmp_path, monkeypatch, condense, 
             'y_ini': np.array([[0.6, 0.15, 0.25], [0.75, 1e-23, 0.25], [0.2, 0.05, 0.75]]),
             'ymix': np.array([[0.9, 0.1, 2.0], [1.0, 0.0, 3.0], [0.9, 0.1, 2.0]]),
         },
-        'atm': {'pco': PRESSURE, 'gas_indx': [0, 1]},
+        'atm': {'pco': PRESSURE, 'gas_indx': [0, 1], 'r_p': {}, 'rho_p': {}, 'sat_mix': {}},
     }
-    if not settings:
-        data['atm']['r_p'] = cfg.r_p if condense else {}
+    if metadata:
+        data['atm'][metadata]['H2O_l_s'] = 1.0
     source = tmp_path / 'run.pkl'
     source.write_bytes(pickle.dumps(data))
     monkeypatch.setattr(sys, 'argv', [str(SCRIPT), str(source), 'CO,H2O_l_s', 'cloud'])
+    if condense is None:
+        with pytest.raises(ValueError, match='vulcan_cfg.txt'):
+            runpy.run_path(str(SCRIPT), run_name='__main__')
+        return
     runpy.run_path(str(SCRIPT), run_name='__main__')
     ax = plt.gca()
     assert ax.lines[1].get_xdata()[0] == pytest.approx(0.2 if condense else 0.15)
+    assert ax.lines[3].get_xdata()[-1] == pytest.approx(3.0 if condense else 0.75)
     low, high = ax.get_xlim()
     assert 0 < low < 1e-23
     assert high > 3.0
+
+
+@pytest.mark.parametrize('ratio', [0.0, 0.1])
+def test_gas_profiles_without_settings(tmp_path, monkeypatch, ratio):
+    """A gas column needs no settings file, but the log axis needs a positive value."""
+    cfg = Config()
+    cfg.plot_dir = str(tmp_path)
+    monkeypatch.setattr(vulcan.config, 'Config', lambda: cfg)
+    values = np.tile([ratio, 1 - ratio], (3, 1))
+    data = {
+        'variable': {'species': ['CH4', 'H2'], 'y_ini': values, 'ymix': values},
+        'atm': {'pco': PRESSURE, 'gas_indx': [0, 1]},
+    }
+    source = tmp_path / 'gas.pkl'
+    source.write_bytes(pickle.dumps(data))
+    monkeypatch.setattr(sys, 'argv', [str(SCRIPT), str(source), 'CH4', 'gas'])
+    if ratio == 0:
+        with pytest.raises(ValueError, match='positive'):
+            runpy.run_path(str(SCRIPT), run_name='__main__')
+    else:
+        runpy.run_path(str(SCRIPT), run_name='__main__')
+        np.testing.assert_allclose(plt.gca().lines[1].get_xdata(), ratio)
