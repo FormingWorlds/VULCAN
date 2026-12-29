@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 import vulcan
+from vulcan.build_atm import compo, compo_row
 from vulcan.paths import VULCAN_DIR
 
 pytestmark = [pytest.mark.slow, pytest.mark.timeout(3600)]
@@ -23,10 +24,11 @@ pytestmark = [pytest.mark.slow, pytest.mark.timeout(3600)]
 DATA = Path(__file__).parent / 'validation' / 'data'
 SPECIES = 'H2O CO CO2 CH4 NH3 N2 HCN H OH O O2 C2H2 NO'.split()
 # lowest and highest pressure [dyn cm-2] of each range and the largest difference [dex] there
-RANGES = ((1e3, 1e9, 0.03), (1.0, 1e3, 0.10))
+RANGES = ((1e3, 1e10, 0.03), (1.0, 1e3, 0.10))
+ELEMENTS = {'C': 2.7761e-4, 'N': 8.1853e-5, 'He': 0.09692}  # atoms per H atom in the gas
 
 # The published configuration, cfg_HD189.txt, where it differs from the defaults of VULCAN. Both
-# have `use_topflux = False`, so no hydrogen escapes.
+# have `use_topflux = False`, so no hydrogen escapes. A stricter `loss_eps` keeps the elements.
 _SCRIPT = """
 import sys
 
@@ -37,11 +39,11 @@ assert vulcan.__file__.startswith(tree), vulcan.__file__
 cfg = vulcan.Config()
 cfg.network, cfg.atom_list = network, ['H', 'O', 'C', 'N']
 cfg.use_solar = False
-cfg.O_H, cfg.C_H, cfg.N_H, cfg.He_H = 6.0618e-4, 2.7761e-4, 8.1853e-5, 0.09692
+cfg.O_H, cfg.C_H, cfg.N_H = 6.0618e-4, 2.7761e-4, 8.1853e-5  # He / H is that of the Sun
 cfg.nz, cfg.P_b, cfg.P_t = 150, 1e9, 1e-2  # dyn cm-2
 cfg.use_vz = False
 cfg.dttry, cfg.dt_min, cfg.dt_max = 1e-10, 1e-14, 1e17  # s
-cfg.rtol, cfg.use_adapt_rtol = 0.5, False
+cfg.rtol, cfg.use_adapt_rtol, cfg.loss_eps = 0.5, False, 1e-3
 cfg.output_dir, cfg.plot_dir, cfg.out_name = out_dir, out_dir + 'plot/', 'hd189'
 cfg.plot_TP = cfg.use_live_plot = cfg.use_plot_end = cfg.use_plot_evo = False
 cfg.use_print_prog, cfg.save_type = False, ['netcdf']
@@ -85,8 +87,8 @@ def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
     that run. The limits are 0.03 dex at pressures above 1 mbar and 0.10 dex down to 1 ubar, for
     a species with more than 1e-10. At lower pressures a change of 1e-12 in the radius of the star
     already changes the result. The start in chemical equilibrium is more than 10 times a limit
-    away. Mixing keeps CH4 nearly constant from 1 bar to 10 mbar, where its equilibrium falls by
-    a factor of 9.
+    away. At pressures above 1 mbar the gas keeps its C/H, N/H and He/H. Mixing keeps CH4 nearly
+    constant from 1 bar to 10 mbar, where its equilibrium falls by a factor of 9.
     """
     table = np.genfromtxt(DATA / 'hd189_tsai2021.csv', delimiter=',', names=True, skip_header=2)
     published = np.array([table[sp] for sp in SPECIES])
@@ -95,17 +97,19 @@ def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
         assert ds.termination == 'converged to steady state'
         columns = [list(ds['species'][:]).index(sp) for sp in SPECIES]
         pressure = ds['p'][:]
-        every_gas, density = ds['x_gas'][:], ds['N_gas_ini'][:]
-        hydrogen, helium = (
-            every_gas[:, list(ds['species'][:]).index(sp)] for sp in ('H2', 'He')
-        )
-        x = every_gas[:, columns].T
-        start = (density[:, columns] / density.sum(axis=1, keepdims=True)).T
+        end, density = ds['x_gas'][:], ds['N_gas_ini'][:]
+        atoms = compo[[compo_row.index(sp) for sp in ds['species'][:]]]
+        assert ds.use_moldiff == 'y'
     np.testing.assert_allclose(pressure, table['pressure'], rtol=1e-3)
-    np.testing.assert_allclose(every_gas.sum(axis=1), 1.0, rtol=1e-9)
-    deep = pressure > 1e3
-    protons = 2 * hydrogen[deep] + x[SPECIES.index('H')][deep]
-    np.testing.assert_allclose(helium[deep] / protons, 0.09692, rtol=0.01)  # He / H of the gas
+    begin = density / density.sum(axis=1, keepdims=True)
+    x, start = end[:, columns].T, begin[:, columns].T
+    np.testing.assert_allclose(end.sum(axis=1), 1.0, rtol=1e-9)
+    assert min(end.min(), begin.min()) >= 0.0
+    for gas, rtol in ((begin, 1e-3), (end, 0.01)):
+        gas = gas[pressure > 1e3]
+        for element, ratio in ELEMENTS.items():
+            found = gas @ atoms[element] / (gas @ atoms['H'])
+            np.testing.assert_allclose(found, ratio, rtol=rtol, err_msg=element)
 
     def difference(mixing_ratio):
         """Largest difference [dex] over the species with more than 1e-10, in each layer."""
@@ -113,16 +117,16 @@ def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
             dex = np.abs(np.log10(mixing_ratio / published))
         return np.where(published > 1e-10, dex, 0.0).max(axis=0)
 
-    for low, high, limit in RANGES:
+    for (low, high, limit), count in zip(RANGES, (82, 40)):
         layers = (pressure > low) & (pressure <= high)
-        assert layers.sum() > 30
+        assert layers.sum() == count
         assert difference(x)[layers].max() < limit
         assert difference(start)[layers].max() > 10 * limit
         assert x[:, layers][published[:, layers] <= 1e-10].max() < 1.3e-10  # still a trace
-    mixed = (pressure > 1e4) & (pressure < 1e6)
+    mixed = (pressure > 9e3) & (pressure < 1e6)
     methane, at_start = (y[SPECIES.index('CH4')][mixed] for y in (x, start))
     assert methane.max() < 1.2 * methane.min()
-    assert at_start.max() > 5 * at_start.min()
+    assert at_start.max() > 8 * at_start.min()
 
     def figure():
         import matplotlib.pyplot as plt

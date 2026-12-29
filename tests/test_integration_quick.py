@@ -143,6 +143,7 @@ def _assert_matches_equilibrium(run, x_eq):
     np.testing.assert_allclose(x[mask], x_eq[mask], rtol=1e-2)
 
 
+@pytest.mark.physics_invariant
 def test_fastchem_equilibrium_is_a_fixed_point_of_the_kinetics(equilibrium_runs):
     """Started at FastChem's equilibrium, the forward and reverse kinetics leave it unchanged.
 
@@ -171,6 +172,11 @@ def test_kinetics_relax_to_fastchem_equilibrium(equilibrium_runs, plot_of_run):
     assert asked[i_co] == 0.0
     assert x_eq[-1, i_co] > 0.5 * _element_totals(x_eq[-1:])['C']  # CO dominant at the top
     _assert_matches_equilibrium(from_mix, x_eq)
+    np.testing.assert_allclose(from_mix['atm']['pco'], np.logspace(8, 5, 10), rtol=1e-12)
+    totals = _element_totals(from_mix['variable']['ymix'])
+    for element in 'CO':  # the share that was asked for, which FastChem gets with 4 decimals
+        asked = EQ_SETTINGS[f'{element}_H']
+        np.testing.assert_allclose(totals[element] / totals['H'], asked, rtol=1e-3)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -198,6 +204,7 @@ def test_kinetics_relax_to_fastchem_equilibrium(equilibrium_runs, plot_of_run):
     plot_of_run(figure, 'equilibrium_of_a_mixed_column')
 
 
+@pytest.mark.physics_invariant
 def test_equilibrium_satisfies_detailed_balance(equilibrium_runs):
     """At thermochemical equilibrium each reversible reaction is individually balanced.
 

@@ -21,15 +21,17 @@ def plot_of_run(request):
     committed pair must exist, but its values are not compared: `validation_plot` allows a change
     of 1e-6.
     """
-    if request.config.getoption('validation_plots') is not None:
+    if request.config.getoption('validation_plots', default=None) is not None:
         return request.getfixturevalue('validation_plot')
 
     def check(figure, name):
         import matplotlib.pyplot as plt
 
         fig = figure()
-        fig.canvas.draw()
-        plt.close(fig)
+        try:
+            fig.canvas.draw()
+        finally:
+            plt.close(fig)
         for file in (f'{name}.svg', f'{name}_dark.svg'):
             assert (request.config.rootpath / 'docs/assets/validation' / file).is_file()
 
