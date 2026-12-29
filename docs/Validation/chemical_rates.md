@@ -67,28 +67,30 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 ## Species files begin with the range below 1000 K
 
-**Why this check exists.** VULCAN reads the heat data of each gas from a small text file in `thermo/NASA9/`. It takes the first 10 numbers of the file for temperatures below 1000 K and the next 10 for higher temperatures. Most files are copies of a row in a large table, and some of these rows begin with an extra range from 50 to 200 K. If a file begins with this range too, VULCAN uses it up to 1000 K without an error message.
+**Why this check exists.** VULCAN reads the heat data of each gas from a small text file in `thermo/NASA9/`. It takes the first 10 numbers of the file for temperatures below 1000 K and the next 10 for higher temperatures. It ignores any later numbers. Most files are copies of a row in a large table, and some of these rows begin with an extra range from 50 to 200 K. If a file begins with this range too, VULCAN uses it up to 1000 K without an error message.
 
 **What it tests.** The files do not state their temperatures, but the tables do. The first test looks up the numbers of each file in `nasa9_2002_E.txt` and `new_nasa9.TXT` in the same folder. The first range of the file must end at 1000 K in the table and the second one must start there. This covers 280 files.
 
-A second test takes nitric acid, HNO$_3$, whose row begins at 50 K. It compares the heat capacity, the entropy and the Gibbs energy that VULCAN computes with a published table at 10 temperatures from 200 to 6000 K.
+A second test takes nitric acid, HNO$_3$, whose row in `new_nasa9.TXT` begins at 50 K. It compares the heat capacity, the entropy and the Gibbs energy that VULCAN computes with a published table at 10 temperatures from 200 to 6000 K.
 
 **How we know the right answer.** The bounds come from the tables, McBride et al. (2002)[^cite-mcbride2002] and Goos et al. (2016)[^cite-goos2016]. The values of HNO$_3$ are those of Dorofeeva et al. (2003)[^cite-dorofeeva2003], who computed them from the measured shape and vibrations of the molecule. The numbers in the file are a fit to this paper.
 
 **Why it matters.** The Gibbs energy of a gas sets its equilibrium constants, and with them every reverse rate of the reactions that make or use up the gas. With the range from 50 to 200 K in first place, the equilibrium constant for the formation of HNO$_3$ would be 1.2 times too large at 500 K, 7 times at 700 K and 13,000 times at 900 K. Seven network files have HNO$_3$; PROTEUS selects none of them.
 
-How much this matters depends on the atmosphere. In air at 900 K and 1 bar, equilibrium would then give an HNO$_3$ mixing ratio of 5 × 10$^{-7}$ and not 4 × 10$^{-11}$. In the hydrogen atmosphere of the default run, HD 189733 b, HNO$_3$ stays near 10$^{-20}$. There no gas above 10$^{-10}$ would change by more than 0.003 % with `NCHO_full_photo_network.txt`.
+How much this matters depends on the atmosphere. In air with 3 % water vapour at 900 K and 1 bar, equilibrium would then give an HNO$_3$ mixing ratio of 5 × 10$^{-7}$ and not 4 × 10$^{-11}$. In the hydrogen atmosphere of the default planet, HD 189733 b, it hardly matters. In 2 runs with `NCHO_full_photo_network.txt`, 1 for each order of the ranges, the mixing ratio of HNO$_3$ stays below 2 × 10$^{-20}$ in every layer. No gas differs by more than 0.003 % where its mixing ratio is above 10$^{-10}$. The tests do not repeat these estimates.
 
 ![Heat capacity and entropy of nitric acid against temperature, from the species file and from Dorofeeva et al.](../assets/validation/chemical_rates_nitric_acid.svg#only-light){ width="100%" }
 ![Heat capacity and entropy of nitric acid against temperature, from the species file and from Dorofeeva et al.](../assets/validation/chemical_rates_nitric_acid_dark.svg#only-dark){ width="100%" }
 
-**How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is the heat capacity at constant pressure on the left and the entropy on the right, both at 1 bar in J mol$^{-1}$ K$^{-1}$. The line comes from the species file and the circles from the paper. The test accepts a difference of 0.01 J mol$^{-1}$ K$^{-1}$, which is too little to see.
+**How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is the heat capacity at constant pressure on the left and the entropy on the right, both at 1 bar in J mol$^{-1}$ K$^{-1}$. The line comes from the species file and the circles from the paper. The test accepts a difference of 0.01 J mol$^{-1}$ K$^{-1}$ at each circle, which is too little to see. It also compares the Gibbs energy, which the plot does not show.
 
-**Known limit.** The first test leaves out 17 files. VULCAN cannot read 2 of them, 3 belong to a liquid or a solid, and the tables do not have the numbers of the other 12. The test does not show that a file belongs to the gas in its name.
+**Known limit.** Below 200 K, VULCAN extends the fit for 200 to 1000 K to temperatures it was not made for, also for HNO$_3$, whose colder fit it ignores. This changes the equilibrium constant for the formation of HNO$_3$ by less than 0.1 % down to 125 K, by 0.5 % at 100 K and by 37 % at 50 K.
+
+The first test leaves out 17 files. VULCAN cannot read 2 of them, and 3 belong to a liquid or a solid. For the other 12, at least 1 of the 2 ranges is in neither table. The test does not show that a file belongs to the gas in its name.
 
 ??? info "Test details"
     - Reference: McBride et al. (2002) and Goos et al. (2016) for the ranges; Dorofeeva et al. (2003), Table 1, for HNO$_3$ at 200, 298.15, 500, 700, 900, 1000, 1500, 2000, 3000 and 6000 K
-    - Tolerance: heat capacity, entropy and $-[G - H(298.15\,\mathrm{K})]/T$ of HNO$_3$ 0.01 J mol$^{-1}$ K$^{-1}$; the paper gives an uncertainty of 0.7 for the entropy at 298.15 K and 5 at 6000 K
+    - Tolerance: heat capacity, entropy and $-[G - H(298.15\,\mathrm{K})]/T$ of HNO$_3$, with the Gibbs energy $G$ and the enthalpy $H$, 0.01 J mol$^{-1}$ K$^{-1}$; the paper gives an uncertainty of 0.7 for the entropy at 298.15 K and 5 at 6000 K
     - Test id: `tests/test_make_chem_funs.py::test_species_files_begin_with_the_range_that_ends_at_1000_k`, `tests/test_make_chem_funs.py::test_nitric_acid_follows_its_published_table`
     - Command: `pytest tests/test_make_chem_funs.py -k "begin_with or nitric"` (add `--validation-plots` to write the plot pair)
 

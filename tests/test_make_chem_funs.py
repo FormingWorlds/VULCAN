@@ -7,6 +7,7 @@ import inspect
 import re
 import shutil
 from collections import Counter
+from itertools import chain
 from pathlib import Path
 
 import numpy as np
@@ -608,20 +609,12 @@ HNO3_TABLE = {
     3000: (102.362, 465.177, 380.553),
     6000: (103.535, 536.625, 442.742),
 }
-# species files without this check: 2 cannot be read, 3 belong to a liquid or a solid, and the
-# numbers of at least 1 range of the others are in none of the tables
-NO_RANGES = [
-    'C5',
-    'CH3Cl',
-    'C_graphite',
-    'H2O_l_s',
-    'H2SO4_l',
-    'CH2NH',
-    'N_2D',
-    'P2H3',
-    'P2O',
-    'P2O2',
-] + ['PN', 'TiC', 'TiC2', 'TiH', 'TiN', 'VC2', 'VN']
+# species files without this check
+NO_RANGES = (
+    'C5 CH3Cl '  # cannot be read
+    'C_graphite H2O_l_s H2SO4_l '  # a liquid or a solid
+    'CH2NH N_2D P2H3 P2O P2O2 PN TiC TiC2 TiH TiN VC2 VN'  # 1 range or more is in no table
+).split()
 
 
 def _table_rows(table):
@@ -637,7 +630,7 @@ def _table_rows(table):
     for i, match in headers.items():
         start, end, count, powers = match.groups()
         if i - 3 not in headers:
-            ranges = rows[lines[i - 2]] = []
+            ranges = rows.setdefault(lines[i - 2], [])  # some rows share a first line
         text = lines[i + 1].ljust(80) + lines[i + 2].ljust(80)
         values = [text[j : j + 16].strip() or '0' for j in range(0, 160, 16)]
         numbers = ['0'] * 7 + values[7:]
@@ -659,19 +652,19 @@ def test_species_files_begin_with_the_range_that_ends_at_1000_k():
 
     ends, starts = {}, {}  # bounds [K] of the ranges with these numbers
     for table in ('nasa9_2002_E.txt', 'new_nasa9.TXT'):
-        for (start, end), numbers in sum(_table_rows(table).values(), []):
+        for (start, end), numbers in chain.from_iterable(_table_rows(table).values()):
             if all(re.fullmatch(r'-?[\d.]+(E[+-]\d+)?', x) for x in numbers):
                 ends.setdefault(key(numbers), set()).add(end)
                 starts.setdefault(key(numbers), set()).add(start)
     paths = {path.stem: path for path in (THERMO / 'NASA9').glob('*.txt')}
     species = set(paths) - {'nasa9_2002_E', *NO_RANGES}
     assert len(species) >= 280 and set(NO_RANGES) < set(paths)
-    numbers = {name: np.loadtxt(paths[name]).ravel() for name in species}
-    wrong = {
-        name: (ends.get(key(n[:10])), starts.get(key(n[10:20])))
-        for name, n in numbers.items()
-        if 1000 not in ends.get(key(n[:10]), ()) or 1000 not in starts.get(key(n[10:20]), ())
-    }
+    wrong = {}
+    for name in species:
+        numbers = np.loadtxt(paths[name]).ravel()
+        bounds = ends.get(key(numbers[:10]), set()), starts.get(key(numbers[10:20]), set())
+        if not all(1000 in options for options in bounds):
+            wrong[name] = bounds
     assert wrong == {}
 
 
@@ -681,14 +674,15 @@ def test_nitric_acid_follows_its_published_table(tmp_path, validation_plot):
     """Heat capacity, entropy and Gibbs energy of HNO3 are those of Dorofeeva et al. (2003).
 
     Reference: J. Phys. Chem. Ref. Data 32, 879, Table 1, https://doi.org/10.1063/1.1547435. The
-    fit follows the table within 0.006 J mol-1 K-1. The paper gives an uncertainty of 0.7 to
+    fit follows the table within 0.007 J mol-1 K-1. The paper gives an uncertainty of 0.7 to
     5 J mol-1 K-1 for S. With the numbers for 50 to 200 K below 1000 K, S at 500 K is far off.
     """
     chem = _compile(_reactions('NCHO_full_photo_network.txt', tmp_path)[0], tmp_path)
     t = np.array([*HNO3_TABLE], dtype=float)
 
     def of_file(temperature):
-        cp, g = (f('HNO3', temperature) for f in (chem.cp_R_sp, chem.gibbs_sp))
+        cp = chem.cp_R_sp('HNO3', temperature)
+        g = chem.gibbs_sp('HNO3', temperature)
         low, high = chem.nasa9['HNO3', 'low'], chem.nasa9['HNO3', 'high']
         s = np.where(
             temperature < 1000, chem.s_R(temperature, low), chem.s_R(temperature, high)
@@ -698,8 +692,8 @@ def test_nitric_acid_follows_its_published_table(tmp_path, validation_plot):
     published = np.array([*HNO3_TABLE.values()]).T
     np.testing.assert_allclose(of_file(t), published, atol=0.01, rtol=0)
     coldest = np.loadtxt(THERMO / 'NASA9' / 'HNO3.txt').ravel()[20:]  # 50 to 200 K
-    assert R * chem.s_R(200.0, coldest) == pytest.approx(247.607, abs=0.01)
-    assert abs(R * chem.s_R(500.0, coldest) - 299.391) > 5
+    assert R * chem.s_R(200.0, coldest) == pytest.approx(HNO3_TABLE[200][1], abs=0.01)
+    assert abs(R * chem.s_R(500.0, coldest) - HNO3_TABLE[500][1]) > 5
 
     def figure():
         import matplotlib.pyplot as plt
