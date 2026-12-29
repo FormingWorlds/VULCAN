@@ -699,7 +699,7 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
         if abs(entropy) > 0.5 or np.any(np.abs(gibbs) > 0.1):
             factor[species] = np.exp(-gibbs)
     assert len(compared) >= 196
-    assert sorted(factor) == sorted(KNOWN_DIFFERENCES)
+    assert set(factor) == set(KNOWN_DIFFERENCES)
 
     rows |= _table_rows('new_nasa9.TXT')
     for species, (source, reason) in KNOWN_DIFFERENCES.items():
