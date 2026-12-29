@@ -34,9 +34,9 @@ plot_name = sys.argv[3]
 plot_dir = vulcan_cfg.plot_dir
 # Checking if the plot folder exsists
 if not os.path.exists(plot_dir):
-    print('The plotting directory assigned in vulcan_cfg.py does not exist.')
+    print('The folder `Config.plot_dir` does not exist.')
     print('Directory ', plot_dir, ' created.')
-    os.mkdir(plot_dir)
+    os.makedirs(plot_dir)
 
 # taking user input species and splitting into separate strings and then converting the list to a tuple
 plot_spec = tuple(plot_spec.split(','))
@@ -114,8 +114,9 @@ with open(vul_data, 'rb') as handle:
 
 # pressure [bar] or height [km] of the layer centres
 vertical = data['atm']['zmco'] / 1e5 if use_height else data['atm']['pco'] / 1e6
-color_index = 0
 vulcan_spec = data['variable']['species']
+start = data['variable']['y_ini']
+start = start / start[:, data['atm']['gas_indx']].sum(axis=1, keepdims=True)
 for color_index, sp in enumerate(plot_spec):
     if color_index == len(tableau20):  # when running out of colors
         tableau20.append(tuple(np.random.rand(3)))
@@ -128,23 +129,19 @@ for color_index, sp in enumerate(plot_spec):
     column = vulcan_spec.index(sp)
     colour = tableau20[color_index]
     plt.plot(data['variable']['ymix'][:, column], vertical, color=colour, label=sp_lab, lw=1.5)
-    start = data['variable']['y_ini'][:, column] / data['atm']['n_0']
-    plt.plot(start, vertical, color=colour, ls=':', lw=2.5)
+    plt.plot(start[:, column], vertical, color=colour, ls=':', lw=2.5)
 
 
+plt.ylabel('Height (km)' if use_height else 'Pressure (bar)')
 if not use_height:
     plt.gca().set_yscale('log')
-    plt.gca().invert_yaxis()
-    plt.ylabel('Pressure (bar)')
-else:
-    plt.ylabel('Height (km)')
 plt.ylim((vertical[0], vertical[-1]))
 plt.xlabel('Mixing ratio')
 
 # plt.title('T1400')
 
 plt.gca().set_xscale('log')
-plt.xlim((1.0e-14, 0.01))
+plt.xlim((1.0e-14, 1.5))
 plt.legend(frameon=0, prop={'size': 12}, loc='best')
 # handles, labels = plt.gca().get_legend_handles_labels()
 # display = range(len(sp_list))
