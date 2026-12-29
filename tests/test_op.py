@@ -965,7 +965,19 @@ def test_the_log_names_the_gas_with_the_largest_error_of_each_layer(
         assert lines[1] == 'Largest delta (truncation error) from CO at nz = 6'
 
 
-def test_a_step_that_is_not_a_number_has_no_error_limit_to_pass(mixed_state, monkeypatch):
+def test_the_log_names_no_gas_for_a_step_without_an_error(state, caplog):
+    """Without chemistry and transport nothing changes, so there is no largest error."""
+    cfg, var, atm, para = state
+    cfg.use_print_delta, cfg.print_prog_num, cfg.use_moldiff = True, 1, False
+    var.k = {i: np.zeros(NZ) for i in range(1, nr + 1)}
+    atm.Kzz[:] = 0.0
+    with caplog.at_level(logging.INFO, logger='fwl'):
+        _, p = _ros2_step(cfg, var, atm, para, dt=100.0)
+    assert p.delta == 0.0
+    assert [r.getMessage() for r in caplog.records] == ['No layer has a truncation error']
+
+
+def test_a_step_that_is_not_a_number_counts_as_a_truncation_error(mixed_state, monkeypatch):
     """One NaN in the solution makes the error of the step NaN, which is not below any limit."""
     cfg, var, atm, para = mixed_state
     solve, stages = op.Ros2.band_solve, []
@@ -979,24 +991,40 @@ def test_a_step_that_is_not_a_number_has_no_error_limit_to_pass(mixed_state, mon
     monkeypatch.setattr(op.Ros2, 'band_solve', staticmethod(broken))
     v, p = _ros2_step(cfg, var, atm, para, dt=1e-3)
     assert np.isnan(v.y[5, 3]) and np.isnan(p.delta)
-    assert not op.Ros2(cfg).step_ok(v, p, loss_eps=1.0, rtol=np.inf)
+    counts = p.delta_count, p.loss_count, p.nega_count
+    assert not op.Ros2(cfg).step_reject(v, p, rtol=0.5)
+    assert (p.delta_count, p.loss_count, p.nega_count) == (counts[0] + 1, *counts[1:])
+    np.testing.assert_array_equal(v.y, var.y)
 
 
-def test_the_error_of_a_step_is_its_largest_one(mixed_state):
-    """Gaps of CO in layers 3 and 6 give the larger of the errors that each gap gives alone."""
+@pytest.mark.parametrize('limits', [(1e-9, 1e-1), (1e-22, 1e7)], ids=['mtol', 'atol'])
+def test_the_error_of_a_step_is_the_largest_one_of_a_gas_that_counts(
+    mixed_state, monkeypatch, limits
+):
+    """The error is |y2 - y1| / y2, with the solutions y1 of first and y2 of second order.
+
+    With k1 and k2 from the 2 stages, y1 = y + k1 / r and y2 = y + 3 k1 / (2 r) + k2 / (2 r). A
+    trace of CH4 has a larger error than CO. `mtol` (mixing ratio) or `atol` [cm-3] leaves it out.
+    """
     cfg, var, atm, para = mixed_state
     cfg.use_moldiff = False
-
-    def error(*gaps):
-        var.ymix[:] = var.ymix[4]
-        var.ymix[gaps, spec_list.index('CO')] *= 1e-3
-        var.y = var.ymix * atm.n_0[:, None]
-        return _ros2_step(cfg, var, atm, para, dt=100.0)[1].delta
-
-    alone = error(3), error(6)
-    assert min(alone) > 0
-    assert error(3, 6) == pytest.approx(max(alone), rel=0.02)  # not the sum or the mean
-    assert max(alone) < 0.9 * sum(alone)
+    cfg.mtol, cfg.atol = limits
+    gases = [spec_list.index(gas) for gas in ('CO', 'CH4')]
+    var.ymix[:] = var.ymix[4]
+    var.ymix[:, gases] = 1e-2, 1e-10
+    var.ymix[6, gases] *= 1e-1, 1e-3
+    var.y = var.ymix * atm.n_0[:, None]
+    solve, stages = op.Ros2.band_solve, []
+    record = staticmethod(lambda *args: stages.append(solve(*args)) or stages[-1])
+    monkeypatch.setattr(op.Ros2, 'band_solve', record)
+    v, p = _ros2_step(cfg, var, atm, para, dt=1e4)
+    k1, k2 = (k.reshape(var.y.shape) / R_ROS2 for k in stages)
+    np.testing.assert_allclose(v.y, var.y + 1.5 * k1 + 0.5 * k2, rtol=1e-12)
+    error = np.abs(0.5 * k1 + 0.5 * k2)[6, gases]
+    counted, trace = error / v.y[6, gases]
+    assert p.delta == pytest.approx(counted, rel=1e-9)
+    assert trace > 1.2 * counted
+    assert abs(error[0] / (var.y + k1)[6, gases[0]] / counted - 1) > 0.05  # y1 below the line
 
 
 @pytest.mark.physics_invariant
@@ -1152,6 +1180,8 @@ def test_step_ok_rejects_each_failure_mode(state):
     assert solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
 
     para.delta = 2.0 * cfg.rtol
+    assert not solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
+    para.delta = np.nan
     assert not solver.step_ok(var, para, loss_eps=cfg.loss_eps, rtol=cfg.rtol)
 
     _ready_for_acceptance(var, para, cfg)
@@ -1773,6 +1803,8 @@ def test_climate_update_gives_the_light_of_the_new_temperature(state):
     assert np.count_nonzero(opaque) > 100
     np.testing.assert_allclose(var.tau[opaque], old[opaque], rtol=0.05)
     assert not np.array_equal(var.tau, old)
+    direct = var.sflux_top * np.exp(-var.tau / np.cos(cfg.sl_angle))  # law of Beer
+    np.testing.assert_allclose(var.sflux, direct, rtol=1e-12)
     edge = var.sflux_din12_indx  # first bin of the second width
     # J is the absorbed photons that split the gas, over each part of the grid
     for sp in var.photo_sp:
