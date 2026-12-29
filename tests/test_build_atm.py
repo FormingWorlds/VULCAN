@@ -470,13 +470,14 @@ def test_an_unknown_background_gas_is_refused():
 
 
 def _viscosity_from_fall(base, temperature):
-    """Viscosity [uPa s] of `base` in which a 20 um, 3 g cm-3 particle falls at 1000 cm s-2."""
+    """Viscosity [uPa s] of `base` from the fall speed of a particle in it."""
+    rho, radius, gravity = 3.0, 2e-3, 1000.0  # [g cm-3], [cm], [cm s-2]
     make_atm, atm = _layers([2000.0, *temperature], atm_base=base, non_gas_sp=['H2O'])
-    atm.rho_p, atm.r_p = {'H2O': 3.0}, {'H2O': 2e-3}
-    atm.g[:] = 1000.0
+    atm.rho_p, atm.r_p = {'H2O': rho}, {'H2O': radius}
+    atm.g[:] = gravity
     make_atm.settling_velocity(atm)
     # law of Stokes, v = -2 rho r^2 g / (9 mu); 1 g cm-1 s-1 is 1e5 uPa s
-    return -2.0 / 9.0 * 3.0 * 4e-6 * 1000.0 / atm.vs[:, spec_list.index('H2O')] * 1e5
+    return -2.0 / 9.0 * rho * radius**2 * gravity / atm.vs[:, spec_list.index('H2O')] * 1e5
 
 
 @pytest.mark.physics_invariant
@@ -723,7 +724,7 @@ def test_the_two_mixing_laws_have_their_published_values(tmp_path, validation_pl
     atm = make_atm.load_TPK(atm)
     # interfaces at 10^-0.5, 10^-1.5, 10^-2.5 and 10^-3.5 bar; the floor acts at the first one
     np.testing.assert_allclose(atm.Kzz, [2e5, 3.0801e5, 9.7400e5, 3.0801e6], rtol=1e-4)
-    p, jm16 = atm.pico[1:-1], atm.Kzz.copy()
+    p, jm16 = atm.pico[1:-1], atm.Kzz
 
     settings = dict(Kzz_prof='Pfunc', use_Kzz=True, K_max=1e6, K_p_lev=0.02)
     make_atm, atm = _profiles(tmp_path, PROFILE, **settings)

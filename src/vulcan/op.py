@@ -5323,6 +5323,7 @@ class Ros2(ODESolver):
 
                     delta[:, species.index(sp)] = 0
 
+        # not `sol > 0`: a NaN in `sol` must make the error NaN, so that the step fails
         rel_delta = np.divide(delta, sol, out=np.zeros_like(sol), where=~(sol <= 0))
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
             largest = np.array(species)[np.argmax(rel_delta, axis=1)]

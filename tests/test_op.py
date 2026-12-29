@@ -1778,9 +1778,9 @@ def test_climate_update_gives_the_light_of_the_new_temperature(state):
     for sp in var.photo_sp:
         total = var.J_sp[(sp, 0)]
         assert np.any(total > 0), sp
-        split = var.aflux * sum(var.cross_J[(sp, i)] for i in range(1, var.n_branch[sp] + 1))
-        photons = np.trapezoid(split[:, :edge], dx=var.dbin1, axis=1) + np.trapezoid(
-            split[:, edge:], dx=var.dbin2, axis=1
+        absorbed = var.aflux * sum(var.cross_J[(sp, i)] for i in range(1, var.n_branch[sp] + 1))
+        photons = np.trapezoid(absorbed[:, :edge], dx=var.dbin1, axis=1) + np.trapezoid(
+            absorbed[:, edge:], dx=var.dbin2, axis=1
         )
         np.testing.assert_allclose(total, photons, rtol=1e-9, err_msg=sp)
     for (sp, branch), number in var.pho_rate_index.items():

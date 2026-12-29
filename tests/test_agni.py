@@ -192,8 +192,6 @@ def test_the_energy_flux_is_the_integral_of_the_spectrum(tmp_path):
 def test_agni_that_proteus_has_loaded_is_used_as_it_is(column, monkeypatch):
     """With AGNI in Julia already, neither its environment nor its log is set again."""
     julia = _julia_double(monkeypatch, loaded=True)
-    os.makedirs(column[0].agni_dir)
-    Path(column[0].agni_dir, 'agni.jl').touch()
     assert agni.activate_julia(column[0]) is julia
     julia.Pkg.activate.assert_not_called()
     julia.AGNI.setup_logging.assert_not_called()
