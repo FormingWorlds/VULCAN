@@ -594,6 +594,131 @@ def test_n_and_cs_react_with_the_published_rate(tmp_path, monkeypatch):
     assert np.all(var.k[j + 1] < 0.1 * forward) and np.all(forward < 1e-10)
 
 
+# Cp, S and -[G - H(298 K)] / T of HNO3 [J mol-1 K-1] at T [K] and 1 bar, Dorofeeva et al. (2003),
+# Table 1; its heat of formation at 298.15 K is -134.3 kJ / mol
+HNO3_TABLE = {
+    200: (42.756, 247.607, 271.403),
+    298.15: (54.092, 266.816, 266.816),
+    500: (72.122, 299.391, 273.641),
+    700: (83.033, 325.549, 284.857),
+    900: (89.567, 347.271, 296.384),
+    1000: (91.818, 356.829, 301.957),
+    1500: (97.984, 395.432, 327.046),
+    2000: (100.471, 424.008, 347.871),
+    3000: (102.362, 465.177, 380.553),
+    6000: (103.535, 536.625, 442.742),
+}
+# species files without this check: 2 cannot be read, 3 belong to a liquid or a solid, and the
+# numbers of at least 1 range of the others are in none of the tables
+NO_RANGES = [
+    'C5',
+    'CH3Cl',
+    'C_graphite',
+    'H2O_l_s',
+    'H2SO4_l',
+    'CH2NH',
+    'N_2D',
+    'P2H3',
+    'P2O',
+    'P2O2',
+] + ['PN', 'TiC', 'TiC2', 'TiH', 'TiN', 'VC2', 'VN']
+
+
+def _table_rows(table):
+    """Rows of a NASA-9 table: {first line of the row: [(bounds [K], 10 numbers as text), ...]}.
+
+    The header of a range lists the powers of T of its numbers. Most rows have -2 to 4; the
+    numbers of a row with fewer powers go to the places of these powers, and the rest are 0.
+    """
+    lines = (THERMO / 'NASA9' / table).read_text().splitlines()
+    header = re.compile(r' *([\d.]+) +([\d.]+) *([1-7])((?: +(?:-[12]|[0-4])\.0){8})')
+    headers = {i: match for i, line in enumerate(lines) if (match := header.match(line))}
+    rows = {}
+    for i, match in headers.items():
+        start, end, count, powers = match.groups()
+        if i - 3 not in headers:
+            ranges = rows[lines[i - 2]] = []
+        text = lines[i + 1].ljust(80) + lines[i + 2].ljust(80)
+        values = [text[j : j + 16].strip() or '0' for j in range(0, 160, 16)]
+        numbers = ['0'] * 7 + values[7:]
+        for power, value in zip(powers.split()[: int(count)], values):
+            numbers[int(float(power)) + 2] = value
+        ranges.append(((float(start), float(end)), numbers))
+    return rows
+
+
+def test_species_files_begin_with_the_range_that_ends_at_1000_k():
+    """The model reads 10 numbers for T < 1000 K and then 10 for higher T from a species file.
+
+    The files do not state their ranges. The bounds are those of the range with the same numbers
+    in the tables of `thermo/NASA9/`, where some gases also have a range from 50 to 200 K.
+    """
+
+    def key(numbers):  # without the unused number between a7 and b1
+        return tuple(f'{float(x):.8e}' for x in (*numbers[:7], *numbers[8:]))
+
+    ends, starts = {}, {}  # bounds [K] of the ranges with these numbers
+    for table in ('nasa9_2002_E.txt', 'new_nasa9.TXT'):
+        for (start, end), numbers in sum(_table_rows(table).values(), []):
+            if all(re.fullmatch(r'-?[\d.]+(E[+-]\d+)?', x) for x in numbers):
+                ends.setdefault(key(numbers), set()).add(end)
+                starts.setdefault(key(numbers), set()).add(start)
+    paths = {path.stem: path for path in (THERMO / 'NASA9').glob('*.txt')}
+    species = set(paths) - {'nasa9_2002_E', *NO_RANGES}
+    assert len(species) >= 280 and set(NO_RANGES) < set(paths)
+    numbers = {name: np.loadtxt(paths[name]).ravel() for name in species}
+    wrong = {
+        name: (ends.get(key(n[:10])), starts.get(key(n[10:20])))
+        for name, n in numbers.items()
+        if 1000 not in ends.get(key(n[:10]), ()) or 1000 not in starts.get(key(n[10:20]), ())
+    }
+    assert wrong == {}
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_nitric_acid_follows_its_published_table(tmp_path, validation_plot):
+    """Heat capacity, entropy and Gibbs energy of HNO3 are those of Dorofeeva et al. (2003).
+
+    Reference: J. Phys. Chem. Ref. Data 32, 879, Table 1, https://doi.org/10.1063/1.1547435. The
+    fit follows the table within 0.006 J mol-1 K-1. The paper gives an uncertainty of 0.7 to
+    5 J mol-1 K-1 for S. With the numbers for 50 to 200 K below 1000 K, S at 500 K is far off.
+    """
+    chem = _compile(_reactions('NCHO_full_photo_network.txt', tmp_path)[0], tmp_path)
+    t = np.array([*HNO3_TABLE], dtype=float)
+
+    def of_file(temperature):
+        cp, g = (f('HNO3', temperature) for f in (chem.cp_R_sp, chem.gibbs_sp))
+        low, high = chem.nasa9['HNO3', 'low'], chem.nasa9['HNO3', 'high']
+        s = np.where(
+            temperature < 1000, chem.s_R(temperature, low), chem.s_R(temperature, high)
+        )
+        return R * np.array([cp, s, -g - 134300 / (R * temperature)])
+
+    published = np.array([*HNO3_TABLE.values()]).T
+    np.testing.assert_allclose(of_file(t), published, atol=0.01, rtol=0)
+    coldest = np.loadtxt(THERMO / 'NASA9' / 'HNO3.txt').ravel()[20:]  # 50 to 200 K
+    assert R * chem.s_R(200.0, coldest) == pytest.approx(247.607, abs=0.01)
+    assert abs(R * chem.s_R(500.0, coldest) - 299.391) > 5
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, axes = plt.subplots(1, 2, figsize=(8.4, 4.0), layout='constrained')
+        grid = np.union1d(np.linspace(200, 6000, 59), t)
+        for ax, line, circles, name in zip(
+            axes, of_file(grid), published, ('Heat capacity', 'Entropy')
+        ):
+            ax.plot(grid, line, label='species file')
+            ax.plot(t, circles, 'o', mfc='none', label='Dorofeeva et al.')
+            ax.set_xlabel('Temperature [K]')
+            ax.set_ylabel(name + r' [J mol$^{-1}$ K$^{-1}$]')
+            ax.legend(loc='lower right')
+        return fig
+
+    validation_plot(figure, 'chemical_rates_nitric_acid')
+
+
 def _level_sums(atom, temperature):
     """cp / R, S / R and H / R [K] of an ideal gas of `atom` at 1 bar, from its energy levels.
 
