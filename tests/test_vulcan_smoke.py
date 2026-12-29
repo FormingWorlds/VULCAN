@@ -215,7 +215,8 @@ def test_the_command_line_runs_the_default_config(tmp_path, monkeypatch, flag):
         vulcan_main.run_cli()
     finally:
         for handler in logger.handlers:
-            handler.close()
+            if handler not in handlers:
+                handler.close()
         logger.handlers[:] = handlers
         logger.setLevel(level)
     assert runs == [not flag]
