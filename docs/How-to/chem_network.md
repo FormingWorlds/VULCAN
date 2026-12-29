@@ -175,13 +175,17 @@ a1 a2 a3 a4 a5
 a6 a7 0. a8 a9
 ```
 
-!!! note
-    Mind the `0.` placeholder between `a7` and `a8` in each range. You can copy the layout from an existing file or from the bulk tables `thermo/NASA9/nasa9_2002_E.txt` / `new_nasa9.txt`.
+The first range must be the one that ends at 1000 K and the second the one that starts there.
+Some rows of the bulk tables begin with a range from 50 to 200 K: leave it out.
 
-If the gas has a row in `nasa9_2002_E.txt` and your file follows another source, add it to
-`KNOWN_DIFFERENCES` in `tests/test_make_chem_funs.py` with that source. The
-[check of the species files](../Validation/chemical_rates.md#molecules-have-the-heat-data-of-the-nasa-table)
-fails otherwise.
+!!! note
+    Mind the `0.` placeholder between `a7` and `a8` in each range. Copy the layout from an existing file. In the bulk tables `thermo/NASA9/nasa9_2002_E.txt` and `new_nasa9.TXT` the placeholder can be blank and 2 numbers can touch, so put a space between all numbers.
+
+The [check of the species files](../Validation/chemical_rates.md#molecules-have-the-heat-data-of-the-nasa-table)
+compares your file with its row in `nasa9_2002_E.txt`. If the row has another name than your
+file, add the name to `TABLE_NAMES` in `tests/test_make_chem_funs.py`. If your file is outside
+the limits of the check because it follows another source, add it to `KNOWN_DIFFERENCES` there,
+with that source.
 
 ### 2. Composition (element) entry
 

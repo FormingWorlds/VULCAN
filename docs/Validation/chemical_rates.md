@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, the energy levels of the atoms, measured and evaluated rates of single reactions, the limit of collisions, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
+A chemical network is a list of reactions with their rate coefficients. VULCAN reads the forward rates from a text file in `thermo/` and computes the reverse rates from the Gibbs energies of the species. This page compares both with known answers: the balance of forward and reverse rates at chemical equilibrium, the energy levels of the atoms, published heat data of molecules, measured and evaluated rates of single reactions, the limit of collisions, and the network of another photochemical code. A wrong entry in the file changes the abundances of the species that the reaction makes or destroys. Each case below gives its reason, its setup, its reference and a command to repeat it. The [overview](index.md) lists all cases.
 
 ## Reactions balance at chemical equilibrium
 
@@ -67,34 +67,39 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 ## Molecules have the heat data of the NASA table
 
-**Why this check exists.** The heat data of most gases were copied by hand from a large table into small text files, 1 for each gas, in `thermo/NASA9/`. A lost minus sign, the row of another gas or a wrong fit gives no error message. An entropy that is 25.5 J mol$^{-1}$ K$^{-1}$ too high makes NaOH 17 times too abundant at equilibrium at 1000 K.
+**Why this check exists.** VULCAN reads the heat data of each gas from a small text file in `thermo/NASA9/`. Most of these files are copies of a row in a large table. A lost minus sign, the row of another gas or a wrong fit gives no error message, but it changes every reverse rate with this gas.
 
-**What it tests.** The table is `nasa9_2002_E.txt` in the same folder. The test finds a row for 196 species files. For each one it compares the entropy $S$ at 298.15 K, and the Gibbs energy $G$ at 500, 1000 and 2000 K. The equilibrium abundance of a gas is proportional to $\exp(-G/RT)$, with $R$ the gas constant and $T$ the temperature in K. The limit is 0.1 for $G/RT$, which is 10 % of the abundance.
+**What it tests.** The test compares 196 species files with the table `nasa9_2002_E.txt` in the same folder. It compares 2 quantities:
 
-Of these files, 26 are outside the limits, because they follow a different source or have a fault. The dictionary `KNOWN_DIFFERENCES` in the test names each of them with the reason. For 23 of them the test also checks that the file repeats the row of the source that the dictionary names.
+- the entropy $S$ at 298.15 K;
+- the Gibbs energy $G$ at 500, 1000, 2000 and 6000 K.
 
-A second test checks that the 2 sets of numbers in a file meet at 1000 K. It allows a jump of 0.5 % in the heat capacity, the entropy and the enthalpy.
+A gas enters an equilibrium constant with the factor $\exp(-G/RT)$, where $R$ is the gas constant and $T$ the temperature in K. This text calls it the Gibbs factor. The limit is a difference of 0.1 in $G/RT$, which is about 10 % of the Gibbs factor.
 
-**How we know the right answer.** The table is the NASA report of McBride et al. (2002)[^cite-mcbride2002]. For NaOH the test also uses the entropy that Gurvich et al. (1996)[^cite-gurvich1996] computed from the shape of the molecule and estimates of its vibration frequencies. Many of the other files follow the newer collection of Goos et al. (2016)[^cite-goos2016], `new_nasa9.TXT` in the same folder.
+Of the 196 files, 26 are outside the limits, because they follow a different source or have a fault. The dictionary `KNOWN_DIFFERENCES` in the test gives the reason for each. For 23 of them the test checks that both sets of numbers in the file repeat the row of the named source. The other 3 have no such row, so the test stores the size of their difference.
 
-**Why it matters.** The networks use the Gibbs energy for every reverse rate. No network in `thermo/` has NaOH. CH3CN is in the C-H-O-N and sulfur networks of PROTEUS, and its file gives 0.39 times the equilibrium abundance of the 2002 table at 1000 K.
+A second test checks that the 2 sets of numbers in a file meet at 1000 K. The heat capacity, the entropy and the enthalpy may jump by at most 0.5 %. Six files have a larger jump, which the test stores: `C_graphite`, `H2O_l_s`, `HNO3`, `PN`, `TiH` and `VN`. The sets of graphite and liquid water meet at another temperature.
 
-![Left: entropy of NaOH against temperature, from the species file and from Gurvich et al. Right: equilibrium abundance of 9 gases with their files, relative to the NASA table of 2002, at 3 temperatures](../assets/validation/chemical_rates_species_heat_data.svg#only-light){ width="100%" }
-![Left: entropy of NaOH against temperature, from the species file and from Gurvich et al. Right: equilibrium abundance of 9 gases with their files, relative to the NASA table of 2002, at 3 temperatures](../assets/validation/chemical_rates_species_heat_data_dark.svg#only-dark){ width="100%" }
+**How we know the right answer.** The table is the NASA report of McBride et al. (2002)[^cite-mcbride2002]. For NaOH the test also uses the entropy that Gurvich et al. (1996)[^cite-gurvich1996] computed from the shape of the molecule and estimates of its vibration frequencies. Many of the files outside the limits follow the newer collection of Goos et al. (2016)[^cite-goos2016], `new_nasa9.TXT` in the same folder.
 
-**How to read the plot.** Left: the horizontal axis is the temperature in K and the vertical axis the entropy of NaOH at 1 bar. The line comes from the species file and the circles from the paper. A pass means that the circles lie on the line. Right: each row is a gas of a network whose file is outside the limits. The horizontal axis is $\exp(-G/RT)$ with the species file, divided by the same value with the table. The band is the limit of 10 %. These 9 gases are known differences, so they show where the choice of a source matters.
+**Why it matters.** The networks use the Gibbs energy for every reverse rate. As an example, the row of NaOH in the collection of Goos et al. (2016) has an entropy that is 25.5 J mol$^{-1}$ K$^{-1}$ too high at 298.15 K. Its Gibbs factor at 1000 K is 17 times too large, so equilibrium would give 17 times too much NaOH for each Na atom, with the other gases unchanged. No network in `thermo/` has NaOH. CH$_3$CN is in 4 networks of PROTEUS, and the Gibbs factor of its file at 1000 K is 0.39 times that of the 2002 table.
+
+![Left: entropy of NaOH against temperature, from the species file and from Gurvich et al. Right: Gibbs factor of 9 gases with their files, divided by the value of the NASA table of 2002, at 3 temperatures](../assets/validation/chemical_rates_species_heat_data.svg#only-light){ width="100%" }
+![Left: entropy of NaOH against temperature, from the species file and from Gurvich et al. Right: Gibbs factor of 9 gases with their files, divided by the value of the NASA table of 2002, at 3 temperatures](../assets/validation/chemical_rates_species_heat_data_dark.svg#only-dark){ width="100%" }
+
+**How to read the plot.** Left: the entropy of NaOH at 1 bar in J mol$^{-1}$ K$^{-1}$ against the temperature in K. The line comes from the species file and the circles from the paper. Each circle must agree with the line within 0.02 J mol$^{-1}$ K$^{-1}$, which is too little to see. Right: each row is a gas that is in a network and outside the limits. The horizontal axis is the Gibbs factor with the species file, divided by that with the table. Circles, squares and diamonds are the values at 500, 1000 and 2000 K, and the band is the limit. Points outside the band are the recorded differences, so they do not fail the test.
 
 **Known limit.** The test records these faults and does not repair them:
 
-- `HNO3.txt` starts with the numbers for 50 to 200 K, and VULCAN uses them up to 1000 K. HNO$_3$ is then 1.2 times too abundant at equilibrium at 500 K, 7 times at 700 K and 13,000 times at 900 K. It is in 6 networks in `thermo/`, but in none that PROTEUS can select.
+- `HNO3.txt` starts with the numbers for 50 to 200 K, and VULCAN uses them up to 1000 K. Compared with the right numbers of the same source, the Gibbs factor is 1.2 times too large at 500 K, 7 times at 700 K and 13,000 times at 900 K. Above 1000 K VULCAN uses the numbers for 200 to 1000 K, and the heat capacity is negative at 3000 K. HNO$_3$ is in 6 networks in `thermo/`, but in none that PROTEUS can select.
 - `TiH.txt`, in 1 network, has a jump of 26 % in the entropy at 1000 K.
 - `PN.txt` has lost a minus sign, `C2O.txt` has the data of C$_2$N$_2$, and `CO2_p.txt` has an excited state of CO$_2^+$. VULCAN cannot read `C5.txt` and `CH3Cl.txt`. No network has these 5 gases.
 
-Another 99 files have no row in the table, or belong to a liquid or a solid. The second test still covers them.
+Another 99 files have no row in the table, or belong to a liquid or a solid. Only the second test covers them.
 
 ??? info "Test details"
     - Reference: McBride et al. (2002); for NaOH Gurvich et al. (1996), Table 3-22, at 298.15, 500, 1000, 2000 and 3000 K
-    - Tolerance: entropy at 298.15 K 0.5 J mol$^{-1}$ K$^{-1}$; $G/RT$ 0.1 at 500, 1000 and 2000 K; entropy of NaOH 0.02 J mol$^{-1}$ K$^{-1}$, where the paper gives an uncertainty of 1.2 at 298.15 K; jump at 1000 K 0.5 %
+    - Tolerance: entropy at 298.15 K 0.5 J mol$^{-1}$ K$^{-1}$; $G/RT$ 0.1 at 500, 1000, 2000 and 6000 K; numbers of a named source `rtol=1e-6`; entropy of NaOH 0.02 J mol$^{-1}$ K$^{-1}$, where the paper gives an uncertainty of 1.2 at 298.15 K; jump at 1000 K 0.5 %
     - Test id: `tests/test_make_chem_funs.py::test_species_files_agree_with_the_table_of_2002`, `tests/test_make_chem_funs.py::test_two_ranges_of_a_species_file_meet_at_1000_k`
     - Command: `pytest tests/test_make_chem_funs.py -k "table_of_2002 or meet_at"` (add `--validation-plots` to write the plot pair)
 

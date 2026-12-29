@@ -641,8 +641,23 @@ KNOWN_DIFFERENCES = {
     'VN': (None, 'H = 524.5 for 523.0 kJ/mol; the file names Tsuji (1973)'),
 }
 UNREADABLE = ('C5', 'CH3Cl')  # 2 numbers of a line touch, so the model cannot read the file
-# files whose 2 ranges do not meet at 1000 K; those of graphite and water meet elsewhere
-JUMPS = {'C_graphite', 'H2O_l_s', 'HNO3', 'PN', 'TiH', 'VN'}
+# G / (R T) minus that of the table at `TABLE_T`, for the known differences without a source row
+TABLE_T = np.array([500.0, 1000.0, 2000.0, 6000.0])  # [K]
+NO_SOURCE_ROW = {
+    'C4H9': (5.617, 3.585, 2.574, 1.727),
+    'PN': (-0.204, 0.0, 0.0, 0.0),
+    'VN': (0.429, 0.212, 0.108, 0.035),
+}
+# files whose 2 ranges do not meet at 1000 K, with the relative jump of cp, S and H; the ranges
+# of graphite and liquid water meet at another temperature
+JUMPS = {
+    'C_graphite': (-0.3489, -0.0429, -0.0790),
+    'H2O_l_s': (-0.9643, -0.9717, -0.9748),
+    'HNO3': (-0.9834, -0.7358, -1.1034),
+    'PN': (-0.0234, 0.0017, 0.0044),
+    'TiH': (-0.9835, -0.2619, -0.1454),
+    'VN': (-0.0087, 0.0, 0.0),
+}
 # entropy of NaOH [J mol-1 K-1] at T [K] and 1 bar, Gurvich et al. (1996), Table 3-22
 NAOH_ENTROPY = {298.15: 228.975, 500: 254.821, 1000: 291.575, 2000: 330.791, 3000: 354.952}
 
@@ -675,39 +690,41 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
     """Entropy and Gibbs energy of each gas are those of the table of McBride et al. (2002).
 
     The table is `thermo/NASA9/nasa9_2002_E.txt` (NASA/TP-2002-211556). The limits are
-    0.5 J mol-1 K-1 for S at 298.15 K and 0.1 for G / (R T) at 500, 1000 and 2000 K, which is
-    10 % of an equilibrium constant. `KNOWN_DIFFERENCES` lists every file outside them with its
-    source. The entropy of NaOH is that of Gurvich et al. (1996), J. Phys. Chem. Ref. Data 25,
+    0.5 J mol-1 K-1 for S at 298.15 K and 0.1 for G / (R T) at `TABLE_T`, which is 10 % of
+    exp(-G / RT), the factor of a gas in an equilibrium constant. `KNOWN_DIFFERENCES` lists every
+    file outside them, and both ranges of such a file repeat the row of its source. The entropy of NaOH is that of Gurvich et al. (1996), J. Phys. Chem. Ref. Data 25,
     1211, https://doi.org/10.1063/1.555982.
     """
     chem = _compile(_reactions('CHO_thermo_network.txt', tmp_path)[0], tmp_path)
     files = _species_files()
     rows = _table_rows('nasa9_2002_E.txt')
-    table = {head.split()[0]: np.array(rows[head][:2], dtype=float) for head in reversed(rows)}
+    table = {head.split()[0]: np.array(rows[head][:2], dtype=float) for head in rows}
     assert len(table) > 2000 and set(TABLE_NAMES) <= set(files)
-    t = np.array([500.0, 1000.0, 2000.0])
-    compared, factor = [], {}  # factor: change of exp(-G / RT) at `t`
+    n_compared, difference = 0, {}  # difference: G / (R T) of the file minus the table
     for species, (low, high) in files.items():
         name = re.sub('_m$', '-', re.sub('_p$', '+', species))
         name = TABLE_NAMES.get(species, name)
         if name not in table:
             assert species not in TABLE_NAMES, name
             continue
-        compared.append(species)
+        n_compared += 1
         entropy = R * (chem.s_R(298.15, low) - chem.s_R(298.15, table[name][0]))
-        gibbs = chem.g_RT(t, low, high) - chem.g_RT(t, *table[name])
+        gibbs = chem.g_RT(TABLE_T, low, high) - chem.g_RT(TABLE_T, *table[name])
         if abs(entropy) > 0.5 or np.any(np.abs(gibbs) > 0.1):
-            factor[species] = np.exp(-gibbs)
-    assert len(compared) >= 196
-    assert set(factor) == set(KNOWN_DIFFERENCES)
+            difference[species] = gibbs
+    assert n_compared >= 196
+    assert set(difference) == set(KNOWN_DIFFERENCES)
 
     rows |= _table_rows('new_nasa9.TXT')
     for species, (source, reason) in KNOWN_DIFFERENCES.items():
-        if source:
-            (ranges,) = [rows[head] for head in rows if head.startswith(source)]
-            ranges = np.array(ranges, dtype=float)
-            same = [np.allclose(files[species][0], numbers, rtol=1e-6) for numbers in ranges]
-            assert sum(same) == 1, (species, reason)
+        if source is None:
+            expected = NO_SOURCE_ROW[species]
+            np.testing.assert_allclose(difference[species], expected, atol=2e-3, err_msg=reason)
+            continue
+        (ranges,) = [rows[head] for head in rows if head.startswith(source)]
+        ranges = ranges[:2] if species == 'HNO3' else ranges[-2:]
+        expected = np.array(ranges, dtype=float)
+        np.testing.assert_allclose(files[species], expected, rtol=1e-6, err_msg=species)
 
     def naoh(temperature):
         low, high = (chem.s_R(temperature, numbers) for numbers in files['NaOH'])
@@ -731,12 +748,12 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
             r for name in NETWORKS for r in LISTED.findall((THERMO / name).read_text())
         ]
         used = {species for r in reactions for side in _sides(r) for species in side}
-        shown = sorted(used & set(factor), key=lambda species: factor[species][0])
+        shown = sorted(used & set(difference), key=lambda species: -difference[species][0])
         for i, marker in enumerate('osD'):
-            values = [factor[species][i] for species in shown]
-            right.semilogx(values, shown, marker, mfc='none', label=f'{t[i]:.0f} K')
+            values = [np.exp(-difference[species][i]) for species in shown]
+            right.semilogx(values, shown, marker, mfc='none', label=f'{TABLE_T[i]:.0f} K')
         right.axvspan(np.exp(-0.1), np.exp(0.1), alpha=0.3, color='C7')
-        right.set_xlabel('Abundance relative to the table')
+        right.set_xlabel('Gibbs factor, file / table')
         right.set_xticks([0.01, 0.1, 1], ['0.01', '0.1', '1'], minor=False)
         right.minorticks_off()
         right.legend(loc='upper left')
@@ -744,8 +761,7 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
         for ax in (left, right):
             box = ax.get_legend().get_window_extent()
             for line in ax.lines:
-                xy = np.c_[line.get_xdata(orig=False), line.get_ydata(orig=False)]
-                assert not box.count_contains(ax.transData.transform(xy))
+                assert not box.count_contains(ax.transData.transform(line.get_xydata()))
         return fig
 
     validation_plot(figure, 'chemical_rates_species_heat_data')
@@ -755,19 +771,22 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
 def test_two_ranges_of_a_species_file_meet_at_1000_k(tmp_path):
     """Heat capacity, entropy and enthalpy of a gas have no jump above 0.5 % at 1000 K.
 
-    `JUMPS` names the files that have one. A jump shows that 1 of the 2 ranges is wrong, or
-    that the file has other ranges than the model expects.
+    A jump shows that 1 of the 2 ranges is wrong, or that the file has other ranges than the
+    model expects. `JUMPS` names the files that have one, with its size.
     """
     chem = _compile(_reactions('CHO_thermo_network.txt', tmp_path)[0], tmp_path)
     files = _species_files()
     jumps = {}
     for species, ranges in files.items():
-        values = np.array(
-            [[f(1000.0, a) for a in ranges] for f in (chem.cp_R, chem.s_R, chem.h_RT)]
-        )
-        jumps[species] = np.max(np.abs(values[:, 1] / values[:, 0] - 1))
+        low, high = ([f(1000.0, a) for f in (chem.cp_R, chem.s_R, chem.h_RT)] for a in ranges)
+        jumps[species] = np.array(high) / low - 1
     assert len(jumps) > 290
-    assert {species for species, jump in jumps.items() if not jump < 5e-3} == JUMPS
+    assert {species for species, jump in jumps.items() if not np.all(abs(jump) < 5e-3)} == set(
+        JUMPS
+    )
+    np.testing.assert_allclose(
+        [jumps[species] for species in JUMPS], [*JUMPS.values()], atol=1e-3
+    )
 
 
 def _level_sums(atom, temperature):
