@@ -79,7 +79,7 @@ reactions, and each even ID is the reverse of the reaction before it.
 | `reaction_type` | reaction | | `thermal`, `photolysis`, `photoionisation` or `condensation`. Reverse reactions inherit the type of their forward reaction. |
 | `reaction_is_reverse` | reaction | | Character `'y'` for reverse reactions, else `'n'`. |
 | `reaction_order` | reaction | | Number of reactants including M. |
-| `rate_coefficient` | layer, reaction | cm^(3*(reaction_order-1)) s-1 | Rate coefficient k: s-1, cm3 s-1 or cm6 s-1 for `reaction_order` 1, 2 or 3. Photolysis coefficients include `f_diurnal`. Removed and unused reverse reactions are zero, except that a removed condensation reaction gets a rate again when condensation starts. |
+| `rate_coefficient` | layer, reaction | cm^(3*(reaction_order-1)) s-1 | Rate coefficient k: s-1, cm3 s-1 or cm6 s-1 for `reaction_order` 1, 2 or 3. Photolysis coefficients include `f_diurnal`. Removed and unused reverse reactions are zero, except that a removed condensation reaction gets a rate again when condensation starts without relaxation (`use_relax`). |
 | `reaction_rate` | layer, reaction | cm-3 s-1 | Rate k × Π(reactant number densities), with M taken from `third_body_density`. |
 
 The net chemical tendency of each species is recovered by summing `reaction_rate` weighted by

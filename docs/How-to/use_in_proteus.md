@@ -75,7 +75,7 @@ VULCAN also has a newer sulfur network, which PROTEUS cannot select yet; see the
 - `"previous"` starts from the chemistry result of the latest earlier snapshot, or from the profile when there is none. It needs `fix_surf = true`.
 
 With `escape_bc = true` in `[atmos_chem.vulcan]`, each element leaves the top of the atmosphere as atoms, at the escape
-rate of PROTEUS. This also needs `fix_surf = true`. The atoms of each element of the network then start with a VMR of 1e-10 or
+rate of PROTEUS. This also needs `fix_surf = true`. The atoms of each element of the network then start with a VMR of about 1e-10 or
 more, for every value of `ini_mix`.
 
 ---

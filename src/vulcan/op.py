@@ -4533,8 +4533,8 @@ class ODESolver(object):
         Reject the step: count the reason, restore y and reduce the time step.
 
         The time step is multiplied by `Config.dt_var_min`. If it falls below `Config.dt_min`,
-        it is set to `dt_min`, negative densities are set to zero, and the integration moves on
-        from the restored state.
+        it is set to `dt_min` and the integration moves on. `ymix` is not restored, so the gas
+        takes the mixing ratios of the rejected step.
 
         Parameters
         ----------

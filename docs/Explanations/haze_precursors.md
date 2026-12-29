@@ -29,7 +29,7 @@ $$\mathrm{C_3H_3 + C_3H_3 \xrightarrow{M} C_6H_6}$$
 
 with $\mathrm{C_3H_3}$ produced from $\mathrm{CH_3 + C_2H \rightarrow C_3H_3 + H}$. The intention is to capture the main
 formation pathway at minimum network cost. The networks also hold the supporting species C$_3$H$_2$, C$_3$H$_4$ and
-C$_6$H$_5$, for the steps in which a hydrogen atom is removed.
+C$_6$H$_5$, for the steps in which a hydrogen atom is removed. The 2025 sulfur network has 2 isomers in place of C$_3$H$_4$.
 
 Light splits benzene along 2 branches, which are poorly constrained. The dominant one is assumed to yield phenyl (C$_6$H$_5$), with
 a small share to C$_3$H$_3$ (estimated from Kislov et al. (2004)[^cite-kislov2004]). The file

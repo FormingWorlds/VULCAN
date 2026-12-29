@@ -47,7 +47,7 @@ self.O_H = 5.37e-4
 self.C_H = 5.37e-4
 ```
 
-Pass `-n` to skip regenerating the chemistry from the network. This is valid only after a run without `-n`, and as long as `network`, `use_photo` and the reactions in the network file, with their order, stay the same. VULCAN reads the rate coefficients and the thermodynamic data again at each start.
+Pass `-n` to skip regenerating the chemistry from the network. This is valid only after a run without `-n`, and as long as `network`, `use_photo` and the reactions in the network file, with their numbers and order, stay the same. VULCAN reads the rate coefficients and the thermodynamic data again at each start.
 
 ## Plotting results
 

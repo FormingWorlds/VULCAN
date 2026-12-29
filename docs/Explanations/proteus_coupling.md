@@ -1,8 +1,9 @@
 # VULCAN in PROTEUS
 
 PROTEUS models how the interior and the atmosphere of a rocky planet evolve. Its climate model AGNI gives a profile of
-temperature and pressure. VULCAN then computes the gas mixing ratios that thermal chemistry, light and mixing produce on that
-profile in steady state. It does this for each selected snapshot, a state of the PROTEUS run saved at one time. This page
+temperature and pressure. On that profile VULCAN integrates the thermal chemistry, the light and the mixing until the gases reach a
+steady state. It does this for each selected snapshot, a state of the PROTEUS run saved at one time. PROTEUS also keeps the result of a
+chemistry run that stops at a limit of time or steps: the attribute `termination` of its NetCDF file says how it ended. This page
 explains what passes between the 2 codes: which inputs PROTEUS prepares, how it sets up and starts VULCAN, and how it stores the results.
 The [PROTEUS framework](https://proteus-framework.org/PROTEUS) has its own documentation.
 
@@ -114,7 +115,7 @@ At each call, the dispatcher reads the current atmospheric state produced by AGN
 ### Stellar spectrum
 
 The dispatcher takes the `.sflux` file in `data/` that the climate of the snapshot used. If this file is missing, it takes
-the latest spectrum from before the snapshot, or else the earliest one. It then writes `star.dat`:
+the latest spectrum that is not newer than the snapshot, or else the earliest one. It then writes `star.dat`:
 
 1. It scales the spectrum from the orbital distance of the planet to the surface of the star.
 2. It keeps only the wavelengths where the flux is above `clip_fl`.
@@ -136,9 +137,9 @@ attributes. The key mappings are:
 | `atmos_chem.vulcan.ini_mix = "profile"` | `vcfg.ini_mix = 'table'`, with the climate profile in `vmrs.dat` |
 | `atmos_chem.vulcan.ini_mix = "previous"` | `vcfg.ini_mix = 'table'`, with the chemistry result of the latest earlier snapshot in `vmrs.dat`, or the climate profile when there is none. Needs `fix_surf = true` |
 | `atmos_chem.vulcan.ini_mix = "outgas"` | `vcfg.ini_mix = 'const_mix'`: the surface VMRs above `clip_vmr` at every level |
-| `atmos_chem.vulcan.fix_surf = true` | `vcfg.use_fix_sp_bot = const_mix` (surface VMRs above `clip_vmr` held fixed) |
+| `atmos_chem.vulcan.fix_surf = true` | `vcfg.use_fix_sp_bot = const_mix` (surface VMRs above `clip_vmr` [held fixed](boundary_conditions.md#how-a-fixed-mixing-ratio-is-applied)) |
 | `atmos_chem.vulcan.fix_surf = false` | `vcfg.use_fix_sp_bot = {}` (free lower boundary) |
-| `atmos_chem.vulcan.escape_bc = true` | `vcfg.use_topflux = True`: each element leaves the top as atoms, at the PROTEUS escape rate. The atoms of each element start with a VMR of 1e-10 or more. Needs `fix_surf = true` |
+| `atmos_chem.vulcan.escape_bc = true` | `vcfg.use_topflux = True`: each element leaves the top as atoms, at the PROTEUS escape rate. The atoms of each element start with a VMR of about 1e-10 or more. Needs `fix_surf = true` |
 | `atmos_chem.Kzz_const` (a number) | `vcfg.Kzz_prof = 'const'`; `vcfg.const_Kzz = Kzz_const` |
 | `atmos_chem.Kzz_const = "none"` | `vcfg.Kzz_prof = 'file'` (reads from `profile.dat`), or `'climate'` with `couple_agni = true` |
 | `atmos_chem.moldiff_on` | `vcfg.use_moldiff` |
@@ -213,7 +214,7 @@ state. With `agni_call_frq` above its default of 0, it also calls the hook every
 
 ### What happens after a call
 
-1. VULCAN takes the new temperature, and the new $K_{zz}$ when `Kzz_prof = 'climate'`. It interpolates both in log
+1. VULCAN takes the new temperature, and the new $K_{zz}$ when `Kzz_prof = 'climate'` and `use_Kzz = True`. It interpolates both in log
    pressure onto its own grid. It interpolates the logarithm of $K_{zz}$, or $K_{zz}$ itself if the profile has a zero.
 2. It keeps the mixing ratios and sets the number densities to $n = p / (k_B T)$ at the fixed
    pressures.

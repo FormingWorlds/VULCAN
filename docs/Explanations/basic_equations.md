@@ -61,7 +61,7 @@ runtime in [`Ros2.solver`](../Reference/api/op.md#vulcan.op.Ros2.solver) accordi
 | `diffdf` | `True` | `False` | `False` |
 | `diffdf_settling` | `True` | `True` | `False` |
 
-A run with `use_vm_mol = True`, the upwind scheme for molecular diffusion, stops at its start with an error, because this scheme is still in development. So does a run with `use_settling = True`, `use_moldiff = False` and a species in `non_gas_sp`.
+A run with `use_vm_mol = True`, the upwind scheme for molecular diffusion, stops with an error before it integrates, because this scheme is still in development. So does a run with `use_settling = True`, `use_moldiff = False` and a species in `non_gas_sp`.
 
 The upwind advection appears as the `(vz>0)`/`(vz<0)` masks. Interface quantities ($T_{\text{i}}$, $H_{p,\text{i}}$, $\Delta z_{\text{i}}$) are
 precomputed in [`build_atm.Atm.f_mu_dz`](../Reference/api/build_atm.md), and the molecular
@@ -142,14 +142,16 @@ where `rtol` is the desired relative tolerance and 0.9 is a safety factor. The s
 factor is bounded to $[r_{\min}, r_{\max}] = [0.5,\ 2]$ (the config parameters `dt_var_min`
 and `dt_var_max`) and the step itself to $[10^{-8},\ 10^{18}]$ s (`dt_min`, `dt_max`).
 
-After each step the code first sets small negative number densities to zero: those between `nega_cut` and 0 cm$^{-3}$, and those
-of species with a mixing ratio below `mtol`. It then rejects the step and tries it again with a smaller stepsize if
+After each step the code sets the negative number densities to zero in each layer with a positive total density. It then rejects the
+step and tries it again with a smaller stepsize if
 
 - $\mathcal{E} > \mathrm{rtol}$,
 - a negative number density is left, or
-- the total of an element changed in this step by `loss_eps` times its amount at the start of the run, or more.
+- the total of an element changed in this step by `loss_eps` times its amount at the start of the run, or more. A climate update scales
+  this reference with the density of the gas.
 
-If the smaller stepsize falls below `dt_min`, the code goes back to the state before the step, writes a warning and continues with the stepsize `dt_min`.
+If the smaller stepsize falls below `dt_min`, the code writes a warning and goes on: the gas takes the mixing ratios of the rejected step, and the
+time advances by `dt_min`. A run with many of these warnings is not reliable.
  
 ## When a run is steady
 
@@ -160,7 +162,7 @@ from $f\tau$ to the current integration time $\tau$, with $f$ set by `st_factor`
 $$\Delta\hat{n} \equiv \max_{\text{i},\text{j}} \frac{|n_{\text{i},\text{j},\text{k}} - n_{\text{i},\text{j},\text{k}'}|}{n_{\text{i},\text{j},\text{k}}},
 \qquad \Delta t \equiv t_{\text{k}} - t_{\text{k}'} \tag{8}$$
 
-Here $\text{k}'$ is the timestep at $f\tau$, but at most `conv_step` steps back, and $\Delta t$ is the length of the look-back window, not the step size of Eq. (7). The maximum leaves out
+Here $\text{k}'$ is the timestep nearest to $f\tau$, but at most `conv_step` steps back and not before the last climate update that changed the temperature by more than `agni_T_rtol`, and $\Delta t$ is the length of the look-back window, not the step size of Eq. (7). The maximum leaves out
 
 - species with a mixing ratio below `mtol_conv` or a number density below `atol`, so that traces do not decide,
 - the species in `conver_ignore`, and

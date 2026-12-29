@@ -23,7 +23,7 @@ covers and how it is used:
 - **`_lowT`**: extended with low-temperature rate fits (pair these with
   `use_lowT_limit_rates` in `config.py`).
 - **Target/variant suffixes**: `_Jupiter`, `_earth`, `_oxidising`, `_DMS`, `_C3`, `_2024`,
-  `_2025`, etc. denote application- or version-specific variants. [3 of these files do not run as supplied](../Explanations/chemical_networks.md#network-hierarchy). [The two sulfur networks](../Explanations/chemical_networks.md#the-two-sulfur-networks) compares `SNCHO_photo_network.txt` and `SNCHO_photo_network_2025.txt`.
+  `_2025`, etc. denote application- or version-specific variants. [4 of these files do not run as supplied](../Explanations/chemical_networks.md#network-hierarchy). [The two sulfur networks](../Explanations/chemical_networks.md#the-two-sulfur-networks) compares `SNCHO_photo_network.txt` and `SNCHO_photo_network_2025.txt`.
 
 The main networks, grouped by element coverage:
 
@@ -209,6 +209,9 @@ python run_vulcan.py
 VULCAN has no tool that shortens a network. Copy a network file and keep only the reactions in which every species belongs to
 your chosen set. Keep the short-lived intermediates that link the species: without them the kinetics lack whole
 pathways, while an equilibrium code such as FastChem needs only the species themselves.
+
+The branches of each photolysis reaction must keep the numbers 1, 2, 3 without a gap, and the file with the branching ratios
+must have a column for each number. If you remove a branch, change both.
 
 ---
 

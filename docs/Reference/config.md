@@ -28,6 +28,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
     VULCAN uses `atom_list` for the totals of each element that it follows during a run and for
     the FastChem setup with `use_solar = False`. A network with more elements (for example N or S)
     needs an updated `atom_list` and, with `use_solar = False`, the abundances of these elements.
+    `ini_mix = 'eq'` always needs `'H'` in the list.
 
 ---
 
@@ -39,7 +40,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `P_b` | `1e8` | Pressure at the bottom boundary (dyne cm$^{-2}$); default $\approx$ 100 bar. |
 | `P_t` | `1e-2` | Pressure at the top boundary (dyne cm$^{-2}$); default $\approx 10^{-8}$ bar. |
 | `atm_base` | `'H2'` | Background gas (`'H2'`, `'N2'`, `'O2'`, `'CO2'`); sets the molecular-diffusion reference coefficients and viscosity. `'H2O'` has a viscosity but no diffusion coefficients, so it needs `use_moldiff = False`. |
-| `rocky` | `False` | If `False`, gravity is referenced at 1 bar (gas giants); if `True`, `gs` is the surface gravity. With `P_b` less than 1 bar, `gs` applies at the bottom in both cases. |
+| `rocky` | `False` | If `False`, `gs` is the gravity at the interface closest to 1 bar in log pressure (gas giants); if `True`, `gs` is the surface gravity. With `P_b` less than 1 bar, `gs` applies at the bottom in both cases. |
 | `gs` | `2140.0` | Gravitational acceleration (cm s$^{-2}$) at the surface or at 1 bar, see `rocky`. |
 | `Rp` | `1.138  R_J` | Planetary radius (cm). |
 
