@@ -174,13 +174,14 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 ![Rate coefficient of CN + CO2 against temperature: network file, shock tube fit, upper limits and flame value](../assets/validation/chemical_rates_cn_co2.svg#only-light){ width="80%" }
 ![Rate coefficient of CN + CO2 against temperature: network file, shock tube fit, upper limits and flame value](../assets/validation/chemical_rates_cn_co2_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The axes are the temperature in K and the rate coefficient in cm$^3$ s$^{-1}$ (logarithmic). The solid line is the network file. Circles sample the shock tube fit, and triangles are the upper limits. A pass means that the line is within a factor of 2 of the circles and below the triangles. The line is 1.60 to 1.98 times the fit. The dashed line is a flame value from 1830 to 2400 K. The test checks that this value fails both criteria. It is 14 to 148 times the rate in the network file.
+**How to read the plot.** The axes are the temperature in K and the rate coefficient in cm$^3$ s$^{-1}$ (logarithmic). The solid line is the network file. Circles sample the shock tube fit, and triangles are the upper limits. A pass means that the line is within a factor of 2 of the circles and below the triangles. The line is 1.60 to 1.98 times the fit. The dashed line is a flame value from 1830 to 2400 K. The test checks that this value fails both criteria. In the flame temperature range, the measured value is 14 to 148 times the rate in the network file.
 
 **Known limit.** The upper limits only exclude a much faster reaction. They are 4200 times (743 K) and 170 times (1000 K) the rate in the file. Between 1000 and 2517 K the only measurement is the flame value, which disagrees with the calculation. One experiment did report a reaction at 300 K, with $2.3 \times 10^{-14}$ cm$^3$ s$^{-1}$. Wang et al. suggest that impurities such as O$_2$ caused it.
 
 ??? info "Test details"
     - Reference: Wang et al. (1991)[^cite-wang1991], Table IV on p. 157
     - Tolerance: ratio to the shock tube fit strictly between 0.5 and 2 at 7 temperatures; below the upper limit at 743 and 1000 K
+    - The test also applies the flame value as a constant at all 9 temperatures. It must miss the band at all 7 shock tube temperatures and fail both upper limits.
     - Test id: `tests/test_make_chem_funs.py::test_cn_and_co2_react_at_the_measured_rate`
     - Command: `pytest tests/test_make_chem_funs.py::test_cn_and_co2_react_at_the_measured_rate` (add `--validation-plots` to write the plot pair)
     - Related test in the same file: `test_every_network_lists_the_published_rate` compares 7 rates in every network file with their published formulas. CN + CO$_2$, S + O$_2$ and the 3 channels of C + C$_2$H$_2$ (cyclic C$_3$H + H, linear C$_3$H + H and C$_3$ + H$_2$, Hickson et al. (2016)[^cite-hickson2016]) must agree within 1 %. The channels of HCN + O to NCO + H and CO + NH must agree within 2 %. The 2 `CRAHCNO` files have their own rates and are left out.
