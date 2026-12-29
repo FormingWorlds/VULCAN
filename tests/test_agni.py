@@ -250,6 +250,17 @@ def test_an_agni_atmosphere_that_fails_to_start_stops_the_run(column, failure, m
     julia.AGNI.atmosphere.calc_layer_props_b.assert_not_called()
 
 
+def test_an_agni_atmosphere_is_freed_when_its_temperature_cannot_be_set(column):
+    """The memory belongs to Julia, so an error after the allocation frees it and goes on."""
+    julia = _julia_double()
+    julia.AGNI.atmosphere.calc_layer_props_b.side_effect = RuntimeError('no table')
+    with patch.object(agni, '_julia', return_value=julia):
+        with pytest.raises(RuntimeError, match='no table'):
+            agni.AgniClimate(*column)
+    atmos = julia.AGNI.atmosphere.allocate_b.call_args.args[0]
+    julia.AGNI.atmosphere.deallocate_b.assert_called_once_with(atmos)
+
+
 def test_a_failed_climate_solution_is_tried_again_with_larger_steps(column):
     """The second attempt allows steps of 600 K in place of 300 K; its result is in cgs units."""
     cfg, atm, _ = column

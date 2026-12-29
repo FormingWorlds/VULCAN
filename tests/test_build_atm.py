@@ -416,11 +416,16 @@ def test_light_gases_diffuse_faster_and_towards_the_warm_side(base, mass):
 
 def test_an_unknown_background_gas_is_refused():
     """Neither diffusion nor settling has data for a background of CH4."""
-    make_atm, atm = _layers([400.0, 400.0], atm_base='CH4', use_moldiff=True)
+    make_atm, atm = _layers(
+        [400.0, 400.0], atm_base='CH4', use_moldiff=True, non_gas_sp=['H2O']
+    )
     atm.n_0[:] = 1e15
+    atm.rho_p, atm.r_p = {'H2O': 1.0}, {'H2O': 1e-3}
     with pytest.raises(OSError, match='atm_base'):
         make_atm.mol_diff(atm)
-    assert not np.any(atm.Dzz)
+    with pytest.raises(OSError, match="viscosity.*atm_base.*'CH4'"):
+        make_atm.settling_velocity(atm)
+    assert not np.any(atm.Dzz) and not np.any(atm.vs)
 
 
 def _viscosity_from_fall(base, temperature):

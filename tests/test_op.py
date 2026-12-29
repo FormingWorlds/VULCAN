@@ -925,22 +925,32 @@ def test_a_fixed_bottom_ratio_is_reached_after_a_few_steps(state):
     assert ratios[2] == pytest.approx(0.00894, rel=1e-5)
 
 
-def test_the_log_names_the_species_and_layer_of_the_largest_error(mixed_state, caplog):
-    """`use_print_delta` logs where the truncation error is largest in a step.
+@pytest.mark.parametrize('count, logged', [(0, True), (7, True), (3, False), (7, False)])
+def test_the_log_names_the_gas_with_the_largest_error_of_each_layer(
+    mixed_state, caplog, count, logged
+):
+    """`use_print_delta` logs, every `print_prog_num` steps, where the truncation error is largest.
 
-    The column is well mixed, so transport changes nothing, except for a gap of CO in layer 6. The
-    mixing across that gap is the only source of an error, so the log must name CO in layer 6.
+    The column is well mixed, so transport changes nothing, except for a gap of CO in layer 6 and
+    a weaker one of CH4 in layer 1. The mixing across a gap is the only source of an error. A gas
+    that is absent from the column has no relative error and must not disturb the log.
     """
     cfg, var, atm, para = mixed_state
-    cfg.use_print_delta, cfg.use_moldiff = True, False
+    cfg.use_print_delta, cfg.print_prog_num, cfg.use_moldiff = logged or count == 3, 7, False
+    para.count = count
     var.ymix[:] = var.ymix[0]
     var.ymix[6, spec_list.index('CO')] *= 1e-3
+    var.ymix[1, spec_list.index('CH4')] *= 0.1
+    var.ymix[:, spec_list.index('He')] = 0.0
     var.y = var.ymix * atm.n_0[:, None]
-    with caplog.at_level(logging.INFO, logger='fwl'):
+    with caplog.at_level(logging.INFO, logger='fwl'), np.errstate(all='raise'):
         _ros2_step(cfg, var, atm, para, dt=100.0)
-    lines = [r.getMessage() for r in caplog.records if 'truncation error' in r.getMessage()]
-    assert lines
-    assert lines[-1] == 'Largest delta (truncation error) from CO at nz = 6'
+    lines = [r.getMessage() for r in caplog.records]
+    assert len(lines) == (2 if logged else 0)
+    if logged:
+        of_layer = re.findall(r"'(\w+)'", lines[0])
+        assert len(of_layer) == NZ and (of_layer[1], of_layer[6]) == ('CH4', 'CO')
+        assert lines[1] == 'Largest delta (truncation error) from CO at nz = 6'
 
 
 @pytest.mark.physics_invariant
