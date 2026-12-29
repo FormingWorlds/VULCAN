@@ -209,7 +209,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `rtol` | `0.25` | Relative tolerance controlling Rosenbrock step size. |
 | `use_adapt_rtol` | `True` | Adapt `rtol` from element loss during the run. |
 | `rtol_min`, `rtol_max` | `0.02`, `2.5` | Bounds for the adaptive `rtol`. |
-| `post_conden_rtol` | `0.1` | With `use_condense = True`, VULCAN sets `rtol` to this value once when it fixes the species in `fix_species` after `stop_conden_time`. The default `use_adapt_rtol = True` allows further changes. |
+| `post_conden_rtol` | `0.1` | With `use_condense = True`, VULCAN sets `rtol` to this value once when it fixes the species in `fix_species` at `t >= start_conden_time` and `t > stop_conden_time`. The default `use_adapt_rtol = True` allows further changes. |
 | `atol` | `1e-1` | Absolute number-density floor for error control. |
 | `mtol` | `1e-22` | Minimum mixing ratio considered. |
 | `mtol_conv` | `1e-20` | Minimum mixing ratio considered for convergence. |

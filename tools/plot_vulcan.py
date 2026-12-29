@@ -18,6 +18,46 @@ import numpy as np
 
 from vulcan.config import Config
 
+
+def initial_ratios(source, atm, densities):
+    """Recover the initial mixing ratios from a saved column.
+
+    Parameters
+    ----------
+    source : Path
+        Pickle file of the run.
+    atm : dict
+        Atmospheric data from the pickle.
+    densities : ndarray
+        Initial number densities [cm-3] by layer and species.
+
+    Returns
+    -------
+    ndarray
+        Initial mixing ratios [1] by layer and species.
+
+    Raises
+    ------
+    ValueError
+        If the two density sums differ and the run settings are unknown.
+    """
+    gas = densities[:, atm['gas_indx']].sum(axis=1, keepdims=True)
+    total = densities.sum(axis=1, keepdims=True)
+    if np.array_equal(gas, total) or any(atm.get(key) for key in ('r_p', 'rho_p', 'sat_mix')):
+        return densities / gas
+
+    settings = source.with_name('vulcan_cfg.txt')
+    if settings.is_file():
+        fields = (line.split(maxsplit=1) for line in settings.read_text().splitlines())
+        cfg = {pair[0]: pair[1].strip() for pair in fields if len(pair) == 2}
+        stem = cfg.get('out_name', '').removesuffix('.pkl').removesuffix('.nc')
+        if stem == source.stem and cfg.get('use_condense') in ('True', 'False'):
+            return densities / (gas if cfg['use_condense'] == 'True' else total)
+    raise ValueError(
+        f'Keep the matching vulcan_cfg.txt beside {source} for the initial ratios.'
+    )
+
+
 vulcan_cfg = Config()
 
 # swtich for plot
@@ -118,19 +158,7 @@ with open(vul_data, 'rb') as handle:
 vertical = data['atm']['zmco'] / 1e5 if use_height else data['atm']['pco'] / 1e6
 vulcan_spec = data['variable']['species']
 y_ini = data['variable']['y_ini']
-# The run records use_condense in vulcan_cfg.txt. A standalone pickle can still
-# contain particle properties and saturation profiles from a run with condensation.
-atm = data['atm']
-condense = bool(atm.get('r_p', True) or atm.get('rho_p') or atm.get('sat_mix'))
-settings = Path(vul_data).with_name('vulcan_cfg.txt')
-if settings.is_file():
-    for line in settings.read_text().splitlines():
-        fields = line.split()
-        if fields in (['use_condense', 'True'], ['use_condense', 'False']):
-            condense = fields[1] == 'True'
-            break
-initial = y_ini[:, atm['gas_indx']] if condense else y_ini
-ymix_ini = y_ini / initial.sum(axis=1, keepdims=True)
+ymix_ini = initial_ratios(Path(vul_data), data['atm'], y_ini)
 for color_index, sp in enumerate(plot_spec):
     if color_index == len(tableau20):  # when running out of colors
         tableau20.append(tuple(np.random.rand(3)))
@@ -152,8 +180,9 @@ if not use_height:
 plt.ylim((vertical[0], vertical[-1]))
 plt.xlabel('Mixing ratio')
 
-# plt.title('T1400')
-
+profiles = (line.get_xdata() for line in plt.gca().lines)
+if not any(np.any(np.isfinite(x) & (x > 0)) for x in profiles):
+    raise ValueError('The log axis needs a positive mixing ratio in a requested profile.')
 plt.gca().set_xscale('log')
 plt.margins(x=0.05)
 plt.legend(frameon=0, prop={'size': 12}, loc='best')
