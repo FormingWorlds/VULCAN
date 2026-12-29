@@ -887,6 +887,24 @@ def test_a_fixed_bottom_ratio_is_reached_after_a_few_steps(state):
     assert ratios[2] == pytest.approx(0.00894, rel=1e-5)
 
 
+def test_the_log_names_the_species_and_layer_of_the_largest_error(mixed_state, caplog):
+    """`use_print_delta` logs where the truncation error is largest in a step.
+
+    The column is well mixed, so transport changes nothing, except for a gap of CO in layer 6. The
+    mixing across that gap is the only source of an error, so the log must name CO in layer 6.
+    """
+    cfg, var, atm, para = mixed_state
+    cfg.use_print_delta, cfg.use_moldiff = True, False
+    var.ymix[:] = var.ymix[0]
+    var.ymix[6, spec_list.index('CO')] *= 1e-3
+    var.y = var.ymix * atm.n_0[:, None]
+    with caplog.at_level(logging.INFO, logger='fwl'):
+        _ros2_step(cfg, var, atm, para, dt=100.0)
+    lines = [r.getMessage() for r in caplog.records if 'truncation error' in r.getMessage()]
+    assert lines
+    assert lines[-1] == 'Largest delta (truncation error) from CO at nz = 6'
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('settling', [False, True])
 def test_ros2_molecular_step_conserves_column(mixed_state, settling):
