@@ -943,8 +943,7 @@ def test_the_log_names_the_gas_with_the_largest_error_of_each_layer(
     The column is well mixed, so transport changes nothing, except for a gap of CO in layer 6 and
     a weaker one of CH4 in layer 1. The mixing across a gap is the only source of an error. A gas
     that is absent from the column has no relative error and must not disturb the log. The flux
-    at the bottom switches off the error of layer 0. The error of the step is the largest one, so
-    it is the same without the weaker gap.
+    at the bottom switches off the error of layer 0.
     """
     cfg, var, atm, para = mixed_state
     cfg.use_print_delta, cfg.print_prog_num, cfg.use_moldiff = use_print_delta, 7, False
@@ -956,7 +955,7 @@ def test_the_log_names_the_gas_with_the_largest_error_of_each_layer(
     var.ymix[:, spec_list.index('He')] = 0.0
     var.y = var.ymix * atm.n_0[:, None]
     with caplog.at_level(logging.INFO, logger='fwl'), np.errstate(all='raise'):
-        error = _ros2_step(cfg, var, atm, para, dt=100.0)[1].delta
+        _ros2_step(cfg, var, atm, para, dt=100.0)
     lines = [r.getMessage() for r in caplog.records]
     assert len(lines) == (2 if logged else 0)
     if logged:
@@ -964,10 +963,23 @@ def test_the_log_names_the_gas_with_the_largest_error_of_each_layer(
         assert len(of_layer) == NZ
         assert (of_layer[0], of_layer[1], of_layer[6]) == ('-', 'CH4', 'CO')
         assert lines[1] == 'Largest delta (truncation error) from CO at nz = 6'
-    cfg.use_print_delta = False
-    var.y[1, spec_list.index('CH4')] *= 10
-    var.ymix = var.y / var.y.sum(axis=1, keepdims=True)
-    assert _ros2_step(cfg, var, atm, para, dt=100.0)[1].delta == pytest.approx(error, rel=1e-3)
+
+
+def test_the_error_of_a_step_is_its_largest_one(mixed_state):
+    """Gaps of CO in layers 3 and 6 give the larger of the errors that each gap gives alone."""
+    cfg, var, atm, para = mixed_state
+    cfg.use_moldiff = False
+
+    def error(*gaps):
+        var.ymix[:] = var.ymix[4]
+        var.ymix[gaps, spec_list.index('CO')] *= 1e-3
+        var.y = var.ymix * atm.n_0[:, None]
+        return _ros2_step(cfg, var, atm, para, dt=100.0)[1].delta
+
+    alone = error(3), error(6)
+    assert min(alone) > 0
+    assert error(3, 6) == pytest.approx(max(alone), rel=0.02)  # not the sum or the mean
+    assert max(alone) < 0.9 * sum(alone)
 
 
 @pytest.mark.physics_invariant

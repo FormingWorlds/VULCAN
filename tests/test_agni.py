@@ -280,11 +280,12 @@ def test_an_agni_atmosphere_that_fails_to_start_stops_the_run(
     julia.AGNI.atmosphere.calc_layer_props_b.assert_not_called()
 
 
-def test_an_agni_atmosphere_is_freed_when_its_temperature_cannot_be_set(column, monkeypatch):
+@pytest.mark.parametrize('error', [RuntimeError('no table'), KeyboardInterrupt('no table')])
+def test_an_agni_atmosphere_is_freed_when_its_start_ends_early(column, error, monkeypatch):
     """The memory belongs to Julia, so an error after the allocation frees it and goes on."""
     julia = _julia_double(monkeypatch)
-    julia.AGNI.atmosphere.calc_layer_props_b.side_effect = RuntimeError('no table')
-    with pytest.raises(RuntimeError, match='no table'):
+    julia.AGNI.atmosphere.calc_layer_props_b.side_effect = error
+    with pytest.raises(type(error), match='no table'):
         agni.AgniClimate(*column)
     atmos = julia.AGNI.atmosphere.allocate_b.call_args.args[0]
     julia.AGNI.atmosphere.deallocate_b.assert_called_once_with(atmos)
