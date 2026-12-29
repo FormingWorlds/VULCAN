@@ -71,6 +71,18 @@ Appendix A of Tsai et al. (2021)[^cite-tsai2021] takes this reference from Marre
 for H$_2$ and from Banks & Kockarts (1973)[^cite-banks1973] for N$_2$ and CO$_2$. The code differs in 2 places: an O$_2$ background takes
 the coefficient of the CO$_2$ case of the paper, $7.51\times10^{16}\,T^{0.759}$, and a CO$_2$ background takes $2.15\times10^{17}\,T^{0.750}$.
 
+The thermal diffusion factor $\alpha_T$ says how strongly a temperature gradient moves a gas. With the sign used in the code, a gas with a positive factor moves towards the colder side. The factor depends on the background gas:
+
+| Gas | H$_2$ background | N$_2$, O$_2$ or CO$_2$ background |
+|---|---|---|
+| H | $-0.1$ | $-0.25$ |
+| H$_2$ | 0 | $-0.25$ |
+| He | 0.145 | $-0.25$ |
+| Ar | 0.25 | 0.17 |
+| every other gas heavier than He | 0.25 | 0 |
+
+Appendix A of Tsai et al. (2021)[^cite-tsai2021] gives the value for He in H$_2$.
+
 ### The molecular flux at an interface
 
 How does the code make sure that 2 neighbouring layers agree on the molecular flux between them? Each interface flux enters 2 equations, that of the layer below with a minus sign and that of the layer above with a plus sign, so both must use the same numbers.

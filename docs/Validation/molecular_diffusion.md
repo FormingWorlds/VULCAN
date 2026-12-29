@@ -32,6 +32,7 @@ The first two cases test conservation and diffusive equilibrium. The third compa
         - `test_molecular_flux_thermal_term_follows_eq2` varies the thermal diffusion factor and checks the thermal term in Eq. 2 of Tsai et al. (2021)[^cite-tsai2021].
         - `test_molecular_jacobian_conserves_column_variable_gravity` checks the column sum of each solver Jacobian. It excludes the prescribed bottom columns of `lhs_jac_fix_all_bot`.
         - `test_jacobian_entries_match_rhs_coefficients` compares the free entries with tendency differences at fixed total density, including a case with settling. The solver Jacobians omit derivatives of the total density.
+    - Related test in `tests/test_build_atm.py`: `test_helium_keeps_its_own_thermal_diffusion_factor_in_hydrogen` checks the thermal diffusion factors in an H$_2$ background: $-0.1$ for H, 0 for H$_2$, 0.145 for He and 0.25 for every gas heavier than He.
 
 ## The flux vanishes in diffusive equilibrium
 

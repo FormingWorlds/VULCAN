@@ -1,9 +1,6 @@
 # Chemical networks
 
-VULCAN's chemistry is defined by editable network files listing forward reactions and their
-rate coefficients. The code reverses every thermochemical reaction internally so that
-chemical equilibrium is recovered kinetically, and it generates the source term and Jacobian
-from the network at runtime (Section 2.3 of Tsai et al. (2021)[^cite-tsai2021]).
+VULCAN reads its chemistry from editable network files, which list forward reactions and their rate coefficients. A wrong entry changes the abundances of the species that the reaction makes or destroys. This page explains which network to pick, where rate coefficients come from and how VULCAN computes reverse rates. The code reverses every thermochemical reaction itself, so that the kinetics recover chemical equilibrium. At runtime it also generates the source term (production minus loss of each species) and the Jacobian (the derivatives of that term) from the network (Section 2.3 of Tsai et al. (2021)[^cite-tsai2021]).
 
 ## Network hierarchy
 
@@ -21,13 +18,13 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 `thermo/CHO_photo_network.txt`) and `config.atom_list`. The reaction files live under
 `thermo/` in the repository.
 
-4 files in `thermo/` do not run as supplied, because VULCAN lacks data for some of their species: `SNCHO_photo_network_C3.txt` (C$_3$, C$_3$H and C$_4$), `SNCHO_DMS_photo_network_Tsai2024.txt` (4 organic sulfur gases), `PHO_full_photo_network.txt` (22 phosphorus species) and `CRAHCNO_network_old.txt` (3 hydrocarbons and nitriles). The run stops before it starts to integrate.
+3 files in `thermo/` do not run as supplied, because VULCAN lacks data for some of their species: `SNCHO_DMS_photo_network_Tsai2024.txt` (4 organic sulfur gases), `PHO_full_photo_network.txt` (22 phosphorus species) and `CRAHCNO_network_old.txt` (3 hydrocarbons and nitriles). The run stops before it starts to integrate. The file `SNCHO_photo_network_C3.txt` runs, but 2 of its rates are doubtful, see [Limits of the C3 network](#limits-of-the-c3-network).
 
 ## The two sulfur networks of PROTEUS
 
 Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the default of PROTEUS. `SNCHO_photo_network.txt` is the older file, for repeats of earlier runs.
 
-The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. This repository uses a modified copy. It differs in 2 reactions, described under [N + CS](#the-rate-of-n-cs-is-an-estimate) and [C + H + M](cold_c_h_rate.md), where M is a collision partner, any other molecule of the gas. The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
+The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. This repository uses a modified copy. It differs in 5 reactions. 2 of them are [N + CS](#the-rate-of-n-cs-is-an-estimate) and [C + H + M](cold_c_h_rate.md), where M is a collision partner, any other molecule of the gas. The other 3 are CN + CO$_2$, S + O$_2$ and HCN + O → NCO + H, see [Three rates that need care](#three-rates-that-need-care). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
 
 Counting reactions in the direction listed, 27 occur only in the modified 2025 file. These include the reactions of thioformaldehyde (H$_2$CS). It treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). The 7 reactions below occur only in the older file in the direction shown.
 
@@ -118,6 +115,15 @@ In our runs S$_4$ ends high, after the time steps have grown to more than 9 × 1
 
 We know of no measurement of C + H + M → CH + M. The number in the 15 network files with this reaction comes from the measured break-up of CH in hot gas. In cold gas it gives other amounts of CS and CS$_2$ than the reverse of the measured break-up, see [the rate of C + H + M in cold gas](cold_c_h_rate.md).
 
+## Limits of the C3 network
+
+Can you trust the C$_3$ and C$_3$H of a run with `SNCHO_photo_network_C3.txt`, the only network file with these species? Not yet: 2 of its lines conflict with Hickson et al. (2016)[^cite-hickson2016].
+
+- **C$_3$ + H$_2$ → C$_3$H + H** has a barrier of 1420 K in the file. The reaction energies of Hickson et al. show that the reaction takes up about 92 kJ mol$^{-1}$, equal to 11 000 K, when it makes cyclic C$_3$H. VULCAN then computes about $10^{4}$ cm$^3$ s$^{-1}$ for the reverse reaction at 300 K, where collisions allow about $10^{-10}$.
+- **C + C$_2$H$_2$** has 3 channels in the paper, at low temperature and pressure: cyclic C$_3$H + H, linear C$_3$H + H, and C$_3$ + H$_2$. The file has these 3 and also C + C$_2$H$_2$ → C$_3$H$_2$. The total is therefore too high, by a factor of 1.55 at 52 K and 1.85 at 296 K.
+
+The paper gives its rates for 52 to 296 K. In hotter gas they are extrapolated. The file has 1 species C$_3$H, so 2 lines have the same reaction, C + C$_2$H$_2$ → C$_3$H + H, and VULCAN warns of a duplicate at the start.
+
 ## Rate coefficients
 
 Forward rate coefficients follow the generalised Arrhenius equation:
@@ -161,6 +167,28 @@ Which reactions with a collision partner M have a rate that keeps growing with t
 
 1 reaction has a **formula in the code**: the methanol-forming reaction
 `OH + CH3 + M -> CH3OH + M` uses the Jasper et al. (2007)[^cite-jasper2007] rate coefficients because of its thorough treatment of the reaction. This holds for each network file that lists the reaction below `# special`. The 2 `CRAHCNO` files list it with the 3-body reactions, and VULCAN then uses the numbers in the file. The rate coefficient of `CH3OH + H -> CH3 + H2O` needs no such formula: the network files hold the values of Moses et al. (2011)[^cite-moses2011].
+
+### Three rates that need care
+
+Where do the rates of CN + CO$_2$, S + O$_2$ and HCN + O come from, and which gases depend on them? In 2 hot PROTEUS atmospheres the first rate decides how much HCN and NH$_3$ there is. The other 2 change no main gas there by more than 0.13 %. The page [How 3 rates change an atmosphere](rate_effects.md) has the results.
+
+Each rate is easy to get wrong:
+
+- **CN + CO$_2$.** A value measured in a flame hides the energy barrier.
+- **S + O$_2$.** Tables list it next to O + S$_2$, a different reaction that is easy to take for it.
+- **HCN + O.** HCN and O react in several ways, called channels, so a line can take the rate of another channel. The table gives the channel to NCO + H.
+
+All files in `thermo/` that list these reactions use the rates below, except the 2 `CRAHCNO` files, which have their own. $T$ is the temperature in K.
+
+| Reaction | Rate coefficient (cm$^3$ s$^{-1}$) | Range (K) | Source |
+|---|---|---|---|
+| CN + CO$_2$ → CO + NCO | $6.07\times10^{-18}\,T^{2.16}\exp(-13530/T)$ | 300 to 3500 | calculation of Wang et al. (1991)[^cite-wang1991] |
+| S + O$_2$ → SO + O | $9.02\times10^{-19}\,T^{2.11}\exp(730/T)$ | 298 to 3460 | fit listed under Lu et al. (2004)[^cite-lu2004] in the NIST Chemical Kinetics Database (Allison (2008)[^cite-allison2008]) |
+| HCN + O → NCO + H | $3.30\times10^{-16}\,T^{1.47}\exp(-3770/T)$ | 300 to 2400 | calculation of Perry & Melius (1985)[^cite-perry1985] |
+
+Outside its range VULCAN uses the same formula, without a limit.
+
+**Where this is checked.** [CN + CO$_2$](../Validation/chemical_rates.md#cn-and-co2-react-as-slowly-as-measured), [S + O$_2$](../Validation/chemical_rates.md#sulfur-atoms-burn-in-o2-at-the-measured-rate) and [HCN + O](../Validation/chemical_rates.md#the-channels-of-hcn-o-add-up-to-the-known-total).
 
 ## Reversing reactions
 
@@ -246,7 +274,7 @@ care is needed to keep important trace intermediates in the subset.
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
 [^cite-blitz2012]: M. A. Blitz, D. Talbi, P. W. Seakins, I. W. M. Smith, *[Rate Constants and Branching Ratios for the Reaction of CH Radicals with NH3: A Combined Experimental and Theoretical Study](https://doi.org/10.1021/jp209383t)*, The Journal of Physical Chemistry A, 116, 5877-5885, 2012.
-[^cite-yang2026]: J. Yang, V. Nagpal, M. Zhang, et al., *[Photochemical Production of CS2 in Temperate-to-Warm Gas Giant Exoplanet Atmospheres](https://arxiv.org/abs/2606.23820)*, arXiv:2606.23820, 2026.
+[^cite-yang2026]: J. Yang, V. Nagpal, M. Zhang, Q. Xue, E. M.-R. Kempton, J. L. Bean, M. R. Line, J. J. Fortney, P. Gao, M. C. Nixon, C. Piaulet-Ghorayeb, K. B. Stevenson, M. Brady, J. P. Wardenier, L. Welbanks, J.-M. Désert, G. Fu, V. Parmentier, D. Powell, *[Photochemical Production of CS2 in Temperate-to-warm Gas Giant Exoplanet Atmospheres](https://doi.org/10.3847/2041-8213/aea4af)*, The Astrophysical Journal Letters, 1009, L29, 2026.
 [^cite-zeng2016]: Z. Zeng, M. Altarawneh, I. Oluwoye, P. Glarborg, B. Z. Dlugogorski, *[Inhibition and Promotion of Pyrolysis by Hydrogen Sulfide (H2S) and Sulfanyl Radical (SH)](https://doi.org/10.1021/acs.jpca.6b09357)*, The Journal of Physical Chemistry A, 120, 8941-8948, 2016.
 [^cite-alzueta2019]: M. U. Alzueta, R. Pernía, M. Abián, Á. Millera, R. Bilbao, *[CH3SH conversion in a tubular flow reactor. Experiments and kinetic modelling](https://doi.org/10.1016/j.combustflame.2019.01.017)*, Combustion and Flame, 203, 23-30, 2019.
 [^cite-millar2024]: T. J. Millar, C. Walsh, M. Van de Sande, A. J. Markwick, *[The UMIST Database for Astrochemistry 2022](https://doi.org/10.1051/0004-6361/202346908)*, Astronomy & Astrophysics, 682, A109, 2024. [SciX](https://scixplorer.org/abs/2024A%26A...682A.109M/abstract).
@@ -260,3 +288,8 @@ care is needed to keep important trace intermediates in the subset.
 [^cite-jasper2007]: A. W. Jasper, S. J. Klippenstein, L. B. Harding, B. Ruscic, *[Kinetics of the Reaction of Methyl Radical with Hydroxyl Radical and Methanol Decomposition](https://doi.org/10.1021/jp067585p)*, The Journal of Physical Chemistry A, 111, 3932-3950, 2007. [SciX](https://scixplorer.org/abs/2007JPCA..111.3932J/abstract).
 [^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
 [^cite-frenklach2002]: M. Frenklach, *[Reaction mechanism of soot formation in flames](https://doi.org/10.1039/b110045a)*, Physical Chemistry Chemical Physics, 4, 2028-2037, 2002. [SciX](https://scixplorer.org/abs/2002PCCP....4.2028F/abstract).
+[^cite-wang1991]: N. S. Wang, D. L. Yang, M. C. Lin, C. F. Melius, *[Kinetics of CN reactions with N2O and CO2](https://doi.org/10.1002/kin.550230206)*, International Journal of Chemical Kinetics, 23, 151-160, 1991.
+[^cite-lu2004]: C.-W. Lu, Y.-J. Wu, Y.-P. Lee, R. S. Zhu, M. C. Lin, *[Experimental and theoretical investigations of rate coefficients of the reaction S(3P)+O2 in the temperature range 298-878 K](https://doi.org/10.1063/1.1792611)*, The Journal of Chemical Physics, 121, 8271-8278, 2004.
+[^cite-perry1985]: R. A. Perry, C. F. Melius, *[The rate and mechanism of the reaction of HCN with oxygen atoms over the temperature range 540-900 K](https://doi.org/10.1016/S0082-0784%2885%2980553-1)*, Symposium (International) on Combustion, 20, 639-646, 1985.
+[^cite-allison2008]: T. Allison, *[NIST Chemical Kinetics Database](https://doi.org/10.18434/T4Z302)*, National Institute of Standards and Technology, 2008.
+[^cite-hickson2016]: K. M. Hickson, J.-C. Loison, V. Wakelam, *[Temperature dependent product yields for the spin forbidden singlet channel of the C(3P) + C2H2 reaction](https://doi.org/10.1016/j.cplett.2016.07.004)*, Chemical Physics Letters, 659, 70-75, 2016.

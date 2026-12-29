@@ -146,26 +146,35 @@ Three parts of a VULCAN run lie outside this budget:
 
 ## Example: an atmosphere from PROTEUS
 
-The example is a CO$_2$-rich atmosphere from a PROTEUS run, with 2.2 bar and 890 K at the surface and 10.5 % of water. AGNI has rained out a
-cloud from 13 to 1.4 mbar. Both runs start from this gas and last 1e8 s with the network `SNCHO_photo_network_2025.txt`. The run with held
-water takes 3684 time steps, the run with free water 13100.
+AGNI gives a CO$_2$-rich atmosphere (2.2 bar, 890 K, 10.5 % water at the surface) with rain from 13 to 1.4 mbar.
+Both runs use `SNCHO_photo_network_2025.txt` and reach the 1e8 s limit without reaching steady state.
+The solver takes 3419 steps with held water and 11286 with free water.
+We interpolate in log pressure and log mixing ratio.
 
 | Mixing ratio at 1 mbar | Water held | Water free |
 |---|---|---|
 | H$_2$O | 1.93e-3 | 8.99e-2 |
-| O | 3.3e-11 | 2.7e-13 |
-| OH | 7.1e-15 | 1.0e-14 |
-| H | 2.5e-10 | 3.6e-10 |
-| SO$_2$ | 1.6e-10 | 1.6e-12 |
+| O | 3.4e-11 | 2.8e-13 |
+| OH | 7.2e-15 | 1.1e-14 |
+| H | 2.5e-10 | 3.7e-10 |
+| SO$_2$ | 1.5e-10 | 1.4e-12 |
 
-The trace gases are less exact than the water. In 5 more runs with held water, whose starts differ by about 1 part in 10$^{12}$, H$_2$O agrees within 0.1 %, O, OH and H within 10 %, and SO$_2$ lies between 1.5e-10 and 2.2e-10.
+![Water and trace gas profiles](../assets/held_water_example.svg#only-light){ width="100%" }
+![Water and trace gas profiles](../assets/held_water_example_dark.svg#only-dark){ width="100%" }
 
-AGNI leaves 0.199 % of water at 1 mbar, and the run with held water ends at 0.193 %. Light does not destroy this water at 1 mbar: mixing
-replaces it there about 180 times faster than chemistry uses it. Summed from 0.16 to 0.1 mbar, chemistry destroys more water than it makes,
-and the flux that feeds these layers needs a gradient.
+**How to read the plot.** Pressure (bar) decreases upwards. Read mixing ratios horizontally for (a) water and (b) trace gases.
+The band marks the cloud. Solid and dashed lines show held and free cases. The thick line shows initial water.
 
-**Where this is checked.** The cases on [held water](../Validation/held_water.md) compare the water above the trap with an analytical profile
-and check the columns of the dry gases.
+At 1 mbar, holding water gives about 120 times as much O and 100 times as much SO$_2$.
+Water stays near the AGNI value (0.193 % against 0.199 %).
+Chemical loss takes about 180 times as long as eddy mixing over a pressure scale height.
+Water decreases upwards because eddy diffusion feeds the net chemical loss at 0.16 to 0.1 mbar.
+
+Only for held water, 5 runs perturb initial densities by up to 1 part in 10$^{12}$.
+Across all 6 runs (1.00e8 to 1.11e8 s), the spread at 1 mbar stays below
+0.1 % for H$_2$O, 2 % for O, OH and H, and 5 % for SO$_2$.
+
+**Where this is checked.** [Held water](../Validation/held_water.md) checks the analytical profile and dry gas columns.
 
 [^cite-hu2012]: R. Hu, S. Seager, W. Bains, *[Photochemistry in Terrestrial Exoplanet Atmospheres. I. Photochemistry Model and Benchmark Cases](https://doi.org/10.1088/0004-637x/761/2/166)*, The Astrophysical Journal, 761, 166, 2012. [SciX](https://scixplorer.org/abs/2012ApJ...761..166H/abstract).
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).

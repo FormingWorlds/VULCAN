@@ -305,3 +305,19 @@ def test_the_boundary_file_of_the_earth_works_with_fixed_mixing_ratios(monkeypat
     make_atm, atm = _layers([288.0], bot_BC_flux_file='no such file', **fixed)
     make_atm.BC_flux(atm)
     assert not np.any(atm.bot_flux) and not np.any(atm.bot_vdep)
+
+
+@pytest.mark.physics_invariant
+def test_helium_keeps_its_own_thermal_diffusion_factor_in_hydrogen():
+    """In H2, helium has a factor of 0.145 and every heavier gas has 0.25.
+
+    Reference: Tsai et al. (2021), ApJ 923, 264, Appendix A. A positive factor drives a gas
+    towards the colder side. He has 4.003 g/mol, just above the limit of the general rule.
+    """
+    make_atm, atm = _layers([1000.0, 900.0], atm_base='H2', use_moldiff=True)
+    atm.n_0[:] = 1e15
+    make_atm.mol_diff(atm)
+    factors = dict(zip(spec_list, atm.alpha))
+    own = [factors.pop(name) for name in ('He', 'H', 'H2')]
+    np.testing.assert_allclose(own, [0.145, -0.1, 0.0], rtol=1e-12)
+    assert set(factors.values()) == {0.25}
