@@ -5,8 +5,8 @@ Ros2 integration to convergence, output) on 10-20 layers, taking a few seconds. 
 assertions are physical properties of the converged state, checked against references that
 do not come from VULCAN's kinetics:
 
-- thermochemical equilibrium from FastChem, an independent Gibbs-minimisation code with its
-  own thermodynamic data (VULCAN's reverse rates use NASA9 polynomials);
+- thermochemical equilibrium from FastChem, which solves the law of mass action (VULCAN's
+  reverse rates use NASA9 polynomials);
 - detailed balance of every reversible reaction at equilibrium;
 - geometric dilution of the stellar spectrum, (R_star / a)^2, at the top of the atmosphere.
 
@@ -151,17 +151,46 @@ def test_fastchem_equilibrium_is_a_fixed_point_of_the_kinetics(equilibrium_runs)
     _assert_matches_equilibrium(from_eq, x_eq)
 
 
-def test_kinetics_relax_to_fastchem_equilibrium(equilibrium_runs):
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_kinetics_relax_to_fastchem_equilibrium(equilibrium_runs, plot_of_run):
     """From a well-mixed CH4/H2O start with no CO, the kinetics reach FastChem's equilibrium.
 
     This exercises the full Ros2 integration through a large change in composition: CO goes
     from zero to the dominant carbon carrier at 0.1 bar.
+
+    Reference: FastChem 2, Stock et al. (2022), https://doi.org/10.1093/mnras/stac2623, within 1 %.
     """
     x_eq, const_mix, _, from_mix = equilibrium_runs
     i_co = spec_list.index('CO')
     assert 'CO' not in const_mix
     assert x_eq[-1, i_co] > 0.5 * _element_totals(x_eq[-1:])['C']  # CO dominant at the top
     _assert_matches_equilibrium(from_mix, x_eq)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        x, bar = from_mix['variable']['ymix'], from_mix['atm']['pco'] / 1e6
+        fig, (left, right) = plt.subplots(
+            1, 2, sharey=True, figsize=(7.0, 4.0), width_ratios=(2, 1), layout='constrained'
+        )
+        for i, sp in enumerate(('H2O', 'CO', 'CH4', 'CO2', 'H', 'CH3')):
+            j = spec_list.index(sp)
+            label = ''.join(f'$_{c}$' if c.isdigit() else c for c in sp)
+            left.loglog(x_eq[:, j], bar, '-', color=f'C{i}', label=label)
+            left.loglog(x[:, j], bar, 'o', mfc='none', color=f'C{i}')
+        left.set(xlim=(1e-9, 1e-2), xlabel='Mixing ratio', ylabel='Pressure [bar]')
+        left.set_ylim(bar[0], bar[-1])
+        fig.legend(*left.get_legend_handles_labels(), loc='outside upper center', ncol=6)
+        change = np.where(x_eq > 1e-10, np.abs(x / x_eq - 1), 0.0).max(axis=1)
+        right.loglog(change, bar, 'o-', color='C0')
+        right.axvline(1e-2, ls='--', color=plt.rcParams['text.color'])
+        right.set(xlim=(1e-8, 1e-1), xlabel='Relative difference')
+        for ax in (left, right):
+            ax.minorticks_off()
+        return fig
+
+    plot_of_run(figure, 'equilibrium_of_a_mixed_column')
 
 
 def test_equilibrium_satisfies_detailed_balance(equilibrium_runs):

@@ -4,13 +4,31 @@ import os
 
 os.environ.setdefault('OMP_NUM_THREADS', '1')
 
-import matplotlib  # noqa: E402
+import matplotlib.pyplot  # noqa: E402
 import pytest  # noqa: E402
 
 matplotlib.use('Agg')  # tests never open GUI windows
 
 
 LIMITS = {'unit': 30, 'smoke': 60, 'integration': 300, 'slow': 3600}  # [s], for each tier
+
+
+@pytest.fixture
+def plot_of_run(request):
+    """`validation_plot` for values that round-off changes from one computer to another.
+
+    `--validation-plots` writes the pair. Without it the figure is drawn and the committed pair
+    must exist, but its values are not compared: `validation_plot` allows a change of 1e-6.
+    """
+    if request.config.getoption('validation_plots') is not None:
+        return request.getfixturevalue('validation_plot')
+
+    def check(figure, name):
+        matplotlib.pyplot.close(figure())
+        for file in (f'{name}.svg', f'{name}_dark.svg'):
+            assert (request.config.rootpath / 'docs/assets/validation' / file).is_file()
+
+    return check
 
 
 @pytest.hookimpl(tryfirst=True)
