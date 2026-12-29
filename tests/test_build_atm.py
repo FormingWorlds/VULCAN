@@ -244,6 +244,7 @@ def test_the_cold_trap_at_the_start_is_off_by_default(bottom, trap, humidity):
     np.testing.assert_allclose(x, 0.001, rtol=1e-12)
     x, atm = _started(bottom, use_ini_cold_trap=True, humidity=humidity, **mix)
     ratio = humidity * np.minimum(1.0, atm.sat_p['H2O'] / atm.pco)
+    np.testing.assert_allclose(atm.sat_mix['H2O'], ratio, rtol=1e-12)
     assert (ratio[0] < 1e-3) == (bottom < 1000)
     assert ratio[trap] < min(1e-3, ratio[1 - trap]) / 1.5
     np.testing.assert_allclose(x[trap:], ratio[trap], rtol=1e-3)
