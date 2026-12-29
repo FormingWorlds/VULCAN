@@ -124,14 +124,14 @@ def test_init_refuses_rayleigh_with_greygas():
     assert cfg.use_rayleigh  # the config is left as it was
 
 
-def _julia_double(loaded=True, set_up=True, allocated=True, solved=(True,)):
-    """Stand-in for Julia's `Main` that records each call to AGNI and answers as given."""
+def _julia_double(monkeypatch, loaded=True, set_up=True, allocated=True):
+    """Put a stand-in for Julia's `Main` in place: it records each call and answers as given."""
     julia = MagicMock()
     julia.seval.return_value = loaded
     julia.AGNI.atmosphere.Atmos_t.side_effect = _fake_atmos
     julia.AGNI.atmosphere.setup_b.return_value = set_up
     julia.AGNI.atmosphere.allocate_b.return_value = allocated
-    julia.AGNI.solver.solve_energy_b.side_effect = list(solved)
+    monkeypatch.setattr(agni, '_julia', lambda: julia)
     return julia
 
 
@@ -146,81 +146,92 @@ def column(tmp_path):
         pico=np.array([3e5, 3e4, 3e3, 3e2, 3e1]),
         Tco=np.array([800.0, 700.0, 600.0, 500.0]),  # 100 K per decade of pressure
     )
-    var = SimpleNamespace(ymix=np.full((4, len(spec_list)), 1.0 / len(spec_list)))
+    # layers at 1, 2, 4 and 40 units of a species: median 3, mean 11.75
+    var = SimpleNamespace(
+        ymix=np.outer([1.0, 2.0, 4.0, 40.0], np.arange(1, len(spec_list) + 1))
+    )
     return cfg, atm, var
 
 
-def test_the_measured_solar_spectrum_gives_the_solar_constant():
-    """At 1 au from a star of 1 solar radius the solar spectrum gives 1361 W m-2, and a quarter
-    at 2 au.
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_the_solar_spectrum_gives_the_solar_constant():
+    """1 au from a star of 1 solar radius the solar spectrum gives the solar constant.
 
-    Reference: Kopp and Lean (2011), https://doi.org/10.1029/2010GL045777, 1360.8 W m-2. The
-    spectrum was scaled to an older solar constant and gives 0.4 % more, so the limit is 1 %.
+    Reference: Kopp and Lean (2011), https://doi.org/10.1029/2010GL045777, 1360.8 W m-2 from
+    satellites. The spectrum is a composite scaled to an older solar constant and gives 0.4 % more,
+    so the limit is 1 %. The flux goes with (R_star / a)^2.
     """
     cfg = Config()
     cfg.sflux_file = os.path.join(paths.VULCAN_DIR, 'atm/stellar_flux/Gueymard_solar.txt')
     cfg.r_star, cfg.orbit_radius = 1.0, 1.0
-    near = agni._instellation(cfg)
-    assert near == pytest.approx(1360.8, rel=0.01)
+    solar = agni._instellation(cfg)
+    assert solar == pytest.approx(1360.8, rel=0.01)
     cfg.orbit_radius = 2.0
-    assert agni._instellation(cfg) == pytest.approx(near / 4, rel=1e-12)
+    assert agni._instellation(cfg) == pytest.approx(solar / 4, rel=1e-12)
+    cfg.r_star = 3.0
+    assert agni._instellation(cfg) == pytest.approx(solar * 9 / 4, rel=1e-12)
 
 
-def test_agni_that_proteus_has_loaded_is_used_as_it_is(column):
+def test_agni_that_proteus_has_loaded_is_used_as_it_is(column, monkeypatch):
     """With AGNI in Julia already, neither its environment nor its log is set again."""
-    julia = _julia_double(loaded=True)
-    with patch.object(agni, '_julia', return_value=julia):
-        assert agni.activate_julia(column[0]) is julia
+    julia = _julia_double(monkeypatch, loaded=True)
+    assert agni.activate_julia(column[0]) is julia
     julia.Pkg.activate.assert_not_called()
     julia.AGNI.setup_logging.assert_not_called()
 
 
-def test_agni_is_loaded_from_its_folder_only_when_it_is_there(column):
+def test_agni_is_loaded_from_its_folder_only_when_it_is_there(column, monkeypatch):
     """Without `agni.jl` the start stops and names the file; with it, that folder is activated."""
     cfg = column[0]
-    julia = _julia_double(loaded=False)
-    with patch.object(agni, '_julia', return_value=julia):
-        with pytest.raises(FileNotFoundError, match='agni.jl'):
-            agni.activate_julia(cfg)
-        julia.Pkg.activate.assert_not_called()
-
-        os.makedirs(cfg.agni_dir)
-        Path(cfg.agni_dir, 'agni.jl').touch()
+    julia = _julia_double(monkeypatch, loaded=False)
+    with pytest.raises(FileNotFoundError, match='agni.jl'):
         agni.activate_julia(cfg)
+    julia.Pkg.activate.assert_not_called()
+
+    os.makedirs(cfg.agni_dir)
+    Path(cfg.agni_dir, 'agni.jl').touch()
+    agni.activate_julia(cfg)
     julia.Pkg.activate.assert_called_once_with(cfg.agni_dir)
     assert julia.seval.call_args_list[-1].args == ('import AGNI',)
     logfile = julia.AGNI.setup_logging.call_args.args[0]
     assert os.path.dirname(logfile) == cfg.output_dir
 
 
-def test_a_new_agni_atmosphere_has_the_column_in_the_units_of_agni(column):
-    """AGNI gets pressures in bar, gravity and radius in SI and the zenith angle in degrees.
+def test_a_new_agni_atmosphere_has_the_column_in_the_units_of_agni(column, monkeypatch):
+    """AGNI gets pressures in bar, gravity and radius in SI, W m-2 and the zenith angle in degrees.
 
     1 bar is 1e6 dyn cm-2. The two ends must span the VULCAN column, and the start temperature
-    must be the VULCAN temperature at the same pressure: 500 K at 1e1 Pa, 700 K at 1e3 Pa.
+    must be the VULCAN temperature at the same pressure: 500 K at 1e1 Pa, 700 K at 1e3 Pa, and
+    100 K more for each decade between. Each gas starts with the median of its column.
     """
     cfg, atm, var = column
-    cfg.gs, cfg.Rp, cfg.sl_angle = 981.0, 6.371e8, np.pi / 3
-    julia = _julia_double()
-    with patch.object(agni, '_julia', return_value=julia):
-        climate = agni.AgniClimate(cfg, atm, var)
+    cfg.gs, cfg.Rp, cfg.sl_angle, cfg.f_diurnal = 981.0, 6.371e8, np.pi / 3, 0.4
+    julia = _julia_double(monkeypatch)
+    climate = agni.AgniClimate(cfg, atm, var)
     arguments = julia.AGNI.atmosphere.setup_b.call_args.args
-    assert arguments[7] == pytest.approx(60.0, rel=1e-12)  # degrees
-    assert arguments[9] == pytest.approx(9.81, rel=1e-12)  # m s-2
-    assert arguments[10] == pytest.approx(6.371e6, rel=1e-12)  # m
-    np.testing.assert_allclose(arguments[12:14], [0.3, 3e-5], rtol=1e-12)  # bar
-    np.testing.assert_allclose(climate.atmos.tmp[[0, 2]], [500.0, 700.0], rtol=1e-12)
-    assert climate.atmos.tmp_surf == climate.atmos.tmpl[-1]
-    gases = arguments[14]
-    assert gases and not any('_' in gas for gas in gases)  # no condensate, no excited state
+    light, share, _, zenith, _, gravity, radius, _, p_bottom, p_top, gases = arguments[4:15]
+    assert light == agni._instellation(cfg) > 0  # W m-2
+    assert (share, zenith) == (0.4, pytest.approx(60.0, rel=1e-12))  # -, degrees
+    assert gravity == pytest.approx(9.81, rel=1e-12)  # m s-2
+    assert radius == pytest.approx(6.371e6, rel=1e-12)  # m
+    np.testing.assert_allclose([p_bottom, p_top], [0.3, 3e-5], rtol=1e-12)  # bar
+    assert gases == {g: 3.0 * i for i, g in enumerate(spec_list, 1) if '_' not in g}
+    assert 0 < len(gases) < len(spec_list)  # no condensate, no excited state
+    np.testing.assert_allclose(climate.atmos.tmp, [500.0, 600.0, 700.0, 800.0], rtol=1e-12)
+    third = 100.0 * np.log10(
+        3.0
+    )  # levels at 3, 30, ... Pa; the two outer ones keep the end value
+    levels = [500.0, 500.0 + third, 600.0 + third, 700.0 + third, 800.0]
+    np.testing.assert_allclose(climate.atmos.tmpl, levels, rtol=1e-12)
+    assert climate.atmos.tmp_surf == 800.0
 
-    with patch.object(agni, '_julia', return_value=julia):
-        climate.close()
+    climate.close()
     julia.AGNI.atmosphere.deallocate_b.assert_called_once_with(climate.atmos)
 
 
 @pytest.mark.parametrize('source', ['greygas', 'folder', 'runtime'])
-def test_agni_takes_the_spectral_file_that_fits_the_run(column, source):
+def test_agni_takes_the_spectral_file_that_fits_the_run(column, source, monkeypatch):
     """A `runtime.sf` of an earlier start wins and needs no star; others get the star spectrum."""
     cfg, atm, var = column
     cfg.use_rayleigh = False
@@ -231,9 +242,8 @@ def test_agni_takes_the_spectral_file_that_fits_the_run(column, source):
     elif source == 'runtime':
         expected, star = os.path.join(cfg.output_dir, 'runtime.sf'), ''
         Path(expected).touch()
-    julia = _julia_double()
-    with patch.object(agni, '_julia', return_value=julia):
-        agni.init_agni_atmos(cfg, atm, var)
+    julia = _julia_double(monkeypatch)
+    agni.init_agni_atmos(cfg, atm, var)
     assert julia.AGNI.atmosphere.setup_b.call_args.args[3] == expected
     assert julia.AGNI.atmosphere.allocate_b.call_args.args[1] == star
 
@@ -241,50 +251,80 @@ def test_agni_takes_the_spectral_file_that_fits_the_run(column, source):
 @pytest.mark.parametrize(
     'failure, match', [('set_up', 'initialise AGNI'), ('allocated', 'allocate AGNI')]
 )
-def test_an_agni_atmosphere_that_fails_to_start_stops_the_run(column, failure, match):
+def test_an_agni_atmosphere_that_fails_to_start_stops_the_run(
+    column, failure, match, monkeypatch
+):
     """AGNI returns false when a file or a gas is missing; the temperature is not set then."""
-    julia = _julia_double(**{failure: False})
-    with patch.object(agni, '_julia', return_value=julia):
-        with pytest.raises(RuntimeError, match=match):
-            agni.init_agni_atmos(*column)
+    julia = _julia_double(monkeypatch, **{failure: False})
+    with pytest.raises(RuntimeError, match=match):
+        agni.init_agni_atmos(*column)
     julia.AGNI.atmosphere.calc_layer_props_b.assert_not_called()
 
 
-def test_an_agni_atmosphere_is_freed_when_its_temperature_cannot_be_set(column):
+def test_an_agni_atmosphere_is_freed_when_its_temperature_cannot_be_set(column, monkeypatch):
     """The memory belongs to Julia, so an error after the allocation frees it and goes on."""
-    julia = _julia_double()
+    julia = _julia_double(monkeypatch)
     julia.AGNI.atmosphere.calc_layer_props_b.side_effect = RuntimeError('no table')
-    with patch.object(agni, '_julia', return_value=julia):
-        with pytest.raises(RuntimeError, match='no table'):
-            agni.AgniClimate(*column)
+    with pytest.raises(RuntimeError, match='no table'):
+        agni.AgniClimate(*column)
     atmos = julia.AGNI.atmosphere.allocate_b.call_args.args[0]
     julia.AGNI.atmosphere.deallocate_b.assert_called_once_with(atmos)
 
 
-def test_a_failed_climate_solution_is_tried_again_with_larger_steps(column):
-    """The second attempt allows steps of 600 K in place of 300 K; its result is in cgs units."""
-    cfg, atm, _ = column
-    julia = _julia_double(solved=[False, True])
+def _hook(cfg, solved):
+    """Climate hook on a stand-in for a started AGNI atmosphere."""
     climate = agni.AgniClimate.__new__(agni.AgniClimate)
     climate.cfg, climate.atmos = cfg, _fake_atmos()
-    climate.atmos.is_solved = False
-    with patch.object(agni, '_julia', return_value=julia):
-        update = climate(atm.pco, atm.Tco, ['H2O', 'H2'], np.full((4, 2), 0.5))
+    climate.atmos.is_solved = solved
+    return climate
+
+
+# H2O and H2 in 4 layers, bottom up
+COMPOSITION = np.array([[0.1, 0.9], [0.2, 0.8], [0.4, 0.6], [0.7, 0.3]])
+
+
+def test_a_failed_climate_solution_is_tried_again_with_larger_steps(column, monkeypatch):
+    """The second attempt allows steps of 600 K in place of 300 K; its result is in cgs units.
+
+    AGNI must have the present composition of each layer, top down, when it solves.
+    """
+    cfg, atm, _ = column
+    julia, climate = _julia_double(monkeypatch), _hook(cfg, solved=False)
+    water, answers = [], iter([False, True])
+
+    def solve(atmos, **_):
+        water.append(atmos.gas_vmr['H2O'].copy())
+        return next(answers)
+
+    julia.AGNI.solver.solve_energy_b.side_effect = solve
+    update = climate(atm.pco, atm.Tco, ['H2O', 'H2'], COMPOSITION)
     first, second = (c.kwargs for c in julia.AGNI.solver.solve_energy_b.call_args_list)
     assert second['dx_max'] == 2 * first['dx_max'] == pytest.approx(600.0)  # [K]
     assert first['conv_rtol'] == second['conv_rtol'] == cfg.agni_rtol  # not a looser solution
+    np.testing.assert_allclose(water, [[0.7, 0.4, 0.2, 0.1]] * 2, rtol=1e-12)
     np.testing.assert_allclose(update.p, climate.atmos.p * 10.0, rtol=1e-15)
     np.testing.assert_array_equal(update.tmp, climate.atmos.tmp)  # from AGNI, not from VULCAN
 
 
-def test_a_climate_without_solution_stops_the_run(column):
+def test_without_a_climate_solution_agni_still_gets_gas_and_temperature(column, monkeypatch):
+    """`solve_rce = False` keeps the temperature of VULCAN; AGNI computes Kzz from both profiles."""
+    cfg, atm, _ = column
+    cfg.solve_rce = False
+    julia, climate = _julia_double(monkeypatch), _hook(cfg, solved=False)
+    update = climate(atm.pco, atm.Tco, ['H2O', 'H2'], COMPOSITION)
+    np.testing.assert_allclose(climate.atmos.gas_vmr['H2'], [0.3, 0.6, 0.8, 0.9], rtol=1e-12)
+    np.testing.assert_allclose(climate.atmos.tmp, atm.Tco[::-1], rtol=1e-12)
+    np.testing.assert_array_equal(update.tmp, atm.Tco)
+    np.testing.assert_allclose(update.kzz, climate.atmos.Kzz * 1e4, rtol=1e-15)
+    julia.AGNI.solver.solve_energy_b.assert_not_called()
+    julia.AGNI.energy.calc_fluxes_b.assert_called_once_with(climate.atmos, convective=True)
+
+
+def test_a_climate_without_solution_stops_the_run(column, monkeypatch):
     """After 2 failed attempts there is no profile that conserves energy, so none is returned."""
     cfg, atm, _ = column
-    julia = _julia_double(solved=[False, False])
-    climate = agni.AgniClimate.__new__(agni.AgniClimate)
-    climate.cfg, climate.atmos = cfg, _fake_atmos()
-    climate.atmos.is_solved = True
-    with patch.object(agni, '_julia', return_value=julia):
-        with pytest.raises(RuntimeError, match='did not converge'):
-            climate(atm.pco, atm.Tco, ['H2O', 'H2'], np.full((4, 2), 0.5))
+    julia, climate = _julia_double(monkeypatch), _hook(cfg, solved=True)
+    julia.AGNI.solver.solve_energy_b.side_effect = [False, False]
+    with pytest.raises(RuntimeError, match='did not converge'):
+        climate(atm.pco, atm.Tco, ['H2O', 'H2'], COMPOSITION)
     assert julia.AGNI.solver.solve_energy_b.call_count == 2

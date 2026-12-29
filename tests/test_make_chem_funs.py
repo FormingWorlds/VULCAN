@@ -1083,7 +1083,9 @@ def test_without_light_only_the_photolysis_leaves_the_table(network, tmp_path):
 
     def numbered(table):
         lines = [line for line in table.splitlines() if line.strip()][1:]
-        return dict(zip(lines[::2], lines[1::2]))
+        labels, reactions = lines[::2], lines[1::2]
+        assert len(labels) == len(reactions) == len(set(labels))
+        return dict(zip(labels, reactions))
 
     dark, photolysis = numbered(dark), numbered(photolysis)
     assert not dark.keys() & photolysis.keys()
@@ -1093,6 +1095,10 @@ def test_without_light_only_the_photolysis_leaves_the_table(network, tmp_path):
     assert bool(photolysis) == ('thermo' not in network)
     if photolysis:
         assert first == min(int(label[2:]) for label in photolysis)
+    else:  # the number that the first reaction after the header would have
+        last = max(int(label[2:]) for label in dark)
+        header = re.search('^# photo', (THERMO / network).read_text(), re.M)
+        assert first == (last + 2 if header else 0)
 
 
 def test_a_network_that_makes_atoms_is_refused(monkeypatch, caplog):
@@ -1113,11 +1119,11 @@ def test_a_reaction_that_stands_twice_is_reported_once(monkeypatch, caplog, reve
     network = copy.deepcopy(chem_funs.re_wM_dict)
     monkeypatch.setattr(chem_funs, 're_wM_dict', network)
     caplog.set_level('WARNING', logger='fwl.vulcan.make_chem_funs')
-    check_duplicate(chem_funs.nr, photo_re_indx=8)
+    check_duplicate(chem_funs.nr, photo_re_indx=7)
     assert not caplog.records
     network[5] = network[1][::-1] if reverse else network[1]
-    check_duplicate(chem_funs.nr, photo_re_indx=8)
+    check_duplicate(chem_funs.nr, photo_re_indx=7)
     assert [r.getMessage() for r in caplog.records] == ['Re1 and Re5 are duplicates!']
     caplog.clear()
-    check_duplicate(chem_funs.nr, photo_re_indx=4)  # reaction 5 needs light
+    check_duplicate(chem_funs.nr, photo_re_indx=5)  # reaction 5 needs light
     assert not caplog.records

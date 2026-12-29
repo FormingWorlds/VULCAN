@@ -127,13 +127,14 @@ def _result(cfg):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_a_cold_column_starts_with_the_water_of_its_cold_trap(tmp_path):
-    """At 190 K water starts at saturation, 0.0323 Pa over ice, and H + C2H5 has its cold limit.
+    """At 190 K water starts at saturation, 0.0323 Pa over ice, and H + C2H4 has its cold limit.
 
     Reference: Murphy and Koop (2005), https://doi.org/10.1256/qj.04.94, Eq. (7) for ice. The
     column is isothermal, so the saturation ratio is smallest at the bottom, where the pressure
-    is highest: this layer is the trap, and all layers above it have its ratio. Supercooled water
-    would give 2.0 times as much.
+    is highest: this layer is the trap, and all layers above it have its ratio. VULCAN gives 3.7 %
+    more, supercooled water would give 2.0 times as much.
     """
     cfg = _short(
         tmp_path,
@@ -149,12 +150,15 @@ def test_a_cold_column_starts_with_the_water_of_its_cold_trap(tmp_path):
         use_lowT_limit_rates=True,
     )
     run_vulcan(cfg, make_network=False)
-    var, atm = (_result(cfg)[name] for name in ('variable', 'atm'))
+    result = _result(cfg)
+    var, atm = result['variable'], result['atm']
     over_ice = np.exp(9.550426 - 5723.265 / 190 + 3.53068 * np.log(190) - 0.00728332 * 190)
     start = var['y_ini'][:, H2O] / var['y_ini'].sum(axis=1)
     np.testing.assert_allclose(start, 10 * over_ice / atm['pco'][0], rtol=0.05)
-    (number,) = [i for i, r in var['Rf'].items() if r == 'H + C2H5 + M -> C2H6 + M']
-    np.testing.assert_allclose(var['k'][number], 2.49e-27, rtol=1e-12)
+    (number,) = [i for i, r in var['Rf'].items() if r == 'H + C2H4 + M -> C2H5 + M']
+    thin = atm['n_0'] < 1e13  # [cm-3], far below the density where the rate stops to grow
+    assert np.any(thin)
+    np.testing.assert_allclose(var['k'][number][thin], 3.7e-30, rtol=1e-3)
 
 
 @pytest.mark.parametrize('fails', [False, True])
@@ -164,6 +168,13 @@ def test_a_run_starts_its_own_climate_model_and_ends_it(tmp_path, monkeypatch, f
     AGNI is closed also when it fails, because its memory belongs to Julia.
     """
     calls = []
+    one_step = op.Ros2.one_step
+
+    def step(self, *args):
+        calls.append('step')
+        return one_step(self, *args)
+
+    monkeypatch.setattr(op.Ros2, 'one_step', step)
 
     class Climate:
         def __init__(self, cfg, atm, var):
@@ -187,8 +198,7 @@ def test_a_run_starts_its_own_climate_model_and_ends_it(tmp_path, monkeypatch, f
     else:
         run_vulcan(cfg, make_network=False)
         np.testing.assert_allclose(_result(cfg)['atm']['Tco'], 1234.0, rtol=1e-12)
-    assert calls[:2] == ['start', 'call'] and calls[-1] == 'close'
-    assert calls.count('close') == 1
+    assert calls == ['start', 'call', *([] if fails else ['step']), 'close']
 
 
 @pytest.mark.parametrize('flag', [[], ['-n']], ids=['new-network', 'old-network'])
@@ -204,6 +214,8 @@ def test_the_command_line_runs_the_default_config(tmp_path, monkeypatch, flag):
     try:
         vulcan_main.run_cli()
     finally:
+        for handler in logger.handlers:
+            handler.close()
         logger.handlers[:] = handlers
         logger.setLevel(level)
     assert runs == [not flag]

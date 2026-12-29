@@ -657,7 +657,7 @@ def test_a_condensate_is_no_part_of_the_gas_that_mixes(mixed_state, settling):
     """Twice as much of a condensate gives the same mixing of every gas.
 
     Eddies carry the mixing ratio in the gas. With the condensate in the total density, its
-    amount would change the flux of all gases.
+    amount would change the flux of all gases, in the tendency and in the matrix of the solver.
     """
     cfg, var, atm, _ = mixed_state
     solid = spec_list.index('H2O')  # stands for a condensate, which the CHO network lacks
@@ -666,17 +666,23 @@ def test_a_condensate_is_no_part_of_the_gas_that_mixes(mixed_state, settling):
     atm.vs = np.zeros((NZ - 1, ni))
     solver = op.Ros2(cfg)
     matrix = solver.lhs_jac_settling if settling else solver.lhs_jac_tot
+    tendency = solver.diffdf_settling if settling else solver.diffdf
     gas = np.array([i * ni + j for i in range(NZ) for j in atm.gas_indx])
 
     def of_the_gas():
-        return matrix(var, atm)[np.ix_(gas, gas)]
+        return matrix(var, atm)[np.ix_(gas, gas)], tendency(var.y, atm)[:, atm.gas_indx]
 
+    gases = list(atm.gas_indx)
     once = of_the_gas()
     var.y[:, solid] *= 2.0
-    np.testing.assert_allclose(of_the_gas(), once, rtol=1e-12)
+    for before, after in zip(once, of_the_gas()):
+        np.testing.assert_allclose(after, before, rtol=1e-12)
     cfg.non_gas_sp, cfg.use_condense = [], False  # H2O is a gas again
-    used = once != 0
-    assert np.abs(of_the_gas()[used] / once[used] - 1).max() > 1e-3
+    atm.gas_indx.append(solid)
+    as_gas = matrix(var, atm)[np.ix_(gas, gas)], tendency(var.y, atm)[:, gases]
+    for before, after in zip(once, as_gas):
+        used = before != 0
+        assert np.abs(after[used] / before[used] - 1).max() > 1e-3
 
 
 @pytest.mark.physics_invariant
@@ -1450,7 +1456,10 @@ def test_stop_does_not_converge_while_abundances_change(state):
 
 @pytest.mark.parametrize('ignored', ['conver_ignore', 'non_gas_sp'])
 def test_a_species_that_has_no_steady_state_can_be_left_out(state, ignored):
-    """A change of 50 % in one gas alone delays the end, unless it is ignored or a condensate."""
+    """A change of 50 % in one gas alone delays the end, unless it is ignored or a condensate.
+
+    A change of 20 % in another gas still counts.
+    """
     cfg, var, atm, para = state
     _history(var, para, cfg.count_min + 10)
     var.y_time[-1][:, spec_list.index('CH4')] *= 1.5
@@ -1460,38 +1469,54 @@ def test_a_species_that_has_no_steady_state_can_be_left_out(state, ignored):
     cfg.use_condense = ignored == 'non_gas_sp'
     assert _integration(cfg).conv(var, para, atm)
     assert var.longdy < 1e-12
+    var.y_time[-1][:, spec_list.index('H2')] *= 1.2
+    assert not _integration(cfg).conv(var, para, atm)
+    assert var.longdy == pytest.approx(0.2, rel=0.01)
 
 
 def test_the_steady_state_test_never_compares_a_step_with_itself(state):
     """After one step longer than all steps before it, the reference is the step before the last.
 
     The last step is then the closest one to the time `t * st_factor`. Compared with itself, a
-    column that still changes by 50 % would look steady.
+    column that still changes by 30 % from step to step would look steady.
     """
     cfg, var, atm, para = state
     _history(var, para, 200, last_change=0.5)
+    var.y_time[-2] = var.y * 1.2  # all steps before it have 1.0
     cfg.st_factor = 0.99
     var.t_time[-1] = var.t = np.float64(1e12)
     assert not _integration(cfg).conv(var, para, atm)
-    assert var.longdy == pytest.approx(0.5, rel=0.01)
+    density = np.max(var.y.sum(axis=1) / atm.n_0)
+    assert var.longdy == pytest.approx(0.3 * density, rel=1e-9)
+    assert var.longdydt == pytest.approx(var.longdy / (1e12 - var.t_time[-2]), rel=1e-12)
 
 
 @pytest.mark.parametrize(
-    'loss, rtol, expected',
+    'loss, rtol, step, expected',
     [
-        (1e-3, 0.1, 0.075),  # atoms are lost: smaller steps
-        (-1e-3, 0.1, 0.075),  # atoms are gained
-        (1e-3, 0.021, 0.02),  # not below `rtol_min`
-        (3e-4, 0.1, 0.1),  # between the limits of 2e-4 and 5e-4
-        (1e-5, 0.1, 0.125),  # atoms are kept: larger steps
-        (1e-5, 2.4, 2.5),  # not above `rtol_max`
+        (1e-3, 0.1, 1000, 0.075),  # atoms are lost: smaller steps
+        (-1e-3, 0.1, 10, 0.075),  # atoms are gained
+        (1e-3, 0.1, 999, 0.1),  # tested at every 10th step only
+        (1e-3, 0.021, 1000, 0.02),  # not below `rtol_min`
+        (5e-4, 0.1, 1000, 0.075),  # the upper limit counts as a loss
+        (4.9e-4, 0.1, 1000, 0.1),
+        (2e-4, 0.1, 1000, 0.1),  # the lower limit does not count as kept
+        (1.9e-4, 0.1, 1000, 0.125),  # atoms are kept: larger steps
+        (1.9e-4, 0.1, 990, 0.1),  # tested at every 1000th step only
+        (1e-5, 2.4, 1000, 2.5),  # not above `rtol_max`
+        (1e-3, 0.1, None, 0.1),  # switched off
+        (1e-5, 0.1, None, 0.1),
     ],
 )
-def test_the_error_limit_follows_the_loss_of_atoms(state, loss, rtol, expected):
-    """At step 1000 `rtol` falls by 25 % when atoms are lost and rises by 25 % when none are."""
+def test_the_error_limit_follows_the_loss_of_atoms(state, loss, rtol, step, expected):
+    """`rtol` falls by 25 % when atoms are lost and rises by 25 % when none are.
+
+    A `step` of None is step 1000 without `use_adapt_rtol`.
+    """
     cfg, var, atm, para = state
-    cfg.rtol, cfg.rtol_min, cfg.rtol_max, cfg.use_adapt_rtol = rtol, 0.02, 2.5, True
-    cfg.count_min, cfg.count_max, para.count, para.start_time = 5000, 1000, 1000, 0.0
+    cfg.rtol, cfg.rtol_min, cfg.rtol_max, cfg.use_adapt_rtol = rtol, 0.02, 2.5, step is not None
+    para.count = cfg.count_max = step or 1000
+    cfg.count_min, para.start_time = 5000, 0.0
     cfg.use_print_prog = False
     var.y_prev, var.dy_prev = var.y.copy(), np.copy(var.dy)
     var.atom_loss = dict.fromkeys(cfg.atom_list, 0.0)
@@ -1502,7 +1527,7 @@ def test_the_error_limit_follows_the_loss_of_atoms(state, loss, rtol, expected):
             return var, para
 
     op.Integration(OneLoss(cfg), op.Output(cfg), cfg)(var, atm, para, build_atm.Atm(cfg))
-    assert para.count == 1001 and para.end_case == 3
+    assert para.count == cfg.count_max + 1 and para.end_case == 3
     assert cfg.rtol == pytest.approx(expected, rel=1e-12)
 
 
@@ -1553,9 +1578,15 @@ def test_save_out_writes_pickle_and_plain(state):
     assert not os.path.exists(os.path.join(cfg.output_dir, 'unit.nc'))
 
 
-def test_save_out_keeps_every_nth_step_of_the_evolution(state):
+def _own_folder(cfg, tmp_path):
+    """Give `cfg` output folders that no other test uses."""
+    cfg.output_dir, cfg.plot_dir = f'{tmp_path}/out/', f'{tmp_path}/out/plot/'
+
+
+def test_save_out_keeps_every_nth_step_of_the_evolution(state, tmp_path):
     """`save_evolution` stores times and densities of the same steps, also in a new folder."""
     cfg, var, atm, para = state
+    _own_folder(cfg, tmp_path)
     cfg.use_plot_evo = cfg.use_plot_end = False
     cfg.save_evolution, cfg.save_evo_frq, cfg.save_type = True, 3, ['pickle']
     out = op.Output(cfg)
@@ -1568,21 +1599,25 @@ def test_save_out_keeps_every_nth_step_of_the_evolution(state):
     with open(out._out_path('.pkl'), 'rb') as hdl:
         saved = pickle.load(hdl)['variable']
     np.testing.assert_array_equal(saved['t_time'], [1e0, 1e3, 1e6])
-    np.testing.assert_allclose(saved['y_time'][2], var.y * 1e6, rtol=1e-15)
+    expected = np.array([var.y * t for t in (1e0, 1e3, 1e6)])
+    np.testing.assert_allclose(saved['y_time'], expected, rtol=1e-15)
 
 
-def test_an_old_result_is_removed_at_the_start_and_other_files_stay(state, caplog):
+def test_an_old_result_is_removed_at_the_start_and_other_files_stay(state, tmp_path, caplog):
     """Without `clean_output` only the file that this run writes is removed, with a warning."""
     cfg, *_ = state
+    _own_folder(cfg, tmp_path)
     cfg.clean_output, cfg.save_type = False, ['pickle']
     old = op.Output(cfg)._out_path('.pkl')
+    assert not caplog.records
     other = os.path.join(cfg.output_dir, 'notes.txt')
     for path in (old, other):
         with open(path, 'w') as file:
             file.write('old')
     op.Output(cfg)
     assert not os.path.exists(old) and os.path.exists(other)
-    assert f'{old} already exists' in caplog.text
+    (record,) = caplog.records
+    assert f'{old} already exists' in record.getMessage()
 
 
 def test_output_rejects_unknown_save_type(state):
@@ -1696,24 +1731,46 @@ def test_climate_update_gives_the_light_of_the_new_temperature(state):
     assert np.count_nonzero(opaque) > 100
     np.testing.assert_allclose(var.tau[opaque], old[opaque], rtol=0.05)
     assert not np.array_equal(var.tau, old)
-    assert all(np.any(j > 0) for j in var.J_sp.values())
+    j_total = {sp: var.J_sp[(sp, 0)] for sp in var.photo_sp}
+    assert all(np.any(j > 0) for j in j_total.values())
+    for (
+        sp
+    ) in var.photo_sp:  # the absorbed photons that split the gas, over each half of the grid
+        split = sum(var.cross_J[(sp, i)] for i in range(1, var.n_branch[sp] + 1))
+        edge = var.sflux_din12_indx
+        parts = [(slice(None, edge), var.dbin1), (slice(edge, None), var.dbin2)]
+        photons = sum(
+            np.trapezoid((var.aflux * split)[:, part], dx=width, axis=1)
+            for part, width in parts
+        )
+        np.testing.assert_allclose(j_total[sp], photons, rtol=1e-9, err_msg=sp)
+    for (sp, branch), number in var.pho_rate_index.items():
+        if number not in cfg.remove_list:
+            rate = var.J_sp[(sp, branch)] * cfg.f_diurnal
+            np.testing.assert_allclose(var.k[number], rate, rtol=1e-12)
     assert not np.any(var.k[cfg.remove_list[0]])
     assert np.any(var.k[max(var.pho_rate_index.values())] > 0)
 
 
 def test_climate_update_keeps_the_limits_of_the_cold_rates(state):
-    """After an update to 195 K, H + C2H5 + M has the low-temperature limit of 2.49e-27 cm6 s-1."""
+    """After an update to 195 K, H + C2H4 + M in thin gas has the limit of 3.7e-30 cm6 s-1.
+
+    The limit is for three-body collisions, so it holds where the density is low.
+    """
     cfg, var, atm, para, integ, make_atm = _climate_setup(state)
-    index = _reaction_index(var, 'H + C2H5 + M -> C2H6 + M')
+    index = _reaction_index(var, 'H + C2H4 + M -> C2H5 + M')
 
     def cold(pco, tco, species, ymix):
         return ClimateUpdate(p=pco, tmp=np.full(pco.size, 195.0))
 
     integ.update_climate(cold, var, atm, para, make_atm)
-    assert var.k[index][0] < 1e-30  # the high pressure of the lowest layer limits it
+    thin = atm.n_0 < 1e13  # [cm-3], far below the density where the rate stops to grow
+    assert np.any(thin) and not np.any(
+        np.isclose(var.k[index][thin], 3.7e-30, rtol=0.1, atol=0)
+    )
     cfg.use_lowT_limit_rates = True
     integ.update_climate(cold, var, atm, para, make_atm)
-    np.testing.assert_allclose(var.k[index], 2.49e-27, rtol=1e-12)
+    np.testing.assert_allclose(var.k[index][thin], 3.7e-30, rtol=1e-3)
 
 
 @pytest.mark.physics_invariant
