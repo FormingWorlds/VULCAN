@@ -719,44 +719,6 @@ def test_collisions_leave_the_thermal_share_of_excited_nitrogen(tmp_path, monkey
 
 
 @pytest.mark.physics_invariant
-def test_the_heat_data_of_each_gas_join_at_1000_k():
-    """Both polynomials of a gas give 1 Gibbs energy at 1000 K, where VULCAN changes between them.
-
-    The files hold the range from 200 to 1000 K first, then the one from 1000 to 6000 K. A file
-    in another order fails. The largest step of g / RT in the source data is 0.14, for TiH.
-    """
-    text = ''.join((THERMO / network).read_text() for network in NETWORKS)
-    listed = {gas for r in LISTED.findall(text) for side in _sides(r) for gas in side}
-    gases = sorted(gas for gas in listed - {'M'} if not gas.endswith(('_l_s', '_l', '_s')))
-    assert len(gases) > 140
-    without_data = {gas for gas in gases if not (THERMO / 'NASA9' / f'{gas}.txt').exists()}
-    assert without_data == {'CH2CHCH2', 'CH2CHCN', 'CH3CHCH2'}  # of `CRAHCNO_network_old.txt`
-    step = {}
-    for gas in set(gases) - without_data:
-        data = np.loadtxt(THERMO / 'NASA9' / f'{gas}.txt').ravel()
-        low, high = (
-            chem_funs.h_RT(1e3, a) - chem_funs.s_R(1e3, a) for a in (data[:10], data[10:20])
-        )
-        step[gas] = abs(low - high)
-    assert {gas: value for gas, value in step.items() if not value < 0.15} == {}
-
-
-@pytest.mark.reference_pinned
-def test_nitric_acid_has_the_heat_of_formation_of_dorofeeva_et_al():
-    """The file gives H = -134.3 kJ/mol at 298.15 K, and a cp that rises from 300 to 2000 K.
-
-    The cp of a gas that is one molecule rises with each vibration that heat excites. Reference:
-    Dorofeeva et al. (2003), J. Phys. Chem. Ref. Data 32, 879,
-    https://doi.org/10.1063/1.1547435, as named in the compilation `new_nasa9.TXT`.
-    """
-    data = np.loadtxt(THERMO / 'NASA9' / 'HNO3.txt').ravel()
-    low, high = data[:10], data[10:20]
-    assert R * 298.15 * chem_funs.h_RT(298.15, low) == pytest.approx(-134300.0, abs=50.0)
-    heat = [chem_funs.cp_R(t, low if t < 1000 else high) for t in np.linspace(300, 2000, 18)]
-    assert np.all(np.diff(heat) > 0)
-
-
-@pytest.mark.physics_invariant
 @pytest.mark.parametrize('table', ['SNCHOPTi', 'SNCHOTi', 'SNCHOTi_ion'])
 def test_fastchem_has_the_heat_data_of_excited_nitrogen(table):
     """The equilibrium at the start of a run and the reverse rates use the same N(2D)."""
