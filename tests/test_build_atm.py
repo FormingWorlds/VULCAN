@@ -321,3 +321,329 @@ def test_helium_keeps_its_own_thermal_diffusion_factor_in_hydrogen():
     own = [factors.pop(name) for name in ('He', 'H', 'H2')]
     np.testing.assert_allclose(own, [0.145, -0.1, 0.0], rtol=1e-12)
     assert set(factors.values()) == {0.25}
+
+
+# reference pair of each background gas: A [atm cm2 s-1 K-s], s, S [K] and the range of the fit [K]
+MEASURED_PAIRS = {
+    ('H2', 'CH4'): (3.13e-5, 1.765, 0.0, 293.0, 3000.0),
+    ('N2', 'CH4'): (1.00e-5, 1.750, 0.0, 298.0, 3000.0),
+    ('O2', 'CH4'): (1.68e-5, 1.695, 44.2, 294.0, 1100.0),
+    ('CO2', 'H2'): (3.14e-5, 1.750, 11.7, 200.0, 550.0),
+}
+
+
+def _diffusion_in(base, gas, temperature):
+    """Diffusion coefficient times pressure [atm cm2 s-1] of `gas` in `base`, at each T [K]."""
+    values = []
+    for t in np.atleast_1d(temperature):
+        make_atm, atm = _layers([t, t], atm_base=base, use_moldiff=True)
+        atm.n_0[:] = scipy.constants.atm * 10.0 / (kb * t)  # 1 atm in dyn cm-2
+        make_atm.mol_diff(atm)
+        values.append(atm.Dzz[0, spec_list.index(gas)])
+    return np.array(values)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_gases_diffuse_at_the_measured_rate_in_each_background_gas(validation_plot):
+    """CH4 in H2, N2 and O2, and H2 in CO2, diffuse as fast as measured.
+
+    Reference: Marrero and Mason (1972), https://doi.org/10.1063/1.3253094, Eq. (4.3-2) with the
+    parameters of Table 13: p D = A T^s exp(-S / T). The tolerance is 3 % for CH4 and 5 % for H2 in
+    CO2. The laws for N2 and O2, the closest ones, differ by more than 6 % above 400 K.
+    """
+
+    def measured(pair, temperature):
+        a, s, sutherland, _, _ = MEASURED_PAIRS[pair]
+        return a * temperature**s * np.exp(-sutherland / temperature)
+
+    for pair, (_, _, _, low, high) in MEASURED_PAIRS.items():
+        grid = np.geomspace(low, high, 6)
+        np.testing.assert_allclose(
+            _diffusion_in(*pair, grid),
+            measured(pair, grid),
+            rtol=0.05 if pair == ('CO2', 'H2') else 0.03,
+            err_msg=str(pair),
+        )
+    grid = np.geomspace(400.0, 1100.0, 6)
+    assert np.all(measured(('O2', 'CH4'), grid) > 1.06 * measured(('N2', 'CH4'), grid))
+    at_500 = [_diffusion_in(base, 'CH4', 500.0)[0] for base in ('H2', 'N2', 'O2', 'CO2')]
+    assert at_500[0] > 2.8 * max(at_500[1:])  # the lightest background gas
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (top, bottom) = plt.subplots(2, 1, sharex=True, figsize=(6.4, 5.6))
+        for i, (pair, (_, _, _, low, high)) in enumerate(MEASURED_PAIRS.items()):
+            base, gas = (name.replace('2', '$_2$').replace('4', '$_4$') for name in pair)
+            line, points = np.linspace(low, high, 20), np.linspace(low, high, 6)
+            top.semilogy(
+                line, measured(pair, line), '-', color=f'C{i}', label=f'{gas} in {base}'
+            )
+            top.semilogy(points, _diffusion_in(*pair, points), 'o', mfc='none', color=f'C{i}')
+            ratio = _diffusion_in(*pair, line) / measured(pair, line)
+            bottom.plot(line, 100 * (ratio - 1), '-', color=f'C{i}')
+        top.set_ylabel('$p\\,D$ [atm cm$^2$ s$^{-1}$]')
+        top.legend(loc='lower left', bbox_to_anchor=(0.0, 1.0), ncol=2)
+        bottom.set(xlabel='Temperature [K]', ylabel='Difference [%]', ylim=(-8, 8))
+        bottom.set_yticks([-5, 0, 5])
+        for limit in (-5, -3, 3, 5):
+            bottom.axhline(limit, color=plt.rcParams['text.color'], ls='--', lw=0.8)
+        return fig
+
+    validation_plot(figure, 'diffusion_background_gases')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('base, mass', [('N2', 28.014), ('O2', 32.0), ('CO2', 44.0)])
+def test_light_gases_diffuse_faster_and_towards_the_warm_side(base, mass):
+    """D scales with (1/m + 1/m_base)^0.5, and only H, H2 and He have a negative thermal factor.
+
+    Reference: the kinetic theory of a trace gas, D ~ (reduced mass)^-0.5 at equal cross
+    section; Banks and Kockarts (1973), Eq. (15.27). Without the mass of the background gas the
+    ratio of H2 to CO2 in N2 is 4.67 and not 3.02.
+    """
+    make_atm, atm = _layers([400.0, 400.0], atm_base=base, use_moldiff=True)
+    atm.n_0[:] = 1e15
+    make_atm.mol_diff(atm)
+    light, heavy = spec_list.index('H2'), spec_list.index('CO2')
+    masses = 2.016, 44.01
+    expected = np.sqrt((1 / masses[0] + 1 / mass) / (1 / masses[1] + 1 / mass))
+    assert atm.Dzz[0, light] / atm.Dzz[0, heavy] == pytest.approx(expected, rel=2e-3)
+    warm = {sp for sp, factor in zip(spec_list, atm.alpha) if factor < 0}
+    assert warm == {'H', 'H2', 'He'}
+
+
+def test_an_unknown_background_gas_is_refused():
+    """Neither diffusion nor settling has data for a background of CH4."""
+    make_atm, atm = _layers([400.0, 400.0], atm_base='CH4', use_moldiff=True)
+    atm.n_0[:] = 1e15
+    with pytest.raises(OSError, match='atm_base'):
+        make_atm.mol_diff(atm)
+    assert not np.any(atm.Dzz)
+
+
+def _viscosity_from_fall(base, temperature):
+    """Viscosity [uPa s] of `base` in which a 10 um, 1 g cm-3 particle falls at 1000 cm s-2."""
+    make_atm, atm = _layers([2000.0, *temperature], atm_base=base, non_gas_sp=['H2O'])
+    atm.rho_p, atm.r_p = {'H2O': 1.0}, {'H2O': 1e-3}
+    atm.g[:] = 1000.0
+    make_atm.settling_velocity(atm)
+    return -2.0 / 9.0 * 1e-6 * 1000.0 / atm.vs[:, spec_list.index('H2O')] * 1e5
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize(
+    'base, known, rtol',
+    [
+        ('N2', [17.890, 26.063, 32.833, 41.543], 0.05),
+        ('O2', [20.652, 30.486, 38.653, 49.116], 0.05),
+        ('CO2', [15.003, 23.923, 31.533, 41.182], 0.20),
+    ],
+)
+def test_particles_fall_through_each_gas_at_the_speed_of_its_viscosity(base, known, rtol):
+    """The fall gives the viscosity [uPa s] at 300, 500, 700 and 1000 K and 1 bar.
+
+    Reference: Lemmon et al., Thermophysical Properties of Fluid Systems, NIST Chemistry WebBook,
+    https://doi.org/10.18434/T4D303. CO2 takes the law of N2, which is 19 % too viscous at 300 K
+    and 4 % too thin at 1000 K. The viscosity of O2 is 15 to 18 % above that of N2.
+    """
+    viscosity = _viscosity_from_fall(base, [300.0, 500.0, 700.0, 1000.0])
+    np.testing.assert_allclose(viscosity, known, rtol=rtol)
+    assert np.all(np.diff(viscosity) > 0)  # a gas gets more viscous when it gets warmer
+
+
+def test_a_particle_without_size_is_refused():
+    """A condensate that has a density but no radius stops the set-up, and nothing falls."""
+    make_atm, atm = _layers([400.0, 400.0], atm_base='N2', non_gas_sp=['H2O'])
+    atm.rho_p, atm.r_p = {'H2O': 1.0}, {}
+    with pytest.raises(ValueError, match='H2O has not been prescribed size'):
+        make_atm.settling_velocity(atm)
+    assert not np.any(atm.vs)
+
+
+def _saturation(gas, temperature):
+    """Saturation pressure [bar] of `gas` at each temperature [K]."""
+    make_atm, atm = _layers(temperature, condense_sp=[gas])
+    make_atm.sp_sat(atm)
+    return atm.sat_p[gas] / 1e6
+
+
+def _sulfur_over_liquid(temperature):
+    """Pressures [bar] of S2 to S8 over liquid sulfur, Lyons (2008), Eq. (2) and Table 1."""
+    fits = {
+        'S2': (7.0240, 6091.2),
+        'S3': (6.3428, 6202.2),
+        'S4': (6.0028, 6047.5),
+        'S5': (5.1609, 4714.8),
+        'S6': (4.8039, 3814.1),
+        'S7': (5.2127, 4113.6),
+        'S8': (4.1879, 3269.1),
+    }
+    return {sp: 1.01325 * 10 ** (a - b / temperature) for sp, (a, b) in fits.items()}
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize('gas, rtol', [('S8', 0.05), ('S2', 0.10)])
+def test_sulfur_vapour_has_the_pressures_over_liquid_and_solid_sulfur(gas, rtol):
+    """S2 and S8 over liquid sulfur at 420 to 700 K, and over solid sulfur at 250 to 380 K.
+
+    Reference: Lyons (2008), J. Sulfur Chem. 29, 269, https://doi.org/10.1080/17415990802195615.
+    Liquid: Eq. (2) with Table 1. Solid: Eq. (4), the share of the gas over the liquid times the
+    measured total over orthorhombic sulfur. The law for the liquid lies more than a factor of 2
+    above the solid at 300 K, so the 2 branches cannot be exchanged.
+    """
+    warm = np.linspace(420.0, 700.0, 8)
+    np.testing.assert_allclose(
+        _saturation(gas, warm), _sulfur_over_liquid(warm)[gas], rtol=rtol
+    )
+    cold = np.linspace(250.0, 380.0, 8)
+    parts = _sulfur_over_liquid(cold)
+    total = 1.01325 * 10 ** (8.7832 - 5166.0 / cold)  # orthorhombic sulfur
+    solid = total * parts[gas] / sum(parts.values())
+    np.testing.assert_allclose(_saturation(gas, cold), solid, rtol=0.35)
+    assert _sulfur_over_liquid(300.0)[gas] > 2 * _saturation(gas, [300.0])[0]
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_ammonia_and_carbon_have_the_saturation_pressures_of_the_tables():
+    """NH3 has 0.0609 bar at 195.49 K (triple point) and 1 atm at 239.83 K; C follows graphite.
+
+    Reference: the NIST Chemistry WebBook, https://doi.org/10.18434/T4D303, for NH3, and the
+    NIST-JANAF tables, https://doi.org/10.18434/T42S31, for C(g): p = 1 bar times the formation
+    constant. The slope of C is its heat of sublimation, 717 kJ mol-1 at 2000 K.
+    """
+    np.testing.assert_allclose(
+        _saturation('NH3', [195.49, 239.83]), [0.0609, 1.01325], rtol=0.02
+    )
+    temperature = np.array([1500.0, 2000.0, 2500.0, 3000.0, 3500.0])
+    log_kf = np.array([-16.765, -10.517, -6.780, -4.296, -2.528])
+    np.testing.assert_allclose(_saturation('C', temperature), 10**log_kf, rtol=0.10)
+    near = np.array([1990.0, 2010.0])
+    slope = np.diff(np.log(_saturation('C', near)))[0] / np.diff(1.0 / near)[0]
+    assert -slope * scipy.constants.R == pytest.approx(716.6e3, rel=0.01)  # [J mol-1]
+
+
+def test_a_gas_without_saturation_data_is_refused():
+    """S4 has no law, so a run that lets it condense stops before it takes a step."""
+    make_atm, atm = _layers([400.0], condense_sp=['S4'])
+    with pytest.raises(OSError, match='No saturation vapor data for S4'):
+        make_atm.sp_sat(atm)
+    assert 'S4' not in atm.sat_p
+
+
+def _profiles(tmp_path, table, **settings):
+    """Set-up object and atmosphere of 5 layers, 1e6 to 1e2 dyn cm-2, on the profiles of `table`."""
+    path = tmp_path / 'profile.txt'
+    path.write_text(table)
+    cfg = Config()
+    cfg.nz, cfg.P_b, cfg.P_t = 5, 1e6, 1e2
+    cfg.atm_type, cfg.atm_file = 'file', str(path)
+    for key, value in settings.items():
+        assert hasattr(cfg, key) or key == 'K_deep', key  # `K_deep` has no default
+        setattr(cfg, key, value)
+    make_atm, atm = build_atm.Atm(cfg), store.AtmData(cfg)
+    return make_atm, make_atm.f_pico(atm)
+
+
+PROFILE = '# [dyn cm-2] [K] [cm2 s-1] [cm s-1]\nPressure Temp Kzz vz\n' + ''.join(
+    f'{p:.3e} {t} {kzz} {vz}\n'
+    for p, t, kzz, vz in [
+        (1e6, 1500.0, 1e6, 4.0),
+        (1e4, 1000.0, 1e8, 2.0),
+        (1e2, 500.0, 1e9, 1.0),
+    ]
+)
+
+
+@pytest.mark.parametrize('source', ['const', 'climate'])
+def test_a_temperature_file_works_with_mixing_from_elsewhere(tmp_path, source):
+    """T comes from the file; Kzz is the constant, or zero until the climate model gives it."""
+    make_atm, atm = _profiles(tmp_path, PROFILE, Kzz_prof=source, const_Kzz=3e7)
+    atm = make_atm.load_TPK(atm)
+    np.testing.assert_allclose(atm.Tco[[0, 2, 4]], [1500.0, 1000.0, 500.0], rtol=1e-12)
+    np.testing.assert_allclose(atm.Kzz, 3e7 if source == 'const' else 0.0, rtol=1e-12)
+    np.testing.assert_allclose(atm.n_0 * kb * atm.Tco, atm.pco, rtol=1e-12)
+
+
+def test_wind_and_mixing_come_from_the_file_and_can_be_switched_off(tmp_path):
+    """Kzz and wind are read at the interfaces, linear in pressure; without the options they are 0.
+
+    The interface between 1e6 and 1e5 dyn cm-2 lies at their geometric mean, 3.162e5 dyn cm-2.
+    """
+    both = dict(Kzz_prof='file', vz_prof='file')
+    make_atm, atm = _profiles(tmp_path, PROFILE, use_Kzz=True, use_vz=True, **both)
+    atm = make_atm.load_TPK(atm)
+    share = (10**5.5 - 1e4) / (1e6 - 1e4)  # of the way from 1e4 to 1e6 dyn cm-2
+    assert atm.Kzz[0] == pytest.approx(1e8 + share * (1e6 - 1e8), rel=1e-9)
+    assert atm.vz[0] == pytest.approx(2.0 + share * 2.0, rel=1e-9)
+    assert np.all(np.diff(atm.Kzz) > 0) and np.all(np.diff(atm.vz) < 0)
+
+    make_atm, atm = _profiles(tmp_path, PROFILE, use_Kzz=False, use_vz=False, **both)
+    atm = make_atm.load_TPK(atm)
+    assert not np.any(atm.Kzz) and not np.any(atm.vz)
+
+
+def test_the_two_mixing_laws_have_their_published_slopes(tmp_path):
+    """Kzz rises with p^-0.5 (JM16) and p^-0.4 (Pfunc) above a constant floor in the deep gas.
+
+    JM16 is 1e5 cm2 s-1 at 300 mbar, the form of Moses et al. (2016),
+    https://doi.org/10.3847/0004-637X/829/2/66. Pfunc is Eq. (28) of Tsai et al. (2021),
+    https://doi.org/10.3847/1538-4357/ac29bc: `K_max` at the pressure `K_p_lev` [bar].
+    """
+    make_atm, atm = _profiles(tmp_path, PROFILE, Kzz_prof='JM16', use_Kzz=True, K_deep=2e5)
+    atm = make_atm.load_TPK(atm)
+    p = atm.pico[1:-1]
+    law = 1e5 * np.sqrt(3e5 / p)  # 300 mbar are 3e5 dyn cm-2
+    np.testing.assert_allclose(atm.Kzz, np.maximum(law, 2e5), rtol=1e-12)
+    assert law[0] < 2e5 < law[1]  # the floor acts in the lowest interface only
+
+    settings = dict(Kzz_prof='Pfunc', use_Kzz=True, K_max=1e6, K_p_lev=0.1)
+    make_atm, atm = _profiles(tmp_path, PROFILE, **settings)
+    atm = make_atm.load_TPK(atm)
+    assert atm.Kzz[0] == pytest.approx(1e6, rel=1e-12)  # below the level of 0.1 bar
+    assert np.log(atm.Kzz[3] / atm.Kzz[2]) / np.log(p[3] / p[2]) == pytest.approx(-0.4)
+
+
+@pytest.mark.parametrize(
+    'setting, error, match',
+    [
+        ({'Kzz_prof': 'measured'}, OSError, 'Kzz_prof'),
+        ({'vz_prof': 'measured'}, OSError, 'vz_prof'),
+        ({'atm_type': 'measured'}, ValueError, 'atm_type'),
+    ],
+)
+def test_an_unknown_profile_is_refused(tmp_path, setting, error, match):
+    """The set-up stops before it derives a density from the profiles."""
+    make_atm, atm = _profiles(tmp_path, PROFILE, **setting)
+    before = atm.n_0.copy()
+    with pytest.raises(error, match=match):
+        make_atm.load_TPK(atm)
+    np.testing.assert_array_equal(atm.n_0, before)
+
+
+def test_a_file_that_ends_inside_the_column_keeps_its_end_values(tmp_path, caplog):
+    """Above and below the pressures of the file, T stays constant and the log says so."""
+    short = 'Pressure Temp Kzz vz\n'
+    table = f'# units\n{short}2e8 1800. 1e6 0.\n2e7 1700. 1e7 0.\n'
+    make_atm, atm = _profiles(tmp_path, table)
+    atm = make_atm.load_TPK(atm)
+    np.testing.assert_allclose(atm.Tco, 1700.0, rtol=1e-12)  # the column ends below 1e6
+    assert 'Constant extension is used' in caplog.text
+
+
+def test_a_table_with_another_number_of_layers_is_refused(tmp_path):
+    """A start table of 3 layers does not fit a column of 5, for T and for the composition."""
+    table = '# start\nPressure Temp H2\n' + '1e6 1000. 1.\n' * 3
+    make_atm, atm = _profiles(tmp_path, table, atm_type='table', ini_mix='table')
+    make_atm.cfg.vul_ini = make_atm.cfg.atm_file
+    with pytest.raises(ValueError, match='different layers'):
+        make_atm.load_TPK(atm)
+    atm.Tco, atm.M = np.full(5, 1000.0), atm.pco / (kb * 1000.0)
+    var = store.Variables(make_atm.cfg)
+    with pytest.raises(ValueError, match='different layers'):
+        build_atm.InitialAbun(make_atm.cfg).ini_y(var, atm)
+    assert not np.any(var.y)
