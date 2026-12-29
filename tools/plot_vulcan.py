@@ -1,6 +1,8 @@
 """
-This script reads VULCAN output (.vul) files using pickle and plot the species volumn mixing ratios as a function of pressure, with the initial abundances (typically equilibrium) shown in dashed lines.
-Plots are saved in the folder assigned in vulcan_cfg.py, with the default plot_dir = 'plot/'.
+Plot the volume mixing ratios of a VULCAN run against pressure, or against height with `-h`.
+
+The script reads the pickle output (`.pkl`) and shows the mixing ratios at the start of the run
+as dotted lines. It saves a PNG file in `Config.plot_dir`, by default `output/plot/`.
 """
 
 from __future__ import annotations
@@ -110,6 +112,8 @@ tex_labels = {
 with open(vul_data, 'rb') as handle:
     data = pickle.load(handle)
 
+# pressure [bar] or height [km] of the layer centres
+vertical = data['atm']['zmco'] / 1e5 if use_height else data['atm']['pco'] / 1e6
 color_index = 0
 vulcan_spec = data['variable']['species']
 for color_index, sp in enumerate(plot_spec):
@@ -121,47 +125,21 @@ for color_index, sp in enumerate(plot_spec):
     else:
         sp_lab = sp
 
-    if not use_height:
-        plt.plot(
-            data['variable']['ymix'][:, vulcan_spec.index(sp)],
-            data['atm']['pco'] / 1.0e6,
-            color=tableau20[color_index],
-            label=sp_lab,
-            lw=1.5,
-        )
-        plt.plot(
-            data['variable']['y_ini'][:, vulcan_spec.index(sp)] / data['atm']['n_0'],
-            data['atm']['pco'] / 1.0e6,
-            color=tableau20[color_index],
-            ls=':',
-            lw=2.5,
-        )  # plotting the initial
-
-    else:
-        plt.plot(
-            data['variable']['ymix'][:, vulcan_spec.index(sp)],
-            data['atm']['zco'][1:] / 1.0e5,
-            color=tableau20[color_index],
-            label=sp_lab,
-            lw=1.5,
-        )
-        plt.plot(
-            data['variable']['y_ini'][:, vulcan_spec.index(sp)] / data['atm']['n_0'],
-            data['atm']['pco'] / 1.0e6,
-            color=tableau20[color_index],
-            ls=':',
-            lw=2.5,
-        )  # plotting the initial (equilibrium) abundances
+    column = vulcan_spec.index(sp)
+    colour = tableau20[color_index]
+    plt.plot(data['variable']['ymix'][:, column], vertical, color=colour, label=sp_lab, lw=1.5)
+    start = data['variable']['y_ini'][:, column] / data['atm']['n_0']
+    plt.plot(start, vertical, color=colour, ls=':', lw=2.5)
 
 
 if not use_height:
     plt.gca().set_yscale('log')
     plt.gca().invert_yaxis()
-    plt.ylim((data['atm']['pco'][0] / 1e6, data['atm']['pco'][-1] / 1e6))
     plt.ylabel('Pressure (bar)')
 else:
-    plt.ylim((data['atm']['zmco'][0] / 1e5, data['atm']['zmco'][-1] / 1e5))
-    plt.xlabel('Mixing Ratio')
+    plt.ylabel('Height (km)')
+plt.ylim((vertical[0], vertical[-1]))
+plt.xlabel('Mixing ratio')
 
 # plt.title('T1400')
 
