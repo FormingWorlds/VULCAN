@@ -49,7 +49,7 @@ Each pull request to `main` that is no draft, each push to `main` and each manua
 
 Coverage is the fraction of the statements and branches of `src/vulcan` that the tests run; the generated file `chem_funs.py` is not counted. It shows code that no test runs. It does not show that the code is right.
 
-`pyproject.toml` holds 2 lower limits: `[tool.coverage.report]` for the unit, smoke and integration tiers and `[tool.vulcan.coverage_fast]` for the unit and smoke tiers. A run below its limit fails. A limit can rise up to 90 %, and `tools/check_coverage_floor.py` refuses a pull request that lowers one.
+`pyproject.toml` holds 2 lower limits: `[tool.coverage.report]` for the unit, smoke and integration tiers and `[tool.vulcan.coverage_fast]` for the unit and smoke tiers. A run below its limit fails. Both limits are 90 %, the highest value that they can have, and `tools/check_coverage_floor.py` refuses a pull request that lowers one.
 
 The count leaves out 306 of the 4,123 statements, because no supported configuration reaches them: the upwind scheme for the molecular diffusion, which VULCAN refuses at the start, a solver with every species fixed at the bottom, and 2 older functions that nothing calls. `pyproject.toml` lists them under `exclude_lines` with the reason for each, and `tests/test_unreachable_code.py` checks in `src/vulcan` that nothing outside this code calls them and that neither another line of these files nor a whole file is left out. Without them the unit, smoke and integration tiers cover 92 %; with them, 86 %.
 

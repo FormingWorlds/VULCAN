@@ -53,9 +53,9 @@ This case compares one number, so it has no plot.
 
 ## Particles fall through N2, O2 and CO2 at the speed of their viscosity
 
-**Why this check exists.** VULCAN has a viscosity law for each background gas. In air or CO$_2$ a wrong law lets every cloud particle fall too fast or too slowly.
+**Why this check exists.** VULCAN has viscosity laws for H$_2$, N$_2$, O$_2$ and steam, but none for CO$_2$, where it uses the law of N$_2$. In air or CO$_2$ a wrong law lets every cloud particle fall too fast or too slowly.
 
-**What it tests.** A test particle with a radius of 10 µm and a density of 1 g/cm$^3$ falls through N$_2$, O$_2$ and CO$_2$ at 300, 500, 700 and 1000 K, with a gravity of 1000 cm/s$^2$. The test solves the law of Stokes for the viscosity. It must be equal to the reference to 5 % in N$_2$ and O$_2$ and to 20 % in CO$_2$, and it must rise with the temperature.
+**What it tests.** A test particle with a radius of 10 µm and a density of 1 g/cm$^3$ falls through N$_2$, O$_2$ and CO$_2$ at 300, 500, 700 and 1000 K, with a gravity of 1000 cm/s$^2$. The test solves the law of Stokes for the viscosity. It must agree with the reference within 5 % in N$_2$ and O$_2$ and within 20 % in CO$_2$, and it must rise with the temperature. In CO$_2$ it must be that of N$_2$, with a message in the log.
 
 **How we know the right answer.** The reference is the viscosity at 1 bar from the equations in the NIST Chemistry WebBook[^cite-nist].
 
@@ -64,9 +64,9 @@ This case compares one number, so it has no plot.
 ![Viscosity of N2, O2 and CO2 against temperature: the laws in VULCAN and the values of NIST](../assets/validation/viscosity_background_gases.svg#only-light){ width="80%" }
 ![Viscosity of N2, O2 and CO2 against temperature: the laws in VULCAN and the values of NIST](../assets/validation/viscosity_background_gases_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the temperature in K and the vertical axis the viscosity in µPa s (1 µPa s is $10^{-5}$ g/(cm s)). The lines are the laws in VULCAN, the symbols the values of NIST. A pass means that the circles and squares lie on their line to 5 % and the triangles to 20 %.
+**How to read the plot.** The horizontal axis is the temperature in K and the vertical axis the viscosity in µPa s (1 µPa s is $10^{-5}$ g/(cm s)). The solid line is the law of N$_2$, which VULCAN also uses for CO$_2$, and the dashed line the law of O$_2$. The circles, squares and triangles are the NIST values for N$_2$, O$_2$ and CO$_2$. A pass means that the circles and squares lie within 5 % of their line and the triangles within 20 % of the solid line.
 
-**Known limit.** VULCAN has no law for CO$_2$ and uses that of N$_2$, with a message in the log. The value is 19 % too high at 300 K, 1 % at 700 K, and 4 % too low at 1000 K. Particles in cold CO$_2$ therefore fall up to 16 % too slowly in the range of the test.
+**Known limit.** The tolerance of 20 % for CO$_2$ is the known error of the missing law, not an agreement: the viscosity is 19 % too high at 300 K, 1 % too high at 700 K and 4 % too low at 1000 K. Particles in cold CO$_2$ therefore fall up to 16 % too slowly in the range of the test.
 
 ??? info "Test details"
     - Reference: viscosity at 1 bar from the NIST Chemistry WebBook[^cite-nist]

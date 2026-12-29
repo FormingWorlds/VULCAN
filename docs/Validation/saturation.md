@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-A gas condenses where its partial pressure is above its saturation pressure, the pressure of the gas in balance with its own ice or liquid. VULCAN computes the saturation pressure of each condensable gas from a short formula of the temperature. This page compares the formulas of H$_2$S, S$_2$, S$_8$, NH$_3$, C and H$_2$SO$_4$ with reference data. With a wrong saturation pressure, a wrong amount of gas stays in the atmosphere. The [overview](index.md) lists all cases.
+A gas condenses where its partial pressure is above its saturation pressure, the pressure of the gas in balance with its own ice or liquid. VULCAN computes the saturation pressure of each condensable gas from a short formula of the temperature. With a wrong saturation pressure, a wrong amount of gas stays in the atmosphere. Validation means that we compare a formula with data from elsewhere: measurements, published fits or reference tables. This page does so for H$_2$S, S$_2$, S$_8$, NH$_3$, C, H$_2$SO$_4$ and, at one temperature, ice. The [overview](index.md) lists all cases.
 
 ## H2S has the saturation pressure of the reference data
 
@@ -29,9 +29,9 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 ## Sulfur vapour has the pressures over liquid and solid sulfur
 
-**Why this check exists.** Sulfur vapour is a mixture of molecules from S$_2$ to S$_8$, and its laws change at the melting point. VULCAN has 2 laws for each gas, below and above 413 K. An exchange of the 2 laws or of the 2 gases would move the sulfur clouds.
+**Why this check exists.** Sulfur vapour is a mixture of molecules from S$_2$ to S$_8$. VULCAN has 2 laws for S$_2$ and 2 for S$_8$: below 413 K the law over solid sulfur, above it the law over liquid sulfur. An exchange of the 2 laws or of the 2 gases would move the sulfur clouds.
 
-**What it tests.** The test computes the saturation pressures of S$_8$ and S$_2$ at 8 temperatures from 420 to 700 K over liquid sulfur and at 8 temperatures from 250 to 380 K over solid sulfur. Over the liquid, S$_8$ must be equal to the reference to 5 % and S$_2$ to 10 %. Over the solid, both must be equal to 35 %.
+**What it tests.** The test computes the saturation pressures of S$_8$ and S$_2$ at 8 temperatures from 420 to 700 K over liquid sulfur and at 8 temperatures from 250 to 380 K over solid sulfur. The largest difference from the reference can be 5 % for S$_8$ and 10 % for S$_2$ over the liquid, and 35 % for both over the solid. At 413 K the 2 laws must meet, at most 3 % away from the reference for the liquid.
 
 **How we know the right answer.** Lyons (2008)[^cite-lyons2008] gives a fit for each molecule over the liquid. Over the solid, the paper takes the measured total pressure over orthorhombic sulfur and divides it between the molecules in the ratios of the liquid.
 
@@ -42,21 +42,21 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 **How to read the plot.** The horizontal axis is the temperature in K, the vertical axis the saturation pressure in bar on a logarithmic scale. The lines are the laws in VULCAN. The circles are the reference over the liquid and the triangles over the solid. A pass means that the symbols lie on the line of their gas.
 
-**Known limit.** The laws in VULCAN are a second fit of Zahnle et al. (2016)[^cite-zahnle2016] to the results of the same paper, so the case checks the transfer and not the measurements. Over the solid, VULCAN is up to 23 % too high for S$_8$, and 15 % too low to 16 % too high for S$_2$. The other molecules, S$_3$ to S$_7$, are not tested.
+**Known limit.** The laws in VULCAN are a second fit of Zahnle et al. (2016)[^cite-zahnle2016] to the results of the same paper, so the case checks the transfer and not the measurements. Over the solid, VULCAN is up to 23 % too high for S$_8$, and 15 % too low to 16 % too high for S$_2$. Sulfur melts at 388 K[^cite-janaf] and not at 413 K, where the laws change. Between these temperatures VULCAN is too low against the reference for the liquid: by about half at 388 K and by 30 % at 400 K. The other molecules, S$_3$ to S$_7$, are not tested.
 
 ??? info "Test details"
     - Reference: Lyons (2008)[^cite-lyons2008], Eq. (2) with Table 1 for the liquid, Eq. (4) for the solid
-    - Tolerance: liquid `rtol=0.05` for S$_8$ and `rtol=0.10` for S$_2$; solid `rtol=0.35`
+    - Tolerance: liquid `rtol=0.05` for S$_8$ and `rtol=0.10` for S$_2$; solid `rtol=0.35`; `atol=0.03` on the ratio at 412.9, 413.0 and 413.1 K; ratio of 0.45 to 0.55 at 388.4 K
     - Test id: `tests/test_build_atm.py::test_sulfur_vapour_has_the_pressures_over_liquid_and_solid_sulfur`
     - Command: `pytest tests/test_build_atm.py::test_sulfur_vapour_has_the_pressures_over_liquid_and_solid_sulfur` (add `--validation-plots` to write the plot pair)
 
 ## Ammonia and carbon have the pressures of the tables
 
-**Why this check exists.** The laws of NH$_3$ and C are short fits. A wrong unit or digit in one of them gives no error message.
+**Why this check exists.** The laws of NH$_3$ and C are short fits. A wrong unit or a large error in a coefficient gives no error message.
 
-**What it tests.** The test computes the pressure of NH$_3$ at its triple point, 195.49 K, and at its boiling point at 1 atm, 239.83 K, which must be equal to the reference to 2 %. It computes the pressure of C at 5 temperatures from 1500 to 3500 K, to 10 %, and the heat of sublimation of C from the slope of its law at 2000 K, to 1 %.
+**What it tests.** The test computes the pressure of NH$_3$ at 195.49 K, near its triple point, and at 239.83 K, its boiling point at 1 atm. Both can differ from the reference by 2 %. It computes the pressure of C at 5 temperatures from 1500 to 3500 K, which can differ by 10 %, and the heat of sublimation of C from the slope of its law at 2000 K, which can differ by 1 %.
 
-**How we know the right answer.** The values of NH$_3$ come from the NIST Chemistry WebBook[^cite-nist]. For C, the JANAF tables[^cite-janaf] give the equilibrium between graphite and the gas of single C atoms, which is the saturation pressure in bar. Their heat of sublimation at 2000 K is 716.6 kJ/mol.
+**How we know the right answer.** The values of NH$_3$ come from the NIST Chemistry WebBook[^cite-nist]. For C, the JANAF tables[^cite-janaf] give the formation constant of the gas of single C atoms from graphite. This constant is equal to the saturation pressure in bar. Their heat of sublimation at 2000 K is 716.6 kJ/mol.
 
 **Why it matters.** NH$_3$ forms clouds in cold atmospheres such as that of Jupiter. Carbon can condense in hot gas that is rich in carbon.
 
@@ -69,17 +69,17 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 ??? info "Test details"
     - Reference: NIST Chemistry WebBook[^cite-nist] for NH$_3$; JANAF tables[^cite-janaf], C(g), logarithm of the formation constant, for C
-    - Tolerance: `rtol=0.02` for NH$_3$ (largest difference 0.8 %); `rtol=0.10` for C (8.1 %); `rel=0.01` for the heat of sublimation
+    - Tolerance: `rtol=0.02` for NH$_3$ (largest difference 1.4 %); `rtol=0.10` for C (8.1 %); `rel=0.01` for the heat of sublimation
     - Test id: `tests/test_build_atm.py::test_ammonia_and_carbon_have_the_saturation_pressures_of_the_tables`
     - Command: `pytest tests/test_build_atm.py::test_ammonia_and_carbon_have_the_saturation_pressures_of_the_tables` (add `--validation-plots` to write the plot pair)
 
 ## Sulfuric acid has the pressure of its heat and entropy
 
-**Why this check exists.** The law of H$_2$SO$_4$ gives a pressure in atm, and VULCAN works in dyn/cm$^2$.
+**Why this check exists.** The law of H$_2$SO$_4$ gives a pressure in atm, and VULCAN works in dyn/cm$^2$. Without the conversion, the saturation pressure would be a million times too low.
 
-**What it tests.** The test computes the saturation pressure at 338 and 445 K, the ends of the range of the measurements. The logarithm must be equal to that of the reference to 0.025, and the heat of vaporisation from the slope must be 84.4 kJ/mol to 0.1 %.
+**What it tests.** The test computes the saturation pressure at 338 and 445 K, the ends of the range of the measurements. The natural logarithm of the pressure can differ from that of the reference by 0.025, which is 2.5 % in pressure. The heat of vaporisation from the slope must be 84.4 kJ/mol, to 0.1 %.
 
-**How we know the right answer.** Ayers et al. (1980)[^cite-ayers1980] measured the pressure and give the heat and the entropy of vaporisation, 84.4 kJ/mol and 135.2 J/(K mol). With these, $\ln p = \Delta S/R - \Delta H/(R\,T)$, where $p$ is the pressure in atm, $R$ the gas constant and $T$ the temperature.
+**How we know the right answer.** Ayers et al. (1980)[^cite-ayers1980] measured the pressure and give the heat of vaporisation, $\Delta H$ = 84.4 kJ/mol, and the entropy of vaporisation, $\Delta S$ = 135.2 J/(K mol). With these, $\ln p = \Delta S/R - \Delta H/(R\,T)$, where $p$ is the pressure in atm, $R$ the gas constant and $T$ the temperature in K.
 
 **Why it matters.** H$_2$SO$_4$ forms the clouds of Venus. Its saturation pressure sets their base.
 
@@ -93,6 +93,26 @@ This case compares 2 numbers, so it has no plot.
     - Test id: `tests/test_build_atm.py::test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al`
     - Command: `pytest tests/test_build_atm.py::test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al`
 
+## A cold column starts with the water of its cold trap
+
+**Why this check exists.** Where the air is coldest against its pressure, water freezes out, and the layers above can only have the water that passes this cold trap. If the start of a run ignores the trap, the upper atmosphere begins with far too much water.
+
+**What it tests.** The test starts a run of VULCAN in a column of H$_2$ that is 190 K everywhere, with 1 % water and `use_ini_cold_trap = True`. The bottom layer has the highest pressure, so there the saturation pressure is the smallest part of the total pressure: this layer is the trap. Every layer must start with this part of water, to 5 %.
+
+**How we know the right answer.** Murphy & Koop (2005)[^cite-murphy2005] give the saturation pressure over ice from its heat of sublimation and heat capacity, fitted to measurements. At 190 K it is 0.0323 Pa.
+
+**Why it matters.** Water above the trap is split by the light of the star and gives the hydrogen that escapes.
+
+This case compares one number, so it has no plot.
+
+**Known limit.** VULCAN starts with 3.7 % more water than the reference. Of this, 2.7 % comes from its law, which takes 0 °C as 273.0 K. The remaining 1 % comes from the scaling of the gases to a sum of 1 after the water has left. The case tests one temperature. Supercooled water would give twice the pressure of ice, so the case does find an exchange of the 2 laws.
+
+??? info "Test details"
+    - Reference: Murphy & Koop (2005)[^cite-murphy2005], Eq. (7)
+    - Tolerance: `rtol=0.05` in every layer
+    - Test id: `tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap`
+    - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap`
+
 [^cite-giauque1936]: W. F. Giauque, R. W. Blue, *[Hydrogen Sulfide. The Heat Capacity and Vapor Pressure of Solid and Liquid. The Heat of Vaporization. A Comparison of Thermodynamic and Spectroscopic Values of the Entropy](https://doi.org/10.1021/ja01296a045)*, Journal of the American Chemical Society, 58, 831-837, 1936. [SciX](https://scixplorer.org/abs/1936JAChS..58..831G/abstract).
 [^cite-goodwin1983]: R. D. Goodwin, *Hydrogen sulfide provisional thermophysical properties from 188 to 700 K at pressures to 75 MPa*, National Bureau of Standards report NBSIR 83-1694, 1983. Values as listed in the NIST Chemistry WebBook, <https://webbook.nist.gov/cgi/cbook.cgi?ID=C7783064&Mask=4>.
 [^cite-nist]: E. W. Lemmon, I. H. Bell, M. L. Huber, M. O. McLinden, *[Thermophysical Properties of Fluid Systems](https://doi.org/10.18434/T4D303)*, in NIST Chemistry WebBook, NIST Standard Reference Database Number 69, P. J. Linstrom, W. G. Mallard (eds.), National Institute of Standards and Technology, read on 24 December 2026.
@@ -101,3 +121,4 @@ This case compares 2 numbers, so it has no plot.
 [^cite-zahnle2016]: K. Zahnle, M. S. Marley, C. V. Morley, J. I. Moses, *[Photolytic Hazes in the Atmosphere of 51 Eri b](https://doi.org/10.3847/0004-637x/824/2/137)*, The Astrophysical Journal, 824, 137, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...824..137Z/abstract).
 [^cite-ayers1980]: G. P. Ayers, R. W. Gillett, J. L. Gras, *[On the vapor pressure of sulfuric acid](https://doi.org/10.1029/GL007i006p00433)*, Geophysical Research Letters, 7, 433-436, 1980. [SciX](https://scixplorer.org/abs/1980GeoRL...7..433A/abstract).
 [^cite-janaf]: T. C. Allison, *[NIST-JANAF Thermochemical Tables](https://doi.org/10.18434/T42S31)*, NIST Standard Reference Database 13, National Institute of Standards and Technology, 2013.
+[^cite-murphy2005]: D. M. Murphy, T. Koop, *[Review of the vapour pressures of ice and supercooled water for atmospheric applications](https://doi.org/10.1256/qj.04.94)*, Quarterly Journal of the Royal Meteorological Society, 131, 1539-1565, 2005.
