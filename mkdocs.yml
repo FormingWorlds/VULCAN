@@ -44,6 +44,7 @@ nav:
       - H2S saturation pressure: Validation/saturation.md
       - Falling particles and escaping gas: Validation/settling_and_escape.md
       - Held water in a cloud: Validation/held_water.md
+      - HD 189733 b: Validation/hd189733b.md
 
   - Reference:
       - Publications: Reference/bibliography.md

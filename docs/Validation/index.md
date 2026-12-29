@@ -30,6 +30,7 @@ This tab lists the tests that compare VULCAN with an independent result: a publi
 | [Chemical rates](chemical_rates.md#ch2cn-and-hydrogen-form-ch3cn-at-the-rate-of-a-second-code) | Recombination of CH2CN and H | `tests/test_make_chem_funs.py::test_ch2cn_hydrogen_addition_follows_kinetics` | network of the KINETICS code, archived with Tsai et al. (2023)[^cite-tsai2023] | unit tier; plot pair |
 | [Chemical rates](chemical_rates.md#the-rate-of-n-cs-in-the-2025-sulfur-network) | Rate coefficients and heat release for N + CS → S + CN | `tests/test_make_chem_funs.py::test_n_and_cs_react_with_the_published_rate` | UMIST Rate22 estimate for reaction 7456[^cite-millar2024] and Active Thermochemical Tables[^cite-ruscic2024] | unit tier; no plot |
 | [Chemical equilibrium](chemical_equilibrium.md#a-mixed-column-relaxes-to-the-equilibrium-of-fastchem) | A mixed column without light and transport | `tests/test_integration_quick.py::test_kinetics_relax_to_fastchem_equilibrium` | chemical equilibrium of FastChem 2 (Stock et al. (2022)[^cite-stock2022]) | integration tier; plot pair |
+| [HD 189733 b](hd189733b.md#the-main-gases-have-the-published-abundances) | Abundance profiles of 13 gases | `tests/test_column_runs.py::test_hd189733b_has_the_published_abundances` | table of Tsai et al. (2021)[^cite-tsai2021] | slow tier; plot pair |
 
 ## Numerical checks
 
@@ -47,7 +48,7 @@ pytest -m reference_pinned tests --validation-plots
 pytest tests/test_moldiff_long_runs.py --validation-plots
 ```
 
-Without `--validation-plots`, the fixture renders both versions in memory, compares the data summary with the summaries in both committed plots and writes no files. Commit only the pair of the case you changed, because the bytes match only for the same matplotlib and Pillow versions. The smoke and integration cases need the FastChem executable (`make` in `fastchem_vulcan/`).
+Without `--validation-plots`, the fixture renders both versions in memory, compares the data summary with the summaries in both committed plots and writes no files. Commit only the pair of the case you changed, because the bytes match only for the same matplotlib and Pillow versions. The smoke, integration and slow cases need the FastChem executable (`make` in `fastchem_vulcan/`).
 
 [^cite-iapws2008]: International Association for the Properties of Water and Steam, *[Release on the IAPWS Formulation 2008 for the Viscosity of Ordinary Water Substance](https://iapws.org/relguide/viscosity.html)*, IAPWS R12-08, 2008.
 [^cite-goodwin1983]: R. D. Goodwin, *Hydrogen sulfide provisional thermophysical properties from 188 to 700 K at pressures to 75 MPa*, National Bureau of Standards report NBSIR 83-1694, 1983. Values as listed in the NIST Chemistry WebBook, <https://webbook.nist.gov/cgi/cbook.cgi?ID=C7783064&Mask=4>.
@@ -69,3 +70,4 @@ Without `--validation-plots`, the fixture renders both versions in memory, compa
 [^cite-tsuchiya1997]: K. Tsuchiya, K. Kamiya, H. Matsui, *[Studies on the oxidation mechanism of H2S based on direct examination of the key reactions](https://doi.org/10.1002/%28SICI%291097-4601%281997%2929:1%3C57::AID-KIN7%3E3.0.CO;2-K)*, International Journal of Chemical Kinetics, 29, 57-66, 1997.
 [^cite-baulch2005]: D. L. Baulch, C. T. Bowman, C. J. Cobos, R. A. Cox, T. Just, J. A. Kerr, M. J. Pilling, D. Stocker, J. Troe, W. Tsang, R. W. Walker, J. Warnatz, *[Evaluated Kinetic Data for Combustion Modeling: Supplement II](https://doi.org/10.1063/1.1748524)*, Journal of Physical and Chemical Reference Data, 34, 757-1397, 2005.
 [^cite-stock2022]: J. W. Stock, D. Kitzmann, A. B. C. Patzer, *[FastChem 2: an improved computer program to determine the gas-phase chemical equilibrium composition for arbitrary element distributions](https://doi.org/10.1093/mnras/stac2623)*, Monthly Notices of the Royal Astronomical Society, 517, 4070-4080, 2022. [SciX](https://scixplorer.org/abs/2022MNRAS.517.4070S/abstract).
+[^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
