@@ -635,12 +635,13 @@ class ReadRate(object):
         """
         Build the wavelength grid and put the cross sections on it.
 
-        The grid covers the wavelengths absorbed by the photolysed species, within
-        `var.def_bin_min` to `var.def_bin_max` and up to the longest dissociation threshold.
-        The spacing is `Config.dbin1` below `Config.dbin_12trans` and `Config.dbin2` above
-        it, if `dbin_12trans` lies inside the grid; otherwise `dbin1` throughout. Cross
-        sections are interpolated linearly, with zero outside the data. For the species in
-        `Config.T_cross_sp`, they are also interpolated in temperature in each layer.
+        The grid covers the wavelengths absorbed by the photolysed and, with `use_ion`, the
+        ionised species, within `var.def_bin_min` to `var.def_bin_max` and up to the longest
+        dissociation threshold. The spacing is `Config.dbin1` below `Config.dbin_12trans` and
+        `Config.dbin2` above it, if `dbin_12trans` lies inside the grid; otherwise `dbin1`
+        throughout. Cross sections are interpolated linearly, with zero outside the data. For
+        the species in `Config.T_cross_sp`, they are also interpolated in temperature in each
+        layer.
 
         Parameters
         ----------
@@ -1008,9 +1009,10 @@ class Integration(object):
     Advance the model in time until it reaches steady state or a limit.
 
     Each step updates the photolysis rates when due, takes one solver step, updates the
-    condensation rates, the height grid and the escape fluxes, restores hydrostatic
-    balance, adapts the step size, calls the climate hook every `Config.agni_call_frq`
-    steps (`update_climate`), and checks convergence (`stop`).
+    condensation rates, restores hydrostatic balance, adapts the step size and checks
+    convergence (`stop`). The height grid and the escape fluxes follow every
+    `Config.update_frq` steps, and the climate hook every `Config.agni_call_frq` steps
+    (`update_climate`).
 
     Notes
     -----
@@ -1530,9 +1532,9 @@ class Integration(object):
         `Config.st_factor` times the current time, and `longdydt` that change per second.
         Trace species (below `mtol_conv` or `atol`), `conver_ignore` and condensates are
         left out. Converged means `longdy < yconv_cri` and `longdydt < slope_cri`, or
-        `longdy < yconv_min` and `longdydt` below a mixing rate Kzz / (0.1 H_p)^2; in both
-        cases the actinic flux change must be below `flux_cri`. Steps before the latest
-        climate update are not compared.
+        `longdy < yconv_min` and `longdydt` below the smallest mixing rate Kzz / (0.1 H_p)^2,
+        kept between 1e-10 and 1e-8 s-1; in both cases the actinic flux change must be below
+        `flux_cri`. Steps before the latest climate update are not compared.
 
         Parameters
         ----------
@@ -1644,9 +1646,9 @@ class Integration(object):
 
         Stops when converged (`conv`, after `Config.trun_min` and `Config.count_min`), when the
         time exceeds `Config.runtime` [s], or when the step count exceeds `Config.count_max`.
-        After a climate update, `count_min` steps must pass again before convergence is
-        tested. With a climate hook, convergence also needs a settled climate
-        (`_climate_settled`).
+        After a climate update that changes the temperature by more than `Config.agni_T_rtol`,
+        `count_min` steps must pass again before convergence is tested. With a climate hook,
+        convergence also needs a settled climate (`_climate_settled`).
 
         Parameters
         ----------
@@ -1737,8 +1739,8 @@ class Integration(object):
         coefficient of X, m its molecular mass, and rho_p and r_p the particle density and
         radius. The positive part is the condensation coefficient and the magnitude of the
         negative part the evaporation coefficient of the reverse reaction [s-1]. Handles
-        H2O (with `Config.humidity`), NH3, H2SO4, S2, S4, S8 and C. The rate of H2O or NH3 is
-        zero if `Config.use_relax` lists the species.
+        H2O (with `Config.humidity`), NH3 (only as `NH3 -> NH3_l`), H2SO4, S2, S8 and C. The
+        rate of H2O or NH3 is zero if `Config.use_relax` lists the species.
 
         Parameters
         ----------
@@ -4452,7 +4454,7 @@ class ODESolver(object):
         """
         Update the element totals and their relative change since the start.
 
-        Elements in `Config.loss_ex` are skipped.
+        Elements in `loss_ex` are skipped, if the configuration has this attribute.
 
         Parameters
         ----------

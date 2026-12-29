@@ -7,11 +7,11 @@ This guide covers the installation of VULCAN, and running a quick verification.
 
 !!! info "Prerequisites"
     - **Python** ≥ 3.11 (3.12 and 3.13 also supported)
-    - **C/C++ compiler** and **make**: required to build FastChem
+    - **C++ compiler** and **make**: required to build FastChem
     - **Git**: to clone the repository
     - **Internet access**: once, to clone the repo and pull Python dependencies
     - *(Optional)* **Conda** or **venv**: recommended to isolate the installation
-    - *(Optional)* **Julia** ≥ 1.9: only needed for self-consistent climate (RCE) calculations with AGNI
+    - *(Optional)* **Julia** 1.11, 1.12 or 1.13: only needed for runs coupled to the climate model AGNI (`agni_call_frq > 0`)
 
 ---
 
@@ -99,8 +99,8 @@ file AGNI/agni.jl
 
 VULCAN talks to AGNI through `juliacall` and expects to find `AGNI/agni.jl` at that path
 (`agni.py` checks for it), or in `agni_dir` when that is set. The coupling is **off by
-default**: enable it by setting `agni_call_frq > 0` (and `solve_rce` as desired) in your
-configuration.
+default**: enable it by setting `agni_call_frq > 0` in your configuration. AGNI changes the temperature
+only with `solve_rce = True`, see the [parameters](../Reference/config.md#agni-climate-coupling-optional).
 
 ---
 
@@ -121,13 +121,13 @@ If it succeeds, results are written to the `output/` folder (the NetCDF output
 `output/example.nc` and diagnostic plots under `output/plot/`).
 
 !!! tip "Skip network regeneration"
-    Building `chem_funs.py` is only necessary when the network changes. Pass `-n` to reuse the existing file and start faster:
+    `chem_funs.py` must be built again only after a change of `network`, of `use_photo`, of the network file or of the thermodynamic data. Otherwise pass `-n` to reuse the file of the last run and start faster:
     ```sh
     python run_vulcan.py -n
     ```
 
 !!! tip "Threading"
-    VULCAN reads `OMP_NUM_THREADS` (default 2) and propagates it to the BLAS/threading backends. Set it before launching to control the linear-algebra thread count, e.g.:
+    VULCAN reads `OMP_NUM_THREADS` (default 2) and gives the same number to `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS`. Other libraries, for example OpenBLAS with its own variable, are not changed. Set it before the start:
     ```sh
     OMP_NUM_THREADS=4 python run_vulcan.py
     ```
@@ -136,7 +136,7 @@ If it succeeds, results are written to the `output/` folder (the NetCDF output
 
 ## Testing
 
-Install the developer extras and run the test suite:
+Install the developer extras and run the test suite (add `-m "not slow"` to leave out the runs that need AGNI or take many minutes):
 
 ```sh
 pip install -e ".[develop]"

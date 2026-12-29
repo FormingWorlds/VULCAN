@@ -47,7 +47,7 @@ self.O_H = 5.37e-4
 self.C_H = 5.37e-4
 ```
 
-Pass `-n` to skip regenerating the chemistry from the network (only valid if you haven't edited it).
+Pass `-n` to skip regenerating the chemistry from the network. This is valid only after a run without `-n`, and as long as `network`, `use_photo`, the network file and the thermodynamic data stay the same.
 
 ## Plotting results
 
@@ -56,4 +56,4 @@ cd tools/
 python plot_vulcan.py <output.pkl> <species> <plot_name> [-h]
 ```
 
-Reads a pickled output (e.g. `output/example.pkl`, written when `save_type` includes `'pickle'`) and plots mixing-ratio profiles for the given comma-separated species (no spaces). Plots against pressure by default, or height with `-h`.
+Reads a pickled output (e.g. `../output/example.pkl`, written when `save_type` includes `'pickle'`) and plots mixing-ratio profiles for the given comma-separated species (no spaces). Plots against pressure by default, or height with `-h`.

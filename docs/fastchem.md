@@ -45,10 +45,11 @@ VULCAN ships with its own bundled, modified copy of FastChem in the
 [`fastchem_vulcan/`](https://github.com/FormingWorlds/VULCAN/tree/main/fastchem_vulcan)
 directory. This version is based on the FastChem 2.0 formalism (arbitrary
 element compositions), but has been adapted so that its
-equilibrium constants are computed from the same **NASA-9 polynomial**
-thermochemical data that VULCAN itself uses for the chemical kinetics
-network. This keeps the equilibrium initial state and the kinetics network
-thermodynamically consistent with one another.
+equilibrium constants are computed from **NASA-9 polynomials**, the form of the
+thermochemical data that VULCAN uses for the chemical kinetics network. The 2 codes
+read separate files, `fastchem_vulcan/input/nasa9_logK_*.dat` and `thermo/NASA9/`. The
+coefficients are the same for most species. They differ for C$_4$, HO$_2$ and HNO$_3$,
+so for these gases the start is not exactly the equilibrium of the kinetics.
 
 Before running VULCAN for the first time, this bundled copy of FastChem must
 be compiled with a C++ compiler:
@@ -62,12 +63,12 @@ make
 
 | `config.py` option | Description |
 | --- | --- |
-| `ini_mix = 'eq'` | Use FastChem to compute the initial composition (default). Other options (`const_mix`, `vulcan_ini`, `table`) bypass FastChem entirely. |
+| `ini_mix = 'eq'` | Use FastChem to compute the initial composition (default). The other options (`const_mix`, `const_lowt`, `vulcan_ini`, `table`) do not run FastChem. |
 | `use_solar` | If `True`, use the protosolar elemental abundances of Lodders et al. (2009)[^cite-lodders2009] as they are. If `False`, use the custom abundances below. |
 | `O_H`, `C_H`, `N_H`, `S_H`, `He_H`, ... | Elemental abundance ratios (relative to H) for the elements in `atom_list`, used when `use_solar = False`. |
-| `fastchem_met_scale` | Scaling factor applied to the solar abundances of elements known to FastChem but not tracked by the VULCAN network (e.g. Si, Mg, Ti). A value of `0.1` gives these elements 0.1x solar abundance. |
+| `fastchem_met_scale` | Scaling factor applied to the solar abundances of elements known to FastChem but not in `atom_list` (e.g. Si, Mg, Ti), used when `use_solar = False`. A value of `0.1` gives these elements 0.1x solar abundance. Helium is not scaled. |
 | `use_ion` | Whether ionised species are included in the equilibrium calculation (selects `parameters_ion.dat` vs `parameters_wo_ion.dat`). |
-| `atom_list` | The set of elements tracked by the active chemical network; determines which elemental abundances are passed through to FastChem individually. |
+| `atom_list` | The elements that the run tracks. With `use_solar = False`, FastChem takes the abundance of each of them from its `*_H` value. |
 
 ## Acknowledgements and citation
 
@@ -75,8 +76,7 @@ If you use VULCAN, please also acknowledge FastChem. Depending on which aspects 
 
 The FastChem source code is hosted at
 [github.com/NewStrangeWorlds/FastChem](https://github.com/NewStrangeWorlds/FastChem) and is
-released under the GNU General Public License v3.0, the same licence used by
-VULCAN.
+released under the GNU General Public License v3.0 or later. VULCAN uses version 3 of the same licence.
 
 [^cite-stock2018]: J. W. Stock, D. Kitzmann, A. B. C. Patzer, E. Sedlmayr, *[FastChem: A computer program for efficient complex chemical equilibrium calculations in the neutral/ionized gas phase with applications to stellar and planetary atmospheres](https://doi.org/10.1093/mnras/sty1531)*, Monthly Notices of the Royal Astronomical Society, 479, 865-874, 2018. [SciX](https://scixplorer.org/abs/2018MNRAS.479..865S/abstract).
 [^cite-stock2022]: J. W. Stock, D. Kitzmann, A. B. C. Patzer, *[FastChem 2: an improved computer program to determine the gas-phase chemical equilibrium composition for arbitrary element distributions](https://doi.org/10.1093/mnras/stac2623)*, Monthly Notices of the Royal Astronomical Society, 517, 4070-4080, 2022. [SciX](https://scixplorer.org/abs/2022MNRAS.517.4070S/abstract).

@@ -20,7 +20,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | Parameter | Default | Description |
 |---|---|---|
 | `atom_list` | `['H', 'O', 'C']` | Elements tracked by the run. **Must match the network and composition file.** |
-| `network` | `thermo/CHO_photo_network.txt` | Path to the reaction network file (prefixed with `VULCAN_DIR`). |
+| `network` | `thermo/CHO_photo_network.txt` | Path to the reaction network file (the default is prefixed with `VULCAN_DIR`). |
 | `use_lowT_limit_rates` | `False` | If `True`, apply low-temperature limits to the reaction rate coefficients. |
 | `remove_list` | `[]` | Reaction indices to switch off, given in forward/reverse pairs, e.g. `[1, 2]`. |
 
@@ -39,8 +39,8 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `P_b` | `1e8` | Pressure at the bottom boundary (dyne cm$^{-2}$); default $\approx$ 100 bar. |
 | `P_t` | `1e-2` | Pressure at the top boundary (dyne cm$^{-2}$); default $\approx 10^{-8}$ bar. |
 | `atm_base` | `'H2'` | Background gas (`'H2'`, `'N2'`, `'O2'`, `'CO2'`); sets the molecular-diffusion reference coefficients and viscosity. `'H2O'` has a viscosity but no diffusion coefficients, so it needs `use_moldiff = False`. |
-| `rocky` | `False` | If `False`, gravity is referenced at 1 bar (gas giants); if `True`, `gs` is the surface gravity. |
-| `gs` | `2140.0` | Gravitational acceleration (cm s$^{-2}$) at the surface or at 1 bar. |
+| `rocky` | `False` | If `False`, gravity is referenced at 1 bar (gas giants); if `True`, `gs` is the surface gravity. With `P_b` below 1 bar, `gs` applies at the bottom in both cases. |
+| `gs` | `2140.0` | Gravitational acceleration (cm s$^{-2}$) at the surface or at 1 bar, see `rocky`. |
 | `Rp` | `1.138  R_J` | Planetary radius (cm). |
 
 ---
@@ -73,14 +73,15 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `ini_mix` | `'eq'` | Initial composition: `'eq'` (FastChem equilibrium), `'const_mix'`, `'const_lowt'`, `'vulcan_ini'`, `'table'`. |
 | `const_mix` | `{...}` | Well-mixed initial mixing ratios, used when `ini_mix='const_mix'`. |
 | `vul_ini` | `'_unset_'` | Path to a previous run (pickle/table) for `ini_mix='vulcan_ini'`/`'table'` and `atm_type='vulcan_ini'`/`'table'`. |
-| `use_solar` | `True` | If `True`, FastChem uses built-in protosolar abundances; the custom `*_H` values below are ignored. |
-| `fastchem_met_scale` | `1.0` | Metallicity scaling for elements not tracked by VULCAN (used when `use_solar=False`). |
-| `O_H`, `C_H`, `N_H`, `S_H` | `5.37e-4`, `2.95e-4`, `7.08e-5`, `1.41e-5` | Custom elemental abundances relative to H (used only when `ini_mix='eq'` and `use_solar=False`). |
-| `He_H` | `0.0838` | Helium-to-hydrogen ratio. |
+| `use_solar` | `True` | If `True`, FastChem uses built-in protosolar abundances; the custom `*_H` values below are ignored. Read only with `ini_mix='eq'`. |
+| `fastchem_met_scale` | `1.0` | Factor on the solar abundances of the elements that are not in `atom_list`, helium excluded (used only when `ini_mix='eq'` and `use_solar=False`). |
+| `O_H`, `C_H`, `N_H`, `S_H` | `5.37e-4`, `2.95e-4`, `7.08e-5`, `1.41e-5` | Custom elemental abundances relative to H, for the elements in `atom_list`. Used when `ini_mix='eq'` and `use_solar=False`; `ini_mix='const_lowt'` reads `O_H`, `C_H` and `N_H` whatever the value of `use_solar`. |
+| `He_H` | `0.0838` | Helium-to-hydrogen ratio. Used as the other `*_H` values: with `ini_mix='eq'` only when `'He'` is in `atom_list`, else helium keeps its solar abundance. |
 
 !!! warning "Custom abundances require `use_solar = False`"
-    With the default `use_solar = True`, `C_H`, `O_H`, `N_H`, `S_H` are not used -- FastChem
-    initializes from solar. The C/O ratio is simply `C_H / O_H`.
+    With `ini_mix = 'eq'` and the default `use_solar = True`, FastChem starts from solar abundances
+    and `C_H`, `O_H`, `N_H`, `S_H` and `He_H` are not used. With `use_solar = False`, the C/O ratio
+    is `C_H / O_H`.
 
 ---
 
@@ -152,7 +153,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `rho_p` | `{'H2O_l_s': 1}` | Particle density (g cm$^{-3}$) per condensate. |
 | `humidity` | `1.0` | Relative-humidity multiplier on the H$_2$O saturation. |
 | `hold_water_clouds` | `[]` | Clouds whose water a climate model rained out: one pair of pressures (base, cold trap) for each cloud in dyn cm$^{-2}$, base first. The layers whose centre lies between them keep the water of the start, see the [limits](../Explanations/held_water.md#limits). Not possible with `use_ion`, with a network that has charged species, with a climate update, with a vertical wind (`use_vz` with `vz_prof = 'file'` or a nonzero `const_vz`), with `use_vm_mol`, with H$_2$O in `non_gas_sp`, or, with `use_condense = True`, with H$_2$O in `condense_sp` or a non-empty `use_relax` or `fix_species`. |
-| `start_conden_time`, `stop_conden_time` | `0.0`, `1e5` | Simulation times (s) bracketing the condensation/fixing phase. |
+| `start_conden_time`, `stop_conden_time` | `0.0`, `1e5` | Condensation starts at `start_conden_time` (s). `stop_conden_time` (s) acts only with a non-empty `fix_species`: after it, these species are held and condensation stops. Without `fix_species`, condensation continues to the end of the run. |
 | `fix_species` | `[]` | Condensable species to hold fixed once `stop_conden_time` is reached. |
 | `fix_species_from_coldtrap_lev` | `False` | If `True`, hold each gas in `fix_species` fixed only below its cold-trap level, and each condensate in all layers; otherwise fix the whole column. Each species must be in `condense_sp` or `non_gas_sp`. |
 
@@ -162,10 +163,10 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `agni_call_frq` | `0` | Solver steps between climate updates. Without a climate hook, `0` disables the coupling and a value $> 0$ couples to AGNI. With a hook passed to `run_vulcan`, `0` updates the climate only at each steady state. |
+| `agni_call_frq` | `0` | Solver steps between climate updates. Without a climate hook, `0` disables the coupling and a value $> 0$ couples to AGNI. With a hook passed to `run_vulcan`, `0` updates the climate once before the integration and at each steady state. |
 | `agni_T_rtol` | `1e-2` | The run ends when the climate update made at a steady state changes the temperature by at most this fraction in every layer, $\max \lvert \Delta T \rvert / T$; it saves the state from before that update. A larger change restarts the step size from `dttry`. |
 | `agni_max_calls` | `10` | Climate updates made at steady states before the run stops with `end_case = 4`. |
-| `agni_dir` | `''` | AGNI folder; empty means `VULCAN/AGNI`. Not used when AGNI is already loaded. |
+| `agni_dir` | `''` | AGNI folder; empty means `VULCAN/AGNI`. When AGNI is already loaded in the Julia session, the loaded code is used and this folder gives only the data files, such as `spectral_file`. |
 | `agni_sol_type` | `3` | AGNI surface condition: 1 fixed surface temperature, 2 conductive skin, 3 internal flux `agni_flux_int`, 4 target OLR. |
 | `agni_flux_int` | `0.0` | Internal flux for `agni_sol_type = 3` (W m$^{-2}$). |
 | `solve_rce` | `False` | If `True`, AGNI solves radiative-convective equilibrium; else VULCAN's temperature is kept and AGNI only fills $K_{zz}$ from it. |
@@ -206,7 +207,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `rtol` | `0.25` | Relative tolerance controlling Rosenbrock step size. |
 | `use_adapt_rtol` | `True` | Adapt `rtol` from element loss during the run. |
 | `rtol_min`, `rtol_max` | `0.02`, `2.5` | Bounds for the adaptive `rtol`. |
-| `post_conden_rtol` | `0.1` | `rtol` used after condensable species are fixed. |
+| `post_conden_rtol` | `0.1` | `rtol` used after `stop_conden_time`, only with a non-empty `fix_species`. |
 | `atol` | `1e-1` | Absolute number-density floor for error control. |
 | `mtol` | `1e-22` | Minimum mixing ratio considered. |
 | `mtol_conv` | `1e-20` | Minimum mixing ratio considered for convergence. |
@@ -224,7 +225,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `out_name` | `'example'` | Output file stem; the extension is set by `save_type`. A trailing `.pkl` or `.nc` is stripped. |
 | `clean_output` | `True` | Wipe the output directory at startup. |
 | `save_type` | `['pickle', 'netcdf', 'plain']` | Output format(s): `'netcdf'` (`.nc`, see [Output files](output.md)), `'pickle'` (`.pkl`), `'plain'` (human-readable `.var`/`.atm`/`.par` text), or a list such as `['netcdf', 'pickle']`. Replaces the deprecated `output_humanread`. |
-| `save_evolution` | `False` | Save the time evolution (`y_time`, `t_time`). |
+| `save_evolution` | `False` | Save the time evolution (`y_time`, `t_time`), in the pickle and plain-text outputs only. |
 | `save_evo_frq` | `10` | Step interval for storing evolution data. |
 | `log_level` | `'INFO'` | Logging verbosity (`'DEBUG'`, `'INFO'`, `'WARNING'`, `'ERROR'`). |
 | `use_print_prog`, `print_prog_num` | `True`, `20` | Print progress, and how often (steps). |
@@ -233,6 +234,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `use_live_plot`, `live_plot_frq` | `True`, `50` | Live mixing-ratio plotting and its step interval. |
 | `use_plot_end`, `use_plot_evo` | `True`, `True` | Plot final profiles / time evolution at the end. |
 | `plot_height` | `False` | Plot against height instead of pressure. |
+| `plot_fmt` | `'png'` | File format of the plots, a name that matplotlib knows. |
 | `plot_spec` | `['H2','H','H2O','CH4','CO','CO2','C2H2']` | Species to plot. |
 | `plot_dpi` | `130` | Figure resolution. |
 

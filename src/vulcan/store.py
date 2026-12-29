@@ -45,8 +45,8 @@ class Variables(object):
     y_ini : np.ndarray
         Initial number densities, shape (nz, ni) [cm-3].
     ymix : np.ndarray
-        Mixing ratios, shape (nz, ni) [dimensionless]. With condensation, normalised by the
-        sum over the gas species only (`AtmData.gas_indx`).
+        Mixing ratios, shape (nz, ni) [dimensionless]. With species in `Config.non_gas_sp`,
+        normalised by the sum over the gas species only (`AtmData.gas_indx`).
     k : dict
         Rate coefficients keyed by reaction number, each of shape (nz,): [s-1] for
         unimolecular and photochemical reactions, [cm3 s-1] for two-body reactions and
@@ -83,7 +83,7 @@ class Variables(object):
         Reaction number as written in the network file, keyed by the internal number.
     a, n, E : dict
         Arrhenius parameters of k = a T^n exp(-E/T), keyed by reaction number: a in the
-        units of k, n [dimensionless], E [K].
+        units of k times K^-n, n [dimensionless], E [K].
     a_inf, n_inf, E_inf : dict
         The same parameters for the high-pressure limit of three-body reactions.
     k_fun : dict
@@ -103,7 +103,8 @@ class Variables(object):
     n_branch : dict
         Number of photodissociation branches per species.
     ion_sp : list
-        Species with photoionisation reactions, in the order of the network, each once.
+        Species with photoionisation reactions, in the order of the network, each once; empty
+        without `Config.use_ion`.
     ion_rate_index, ion_branch : dict
         As `pho_rate_index` and `n_branch`, for photoionisation.
     charge_list : list
@@ -119,7 +120,7 @@ class Variables(object):
     conden_re_list : list
         Reaction numbers of the condensation reactions.
     var_save : list of str
-        Names of the attributes written to the output file.
+        Names of the attributes written to the pickle and plain-text outputs.
     var_evol_save : list of str
         Names of the time series written to the output when `Config.save_evolution` is set.
     """
@@ -146,10 +147,10 @@ class Variables(object):
         self.dt = vulcan_cfg.dttry  # time step
         self.dy = 1.0  # the max change of y from the previous step to current step
         self.dy_prev = 1.0  # the max change of y from i-2 step to i-1 step
-        self.dydt = 1.0  # the max change of dy/dt
+        self.dydt = 1.0  # dy / dt [s-1]
         self.longdy = 1.0  # the max change of y over a period of time
         # for checking the steady state (dn in (10) in Tsai et al 2017)
-        self.longdydt = 1.0  # the max change of dy/dt over a period of time
+        self.longdydt = 1.0  # longdy divided by this period [s-1]
         # (dn/dt in (11) in Tsai et al 2017)
         # self.slope_min = 0 #
 
@@ -255,7 +256,7 @@ class Variables(object):
                         'ion_br_ratio',
                     ]
                 )
-        # 'ion_list' stores all the non-neutral species in build.atm whereas 'ion_sp' is for the species that actually have ionisation reactions in the network
+        # 'charge_list' has every charged species but the electron, 'ion_sp' the species that light ionises
         self.var_evol_save = ['y_time', 't_time']
         self.conden_re_list = []
 
@@ -372,7 +373,7 @@ class AtmData(object):
         self.pico = np.empty(nz + 1)  # pressure grids at the interface
         self.dz = np.zeros(nz)  # height grids
         self.dzi = np.zeros(nz - 1)  # height grids at the interface
-        self.zco = np.zeros(nz + 1)  # not used in calculation
+        self.zco = np.zeros(nz + 1)  # height of the interfaces
         self.zmco = np.empty(nz)
         self.Tco = np.empty(nz)  # temperature grids
         self.Kzz = np.zeros(nz - 1)
@@ -382,13 +383,13 @@ class AtmData(object):
         self.Hp = np.empty(nz)  # the scale height
         self.mu = np.empty(nz)  # mean molecular weight
         self.ms = np.empty(ni)  # molecular weight for every species
-        self.Dzz = np.zeros((nz - 1, ni))  # molecular diffusion (nz,ni)
+        self.Dzz = np.zeros((nz - 1, ni))  # molecular diffusion at the interior interfaces
         self.Dzz_cen = np.zeros((nz, ni))  # molecular diffusion (nz,ni)
-        self.vm = np.zeros((nz, ni))  # molecular diffusion (nz,ni)
+        self.vm = np.zeros((nz, ni))  # molecular diffusion velocity
         self.vs = np.zeros((nz - 1, ni))  # the settling velocity
         self.alpha = np.zeros(
             ni
-        )  # thermal diffusion factor = -0.25 for every species except for H and H2 (defined in mol_diff() in build_atm.py)
+        )  # thermal diffusion factor, set by `Atm.mol_diff` for each background gas
         self.gs = vulcan_cfg.gs  # the gravitational acceleration at the surface or at 1 bar
         self.g = np.zeros(nz)  # g(z)
 

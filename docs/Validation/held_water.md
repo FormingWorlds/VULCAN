@@ -9,7 +9,7 @@ radicals OH, O and H from it. Each case below says why it exists, what it tests,
 a box with the test details follow.
 
 Both cases use the full solver on a column without chemistry. It has 40 layers from 1 bar to 0.3 mbar at 250 K, with a mixing coefficient $K_{zz}$ of
-1e7 cm$^2$/s. The dry gas is CO and C$_2$H$_4$, 2 gases of the same mass. There is 10 % of water below the cloud, which falls to 0.24 % at the
+1e7 cm$^2$/s. The dry gas is CO and C$_2$H$_4$, 2 gases of nearly the same mass (28.01 and 28.05 g/mol). There is 10 % of water below the cloud, which falls to 0.24 % at the
 cold trap. The [overview](index.md) lists all cases.
 
 ## Water above the cold trap follows the diffusion equation
@@ -23,7 +23,7 @@ there. The run starts with 2 times too much water above the trap and lasts 1e8 s
 $$x(p) = x_\text{trap} - \frac{F\,H\,k_B T}{K_{zz}}\left(\frac{1}{p} - \frac{1}{p_\text{trap}}\right)$$
 
 Here $p$ is the pressure in dyn/cm$^2$, $H$ the scale height in cm, $T$ the temperature in K and $k_B$ the Boltzmann constant. The index "trap" marks
-the cold trap. The test takes $x_\text{trap}$ and $p_\text{trap}$ from the cloud in the settings, not from the layers that the solver holds.
+the cold trap. The test takes them from the layer that the cloud in the settings marks as the cold trap, not from the layers that the solver holds.
 
 **How we know the right answer.** In a steady state the same flux passes every height, so $K_{zz}\,n\,\mathrm{d}x/\mathrm{d}z = -F$, with $n = p/(k_B T)$. In a
 column with one temperature, $p$ falls as $\exp(-z/H)$ with the height $z$. The integral from the trap upwards gives the formula.

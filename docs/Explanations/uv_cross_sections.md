@@ -23,16 +23,16 @@ Temperature-dependent photoabsorption cross sections are included for:
 | | 1540, 1820, 2010, 2360 | Schulz et al. (2002)[^cite-schulz2002] |
 | CO$_2$ | 150 to 800, 9 files | Venot et al. (2018)[^cite-venot2018] |
 | | 1160 | A. Fateev, ExoMol; below 123.6 nm the 800 K data of Venot et al. |
-| NH$_3$ | 175 | the file names "Chen (1999)" |
+| NH$_3$ | 175 | label in the file: `Chen(1999)` |
 | | 562 | A. Fateev, ExoMol |
 | O$_2$ | 200, 250 | Frederick & Mentall (1982)[^cite-frederick1982] |
 | | 873, 1073 | Vattulainen et al. (1997)[^cite-vattulainen1997] |
 | SH | 500 to 3000, 10 files | Gorman et al. (2019)[^cite-gorman2019], 272 to 800 nm |
 | H$_2$S, OCS (`COS` in VULCAN), CS$_2$ | 423, 573, 773 | Grosch et al. (2015)[^cite-grosch2015] |
-| H$_2$O$_2$ | 355, 381 | the files name "Nicovich & Wine (1988)" |
-| | 873, 1373 | the files name "Troe (1969)" |
-| N$_2$O | 714 to 2000, 6 files | the files name "Zuev & Starikovskii (1990)" |
-| SO$_2$ | 800 | the file names "Hippler (1988)" |
+| H$_2$O$_2$ | 355, 381 | Nicovich & Wine (1988)[^cite-nicovich1988] |
+| | 873, 1373 | label in the files: `Troe(1969)` |
+| N$_2$O | 714 to 2000, 6 files | Zuev & Starikovskii (1990)[^cite-zuev1990] |
+| SO$_2$ | 800 | label in the file: `Hippler(1988)` |
 
 Tsai et al. (2021) do not discuss the hot data of H$_2$O$_2$, N$_2$O and SO$_2$. We list their sources as the files name them and did not read these papers.
 
@@ -86,3 +86,5 @@ These layer-resolved arrays then feed `compute_tau` (optical depth) and `compute
 [^cite-vattulainen1997]: J. Vattulainen, L. Wallenius, J. Stenberg, R. Hernberg, V. Linna, *[Experimental Determination of SO₂, C₂H₂, and O₂ UV Absorption Cross Sections at Elevated Temperatures and Pressures](https://doi.org/10.1366/0003702971942312)*, Applied Spectroscopy, 51, 1311-1315, 1997. [SciX](https://scixplorer.org/abs/1997ApSpe..51.1311V/abstract).
 [^cite-gorman2019]: M. N. Gorman, S. N. Yurchenko, J. Tennyson, *[ExoMol molecular line lists XXXVI: X²Π-X²Π and A²Σ⁺-X²Π transitions of SH](https://doi.org/10.1093/mnras/stz2517)*, Monthly Notices of the Royal Astronomical Society, 490, 1652-1665, 2019. [SciX](https://scixplorer.org/abs/2019MNRAS.490.1652G/abstract).
 [^cite-grosch2015]: H. Grosch, A. Fateev, S. Clausen, *[UV absorption cross-sections of selected sulfur-containing compounds at temperatures up to 500 °C](https://doi.org/10.1016/j.jqsrt.2014.11.020)*, Journal of Quantitative Spectroscopy and Radiative Transfer, 154, 28-34, 2015. [SciX](https://scixplorer.org/abs/2015JQSRT.154...28G/abstract).
+[^cite-nicovich1988]: J. M. Nicovich, P. H. Wine, *[Temperature-dependent absorption cross sections for hydrogen peroxide vapor](https://doi.org/10.1029/JD093iD03p02417)*, Journal of Geophysical Research: Atmospheres, 93, 2417-2421, 1988. [SciX](https://scixplorer.org/abs/1988JGR....93.2417N/abstract).
+[^cite-zuev1990]: A. P. Zuev, A. Yu. Starikovskii, *[UV absorption cross section of the molecules O2, NO, N2O, CO2, H2O, and NO2](https://doi.org/10.1007/BF00665356)*, Journal of Applied Spectroscopy, 52, 304-313, 1990.

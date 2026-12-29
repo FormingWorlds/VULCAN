@@ -45,7 +45,7 @@ deletes the log file that the run opened before it.
 
 !!! note "The default model is a hot Jupiter, not Earth"
     The defaults in `config.py` describe HD 189733b: the T–P and $K_{zz}$ profile come from
-    `atm/atm_HD189_Kzz.txt`, the stellar spectrum from `sflux-HD189_Moses11.txt`, with
+    `atm/atm_HD189_Kzz.txt`, the stellar spectrum from `atm/stellar_flux/sflux-HD189_Moses11.txt`, with
     $g = 2140$ cm s$^{-2}$, $R_p = 1.138\,R_\mathrm{J}$, and an orbital distance of 0.03142 au.
     To model a different planet you change the atmosphere file, stellar flux, and planetary
     parameters.
@@ -82,7 +82,7 @@ self.O_H       = 5.37e-4
 self.C_H       = 5.37e-4   # C/O = 1.0  (raise C_H above O_H for C/O > 1)
 ```
 
-Set `use_solar = False` for your `*_H` values to take effect.
+`ini_mix = 'eq'` (the default) reads your `*_H` values only with `use_solar = False`.
 
 ### Disable live plotting (faster)
 
@@ -116,12 +116,12 @@ dotted lines.
 
 ## 4. Speed tips
 
-- **Skip chemistry regeneration.** If you only changed `config.py` (not the reaction network),
-  reuse the compiled `chem_funs.py`:
+- **Skip chemistry regeneration.** Reuse the `chem_funs.py` of the last run:
   ```sh
   python run_vulcan.py -n
   ```
-  Only use `-n` if you have **not** edited the network, see
+  Only use `-n` if `network`, `use_photo`, the network file and the thermodynamic data are the same as
+  in the last run without `-n`, see
   [editing the chemical network](../How-to/chem_network.md).
 - **Turn off live plotting:** `self.use_live_plot = False`.
 - **Lower the vertical resolution.** The number of layers is `nz` (default 50); fewer layers
@@ -165,7 +165,8 @@ dotted lines.
 - **Switch planet:** change `atm_file`, `sflux_file`, and the planetary parameters in
   `config.py` to model a different target.
 - **Compare mixing strengths:** run with `Kzz_prof = 'const'` at a few values of `const_Kzz`
-  and compare the quench levels of CH$_4$ and NH$_3$.
+  and compare the quench levels of CH$_4$ and CO. For NH$_3$ you need a network with nitrogen, see
+  [using a different network](../How-to/chem_network.md).
 - **Sweep the C/O ratio:** with `use_solar = False`, step `C_H` across solar-to-carbon-rich
   values and watch the hydrocarbon and oxide abundances respond.
 - **Toggle photochemistry:** set `use_photo = False` for a thermochemistry-only run and

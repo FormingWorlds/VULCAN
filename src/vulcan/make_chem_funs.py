@@ -56,7 +56,8 @@ def read_network(vulcan_cfg: Config):
     photo_table : str
         The photolysis, radiative and ionisation reactions left out without `use_photo`.
     photo_re_indx : int
-        Number of the first photolysis reaction, or 0 if the network has none.
+        Number that the first reaction after the header `# photo` has or would have, or 0 if the
+        network has no such header.
     """
 
     Rf, Rindx = {}, {}
@@ -998,7 +999,8 @@ def make_all(vulcan_cfg: Config):
     """
     Generate `chem_funs.py` from the network and check the network.
 
-    Runs the `make_*` functions in turn, then `check_conserv` and `check_duplicate`.
+    Renumbers the network file (`read_network`), runs the `make_*` functions in turn, then
+    `check_conserv` and `check_duplicate`.
     It must run before anything imports `chem_funs`, as `vulcan.run_vulcan` does: an
     already imported `chem_funs` is not reloaded before `make_jac` reads it.
 

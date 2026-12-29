@@ -62,7 +62,7 @@ def setup_logger(logpath: str = 'new.log', level: str = 'INFO', logterm: bool = 
 
     Existing handlers of the logger are removed and an existing file at `logpath` is
     deleted. The function also replaces `sys.excepthook`, so that uncaught exceptions are
-    logged as CRITICAL.
+    logged as CRITICAL, except a keyboard interrupt, which is logged as ERROR.
 
     Parameters
     ----------
