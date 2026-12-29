@@ -129,7 +129,7 @@ def _result(cfg):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_a_cold_column_starts_with_the_water_of_its_cold_trap(tmp_path):
-    """At 190 K water starts at saturation, 0.0323 Pa over ice, and H + C2H4 has its cold limit.
+    """At 190 K water starts at saturation, 0.0324 Pa over ice, and H + C2H4 has its cold limit.
 
     Reference: Murphy and Koop (2005), https://doi.org/10.1256/qj.04.94, Eq. (7) for ice. The
     column is isothermal, so the saturation ratio is smallest at the bottom, where the pressure

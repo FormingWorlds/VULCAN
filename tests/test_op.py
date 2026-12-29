@@ -669,18 +669,18 @@ def test_a_condensate_is_no_part_of_the_gas_that_mixes(mixed_state, settling):
     tendency = solver.diffdf_settling if settling else solver.diffdf
     gas = np.array([i * ni + j for i in range(NZ) for j in atm.gas_indx])
 
-    def of_the_gas():
-        return matrix(var, atm)[np.ix_(gas, gas)], tendency(var.y, atm)[:, atm.gas_indx]
+    columns = list(atm.gas_indx)  # the species that are gases in both cases
 
-    gases = list(atm.gas_indx)
+    def of_the_gas():
+        return matrix(var, atm)[np.ix_(gas, gas)], tendency(var.y, atm)[:, columns]
+
     once = of_the_gas()
     var.y[:, solid] *= 2.0
     for before, after in zip(once, of_the_gas()):
         np.testing.assert_allclose(after, before, rtol=1e-12)
     cfg.non_gas_sp, cfg.use_condense = [], False  # H2O is a gas again
     atm.gas_indx.append(solid)
-    as_gas = matrix(var, atm)[np.ix_(gas, gas)], tendency(var.y, atm)[:, gases]
-    for before, after in zip(once, as_gas):
+    for before, after in zip(once, of_the_gas()):
         used = before != 0
         assert np.abs(after[used] / before[used] - 1).max() > 1e-3
 
@@ -931,9 +931,12 @@ def test_a_fixed_bottom_ratio_is_reached_after_a_few_steps(state):
     assert ratios[2] == pytest.approx(0.00894, rel=1e-5)
 
 
-@pytest.mark.parametrize('count, logged', [(0, True), (7, True), (3, False), (7, False)])
+@pytest.mark.parametrize(
+    'use_print_delta, count, logged',
+    [(True, 0, True), (True, 7, True), (True, 3, False), (False, 7, False)],
+)
 def test_the_log_names_the_gas_with_the_largest_error_of_each_layer(
-    mixed_state, caplog, count, logged
+    mixed_state, caplog, use_print_delta, count, logged
 ):
     """`use_print_delta` logs, every `print_prog_num` steps, where the truncation error is largest.
 
@@ -942,7 +945,7 @@ def test_the_log_names_the_gas_with_the_largest_error_of_each_layer(
     that is absent from the column has no relative error and must not disturb the log.
     """
     cfg, var, atm, para = mixed_state
-    cfg.use_print_delta, cfg.print_prog_num, cfg.use_moldiff = logged or count == 3, 7, False
+    cfg.use_print_delta, cfg.print_prog_num, cfg.use_moldiff = use_print_delta, 7, False
     para.count = count
     var.ymix[:] = var.ymix[0]
     var.ymix[6, spec_list.index('CO')] *= 1e-3
@@ -1731,19 +1734,16 @@ def test_climate_update_gives_the_light_of_the_new_temperature(state):
     assert np.count_nonzero(opaque) > 100
     np.testing.assert_allclose(var.tau[opaque], old[opaque], rtol=0.05)
     assert not np.array_equal(var.tau, old)
-    j_total = {sp: var.J_sp[(sp, 0)] for sp in var.photo_sp}
-    assert all(np.any(j > 0) for j in j_total.values())
-    for (
-        sp
-    ) in var.photo_sp:  # the absorbed photons that split the gas, over each half of the grid
-        split = sum(var.cross_J[(sp, i)] for i in range(1, var.n_branch[sp] + 1))
-        edge = var.sflux_din12_indx
-        parts = [(slice(None, edge), var.dbin1), (slice(edge, None), var.dbin2)]
-        photons = sum(
-            np.trapezoid((var.aflux * split)[:, part], dx=width, axis=1)
-            for part, width in parts
+    edge = var.sflux_din12_indx  # first bin of the second width
+    # J is the absorbed photons that split the gas, over each part of the grid
+    for sp in var.photo_sp:
+        total = var.J_sp[(sp, 0)]
+        assert np.any(total > 0), sp
+        split = var.aflux * sum(var.cross_J[(sp, i)] for i in range(1, var.n_branch[sp] + 1))
+        photons = np.trapezoid(split[:, :edge], dx=var.dbin1, axis=1) + np.trapezoid(
+            split[:, edge:], dx=var.dbin2, axis=1
         )
-        np.testing.assert_allclose(j_total[sp], photons, rtol=1e-9, err_msg=sp)
+        np.testing.assert_allclose(total, photons, rtol=1e-9, err_msg=sp)
     for (sp, branch), number in var.pho_rate_index.items():
         if number not in cfg.remove_list:
             rate = var.J_sp[(sp, branch)] * cfg.f_diurnal

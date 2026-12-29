@@ -162,21 +162,38 @@ def test_cold_steam_without_particles_is_accepted():
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al():
+def test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al(validation_plot):
     """ln(p / atm) = dS / R - dH / (R T), with dH and dS of vaporization from the paper.
 
     Ayers et al. (1980, doi:10.1029/GL007i006p00433) give 84.4 kJ/mol and 135.2 J/K/mol from 338
     to 445 K. Their last digits move the pressure by up to 2.5 %.
     """
-    temperature = np.array([338.0, 445.0])
-    make_atm, atm = _layers(temperature, condense_sp=['H2SO4'])
-    make_atm.sp_sat(atm)
-    ln_p = np.log(atm.sat_p['H2SO4'] / 1.01325e6)  # p from [dyn cm-2] to [atm]
+    temperature = np.linspace(338.0, 445.0, 8)
+    pressure = _saturation('H2SO4', temperature)  # [bar]
     gas_constant = scipy.constants.R
-    expected = 135.2 / gas_constant - 84.4e3 / (gas_constant * temperature)
-    np.testing.assert_allclose(ln_p, expected, atol=0.025)
-    heat = gas_constant * np.diff(ln_p) / np.diff(-1.0 / temperature)
+    expected = 135.2 / gas_constant - 84.4e3 / (gas_constant * temperature)  # ln(p / atm)
+    published = 1.01325 * np.exp(expected)  # [bar]
+    np.testing.assert_allclose(np.log(pressure), np.log(published), atol=0.025)
+    heat = gas_constant * np.diff(np.log(pressure)) / np.diff(-1.0 / temperature)
     np.testing.assert_allclose(heat, 84.4e3, rtol=1e-3)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (top, bottom) = plt.subplots(
+            2, 1, sharex=True, figsize=(6.4, 5.2), height_ratios=(3, 2), layout='constrained'
+        )
+        top.semilogy(temperature, published, '-', label='Ayers et al. (1980)')
+        top.semilogy(temperature, pressure, 'o', mfc='none', label='VULCAN')
+        top.set_ylabel('Pressure [bar]')
+        fig.legend(loc='outside upper center', ncol=2)
+        bottom.plot(temperature, 100 * (pressure / published - 1), 'o', color='C1', mfc='none')
+        for limit in (-2.5, 2.5):
+            bottom.axhline(limit, ls='--', color=plt.rcParams['text.color'], lw=1)
+        bottom.set(xlabel='Temperature [K]', ylabel='Diff. [%]', ylim=(-4, 4))
+        return fig
+
+    validation_plot(figure, 'saturation_sulfuric_acid')
 
 
 @pytest.mark.physics_invariant
@@ -404,7 +421,10 @@ def test_the_diffusion_between_two_layers_takes_their_mean_temperature_and_densi
     atm.n_0[:] = per_atm, 3 * per_atm
     make_atm.mol_diff(atm)
     expected = _diffusion_in('H2', 'CH4', 400.0)[0] / 2
-    assert atm.Dzz[0, spec_list.index('CH4')] == pytest.approx(expected, rel=1e-12)
+    diffusion = atm.Dzz[0, spec_list.index('CH4')]
+    assert diffusion == pytest.approx(expected, rel=1e-12)
+    of_one_layer = _diffusion_in('H2', 'CH4', [300.0, 500.0]) * [4 / 3, 4 / 15]
+    assert np.all(np.abs(diffusion / of_one_layer - 1) > 0.2)
 
 
 @pytest.mark.physics_invariant
@@ -651,11 +671,10 @@ def test_a_temperature_file_works_with_mixing_from_elsewhere(tmp_path, source):
     """T comes from the file; Kzz is the constant, or zero until the climate model gives it."""
     make_atm, atm = _profiles(tmp_path, PROFILE, Kzz_prof=source, const_Kzz=3e7)
     atm = make_atm.load_TPK(atm)
-    between = (
-        1000.0 + 500.0 / 11
-    )  # linear in pressure: 1e5 is 1 / 11 of the way from 1e4 to 1e6
-    upper = 500.0 + 500.0 / 11
-    np.testing.assert_allclose(atm.Tco, [1500.0, between, 1000.0, upper, 500.0], rtol=1e-12)
+    # linear in pressure: 1e5 is 1 / 11 of the way from 1e4 to 1e6, 1e3 from 1e2 to 1e4
+    step = 500.0 / 11
+    expected = [1500.0, 1000.0 + step, 1000.0, 500.0 + step, 500.0]
+    np.testing.assert_allclose(atm.Tco, expected, rtol=1e-12)
     np.testing.assert_allclose(atm.Kzz, 3e7 if source == 'const' else 0.0, rtol=1e-12)
     np.testing.assert_allclose(atm.n_0 * kb * atm.Tco, atm.pco, rtol=1e-12)
 
@@ -682,7 +701,7 @@ def test_wind_and_mixing_come_from_the_file_and_can_be_switched_off(tmp_path):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_the_two_mixing_laws_have_their_published_values(tmp_path):
+def test_the_two_mixing_laws_have_their_published_values(tmp_path, validation_plot):
     """Kzz rises with p^-0.5 (JM16) and p^-0.4 (Pfunc) above a constant floor in the deep gas.
 
     JM16 is 1e5 cm2 s-1 at 300 mbar, the form of Moses et al. (2016),
@@ -695,6 +714,7 @@ def test_the_two_mixing_laws_have_their_published_values(tmp_path):
     law = 1e5 * np.sqrt(3e5 / p)  # 300 mbar are 3e5 dyn cm-2
     np.testing.assert_allclose(atm.Kzz, np.maximum(law, 2e5), rtol=1e-12)
     assert law[0] < 2e5 < law[1]  # the floor acts in the lowest interface only
+    jm16 = atm.Kzz.copy()
 
     settings = dict(Kzz_prof='Pfunc', use_Kzz=True, K_max=1e6, K_p_lev=0.1)
     make_atm, atm = _profiles(tmp_path, PROFILE, **settings)
@@ -702,6 +722,25 @@ def test_the_two_mixing_laws_have_their_published_values(tmp_path):
     # interfaces at 0.316 bar, below the level of 0.1 bar, and at 10^-1.5, 10^-2.5 and 10^-3.5 bar
     expected = [1e6, 1e6 * 10**0.2, 1e6 * 10**0.6, 1e6 * 10**1.0]
     np.testing.assert_allclose(atm.Kzz, expected, rtol=1e-9)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2), layout='constrained')
+        fine = np.logspace(0, -4, 60)  # [bar]
+        laws = (
+            ('JM16', np.maximum(1e5 * np.sqrt(0.3 / fine), 2e5), jm16),
+            ('Pfunc', 1e6 * np.maximum(0.1 / fine, 1.0) ** 0.4, atm.Kzz),
+        )
+        for name, published, values in laws:
+            (line,) = ax.loglog(published, fine, '-', label=f'law {name}')
+            ax.plot(values, p / 1e6, 'o', color=line.get_color(), mfc='none')
+        ax.plot([], [], 'o', color=plt.rcParams['text.color'], mfc='none', label='VULCAN')
+        ax.set(xlabel='$K_{zz}$ [cm$^2$ s$^{-1}$]', ylabel='Pressure [bar]', ylim=(1, 1e-4))
+        fig.legend(loc='outside upper center', ncol=3)
+        return fig
+
+    validation_plot(figure, 'eddy_mixing_laws')
 
 
 @pytest.mark.parametrize(

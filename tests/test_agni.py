@@ -210,21 +210,22 @@ def test_a_new_agni_atmosphere_has_the_column_in_the_units_of_agni(column, monke
     julia = _julia_double(monkeypatch)
     climate = agni.AgniClimate(cfg, atm, var)
     arguments = julia.AGNI.atmosphere.setup_b.call_args.args
-    light, share, _, zenith, _, gravity, radius, _, p_bottom, p_top, gases = arguments[4:15]
-    assert light == agni._instellation(cfg) > 0  # W m-2
-    assert (share, zenith) == (0.4, pytest.approx(60.0, rel=1e-12))  # -, degrees
+    instellation, f_diurnal, _, zenith, _, gravity, radius, _, p_bottom, p_top, gases = (
+        arguments[4:15]
+    )
+    assert instellation == agni._instellation(cfg) > 0  # W m-2
+    np.testing.assert_allclose([f_diurnal, zenith], [0.4, 60.0], rtol=1e-12)  # -, degrees
     assert gravity == pytest.approx(9.81, rel=1e-12)  # m s-2
     assert radius == pytest.approx(6.371e6, rel=1e-12)  # m
     np.testing.assert_allclose([p_bottom, p_top], [0.3, 3e-5], rtol=1e-12)  # bar
     assert gases == {g: 3.0 * i for i, g in enumerate(spec_list, 1) if '_' not in g}
     assert 0 < len(gases) < len(spec_list)  # no condensate, no excited state
     np.testing.assert_allclose(climate.atmos.tmp, [500.0, 600.0, 700.0, 800.0], rtol=1e-12)
-    third = 100.0 * np.log10(
-        3.0
-    )  # levels at 3, 30, ... Pa; the two outer ones keep the end value
-    levels = [500.0, 500.0 + third, 600.0 + third, 700.0 + third, 800.0]
+    # levels at 3, 30, ... Pa; the two outer ones keep the end value
+    offset = 100.0 * np.log10(3.0)  # [K] above the layer at 1, 10, ... Pa
+    levels = [500.0, 500.0 + offset, 600.0 + offset, 700.0 + offset, 800.0]
     np.testing.assert_allclose(climate.atmos.tmpl, levels, rtol=1e-12)
-    assert climate.atmos.tmp_surf == 800.0
+    assert climate.atmos.tmp_surf == climate.atmos.tmpl[-1]
 
     climate.close()
     julia.AGNI.atmosphere.deallocate_b.assert_called_once_with(climate.atmos)

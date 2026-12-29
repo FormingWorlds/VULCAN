@@ -51,7 +51,7 @@ Coverage is the fraction of the statements and branches of `src/vulcan` that the
 
 `pyproject.toml` holds 2 lower limits: `[tool.coverage.report]` for the unit, smoke and integration tiers and `[tool.vulcan.coverage_fast]` for the unit and smoke tiers. A run below its limit fails. Both limits are 90 %, the highest value that they can have, and `tools/check_coverage_floor.py` refuses a pull request that lowers one.
 
-The count leaves out 306 of the 4,123 statements, because no supported configuration reaches them: the upwind scheme for the molecular diffusion, which VULCAN refuses at the start, a solver with every species fixed at the bottom, and 2 older functions that nothing calls. `pyproject.toml` lists them under `exclude_lines` with the reason for each, and `tests/test_unreachable_code.py` checks in `src/vulcan` that nothing outside this code calls them and that neither another line of these files nor a whole file is left out. Without them the unit, smoke and integration tiers cover 92 %; with them, 86 %.
+The count leaves out 306 of the 4,130 statements, because no supported configuration reaches them. These are the upwind scheme for the molecular diffusion, which VULCAN refuses at the start, a solver with every species fixed at the bottom, and 2 older functions that nothing calls. `pyproject.toml` lists them under `exclude_lines` with the reason for each. `tests/test_unreachable_code.py` checks in `src/vulcan` that nothing outside this code calls them, and that neither another line of these files nor a whole file is left out. Without them the unit, smoke and integration tiers cover 92 %; with them, 86 %.
 
 ## Public categories
 

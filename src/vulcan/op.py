@@ -5323,13 +5323,13 @@ class Ros2(ODESolver):
 
                     delta[:, species.index(sp)] = 0
 
-        error = np.divide(delta, sol, out=np.zeros_like(sol), where=sol > 0)
+        rel_delta = np.divide(delta, sol, out=np.zeros_like(sol), where=sol > 0)
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
-            log.info(np.array(species)[np.argmax(error, axis=1)])  # one per layer
-            layer, gas = divmod(int(np.argmax(error)), ni)
+            log.info(np.array(species)[np.argmax(rel_delta, axis=1)])  # one per layer
+            layer, gas = divmod(int(np.argmax(rel_delta)), ni)
             log.info(f'Largest delta (truncation error) from {species[gas]} at nz = {layer}')
 
-        delta = np.amax(error)
+        delta = np.amax(rel_delta)
         if hold is not None:
             hold.check_payment(sol, y, yk2, first, atm, delta, self.cfg.rtol)
             if hold.short:

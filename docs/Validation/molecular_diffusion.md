@@ -4,7 +4,7 @@
 
 Gravity separates light and heavy gases. Molecular diffusion can move molecules between layers of a closed atmosphere, but it must conserve each species in the absence of reactions. If two layers assign different fluxes to their shared interface, PROTEUS can pass a different gas mixture to the AGNI climate model.
 
-The first two cases test conservation and diffusive equilibrium. The third compares the speed at which a heavy gas sinks with a measured diffusion coefficient, and the fourth compares the coefficients in 4 background gases with measurements. The fifth checks 2 laws for the mixing by eddies. The last two compare stored chemistry and climate runs of earlier versions. Each case gives the reference, the result and a command to repeat the check. The [overview](index.md) lists all cases.
+The first two cases test conservation and diffusive equilibrium. The third compares the speed at which a heavy gas sinks with a measured diffusion coefficient, and the fourth compares the coefficients in 4 background gases with measurements. The fifth checks 2 laws for the mixing by eddies, which are turbulent motions of the gas. The last two compare stored chemistry and climate runs of earlier versions. Each case gives the reference, the result and a command to repeat the check. The [overview](index.md) lists all cases.
 
 ## The column keeps its molecules when gravity falls with height
 
@@ -92,27 +92,30 @@ This case compares one number, so it has no plot.
 ![Diffusion coefficient times pressure against temperature for 4 pairs of gases, and the difference between VULCAN and the measurements](../assets/validation/diffusion_background_gases.svg#only-light){ width="80%" }
 ![Diffusion coefficient times pressure against temperature for 4 pairs of gases, and the difference between VULCAN and the measurements](../assets/validation/diffusion_background_gases_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the temperature in K. In the upper panel the vertical axis is $p\,D$ in atm cm$^2$/s on a logarithmic scale. The lines are the fits to the measurements and the circles are VULCAN. The lower panel gives the difference in %, with dashed lines at the tolerances of 3 and 5 %. The test compares the circles; the lines show the range between them. A pass means that each coloured line stays between the dashed lines of its tolerance.
+**How to read the plot.** The horizontal axis is the temperature in K. The upper panel shows $p\,D$ in atm cm$^2$/s on a logarithmic scale: the lines are the fits to the measurements and the circles, which the test compares, are VULCAN. The lower panel shows the difference in % between VULCAN and each fit, with dashed lines at 3 and 5 %. A pass means that H$_2$ in CO$_2$ stays between the lines of 5 % and the other 3 pairs between those of 3 %.
 
-**Known limit.** For CH$_4$ in H$_2$ and in N$_2$ the code has the numbers of the same paper, so this part can only find a wrong number, a wrong unit or an exchange of 2 gases. For CH$_4$ in O$_2$ and H$_2$ in CO$_2$ the code has other fits, which differ from those of Marrero & Mason by up to 1.8 % and 4.7 %. VULCAN scales the coefficients of all other gases with their masses. The case above tests this for CO in H$_2$; no case tests it in N$_2$, O$_2$ or CO$_2$.
+**Known limit.** For CH$_4$ in H$_2$ and in N$_2$ the code has the numbers of the same paper, so this part can only find a wrong number, a wrong unit or an exchange of 2 gases. For CH$_4$ in O$_2$ and H$_2$ in CO$_2$ the code has other fits, which differ from those of Marrero & Mason by up to 1.8 % and 4.7 %. VULCAN scales the coefficients of all other gases with their masses. No case compares the scaled values with measurements. The unit test `test_light_gases_diffuse_faster_and_towards_the_warm_side` checks only that the ratio of H$_2$ to CO$_2$ in N$_2$, O$_2$ and CO$_2$ follows the rule of the reduced mass.
 
 ??? info "Test details"
     - Reference: Marrero & Mason (1972)[^cite-marrero1972], Eq. (4.3-2) with Table 13
-    - Tolerance: `rtol=0.03` for CH$_4$ in H$_2$ and N$_2$ (293 or 298 to 3000 K) and in O$_2$ (294 to 1100 K); `rtol=0.05` for H$_2$ in CO$_2$ (200 to 550 K)
+    - Tolerance: `rtol=0.03` for CH$_4$ in H$_2$ and N$_2$ (293 or 298 to 3000 K) and in O$_2$ (294 to 1100 K); `rtol=0.05` for H$_2$ in CO$_2$ (200 to 550 K); at 500 K, CH$_4$ in H$_2$ more than 2.8 times as fast as in the 3 other gases
     - Test id: `tests/test_build_atm.py::test_gases_diffuse_at_the_measured_rate_in_each_background_gas`
     - Command: `pytest tests/test_build_atm.py::test_gases_diffuse_at_the_measured_rate_in_each_background_gas` (add `--validation-plots` to write the plot pair)
 
 ## Eddies mix at the rate of 2 published laws
 
-**Why this check exists.** Eddies mix the gas much faster than molecular diffusion below the top of the atmosphere. Without a climate model, their strength $K_{zz}$ comes from a file or from a law. The pressure in VULCAN is in dyn/cm$^2$ and the settings are in bar, so a mistake in the unit changes the mixing without a message.
+**Why this check exists.** Eddies are turbulent motions that mix the gas. Below the top of the atmosphere they mix it much faster than molecular diffusion does. Their strength is the eddy diffusion coefficient $K_{zz}$ in cm$^2$/s. Without a climate model, $K_{zz}$ comes from a file or from a law. The pressure in VULCAN is in dyn/cm$^2$ and the settings are in bar, so a mistake in the unit changes the mixing without a message.
 
-**What it tests.** The test sets up 5 layers from 1 bar to 0.1 mbar and compares $K_{zz}$ at the 4 interfaces with the law `JM16` and with the law `Pfunc` for `K_max` = 10$^6$ cm$^2$/s and `K_p_lev` = 0.1 bar.
+**What it tests.** The test sets up 5 layers from 1 bar to 0.1 mbar and reads $K_{zz}$ at the 4 interfaces between them. It does this for the law `JM16` with `K_deep` = 2 × 10$^5$ cm$^2$/s, and for the law `Pfunc` with `K_max` = 10$^6$ cm$^2$/s and `K_p_lev` = 0.1 bar.
 
-**How we know the right answer.** `JM16` is the form that Moses et al. (2016)[^cite-moses2016] use, $K_{zz} = 10^5\,(300\,\text{mbar}/p)^{0.5}$ cm$^2$/s, but at least `K_deep`. `Pfunc` is Eq. (28) of Tsai et al. (2021)[^cite-tsai2021], where $K_{zz}$ is `K_max` below the level `K_p_lev` and grows with $p^{-0.4}$ above it. The values at the 4 interfaces are worked out by hand.
+**How we know the right answer.** `JM16` is the form that Moses et al. (2016)[^cite-moses2016] use, $K_{zz} = 10^5\,(300\,\text{mbar}/p)^{0.5}$ cm$^2$/s at the pressure $p$, but at least `K_deep`. The test evaluates this formula at each interface; `K_deep` sets the value at the lowest one only. `Pfunc` is Eq. (28) of Tsai et al. (2021)[^cite-tsai2021]: $K_{zz}$ is `K_max` at pressures above `K_p_lev` and grows with $p^{-0.4}$ at lower pressures. The 4 values of `Pfunc` are worked out by hand.
 
 **Why it matters.** $K_{zz}$ sets the height up to which the gases keep the ratios of the deep, hot layers.
 
-This case compares 8 numbers, so it has no plot.
+![Eddy diffusion coefficient against pressure for the 2 laws, and the values of VULCAN at the interfaces](../assets/validation/eddy_mixing_laws.svg#only-light){ width="80%" }
+![Eddy diffusion coefficient against pressure for the 2 laws, and the values of VULCAN at the interfaces](../assets/validation/eddy_mixing_laws_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The horizontal axis is $K_{zz}$ in cm$^2$/s, the vertical axis the pressure in bar with the deep gas at the bottom, both on a logarithmic scale. The lines are the 2 laws and the circles are VULCAN at the 4 interfaces. A pass means that the circles lie on the line of their law.
 
 **Known limit.** The case checks that the code has the published laws. It does not check that they describe the mixing in a real atmosphere.
 
@@ -120,7 +123,7 @@ This case compares 8 numbers, so it has no plot.
     - Reference: Moses et al. (2016)[^cite-moses2016]; Tsai et al. (2021)[^cite-tsai2021], Eq. (28)
     - Tolerance: `rtol=1e-12` for `JM16`, `rtol=1e-9` for `Pfunc`
     - Test id: `tests/test_build_atm.py::test_the_two_mixing_laws_have_their_published_values`
-    - Command: `pytest tests/test_build_atm.py::test_the_two_mixing_laws_have_their_published_values`
+    - Command: `pytest tests/test_build_atm.py::test_the_two_mixing_laws_have_their_published_values` (add `--validation-plots` to write the plot pair)
 
 ## Pressure-weighted changes in a chemistry replay
 
@@ -176,4 +179,4 @@ With the relaxed limit the relative H/O changes range from −1.74 % to +9.07 % 
 
 [^cite-marrero1972]: T. R. Marrero, E. A. Mason, *[Gaseous Diffusion Coefficients](https://doi.org/10.1063/1.3253094)*, Journal of Physical and Chemical Reference Data, 1, 3-118, 1972. [SciX](https://scixplorer.org/abs/1972JPCRD...1....3M/abstract).
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
-[^cite-moses2016]: J. I. Moses, M. S. Marley, K. Zahnle, M. R. Line, J. J. Fortney, T. S. Barman, C. Visscher, N. K. Lewis, M. J. Wolff, *[On the Composition of Young, Directly Imaged Giant Planets](https://doi.org/10.3847/0004-637X/829/2/66)*, The Astrophysical Journal, 829, 66, 2016.
+[^cite-moses2016]: J. I. Moses, M. S. Marley, K. Zahnle, M. R. Line, J. J. Fortney, T. S. Barman, C. Visscher, N. K. Lewis, M. J. Wolff, *[On the Composition of Young, Directly Imaged Giant Planets](https://doi.org/10.3847/0004-637X/829/2/66)*, The Astrophysical Journal, 829, 66, 2016. [SciX](https://scixplorer.org/abs/2016ApJ...829...66M/abstract).
