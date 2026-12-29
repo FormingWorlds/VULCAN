@@ -147,7 +147,7 @@ Three parts of a VULCAN run lie outside this budget:
 ## Example: an atmosphere from PROTEUS
 
 AGNI gives a CO$_2$-rich atmosphere (2.2 bar, 890 K, 10.5 % water at the surface) with rain from 13 to 1.4 mbar.
-Both runs use `SNCHO_photo_network_2025.txt` and stop just past 1e8 s, before steady state.
+Both runs use `SNCHO_photo_network_2025.txt` and reach the 1e8 s limit without reaching steady state.
 The solver takes 3419 steps with held water and 11286 with free water.
 We interpolate in log pressure and log mixing ratio.
 
@@ -162,19 +162,19 @@ We interpolate in log pressure and log mixing ratio.
 ![Water and trace gas profiles](../assets/held_water_example.svg#only-light){ width="100%" }
 ![Water and trace gas profiles](../assets/held_water_example_dark.svg#only-dark){ width="100%" }
 
-**How to read the plot.** Pressure (bar) decreases upwards. The horizontal axes give mixing ratios for (a) water and (b) trace gases.
-The band marks the cloud. Compare held (solid) and free (dashed) water with the thick initial profile in (a).
+**How to read the plot.** Pressure (bar) decreases upwards. Read mixing ratios horizontally for (a) water and (b) trace gases.
+The band marks the cloud. Solid and dashed lines show held and free cases. The thick line shows initial water.
 
-With held water, O and SO$_2$ are about 100 times as abundant at 1 mbar.
+At 1 mbar, holding water gives about 120 times as much O and 100 times as much SO$_2$.
 Water stays near the AGNI value (0.193 % against 0.199 %).
-Chemical loss there takes about 180 times as long as eddy mixing over a pressure scale height.
-Eddy diffusion supplies the net loss from 0.16 to 0.1 mbar.
+Chemical loss takes about 180 times as long as eddy mixing over a pressure scale height.
+Water decreases upwards because eddy diffusion feeds the net chemical loss at 0.16 to 0.1 mbar.
 
-To check sensitivity, we perturb initial densities by up to 1 part in 10$^{12}$ in 5 more runs with held water.
+Only for held water, 5 runs perturb initial densities by up to 1 part in 10$^{12}$.
 Across all 6 runs (1.00e8 to 1.11e8 s), the spread at 1 mbar stays below
 0.1 % for H$_2$O, 2 % for O, OH and H, and 5 % for SO$_2$.
 
-**Where this is checked.** [Held water](../Validation/held_water.md) checks the analytical profile above the trap and the dry gas columns.
+**Where this is checked.** [Held water](../Validation/held_water.md) checks the analytical profile and dry gas columns.
 
 [^cite-hu2012]: R. Hu, S. Seager, W. Bains, *[Photochemistry in Terrestrial Exoplanet Atmospheres. I. Photochemistry Model and Benchmark Cases](https://doi.org/10.1088/0004-637x/761/2/166)*, The Astrophysical Journal, 761, 166, 2012. [SciX](https://scixplorer.org/abs/2012ApJ...761..166H/abstract).
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
