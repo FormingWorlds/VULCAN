@@ -25,7 +25,8 @@ DATA = Path(__file__).parent / 'validation' / 'data'
 SPECIES = 'H2O CO CO2 CH4 NH3 N2 HCN H OH O O2 C2H2 NO'.split()
 # lowest and highest pressure [dyn cm-2] of each range and the largest difference [dex] there
 RANGES = ((1e3, 1e10, 0.03), (1.0, 1e3, 0.10))
-ELEMENTS = {'C': 2.7761e-4, 'N': 8.1853e-5, 'He': 0.09692}  # atoms per H atom in the gas
+# atoms per H atom in the gas; FastChem puts 17 % of the oxygen into gases that VULCAN leaves out
+ELEMENTS = {'C': 2.7761e-4, 'N': 8.1853e-5, 'O': 5.0225e-4, 'He': 0.09692}
 
 # The published configuration, cfg_HD189.txt, where it differs from the defaults of VULCAN. Both
 # have `use_topflux = False`, so no hydrogen escapes. A stricter `loss_eps` keeps the elements.
@@ -41,7 +42,7 @@ cfg.network, cfg.atom_list = network, ['H', 'O', 'C', 'N']
 cfg.use_solar = False
 cfg.O_H, cfg.C_H, cfg.N_H = 6.0618e-4, 2.7761e-4, 8.1853e-5  # He / H is that of the Sun
 cfg.nz, cfg.P_b, cfg.P_t = 150, 1e9, 1e-2  # dyn cm-2
-cfg.use_vz = False
+cfg.use_vz = cfg.use_topflux = False
 cfg.dttry, cfg.dt_min, cfg.dt_max = 1e-10, 1e-14, 1e17  # s
 cfg.rtol, cfg.use_adapt_rtol, cfg.loss_eps = 0.5, False, 1e-3
 cfg.output_dir, cfg.plot_dir, cfg.out_name = out_dir, out_dir + 'plot/', 'hd189'
@@ -87,7 +88,7 @@ def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
     that run. The limits are 0.03 dex at pressures above 1 mbar and 0.10 dex down to 1 ubar, for
     a species with more than 1e-10. At lower pressures a change of 1e-12 in the radius of the star
     already changes the result. The start in chemical equilibrium is more than 10 times a limit
-    away. At pressures above 1 mbar the gas keeps its C/H, N/H and He/H. Mixing keeps CH4 nearly
+    away. At pressures above 1 mbar the gas keeps its elements. Mixing keeps CH4 nearly
     constant from 1 bar to 10 mbar, where its equilibrium falls by a factor of 9.
     """
     table = np.genfromtxt(DATA / 'hd189_tsai2021.csv', delimiter=',', names=True, skip_header=2)
@@ -101,10 +102,10 @@ def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
         atoms = compo[[compo_row.index(sp) for sp in ds['species'][:]]]
         assert ds.use_moldiff == 'y'
     np.testing.assert_allclose(pressure, table['pressure'], rtol=1e-3)
+    assert np.all(density >= 0.0) and np.all(end >= 0.0)
     begin = density / density.sum(axis=1, keepdims=True)
     x, start = end[:, columns].T, begin[:, columns].T
     np.testing.assert_allclose(end.sum(axis=1), 1.0, rtol=1e-9)
-    assert min(end.min(), begin.min()) >= 0.0
     for gas, rtol in ((begin, 1e-3), (end, 0.01)):
         gas = gas[pressure > 1e3]
         for element, ratio in ELEMENTS.items():
@@ -126,7 +127,7 @@ def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
     mixed = (pressure > 9e3) & (pressure < 1e6)
     methane, at_start = (y[SPECIES.index('CH4')][mixed] for y in (x, start))
     assert methane.max() < 1.2 * methane.min()
-    assert at_start.max() > 8 * at_start.min()
+    assert at_start[0] > 8 * at_start[-1]  # from 1 bar to 10 mbar
 
     def figure():
         import matplotlib.pyplot as plt
@@ -145,7 +146,7 @@ def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
         fig.legend(*left.get_legend_handles_labels(), loc='outside upper center', ncol=5)
         right.semilogy(difference(x), bar, '-', color='C0')
         limits = [limit for *_, limit in RANGES for _ in range(2)]
-        edges = [p / 1e6 for low, high, _ in RANGES for p in (high, low)]
+        edges = [min(p, 1e9) / 1e6 for low, high, _ in RANGES for p in (high, low)]
         right.semilogy(limits, edges, '--', color=ink)
         right.set(xlim=(0, 0.25), xlabel='Difference [dex]')
         left.set(xticks=[1e-9, 1e-6, 1e-3], yticks=[1e-6, 1e-3, 1, 1e3])

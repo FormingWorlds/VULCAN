@@ -172,11 +172,14 @@ def test_kinetics_relax_to_fastchem_equilibrium(equilibrium_runs, plot_of_run):
     assert asked[i_co] == 0.0
     assert x_eq[-1, i_co] > 0.5 * _element_totals(x_eq[-1:])['C']  # CO dominant at the top
     _assert_matches_equilibrium(from_mix, x_eq)
+    assert np.count_nonzero((x_eq > 1e-10).any(axis=0)) == 13
     np.testing.assert_allclose(from_mix['atm']['pco'], np.logspace(8, 5, 10), rtol=1e-12)
-    totals = _element_totals(from_mix['variable']['ymix'])
-    for element in 'CO':  # the share that was asked for, which FastChem gets with 4 decimals
-        asked = EQ_SETTINGS[f'{element}_H']
-        np.testing.assert_allclose(totals[element] / totals['H'], asked, rtol=1e-3)
+    np.testing.assert_allclose(from_mix['atm']['Tco'], 1500.0, rtol=1e-12)
+    for layer in from_mix['variable']['ymix']:  # each one keeps its elements
+        totals = _element_totals(layer[None])
+        for element in 'CO':  # as in the settings, which FastChem gets with 4 decimals
+            share = totals[element] / totals['H']
+            assert share == pytest.approx(EQ_SETTINGS[f'{element}_H'], rel=1e-3)
 
     def figure():
         import matplotlib.pyplot as plt

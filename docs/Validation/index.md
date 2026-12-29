@@ -30,7 +30,7 @@ This tab lists the tests that compare VULCAN with an independent result: a publi
 | [Chemical rates](chemical_rates.md#ch2cn-and-hydrogen-form-ch3cn-at-the-rate-of-a-second-code) | Recombination of CH2CN and H | `tests/test_make_chem_funs.py::test_ch2cn_hydrogen_addition_follows_kinetics` | network of the KINETICS code, archived with Tsai et al. (2023)[^cite-tsai2023] | unit tier; plot pair |
 | [Chemical rates](chemical_rates.md#the-rate-of-n-cs-in-the-2025-sulfur-network) | Rate coefficients and heat release for N + CS → S + CN | `tests/test_make_chem_funs.py::test_n_and_cs_react_with_the_published_rate` | UMIST Rate22 estimate for reaction 7456[^cite-millar2024] and Active Thermochemical Tables[^cite-ruscic2024] | unit tier; no plot |
 | [Chemical equilibrium](chemical_equilibrium.md#a-column-without-light-and-mixing-relaxes-to-the-equilibrium-of-fastchem) | A column without light and mixing | `tests/test_integration_quick.py::test_kinetics_relax_to_fastchem_equilibrium` | chemical equilibrium of FastChem 2 (Stock et al. (2022)[^cite-stock2022]) | integration tier; plot pair |
-| [HD 189733 b](hd189733b.md#the-main-gases-have-the-published-abundances) | Abundance profiles of 13 gases | `tests/test_column_runs.py::test_hd189733b_has_the_published_abundances` | table of Tsai et al. (2021)[^cite-tsai2021] | slow tier; plot pair |
+| [HD 189733 b](hd189733b.md#the-main-gases-have-the-published-abundances) | Abundance profiles of 13 gases | `tests/test_column_runs.py::test_hd189733b_has_the_published_abundances` | table of Tsai et al. (2021)[^cite-tsai2021], from an earlier version of VULCAN | slow tier; plot pair |
 
 ## Numerical checks
 

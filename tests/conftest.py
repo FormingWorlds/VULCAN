@@ -27,11 +27,12 @@ def plot_of_run(request):
     def check(figure, name):
         import matplotlib.pyplot as plt
 
-        fig = figure()
+        before = set(plt.get_fignums())
         try:
-            fig.canvas.draw()
+            figure().canvas.draw()
         finally:
-            plt.close(fig)
+            for number in set(plt.get_fignums()) - before:
+                plt.close(number)
         for file in (f'{name}.svg', f'{name}_dark.svg'):
             assert (request.config.rootpath / 'docs/assets/validation' / file).is_file()
 
