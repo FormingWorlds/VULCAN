@@ -6,7 +6,7 @@ on:
     - cron: '30 3 * * *'
   workflow_dispatch:
 
-# Every tier: unit, smoke and integration on 2 versions of Python, and the slow tier in a job with AGNI. Linux only, because GitHub has few macOS machines and a job waits long for one.
+# Every tier: unit, smoke and integration on 2 versions of Python, and separate jobs for the column and AGNI. Linux only, because GitHub has few macOS machines and a job waits long for one.
 permissions:
   contents: read
 
@@ -74,6 +74,23 @@ jobs:
           maxColorRange: 80
           valColorRange: ${{ env.total }}
 
+  column:
+    name: HD 189733 b column
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install VULCAN and FastChem
+        run: |
+          python -m pip install -e '.[develop]'
+          make -C fastchem_vulcan
+          test -x fastchem_vulcan/fastchem
+      - name: Compare the column with the published abundances
+        run: pytest -m slow tests/test_column_runs.py
+
   agni:
     name: Real AGNI atmosphere
     runs-on: ubuntu-latest
@@ -124,8 +141,8 @@ jobs:
           test -f AGNI/agni.jl
           python -c "from juliacall import Main; Main.seval('1')"
 
-      - name: Test the slow tier and check that the AGNI test passed
+      - name: Test the atmosphere and check that the AGNI test passed
         run: |
           set -o pipefail
-          pytest -m slow tests -rap | tee slow.log
+          pytest -m slow tests --ignore=tests/test_column_runs.py -rap | tee slow.log
           grep "^PASSED tests/test_agni_run.py::test_agni_climate_keeps_the_temperature_and_returns_a_positive_kzz$" slow.log

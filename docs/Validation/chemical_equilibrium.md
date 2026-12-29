@@ -15,9 +15,9 @@ If this part of VULCAN were wrong, the deep and hot layers of a planet would hav
 - each of these gases agrees with the equilibrium within 1 %, in every layer where it is above 10$^{-10}$
 - a gas that is at most 10$^{-10}$ in the equilibrium stays below 1.1 × 10$^{-10}$
 - the mixing ratios of each layer add up to 1
-- each layer holds as much carbon and oxygen as the settings ask for
+- each layer retains its initial C/H, O/H and He/H, with helium from the solar abundance file
 
-**How we know the right answer.** VULCAN ships a copy of FastChem 2, by Stock et al. (2022)[^cite-stock2022], changed to read the heat data of VULCAN. It solves the equilibrium directly, without reactions and without time. It uses the law of mass action and the conservation of the atoms. For the 11 molecules among the 13 gases, its heat data are the same numbers as those of VULCAN. So the case checks the rule that turns heat data into backward rates, and the solver. It cannot find an error in the heat data themselves.
+**How we know the right answer.** VULCAN ships a copy of FastChem 2, by Stock et al. (2022)[^cite-stock2022], changed to read the heat data of VULCAN. It solves the equilibrium directly, without reactions and without time. It uses the law of mass action and the conservation of the atoms. FastChem and VULCAN share heat data for the 11 molecules and for atomic hydrogen. So the case checks the rule that turns heat data into backward rates, and the solver. It cannot find an error in the heat data themselves.
 
 **Why it matters.** In a hot planet the deep layers are in equilibrium. Mixing carries their gas up to the layers that a telescope sees.
 
@@ -28,12 +28,12 @@ If this part of VULCAN were wrong, the deep and hot layers of a planet would hav
 
 **Known limit.**
 
-- **Rounding.** The differences of 0.015 to 0.041 % in 6 of the 10 layers come from the rounding of the input: VULCAN gives FastChem the pressure with 4 digits, and the equilibrium depends on the pressure. In the upper layers, for example, the abundance of CH$_4$ goes with the square of the pressure. In the 4 layers where 4 digits hold the pressure exactly, the 2 codes agree to 0.001 %.
+- **Rounding.** The differences of 0.015 to 0.041 % in 6 of the 10 layers come from the rounding of the input: VULCAN gives FastChem the pressure with 4 digits, and the equilibrium depends on the pressure. In the upper layers, for example, the abundance of CH$_4$ goes with the square of the pressure. In the 4 layers where 4 digits hold the pressure exactly, the 2 codes agree to about 0.001 %.
 - **Single reactions.** 1 wrong backward rate usually stays hidden, because the other reactions still lead to the same equilibrium. The case [Reactions balance at chemical equilibrium](chemical_rates.md#reactions-balance-at-chemical-equilibrium) tests each reaction by itself.
 
 ??? info "Test details"
     - Reference: FastChem 2 of Stock et al. (2022)[^cite-stock2022], the modified copy in `fastchem_vulcan/`
-    - Tolerance: 1.1e-10 for a trace; `rtol=1e-3` for C/H and O/H; `rtol=1e-2` for each gas above 1e-10 (largest difference measured: 4.1e-4, CH$_4$)
+    - Tolerance: 1.1e-10 for a trace; `rtol=1e-9` for C/H, O/H and He/H at the start and end against the ratios from the input to FastChem (4 decimals in the logarithm), and `rtol=2e-4` for the FastChem output; `rtol=1e-2` for each gas above 1e-10 (largest difference measured: 4.1e-4, CH$_4$)
     - A wrong result: an error of 1 kJ/mol in the heat data (the Gibbs energy) of CH$_4$ in VULCAN alone changes the equilibrium constant of its reactions at 1500 K by 8 %, and with it the ratio of CH$_4$ to CO
     - Test id: `tests/test_integration_quick.py::test_kinetics_relax_to_fastchem_equilibrium` (integration tier)
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_integration_quick.py::test_kinetics_relax_to_fastchem_equilibrium` (add `--validation-plots` to write the plot pair)

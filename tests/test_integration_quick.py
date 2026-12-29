@@ -20,6 +20,7 @@ import pickle
 
 import numpy as np
 import pytest
+from scipy.constants import R
 
 from vulcan import Config, chem_funs, run_vulcan
 from vulcan.chem_funs import spec_list
@@ -103,14 +104,15 @@ def _fastchem_equilibrium(out_dir, **overrides):
     return var.y / atm.n_0[:, None]
 
 
-def _well_mixed_start(x_eq):
-    """H2, He, H2O, CH4 mixture with the same element ratios as the equilibrium x_eq.
+# FastChem reads log10(X/H) + 12 with 4 decimals. He retains its solar value
+# from fastchem_vulcan/input/solar_element_abundances.dat.
+RATIOS = {el: 10 ** (round(12 + np.log10(EQ_SETTINGS[f'{el}_H']), 4) - 12) for el in ('C', 'O')}
+RATIOS['He'] = 10 ** (10.9864 - 12)
 
-    Built per H atom: CH4 holds all carbon, H2O all oxygen, and H2 the remaining hydrogen.
-    CO, the main carbon carrier at the top of the equilibrium column, starts at zero.
-    """
-    el = _element_totals(x_eq[:1])
-    c_h, o_h, he_h = el['C'] / el['H'], el['O'] / el['H'], el['He'] / el['H']
+
+def _well_mixed_start():
+    """Put all C in CH4, all O in H2O and the remaining hydrogen in H2."""
+    c_h, o_h, he_h = RATIOS['C'], RATIOS['O'], RATIOS['He']
     h2 = (1.0 - 4.0 * c_h - 2.0 * o_h) / 2.0
     total = c_h + o_h + he_h + h2
     return {'CH4': c_h / total, 'H2O': o_h / total, 'He': he_h / total, 'H2': h2 / total}
@@ -121,7 +123,7 @@ def equilibrium_runs(tmp_path_factory):
     """FastChem reference plus two runs, one started at it and one from a well-mixed state."""
     tmp = tmp_path_factory.mktemp('vulcan_eq')
     x_eq = _fastchem_equilibrium(tmp / 'ref')
-    const_mix = _well_mixed_start(x_eq)
+    const_mix = _well_mixed_start()
     from_eq = _run(_config(tmp / 'from_eq', ini_mix='eq', **EQ_SETTINGS))
     from_mix = _run(
         _config(tmp / 'from_mix', ini_mix='const_mix', const_mix=const_mix, **EQ_SETTINGS)
@@ -175,11 +177,18 @@ def test_kinetics_relax_to_fastchem_equilibrium(equilibrium_runs, plot_of_run):
     assert np.count_nonzero((x_eq > 1e-10).any(axis=0)) == 13
     np.testing.assert_allclose(from_mix['atm']['pco'], np.logspace(8, 5, 10), rtol=1e-12)
     np.testing.assert_allclose(from_mix['atm']['Tco'], 1500.0, rtol=1e-12)
-    for layer in from_mix['variable']['ymix']:  # each one keeps its elements
+    for state in (start, from_mix['variable']['ymix']):
+        for layer in state:
+            totals = _element_totals(layer[None])
+            for element, ratio in RATIOS.items():
+                assert totals[element] / totals['H'] == pytest.approx(ratio, rel=1e-9, abs=0)
+    # A 1 kJ/mol shift of the Gibbs energy of CH4 changes K by exp(1000 / RT).
+    shift = np.exp(1000 / (R * EQ_SETTINGS['Tiso']))
+    assert shift > 1.01 / 0.99  # even opposite 1 % errors in CH4 and CO cannot hide it
+    for layer in x_eq:
         totals = _element_totals(layer[None])
-        for element in 'CO':  # as in the settings, which FastChem gets with 4 decimals
-            share = totals[element] / totals['H']
-            assert share == pytest.approx(EQ_SETTINGS[f'{element}_H'], rel=1e-3)
+        for element, ratio in RATIOS.items():
+            assert totals[element] / totals['H'] == pytest.approx(ratio, rel=2e-4, abs=0)
 
     def figure():
         import matplotlib.pyplot as plt

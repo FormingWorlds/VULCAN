@@ -1,6 +1,6 @@
 # Validation
 
-This tab lists the tests that compare VULCAN with an independent result: a published benchmark, an analytical limit or a second implementation. Each case gives its reference, its tolerance, its test id and the command that runs it.
+These tests compare VULCAN with published results, analytical limits or a second implementation. The HD 189733 b case repeats a published VULCAN run. Each case gives its reference, its tolerance, its test id and the command that runs it.
 
 ## Cases by process
 

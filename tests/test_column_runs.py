@@ -58,6 +58,8 @@ def output_file(tmp_path_factory):
 
     The run compiles its own network into the package, so it needs a copy and its own process.
     """
+    if not os.access(Path(VULCAN_DIR) / 'fastchem_vulcan' / 'fastchem', os.X_OK):
+        pytest.fail('Build FastChem first with make -C fastchem_vulcan')
     folder = tmp_path_factory.mktemp('hd189')
     tree, out = folder / 'vulcan_copy', folder / 'out'
     out.mkdir()
@@ -81,14 +83,14 @@ def output_file(tmp_path_factory):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
-    """13 species of HD 189733 b agree with the published run of VULCAN at each pressure.
+    """Compare 13 gases of HD 189733 b with the published run down to 1 microbar.
 
     Reference: Tsai et al. (2021), https://doi.org/10.3847/1538-4357/ac29bc, Sect. 3.1 and the
     table HD189_NCHO_nominal.txt of its supplement, with the network and the configuration of
     that run. The limits are 0.03 dex at pressures above 1 mbar and 0.10 dex down to 1 ubar, for
     a species with more than 1e-10. At lower pressures a change of 1e-12 in the radius of the star
     already changes the result. The start in chemical equilibrium is more than 10 times a limit
-    away. At pressures above 1 mbar the gas keeps its elements. Mixing keeps CH4 nearly
+    away. The element checks extend to 1 microbar. Mixing keeps CH4 nearly
     constant from 1 bar to 10 mbar, where its equilibrium falls by a factor of 9.
     """
     table = np.genfromtxt(DATA / 'hd189_tsai2021.csv', delimiter=',', names=True, skip_header=2)
@@ -97,32 +99,42 @@ def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
         ds.set_auto_mask(False)
         assert ds.termination == 'converged to steady state'
         columns = [list(ds['species'][:]).index(sp) for sp in SPECIES]
-        pressure = ds['p'][:]
+        pressure, temperature = ds['p'][:], ds['tmp'][:]
         end, density = ds['x_gas'][:], ds['N_gas_ini'][:]
         atoms = compo[[compo_row.index(sp) for sp in ds['species'][:]]]
         assert ds.use_moldiff == 'y'
     np.testing.assert_allclose(pressure, table['pressure'], rtol=1e-3)
+    profile = np.loadtxt(Path(VULCAN_DIR) / 'atm' / 'atm_HD189_Kzz.txt', skiprows=2)
+    assert np.all(np.diff(profile[:, 0]) < 0)
+    expected = np.interp(pressure, profile[::-1, 0], profile[::-1, 1])
+    np.testing.assert_allclose(temperature, expected, rtol=1e-3)
     assert np.all(density >= 0.0) and np.all(end >= 0.0)
     begin = density / density.sum(axis=1, keepdims=True)
     x, start = end[:, columns].T, begin[:, columns].T
     np.testing.assert_allclose(end.sum(axis=1), 1.0, rtol=1e-9)
-    for gas, rtol in ((begin, 1e-3), (end, 0.01)):
-        gas = gas[pressure > 1e3]
+    deep = pressure > 1e3
+    middle = (pressure > 1.0) & ~deep
+    for gas, rtol in ((begin[deep], 1e-3), (end[deep], 2e-3), (end[middle], 0.02)):
+        assert len(gas) > 0
         for element, ratio in ELEMENTS.items():
             found = gas @ atoms[element] / (gas @ atoms['H'])
             np.testing.assert_allclose(found, ratio, rtol=rtol, err_msg=element)
 
     def difference(mixing_ratio):
-        """Largest difference [dex] over the species with more than 1e-10, in each layer."""
+        """Absolute difference [dex] per gas and layer above the abundance threshold."""
         with np.errstate(divide='ignore', invalid='ignore'):
             dex = np.abs(np.log10(mixing_ratio / published))
-        return np.where(published > 1e-10, dex, 0.0).max(axis=0)
+        return np.where(published > 1e-10, dex, 0.0)
+
+    initial = difference(start)
+    final = difference(x).max(axis=0)
 
     for (low, high, limit), count in zip(RANGES, (82, 40)):
         layers = (pressure > low) & (pressure <= high)
         assert layers.sum() == count
-        assert difference(x)[layers].max() < limit
-        assert difference(start)[layers].max() > 10 * limit
+        assert final[layers].max() < limit
+        for sp in ('CH4', 'NH3', 'HCN'):
+            assert initial[SPECIES.index(sp), layers].max() > 10 * limit, sp
         assert x[:, layers][published[:, layers] <= 1e-10].max() < 1.3e-10  # still a trace
     mixed = (pressure > 9e3) & (pressure < 1e6)
     methane, at_start = (y[SPECIES.index('CH4')][mixed] for y in (x, start))
@@ -144,7 +156,7 @@ def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
         left.set(xlim=(1e-10, 1e-2), ylim=(1e3, 1e-8), xlabel='Mixing ratio')
         left.set_ylabel('Pressure [bar]')
         fig.legend(*left.get_legend_handles_labels(), loc='outside upper center', ncol=5)
-        right.semilogy(difference(x), bar, '-', color='C0')
+        right.semilogy(final, bar, '-', color='C0')
         limits = [limit for *_, limit in RANGES for _ in range(2)]
         edges = [min(p, 1e9) / 1e6 for low, high, _ in RANGES for p in (high, low)]
         right.semilogy(limits, edges, '--', color=ink)
