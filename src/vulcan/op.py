@@ -5324,18 +5324,9 @@ class Ros2(ODESolver):
                     delta[:, species.index(sp)] = 0
 
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
-            max_indx = np.nanargmax(delta / sol, axis=1)
-            max_lev_indx = np.nanargmax(delta / sol)
-            log.info(
-                'Largest delta (truncation error) from nz = ' + str(int(max_lev_indx / ni))
-            )
-            log.info(np.array(species)[max_indx])
-            log.info(
-                'Largest delta (truncation error) from '
-                + species[max_indx % ni]
-                + ' at nz = '
-                + str(int(max_indx / ni))
-            )
+            log.info(np.array(species)[np.nanargmax(delta / sol, axis=1)])  # one per layer
+            layer, gas = divmod(int(np.nanargmax(delta / sol)), ni)
+            log.info(f'Largest delta (truncation error) from {species[gas]} at nz = {layer}')
 
         delta = np.amax(delta[sol > 0] / sol[sol > 0])
         if hold is not None:
