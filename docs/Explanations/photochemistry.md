@@ -1,7 +1,7 @@
 # Computing photochemistry
 
 Stellar radiation drives disequilibrium chemistry through photodissociation. VULCAN computes
-the wavelength-dependent radiation field, then integrates it against absorption cross sections
+the wavelength-dependent radiation field, then integrates it against photodissociation cross sections
 to obtain photolysis rates (Section 2.4 of Tsai et al. (2021)[^cite-tsai2021]).
 
 ## Photodissociation
@@ -37,17 +37,20 @@ and converted to total intensity using the first Eddington coefficient $\bar\eps
 
 $$J_\mathrm{diff}(z,\lambda) = \frac{F_\mathrm{diff}(z,\lambda)}{\bar\epsilon}, \qquad \bar\epsilon = 0.5 \tag{18}$$
 
-Multiple scattering is handled iteratively; the converged state is typically reached within
-~200 iterations for a strongly irradiated hot Jupiter.
+Multiple scattering couples the upward and the downward diffuse flux. The code does not iterate them to
+convergence in one call: each call of `compute_flux` makes one sweep down and one sweep up and starts from the
+fluxes of the call before. The diffuse flux thus converges over the updates during a run. Tsai et al. (2021)
+report convergence within 200 iterations for a strongly irradiated hot Jupiter.
 
 ## Photolysis rates
 
-The photolysis rate coefficient integrates the actinic flux and absorption cross section over
+The photolysis rate coefficient integrates the actinic flux and the cross section over
 wavelength,
 
 $$k = \int \sigma_\text{a}(\lambda)\,q(\lambda)\,J(z,\lambda)\,\mathrm{d}\lambda \tag{19}$$
 
-with $q(\lambda)$ the quantum yield (probability of a given branch per absorbed photon), and
+with $q(\lambda)$ the quantum yield (probability of a given branch per absorbed photon). The data files split
+$\sigma_\text{a}\,q$ into the photodissociation cross section and the branching ratio of each reaction, and
 the photolysis rate of the reaction is $\mathrm{d}n_A/\mathrm{d}t = -k\,n_A$. Cross sections
 are taken from the Leiden Observatory database (Heays et al. (2017)[^cite-heays2017]) where available.
 
@@ -59,17 +62,17 @@ The radiative-transfer and photolysis routines live in [`op.ODESolver`](../Refer
 |---|---|---|
 | Optical depth, Eq. (17) | `compute_tau` | accumulates `y·dz·cross` (and scattering `cross_scat`) downward; uses `cross_T` for T-dependent species |
 | Radiation field, Eqs. (16), (18) | `compute_flux` | two-stream with $\zeta_\pm$, transmission `tran`, Eddington `edd`; direct beam by Beer's law `sflux_top·exp(-tau/cos(sl_angle))` |
-| Photolysis rates, Eq. (19) | `compute_J` | trapezoidal sum over the two-resolution bin grid; writes `k[pho_rate_index]` |
+| Photolysis rates, Eq. (19) | `compute_J` | trapezoidal sum over each of the 2 parts of the bin grid; writes `k[pho_rate_index]` |
 | Photoionization rates | `compute_Jion` | only when `use_ion = True` |
 
 The stellar spectrum is read and scaled to the planet in [`build_atm.Atm.read_sflux`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.read_sflux), by the
 factor $(R_\star R_\odot / a\,\mathrm{au})^2$, and interpolated onto the bin grid with an
 energy-conservation check logged as a percentage. The wavelength grid is built in
 [`ReadRate.make_bins_read_cross`](../Reference/api/op.md#vulcan.op.ReadRate.make_bins_read_cross) using two uniform resolutions, `dbin1` below `dbin_12trans`
-and `dbin2` above, so that the fine structure in the (X)UV is resolved without oversampling
+and `dbin2` above (`dbin1` everywhere if `dbin_12trans` lies outside the grid), so that the fine structure in the (X)UV is resolved without oversampling
 the longer wavelengths (Appendix B of Tsai et al. (2021) gives the resolution errors).
 
-Each computed branch rate is multiplied by `f_diurnal`, the diurnal-averaging factor
+The rate coefficient of each branch is the integral of Eq. (19) times `f_diurnal`, the diurnal-averaging factor
 (`1.0` for a tidally locked planet, `0.5` for a rotating planet such as Earth). The actinic
 flux is recomputed periodically rather than every step: every `ini_update_photo_frq` steps
 initially, switching to `final_update_photo_frq` once the solution is near convergence.

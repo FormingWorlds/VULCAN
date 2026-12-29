@@ -130,7 +130,7 @@ Three parts of a VULCAN run lie outside this budget:
   also true above a cloud in the lowest layer, which the run does not hold: rain evaporates in the free gas below a cloud, not in the next cloud.
 - **Ions:** the run refuses `use_ion = True` or a network with charged species because charge balance can change the gas density after the water payment.
 - **Transport:** molecular diffusion and falling particles work with both rules. The run stops with `use_vm_mol` and with
-  a vertical wind (`use_vz`), which would carry water through the cloud.
+  a vertical wind, which would carry water through the cloud: `use_vz = True` with a `const_vz` other than zero or with `vz_prof = 'file'`.
 - **Condensation in VULCAN:** with `use_condense = True`, the run stops when `condense_sp` contains H2O or when `use_relax` or `fix_species` is not
   empty. Other gases can condense. H2O must be a gas, so it cannot be in `non_gas_sp`.
 - **Accuracy in time:** the solver sets the held water back to its ratio after each step. Where chemistry changes the number of molecules in

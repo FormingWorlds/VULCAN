@@ -17,16 +17,30 @@ species.
 
 Temperature-dependent photoabsorption cross sections are included for:
 
-| Species | Source |
-|---|---|
-| H$_2$O | ExoMol; with the above-200 nm measurement of Ranjan et al. (2020)[^cite-ranjan2020] and Schulz et al. (2002)[^cite-schulz2002] above 1500 K |
-| CO$_2$ | Venot et al. (2018)[^cite-venot2018]; 1160 K from ExoMol |
-| NH$_3$ | ExoMol |
-| O$_2$ | Frederick & Mentall (1982)[^cite-frederick1982]; Vattulainen et al. (1997)[^cite-vattulainen1997] |
-| SH | Gorman et al. (2019)[^cite-gorman2019], above 314 nm |
-| H$_2$S, OCS (`COS` in VULCAN), CS$_2$ | Grosch et al. (2015)[^cite-grosch2015], at 423, 573 and 773 K |
+| Species | Temperature (K) | Source |
+|---|---|---|
+| H$_2$O | 423, 573, 1630, 1773 | measurements of A. Fateev in the ExoMol database |
+| | 1540, 1820, 2010, 2360 | Schulz et al. (2002)[^cite-schulz2002] |
+| CO$_2$ | 150 to 800, 9 files | Venot et al. (2018)[^cite-venot2018] |
+| | 1160 | A. Fateev, ExoMol; below 123.6 nm the 800 K data of Venot et al. |
+| NH$_3$ | 175 | the file names "Chen (1999)" |
+| | 562 | A. Fateev, ExoMol |
+| O$_2$ | 200, 250 | Frederick & Mentall (1982)[^cite-frederick1982] |
+| | 873, 1073 | Vattulainen et al. (1997)[^cite-vattulainen1997] |
+| SH | 500 to 3000, 10 files | Gorman et al. (2019)[^cite-gorman2019], 272 to 800 nm |
+| H$_2$S, OCS (`COS` in VULCAN), CS$_2$ | 423, 573, 773 | Grosch et al. (2015)[^cite-grosch2015] |
+| H$_2$O$_2$ | 355, 381 | the files name "Nicovich & Wine (1988)" |
+| | 873, 1373 | the files name "Troe (1969)" |
+| N$_2$O | 714 to 2000, 6 files | the files name "Zuev & Starikovskii (1990)" |
+| SO$_2$ | 800 | the file names "Hippler (1988)" |
 
-For H$_2$O the noisy data above 216 nm are fitted log-linearly as a conservative estimate.
+Tsai et al. (2021) do not discuss the hot data of H$_2$O$_2$, N$_2$O and SO$_2$. We list their sources as the files name them and did not read these papers.
+
+The room-temperature file of H$_2$O follows the measurement of Ranjan et al. (2020)[^cite-ranjan2020] in the near UV, and that of SH takes the ExoMol data above 314 nm.
+
+The measured cross sections of H$_2$O at 423 and 573 K are noisy beyond 216 nm, so Tsai et al. (2021) replace the noisy part with a log-linear fit as a conservative
+estimate. In the 2 data files this fit holds from 190.01 nm on. At 195 nm and 423 K it is 2.2 times below the measured value in the file `H2O_cross_423K_raw.csv`,
+and at 205 nm 3.4 times above it.
 
 The headers of the H$_2$S, COS and CS$_2$ data files at 423, 573 and 773 K name Grosch et al. (2015); the room-temperature files of H$_2$S and COS name no source.
 In the text of Section 2.5, Tsai et al. (2021) cite Gorman et al. (2019) for these 3 species; that work is a line list of SH and its isotopologues.
@@ -50,7 +64,7 @@ default). In [`op.ReadRate.make_bins_read_cross`](../Reference/api/op.md#vulcan.
   temperatures $T_\mathrm{low}$ and $T_\mathrm{high}$ around the local $T_z$ whose files cover this wavelength,
   interpolates $\log_{10}\sigma$ linearly between them, and stores the result in
   `cross_T[sp]` (shape $n_z \times n_\mathrm{bin}$) and the per-branch `cross_J_T[(sp, i)]`.
-- The room-temperature file counts at every wavelength, with zero outside its range. Absorption that was
+- The room-temperature file counts at every wavelength, with practically zero (10$^{-100}$ cm$^2$) outside its range. Absorption that was
   measured only in hot gas is therefore not given to cold gas. Below the lowest and above the highest temperature with
   data at a wavelength, the nearest one holds.
 
@@ -58,8 +72,8 @@ These layer-resolved arrays then feed `compute_tau` (optical depth) and `compute
 (photolysis rates), where the T-dependent branch is taken for any species in `T_cross_sp`.
 
 !!! note "Caveat"
-    For high temperatures ($T > 1000$ K) the assembled data only cover wavelengths longer
-    than about 190 nm, so the effect of temperature dependence in the FUV is not captured and
+    Above 1000 K, only the files of CO$_2$ at 1160 K and of H$_2$O at 1630 K reach the far UV (from 117 nm). All others
+    start at 182 nm or at a longer wavelength, so most of the effect of temperature in the far UV is not captured and
     may be larger than the current model implies. The CO$_2$ shielding effect on other species
     is real but, in the cases studied, was found to be masked once sulfur species are included.
 

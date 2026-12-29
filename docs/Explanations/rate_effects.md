@@ -74,7 +74,7 @@ With the constant, CN + CO$_2$ and its reverse make and use almost all the NCO n
 
 ### Setup of the Venus runs
 
-The column has the temperatures of `atm/venus.txt`, from 1 bar to 27 microbar, at 161 to 341 K. The gas starts with 3.5 % N$_2$, 45 ppm CO, 1 ppm SO$_2$ and 1 ppm H$_2$O. $K_{zz}$ is 10$^5$ cm$^2$ s$^{-1}$. VULCAN cannot read `Test_networks/SNCHO_venus_photo_network.txt` as supplied. We made these changes for all runs:
+The column has the temperatures of `atm/venus.txt`, from 1 bar to 27 microbar, at 161 to 341 K. The gas starts with 3.5 % N$_2$, 45 ppm CO, 1 ppm SO$_2$ and 1 ppm H$_2$O. $K_{zz}$ is 10$^5$ cm$^2$ s$^{-1}$. VULCAN cannot read `thermo/Test_networks/SNCHO_venus_photo_network.txt` as supplied. We made these changes for all runs:
 
 - We added a line `# reverse stops` before the photolysis list, and removed the table below `# re_end`.
 - We left out SO + M and the reverse of C$_2$H$_2$ + S and of S + CN. At 161 K the reverse rates of these 3 are far faster than molecules collide.

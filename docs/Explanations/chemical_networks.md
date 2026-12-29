@@ -4,13 +4,13 @@ VULCAN reads its chemistry from editable network files, which list forward react
 
 ## Network hierarchy
 
-Networks are provided hierarchically (C–H–O, C–H–N–O, C–H–N–O–S), each in a **reduced** and
+Networks are provided hierarchically (C–H–O, C–H–N–O, C–H–N–O–S), the last 2 each in a **reduced** and
 a **full** version. "Reduced" refers both to oxidation state and to network size: the reduced
 version strips out species and mechanisms (e.g. the ozone cycle) that matter only in
 oxidizing conditions, and is more efficient for hydrogen-dominated atmospheres. The full
 version spans reducing to oxidizing conditions.
 
-The full C–H–N–O–S network contains **96 species**, about **570 forward thermochemical
+The full C–H–N–O–S network, `SNCHO_full_photo_network.txt`, contains **97 gases**, 2 condensates, **570 forward thermochemical
 reactions**, and **69 photodissociation branches**. Hydrocarbons are truncated at two
 carbons, except for a few higher-order species retained as sinks or haze precursors.
 
@@ -18,11 +18,11 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 `thermo/CHO_photo_network.txt`) and `config.atom_list`. The reaction files live under
 `thermo/` in the repository.
 
-3 files in `thermo/` do not run as supplied, because VULCAN lacks data for some of their species: `SNCHO_DMS_photo_network_Tsai2024.txt` (4 organic sulfur gases), `PHO_full_photo_network.txt` (22 phosphorus species) and `CRAHCNO_network_old.txt` (3 hydrocarbons and nitriles). The run stops before it starts to integrate. The file `SNCHO_photo_network_C3.txt` runs, but 2 of its rates are doubtful, see [Limits of the C3 network](#limits-of-the-c3-network).
+3 files in `thermo/` do not run as supplied, because VULCAN lacks data for some of their species: `SNCHO_DMS_photo_network_Tsai2024.txt` (4 organic sulfur gases), `PHO_full_photo_network.txt` (22 phosphorus species) and `CRAHCNO_network_old.txt` (3 hydrocarbons and nitriles). The run stops before it starts to integrate. `thermo/Test_networks/SNCHO_venus_photo_network.txt` stops too, because VULCAN cannot read its layout. The file `SNCHO_photo_network_C3.txt` runs, but 2 of its rates are doubtful, see [Limits of the C3 network](#limits-of-the-c3-network).
 
-## The two sulfur networks of PROTEUS
+## The two sulfur networks
 
-Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the default of PROTEUS. `SNCHO_photo_network.txt` is the older file, for repeats of earlier runs.
+Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the newer one. `SNCHO_photo_network.txt` is the older file, and the one that PROTEUS uses with `network = "SNCHO"`.
 
 The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. This repository uses a modified copy. It differs in 5 reactions. 2 of them are [N + CS](#the-rate-of-n-cs-is-an-estimate) and [C + H + M](cold_c_h_rate.md), where M is a collision partner, any other molecule of the gas. The other 3 are CN + CO$_2$, S + O$_2$ and HCN + O → NCO + H, see [Three rates that need care](#three-rates-that-need-care). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
 
@@ -252,7 +252,7 @@ the chemistry. [`make_chem_funs.make_chemdf`](../Reference/api/make_chem_funs.md
 
 - `chemdf(y, M, k)`: the vectorized production-minus-loss term $P_\text{i} - L_\text{i}$;
 - `df(y, M, k)`: the explicit per-reaction expressions used to build the Jacobian;
-- `re_dict` / `re_wM_dict`: reactant/product maps (with and without $M$);
+- `re_dict` / `re_wM_dict`: reactant/product maps without $M$ (`re_dict`) and with $M$ (`re_wM_dict`);
 - `spec_list`, `ni` (number of species), `nr` (number of reactions).
 
 `make_jac` and `make_neg_jac` use SymPy to differentiate `df` symbolically and write the
@@ -268,9 +268,9 @@ $\mathrm{C_3H_3 + C_3H_3 \xrightarrow{M} C_6H_6}$ (Frenklach (2002)[^cite-frenkl
 $\mathrm{C_3H_3}$ produced from $\mathrm{CH_3 + C_2H}$ and supporting species
 (C$_3$H$_2$, C$_3$H$_4$, C$_6$H$_5$) added for the hydrogen-abstraction steps.
 
-A user can also build a **modular** network by picking a subset of species. Only reactions
-involving the selected species are retained. Unlike Gibbs-minimization equilibrium codes,
-care is needed to keep important trace intermediates in the subset.
+A user can also build a **modular** network by hand: copy a network file and keep only the reactions
+in which every species belongs to the chosen subset. VULCAN has no tool for this step. Unlike with
+Gibbs-minimization equilibrium codes, care is needed to keep important trace intermediates in the subset.
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
 [^cite-blitz2012]: M. A. Blitz, D. Talbi, P. W. Seakins, I. W. M. Smith, *[Rate Constants and Branching Ratios for the Reaction of CH Radicals with NH3: A Combined Experimental and Theoretical Study](https://doi.org/10.1021/jp209383t)*, The Journal of Physical Chemistry A, 116, 5877-5885, 2012.

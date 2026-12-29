@@ -40,7 +40,7 @@ $a = 0.03142$ au, $g = 2140$ cm s$^{-2}$).
 
 ## Code structure
 
-The physics described in the Methods pages maps onto the source code, located in [src/vulcan](https://github.com/FormingWorlds/VULCAN/tree/main/src/vulcan), as follows.
+The physics described in the [model pages](#model-pages) maps onto the source code, located in [src/vulcan](https://github.com/FormingWorlds/VULCAN/tree/main/src/vulcan), as follows.
 
 | Module | Role |
 |---|---|
@@ -52,7 +52,9 @@ The physics described in the Methods pages maps onto the source code, located in
 | `op.py` | `ReadRate` (rate constants and cross sections), `Integration` (time stepping, condensation), `ODESolver`/`Ros2` (transport discretization, radiative transfer, photolysis, banded solve), `Output` (plots and saving) |
 | `water_hold.py` | `WaterHold`: keeps the water of clouds that a climate model rained out, and its budget, inside the solver step (off by default) |
 | `agni.py` | Optional coupling to the AGNI radiative–convective solver for self-consistent $T(p)$ (post-2021 addition; off by default) |
-| `phy_const.py`, `paths.py`, `logs.py` | Physical constants (cgs), path resolution, logging |
+| `climate.py` | The interface between VULCAN and a climate model (`ClimateUpdate`) and the interpolation between their grids |
+| `netcdf.py`, `plot.py` | NetCDF output; plots during and after a run |
+| `phy_const.py`, `paths.py`, `logs.py` | Physical constants (cgs; `hc` in erg nm), path resolution, logging |
 
 ## Model pages
 

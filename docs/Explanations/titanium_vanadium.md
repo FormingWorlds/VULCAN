@@ -7,16 +7,17 @@ treatment of titanium and vanadium species, used in the WASP-33b case study
 
 ## Species and thermodynamic data
 
-The species list is expanded with **Ti, TiO, TiO$_2$, TiH, TiC, TiN, V, and VO**. Of these,
-only Ti, TiO, and TiO$_2$ have NASA-polynomial thermodynamic data; the remainder are sourced
-as follows:
+The species list is expanded with **Ti, TiO, TiO$_2$, TiH, TiC, TiN, V, and VO**. All data files
+in `thermo/NASA9/` have the form of NASA-9 polynomials. Their sources are:
 
 | Species | Thermodynamic source |
 |---|---|
-| Ti, TiO, TiO$_2$ | NASA polynomials |
+| Ti, TiO, TiO$_2$, V, VO | NASA polynomials (`thermo/NASA9/nasa9_2002_E.txt`) |
 | TiH | Burrows et al. (2005)[^cite-burrows2005], from ab-initio Gibbs free energy |
 | TiC | Woitke et al. (2018)[^cite-woitke2018] |
-| TiN, V, VO | Tsuji (1973)[^cite-tsuji1973] |
+| TiN | Tsuji (1973)[^cite-tsuji1973] |
+
+For V and VO, Tsai et al. (2021) cite Tsuji (1973). The coefficients in the files of this repository are those of the NASA compilation.
 
 ## Rate-coefficient estimates
 
@@ -53,8 +54,8 @@ machinery already supports:
 - the Ti/V photodissociation branches are handled by `compute_J` using their tabulated cross
   sections, exactly as for the C–H–N–O–S photolysis reactions.
 
-In other words, modeling Ti/V is a matter of selecting a network and thermo dataset that
-include these species; no dedicated code path is required.
+In other words, modeling Ti/V is a matter of selecting a network that
+includes these species; no dedicated code path is required.
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
 [^cite-burrows2005]: A. Burrows, M. Dulick, C. W. Bauschlicher, Jr., P. F. Bernath, R. S. Ram, C. M. Sharp, J. A. Milsom, *[Spectroscopic Constants, Abundances, and Opacities of the TiH Molecule](https://doi.org/10.1086/429366)*, The Astrophysical Journal, 624, 988-1002, 2005. [SciX](https://scixplorer.org/abs/2005ApJ...624..988B/abstract).

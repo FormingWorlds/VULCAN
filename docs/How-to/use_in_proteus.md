@@ -19,24 +19,28 @@ VULCAN can be enabled in your PROTEUS input configuration file. In the TOML, set
 The other available values are `"none"` (chemistry disabled, the default) and `"dummy"` (placeholder for testing).
 
 !!! warning "AGNI required"
-    VULCAN only works with `atmos_clim.module = "agni"`. Using any other atmosphere module will disable chemistry with a warning.
+    VULCAN only works with `atmos_clim.module = "agni"`. With any other atmosphere module the chemistry stops with an error.
 
 ---
 
 ## 2. Choose when chemistry runs
 
-The `when` key controls the scheduling:
+The `mode` key controls the scheduling, and `times` selects the snapshots:
 
 ```toml
 [atmos_chem]
-    when = "offline"   # manually | offline | online
+    mode  = "offline"   # none | offline
+    times = "end"       # end | all | list of times [yr] | table of helpfile columns
 ```
 
-| Value | When it runs |
+| `mode` | When it runs |
 |---|---|
-| `"manually" ` | Never; chemistry is skipped, and will be done manually.   |
-| `"offline"`   | Once, after the main simulation loop completes. Good for post-processing a finished run. |
-| `"online"`    | At every data-write snapshot during the simulation. Output files are labelled by simulation year. |
+| `"none"` (default) | Not during the simulation; start it later with `proteus offchem -c <config.toml>`. |
+| `"offline"` | After the main simulation loop completes. |
+
+A third value, `"online"`, is reserved for chemistry during the simulation. It is not implemented yet, and PROTEUS refuses it.
+
+With `times = "end"`, VULCAN runs once, on the final state. With `"all"` it runs on every atmosphere snapshot. The PROTEUS page [Atmospheric chemistry with VULCAN](https://proteus-framework.org/PROTEUS/How-to/usage_postprocessing.html#atmospheric-chemistry-with-vulcan) explains lists and tables of times.
 
 ---
 
@@ -44,7 +48,7 @@ The `when` key controls the scheduling:
 
 ```toml
 [atmos_chem.vulcan]
-    network = "SNCHO"   # CHO | NCHO | SNCHO | SNCHO_2024
+    network = "SNCHO"   # CHO | NCHO | SNCHO
 ```
 
 Pick the network that covers the elements relevant to your simulation:
@@ -53,8 +57,9 @@ Pick the network that covers the elements relevant to your simulation:
 |---|---|---|
 | `"CHO"` | H, O, C | Carbon–hydrogen–oxygen atmospheres; fastest. |
 | `"NCHO"` | H, O, C, N | Also tracking nitrogen (e.g. NH$_3$, N$_2$). |
-| `"SNCHO"` | H, O, C, N, S | Also tracking sulfur (e.g. SO$_2$, H$_2$S, S$_2$); always uses the photo network, file `SNCHO_photo_network_2025.txt`. |
-| `"SNCHO_2024"` | H, O, C, N, S | Repeats of older runs, with the file `SNCHO_photo_network.txt` ([comparison](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus)). |
+| `"SNCHO"` | H, O, C, N, S | Also tracking sulfur (e.g. SO$_2$, H$_2$S, S$_2$); the default. The network has only a version with photochemistry, the file `SNCHO_photo_network.txt`, so it needs `photo_on = true`. |
+
+VULCAN also has a newer sulfur network, which PROTEUS cannot select yet; see the [comparison](../Explanations/chemical_networks.md#the-two-sulfur-networks).
 
 ---
 
@@ -62,12 +67,12 @@ Pick the network that covers the elements relevant to your simulation:
 
 ```toml
 [atmos_chem.vulcan]
-    ini_mix = "profile"   # profile | outgas
+    ini_mix = "profile"   # profile | outgas | previous
 ```
 
-
-
-`"profile"` initialises each species from the altitude-resolved VMR profile written by AGNI. Species absent from the profile are initialised to zero.`"outgas"` uses the bulk outgassed composition as a uniform starting point.
+- `"profile"` initialises each species from the altitude-resolved VMR profile written by AGNI. Species absent from the profile are initialised to zero.
+- `"outgas"` uses the composition at the surface as a uniform starting point.
+- `"previous"` starts from the chemistry result of the latest earlier snapshot, or from the profile when there is none. It needs `fix_surf = true`.
 
 ---
 
@@ -97,7 +102,7 @@ To use a fixed eddy diffusivity rather than the profile computed by AGNI, set `K
     yconv_cri   = 0.05      # steady-state criterion on mixing ratio change
     slope_cri   = 0.0001    # steady-state criterion on rate of change
     clip_fl     = 1e-20     # stellar flux floor [erg/s/cm2/nm]
-    clip_vmr    = 1e-10     # ignore species below this VMR
+    clip_vmr    = 1e-10     # smallest surface VMR of a gas in the "outgas" start and the fixed surface
 ```
 
 The defaults work for most cases. Tighten `yconv_cri` and `slope_cri` if you need stricter convergence; loosen them to speed up runs.
@@ -122,7 +127,8 @@ A complete `[atmos_chem]` block for an offline SNCHO run:
 ```toml
 [atmos_chem]
     module        = "vulcan"
-    when          = "offline"
+    mode          = "offline"
+    times         = "end"
     photo_on      = true
     Kzz_on        = true
     Kzz_const     = "none"

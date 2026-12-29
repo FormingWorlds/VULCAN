@@ -146,7 +146,7 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 **How we know the right answer.** Woiki & Roth (1996)[^cite-woiki1996] made H atoms behind shock waves in argon with 98 to 300 ppm of CS$_2$, and measured with light at 121.6 nm how fast the H atoms disappear. There is much more CS$_2$ than H, so the amount of CS$_2$ hardly changes and the decay of H gives the rate coefficient. Their fit is $k = 1.4 \times 10^{15} \exp(-9250\,\mathrm{K}/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$, with an uncertainty of about 20 %. They did not measure the products. They infer SH + CS from the reaction enthalpies.
 
-**Why it matters.** At a given density of H atoms, a smaller rate coefficient gives CS$_2$ a longer lifetime against this reaction. Other reactions also affect the abundance of CS$_2$, as the [comparison of the 2 sulfur networks](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus) shows.
+**Why it matters.** At a given density of H atoms, a smaller rate coefficient gives CS$_2$ a longer lifetime against this reaction. Other reactions also affect the abundance of CS$_2$, as the [comparison of the 2 sulfur networks](../Explanations/chemical_networks.md#the-two-sulfur-networks) shows.
 
 ![Rate coefficient of CS2 + H against temperature: shock tube fit, 2025 network and older network](../assets/validation/chemical_rates_cs2_loss.svg#only-light){ width="80%" }
 ![Rate coefficient of CS2 + H against temperature: shock tube fit, 2025 network and older network](../assets/validation/chemical_rates_cs2_loss_dark.svg#only-dark){ width="80%" }

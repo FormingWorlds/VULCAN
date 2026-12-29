@@ -15,7 +15,7 @@ The shipped networks live in **`thermo/`**. The default is
 covers and how it is used:
 
 - **Element prefix**: the elements the network spans, e.g. `CHO` (C, H, O), `NCHO` (adds N),
-  `SNCHO` (adds S), `PHO` (P, H, O), `TiSNCHO` (N-C-H-O plus TiO/VO kinetics).
+  `SNCHO` (adds S), `PHO` (P, H, O), `TiSNCHO` (S-N-C-H-O plus TiO/VO kinetics).
 - **`_photo_` vs `_thermo_`**: `photo` networks include a photochemistry section;
   `thermo` networks are thermochemistry-only (no photodissociation).
 - **`_full`**: a more complete set than the standard variant (e.g.
@@ -23,7 +23,7 @@ covers and how it is used:
 - **`_lowT`**: extended with low-temperature rate fits (pair these with
   `use_lowT_limit_rates` in `config.py`).
 - **Target/variant suffixes**: `_Jupiter`, `_earth`, `_oxidising`, `_DMS`, `_C3`, `_2024`,
-  `_2025`, etc. denote application- or version-specific variants. [4 files do not run as supplied](../Explanations/chemical_networks.md#network-hierarchy). [The two sulfur networks of PROTEUS](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus) compares `SNCHO_photo_network.txt` and `SNCHO_photo_network_2025.txt`.
+  `_2025`, etc. denote application- or version-specific variants. [3 of these files do not run as supplied](../Explanations/chemical_networks.md#network-hierarchy). [The two sulfur networks](../Explanations/chemical_networks.md#the-two-sulfur-networks) compares `SNCHO_photo_network.txt` and `SNCHO_photo_network_2025.txt`.
 
 The main networks, grouped by element coverage:
 
@@ -33,7 +33,7 @@ The main networks, grouped by element coverage:
 | N–C–H–O | `NCHO_photo_network.txt`, `NCHO_full_photo_network.txt`, `NCHO_thermo_network.txt`, `NCHO_photo_network_lowT.txt`, `NCHO_photo_network_lowT_Jupiter.txt`, `NCHO_earth_photo_network.txt`, `NCHO_photo_oxidising_network.txt` |
 | S–N–C–H–O | `SNCHO_photo_network.txt`, `SNCHO_full_photo_network.txt`, `SNCHO_photo_network_2024.txt`, `SNCHO_photo_network_2025.txt`, `SNCHO_photo_network_C3.txt`, `SNCHO_DMS_photo_network_Tsai2024.txt` |
 | P–H–O | `PHO_full_photo_network.txt` |
-| N–C–H–O + Ti/V | `TiSNCHO_photo_network.txt` |
+| S–N–C–H–O + Ti/V | `TiSNCHO_photo_network.txt` |
 | older C/H/N/O sets | `CRAHCNO_network_old.txt`, `CRAHCNO_network_v3.txt` |
 | specialized mechanism | `SO3-H2SO4_mechanism.txt` (S oxidation sub-mechanism, not a standalone network) |
 
@@ -82,7 +82,7 @@ python run_vulcan.py
 ```
 
 !!! warning "Keep `atom_list` in sync"
-    Initialization, element-conservation checking, and the FastChem equilibrium setup all loop over `atom_list`. If it does not match the elements present in the network (and in the composition file), the run will fail the conservation check or misinitialize abundances.
+    The totals of each element that VULCAN follows during a run, and the FastChem setup with `use_solar = False`, loop over `atom_list`. If it does not match the elements in the network, the run can start with wrong abundances, and it does not notice when a missing element is lost.
 
 ---
 
@@ -176,7 +176,7 @@ a6 a7 0. a8 a9
 ```
 
 !!! note
-    Mind the `0.` placeholder between `a7` and `a8` in each range. You can copy the layout from an existing file or from the bulk tables `thermo/NASA9/nasa9_2002_E.txt` / `new_nasa9.txt`.
+    Mind the `0.` placeholder between `a7` and `a8` in each range. You can copy the layout from an existing file or from the bulk tables `thermo/NASA9/nasa9_2002_E.txt` / `new_nasa9.TXT`.
 
 ### 2. Composition (element) entry
 
