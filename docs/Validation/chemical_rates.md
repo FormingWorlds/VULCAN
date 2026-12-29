@@ -65,6 +65,33 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_make_chem_funs.py tests/test_fastchem.py -k "heat_data or thermal_share"` (add `--validation-plots` to write the plot pair)
     - Related test: `tests/test_make_chem_funs.py::test_fastchem_has_the_heat_data_of_excited_nitrogen` checks that the 3 FastChem tables with N($^2$D) hold the same numbers
 
+## Species files begin with the range below 1000 K
+
+**Why this check exists.** VULCAN reads the heat data of each gas from a small text file in `thermo/NASA9/`. It takes the first 10 numbers of the file for temperatures below 1000 K and the next 10 for higher temperatures. Most files are copies of a row in a large table, and some of these rows begin with an extra range from 50 to 200 K. If a file begins with this range too, VULCAN uses it up to 1000 K without an error message.
+
+**What it tests.** The files do not state their temperatures, but the tables do. The first test looks up the numbers of each file in `nasa9_2002_E.txt` and `new_nasa9.TXT` in the same folder. The first range of the file must end at 1000 K in the table and the second one must start there. This covers 280 files.
+
+A second test takes nitric acid, HNO$_3$, whose row begins at 50 K. It compares the heat capacity, the entropy and the Gibbs energy that VULCAN computes with a published table at 10 temperatures from 200 to 6000 K.
+
+**How we know the right answer.** The bounds come from the tables, McBride et al. (2002)[^cite-mcbride2002] and Goos et al. (2016)[^cite-goos2016]. The values of HNO$_3$ are those of Dorofeeva et al. (2003)[^cite-dorofeeva2003], who computed them from the measured shape and vibrations of the molecule. The numbers in the file are a fit to this paper.
+
+**Why it matters.** The Gibbs energy of a gas sets its equilibrium constants, and with them every reverse rate of the reactions that make or use up the gas. With the range from 50 to 200 K in first place, the equilibrium constant for the formation of HNO$_3$ would be 1.2 times too large at 500 K, 7 times at 700 K and 13,000 times at 900 K. Seven network files have HNO$_3$; PROTEUS selects none of them.
+
+How much this matters depends on the atmosphere. In air at 900 K and 1 bar, equilibrium would then give an HNO$_3$ mixing ratio of 5 × 10$^{-7}$ and not 4 × 10$^{-11}$. In the hydrogen atmosphere of the default run, HD 189733 b, HNO$_3$ stays near 10$^{-20}$. There no gas above 10$^{-10}$ would change by more than 0.003 % with `NCHO_full_photo_network.txt`.
+
+![Heat capacity and entropy of nitric acid against temperature, from the species file and from Dorofeeva et al.](../assets/validation/chemical_rates_nitric_acid.svg#only-light){ width="100%" }
+![Heat capacity and entropy of nitric acid against temperature, from the species file and from Dorofeeva et al.](../assets/validation/chemical_rates_nitric_acid_dark.svg#only-dark){ width="100%" }
+
+**How to read the plot.** The horizontal axis is the temperature in K. The vertical axis is the heat capacity at constant pressure on the left and the entropy on the right, both at 1 bar in J mol$^{-1}$ K$^{-1}$. The line comes from the species file and the circles from the paper. The test accepts a difference of 0.01 J mol$^{-1}$ K$^{-1}$, which is too little to see.
+
+**Known limit.** The first test leaves out 17 files. VULCAN cannot read 2 of them, 3 belong to a liquid or a solid, and the tables do not have the numbers of the other 12. The test does not show that a file belongs to the gas in its name.
+
+??? info "Test details"
+    - Reference: McBride et al. (2002) and Goos et al. (2016) for the ranges; Dorofeeva et al. (2003), Table 1, for HNO$_3$ at 200, 298.15, 500, 700, 900, 1000, 1500, 2000, 3000 and 6000 K
+    - Tolerance: heat capacity, entropy and $-[G - H(298.15\,\mathrm{K})]/T$ of HNO$_3$ 0.01 J mol$^{-1}$ K$^{-1}$; the paper gives an uncertainty of 0.7 for the entropy at 298.15 K and 5 at 6000 K
+    - Test id: `tests/test_make_chem_funs.py::test_species_files_begin_with_the_range_that_ends_at_1000_k`, `tests/test_make_chem_funs.py::test_nitric_acid_follows_its_published_table`
+    - Command: `pytest tests/test_make_chem_funs.py -k "begin_with or nitric"` (add `--validation-plots` to write the plot pair)
+
 ## HNCO breaks up at the measured rate
 
 **Why this check exists.** A rate coefficient reaches the network file by hand. A wrong exponent, a wrong unit or a missing product changes the chemistry without an error message.
@@ -283,6 +310,9 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 [^cite-agundez2025]: M. Agúndez, *[The mutual influence of disequilibrium composition and temperature in exoplanet atmospheres](https://doi.org/10.1051/0004-6361/202554732)*, Astronomy & Astrophysics, 699, A306, 2025. [SciX](https://scixplorer.org/abs/2025A%26A...699A.306A/abstract).
 [^cite-cox1989]: J. D. Cox, D. D. Wagman, V. A. Medvedev, *CODATA Key Values for Thermodynamics*, Hemisphere Publishing, New York, 1989. Values as listed at <https://www.codata.info/resources/databases/key1.html>.
 [^cite-kramida1999]: A. Kramida, Yu. Ralchenko, J. Reader, NIST ASD Team, *[NIST Atomic Spectra Database](https://doi.org/10.18434/T4W30F)*, NIST Standard Reference Database 78, National Institute of Standards and Technology, 1999. Energy levels as listed in December 2026.
+[^cite-dorofeeva2003]: O. V. Dorofeeva, V. S. Iorish, V. P. Novikov, D. B. Neumann, *[NIST-JANAF Thermochemical Tables. II. Three Molecules Related to Atmospheric Chemistry: HNO3, H2SO4, and H2O2](https://doi.org/10.1063/1.1547435)*, Journal of Physical and Chemical Reference Data, 32, 879-901, 2003.
+[^cite-goos2016]: E. Goos, A. Burcat, B. Ruscic, *Extended Third Millennium Thermodynamic Database of New NASA Polynomials with Active Thermochemical Tables update*, version of 27 September 2016, <http://garfield.chem.elte.hu/Burcat/burcat.html>.
+[^cite-mcbride2002]: B. J. McBride, M. J. Zehe, S. Gordon, *[NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species](https://ntrs.nasa.gov/citations/20020085330)*, NASA/TP-2002-211556, 2002.
 [^cite-dean1992]: A. J. Dean, R. K. Hanson, *[CH and C-atom time histories in dilute hydrocarbon pyrolysis: Measurements and kinetics calculations](https://doi.org/10.1002/kin.550240602)*, International Journal of Chemical Kinetics, 24, 517-532, 1992.
 [^cite-wu1990]: C. H. Wu, H. T. Wang, M. C. Lin, R. A. Fifer, *[Kinetics of carbon monoxide and hydrogen-atom production from the decomposition of cyanic acid in shock waves](https://doi.org/10.1021/j100371a028)*, The Journal of Physical Chemistry, 94, 3344-3347, 1990.
 [^cite-woiki1996]: D. Woiki, P. Roth, *[A Shock Tube Study of the Reactions of H Atoms with COS, CS2, and H2S](https://doi.org/10.1002/ijch.199600039)*, Israel Journal of Chemistry, 36, 279-283, 1996.
