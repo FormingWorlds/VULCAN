@@ -5336,8 +5336,18 @@ class Ros2(ODESolver):
 
                     delta[:, species.index(sp)] = 0
 
-        # not `sol > 0`: a NaN in `sol` must make the error NaN, so that the step fails
-        rel_delta = np.divide(delta, sol, out=np.zeros_like(sol), where=~(sol <= 0))
+        # A failed solve gives no estimate of the water available below a cloud.
+        finite = np.isfinite(sol).all()
+        if not finite or np.all(sol <= 0):
+            if hold is not None:
+                hold.short = False
+            if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
+                log.info('No positive density' if finite else 'Non-finite density')
+            var.y = sol
+            para.delta = np.inf if finite else np.nan
+            return var, para
+
+        rel_delta = np.divide(delta, sol, out=np.zeros_like(sol), where=sol > 0)
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
             largest = np.array(species)[np.argmax(rel_delta, axis=1)]
             log.info(np.where(rel_delta.any(axis=1), largest, '-'))  # one per layer
@@ -5345,7 +5355,7 @@ class Ros2(ODESolver):
             where = f'Largest delta (truncation error) from {species[gas]} at nz = {layer}'
             log.info(where if rel_delta.any() else 'No layer has a truncation error')
 
-        delta = np.inf if np.all(sol <= 0) else np.amax(rel_delta)
+        delta = np.amax(rel_delta)
         if hold is not None:
             hold.check_payment(sol, y, yk2, first, atm, delta, self.cfg.rtol)
             if hold.short:
@@ -5545,18 +5555,17 @@ class Ros2(ODESolver):
         while True:
             var, para = getattr(self, para.solver_str)(var, atm, para)
 
-            # clipping small negative values and also calculating atomic loss (atom_loss)
-            var, para = self.clip(
-                var,
-                para,
-                atm,
-                pos_cut=self.cfg.pos_cut,
-                nega_cut=self.cfg.nega_cut,
-            )
-
-            if self.step_ok(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
-                break
-            elif self.step_reject(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
+            if np.isfinite(para.delta):
+                var, para = self.clip(
+                    var,
+                    para,
+                    atm,
+                    pos_cut=self.cfg.pos_cut,
+                    nega_cut=self.cfg.nega_cut,
+                )
+                if self.step_ok(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
+                    break
+            if self.step_reject(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
                 break
 
         if self.water_hold is not None:  # also for a rejected step: its `ymix` stays
