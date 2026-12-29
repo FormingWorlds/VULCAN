@@ -221,7 +221,7 @@ def init_agni_atmos(vulcan_cfg: Config, atm, var):
 
     try:
         set_temperature(atmos, atm.pco, atm.Tco)
-    except Exception:
+    except BaseException:  # also when the user stops the run
         deallocate_atmos(atmos)
         raise
     return atmos

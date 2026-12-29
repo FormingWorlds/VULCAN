@@ -5325,7 +5325,8 @@ class Ros2(ODESolver):
 
         rel_delta = np.divide(delta, sol, out=np.zeros_like(sol), where=sol > 0)
         if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
-            log.info(np.array(species)[np.argmax(rel_delta, axis=1)])  # one per layer
+            largest = np.array(species)[np.argmax(rel_delta, axis=1)]
+            log.info(np.where(rel_delta.any(axis=1), largest, '-'))  # one per layer
             layer, gas = divmod(int(np.argmax(rel_delta)), ni)
             log.info(f'Largest delta (truncation error) from {species[gas]} at nz = {layer}')
 
