@@ -17,7 +17,7 @@ If this part of VULCAN were wrong, the deep and hot layers of a planet would hav
 - the mixing ratios of each layer add up to 1
 - each layer retains its initial C/H, O/H and He/H, with helium from the solar abundance file
 
-**How we know the right answer.** VULCAN ships a copy of FastChem 2, by Stock et al. (2022)[^cite-stock2022], changed to read the heat data of VULCAN. It solves the equilibrium directly, without reactions and without time. It uses the law of mass action and the conservation of the atoms. FastChem and VULCAN share heat data for the 11 molecules and for atomic hydrogen. So the case checks the rule that turns heat data into backward rates, and the solver. It cannot find an error in the heat data themselves.
+**How we know the right answer.** VULCAN ships a copy of FastChem 2, by Stock et al. (2022)[^cite-stock2022], changed to read the heat data of VULCAN. It solves the equilibrium directly, without reactions and without time. It uses the law of mass action and the conservation of the atoms. FastChem and VULCAN share heat data for the 11 molecules and for H, He, C and O. So the case checks the rule that turns heat data into backward rates, and the solver. It cannot find an error in the heat data themselves.
 
 **Why it matters.** In a hot planet the deep layers are in equilibrium. Mixing carries their gas up to the layers that a telescope sees.
 
@@ -33,8 +33,8 @@ If this part of VULCAN were wrong, the deep and hot layers of a planet would hav
 
 ??? info "Test details"
     - Reference: FastChem 2 of Stock et al. (2022)[^cite-stock2022], the modified copy in `fastchem_vulcan/`
-    - Tolerance: 1.1e-10 for a trace; `rtol=1e-9` for C/H, O/H and He/H at the start and end against the ratios from the input to FastChem (4 decimals in the logarithm), and `rtol=2e-4` for the FastChem output; `rtol=1e-2` for each gas above 1e-10 (largest difference measured: 4.1e-4, CH$_4$)
-    - A wrong result: an error of 1 kJ/mol in the heat data (the Gibbs energy) of CH$_4$ in VULCAN alone changes the equilibrium constant of its reactions at 1500 K by 8 %, and with it the ratio of CH$_4$ to CO
+    - Tolerance: 1.1e-10 for a trace; `rtol=1e-9` for C/H, O/H and He/H at the start and end against the ratios from the input to FastChem (4 decimals in the logarithm), and `rtol=2e-4` for the FastChem output (twice its iteration tolerance); `rtol=1e-2` for each gas above 1e-10 (largest difference measured: 4.1e-4, CH$_4$)
+    - A wrong result: if the Gibbs energy of CH$_4$ is low by 1 kJ/mol, the equilibrium constant for CO + 3 H$_2$ ⇌ CH$_4$ + H$_2$O at 1500 K rises by about 8 %. This exceeds the change that errors of 1 % in each gas can hide
     - Test id: `tests/test_integration_quick.py::test_kinetics_relax_to_fastchem_equilibrium` (integration tier)
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_integration_quick.py::test_kinetics_relax_to_fastchem_equilibrium` (add `--validation-plots` to write the plot pair)
 

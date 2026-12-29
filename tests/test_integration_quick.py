@@ -30,6 +30,7 @@ from vulcan.phy_const import au, r_sun
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(300)]
 
 ELEMENTS = ('H', 'O', 'C', 'He')
+EQUILIBRIUM_RTOL = 1e-2
 
 
 def _config(out_dir, **overrides):
@@ -142,7 +143,7 @@ def _assert_matches_equilibrium(run, x_eq):
     np.testing.assert_allclose(x.sum(axis=1), 1.0, rtol=1e-9)
     # rtol: the steady-state criterion allows ~1% residual drift (yconv_cri = 0.01); the
     # pressure of 4 digits that FastChem gets changes CH4 by up to 4e-4
-    np.testing.assert_allclose(x[mask], x_eq[mask], rtol=1e-2)
+    np.testing.assert_allclose(x[mask], x_eq[mask], rtol=EQUILIBRIUM_RTOL)
 
 
 @pytest.mark.physics_invariant
@@ -182,9 +183,15 @@ def test_kinetics_relax_to_fastchem_equilibrium(equilibrium_runs, plot_of_run):
             totals = _element_totals(layer[None])
             for element, ratio in RATIOS.items():
                 assert totals[element] / totals['H'] == pytest.approx(ratio, rel=1e-9, abs=0)
-    # A 1 kJ/mol shift of the Gibbs energy of CH4 changes K by exp(1000 / RT).
-    shift = np.exp(1000 / (R * EQ_SETTINGS['Tiso']))
-    assert shift > 1.01 / 0.99  # even opposite 1 % errors in CH4 and CO cannot hide it
+    # For CO + 3 H2 = CH4 + H2O, compare the reaction quotient at equal pressure.
+    # Lowering the Gibbs energy of CH4 by 1 kJ/mol raises K by exp(1000 / RT).
+    indices = [spec_list.index(sp) for sp in ('CH4', 'H2O', 'CO', 'H2')]
+    assert np.all(x_eq[:, indices] > 1e-10)
+    ch4, water, co, h2 = (from_mix['variable']['ymix'][:, indices] / x_eq[:, indices]).T
+    quotient_ratio = ch4 * water / (co * h2**3)
+    shifted = quotient_ratio * np.exp(1000 / (R * from_mix['atm']['Tco']))
+    limit = (1 + EQUILIBRIUM_RTOL) ** 2 / (1 - EQUILIBRIUM_RTOL) ** 4
+    assert np.all(shifted > limit)
     for layer in x_eq:
         totals = _element_totals(layer[None])
         for element, ratio in RATIOS.items():

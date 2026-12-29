@@ -58,7 +58,8 @@ def output_file(tmp_path_factory):
 
     The run compiles its own network into the package, so it needs a copy and its own process.
     """
-    if not os.access(Path(VULCAN_DIR) / 'fastchem_vulcan' / 'fastchem', os.X_OK):
+    binary = Path(VULCAN_DIR) / 'fastchem_vulcan' / 'fastchem'
+    if not binary.is_file() or not os.access(binary, os.X_OK):
         pytest.fail('Build FastChem first with make -C fastchem_vulcan')
     folder = tmp_path_factory.mktemp('hd189')
     tree, out = folder / 'vulcan_copy', folder / 'out'
@@ -89,8 +90,9 @@ def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
     table HD189_NCHO_nominal.txt of its supplement, with the network and the configuration of
     that run. The limits are 0.03 dex at pressures above 1 mbar and 0.10 dex down to 1 ubar, for
     a species with more than 1e-10. At lower pressures a change of 1e-12 in the radius of the star
-    already changes the result. The start in chemical equilibrium is more than 10 times a limit
-    away. The element checks extend to 1 microbar. Mixing keeps CH4 nearly
+    already changes the result. In each range CH4, NH3 and HCN each start more than 10 times
+    the limit from the table in at least 1 layer. The element checks extend to 1 microbar.
+    Mixing keeps CH4 nearly
     constant from 1 bar to 10 mbar, where its equilibrium falls by a factor of 9.
     """
     table = np.genfromtxt(DATA / 'hd189_tsai2021.csv', delimiter=',', names=True, skip_header=2)
@@ -114,7 +116,7 @@ def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
     np.testing.assert_allclose(end.sum(axis=1), 1.0, rtol=1e-9)
     deep = pressure > 1e3
     middle = (pressure > 1.0) & ~deep
-    for gas, rtol in ((begin[deep], 1e-3), (end[deep], 2e-3), (end[middle], 0.02)):
+    for gas, rtol in ((begin[pressure > 1.0], 1e-3), (end[deep], 2e-3), (end[middle], 0.02)):
         assert len(gas) > 0
         for element, ratio in ELEMENTS.items():
             found = gas @ atoms[element] / (gas @ atoms['H'])

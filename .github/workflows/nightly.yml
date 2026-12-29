@@ -87,7 +87,7 @@ jobs:
         run: |
           python -m pip install -e '.[develop]'
           make -C fastchem_vulcan
-          test -x fastchem_vulcan/fastchem
+          test -f fastchem_vulcan/fastchem && test -x fastchem_vulcan/fastchem
       - name: Compare the column with the published abundances
         run: pytest -m slow tests/test_column_runs.py
 
