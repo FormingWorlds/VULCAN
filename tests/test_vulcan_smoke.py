@@ -141,7 +141,7 @@ def test_a_cold_column_starts_with_the_water_of_its_cold_trap(tmp_path):
         Tiso=190.0,
         use_photo=False,
         ini_mix='const_mix',
-        const_mix={'H2': 0.99, 'H2O': 0.01},
+        const_mix={'H2': 0.985, 'H2O': 0.01, 'CH4': 0.005},
         use_condense=True,
         condense_sp=['H2O'],
         humidity=1.0,

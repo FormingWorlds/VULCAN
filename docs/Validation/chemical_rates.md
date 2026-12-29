@@ -65,6 +65,26 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_make_chem_funs.py tests/test_fastchem.py -k "heat_data or thermal_share"` (add `--validation-plots` to write the plot pair)
     - Related test: `tests/test_make_chem_funs.py::test_fastchem_has_the_heat_data_of_excited_nitrogen` checks that the 3 FastChem tables with N($^2$D) hold the same numbers
 
+## The heat data of each gas join at 1000 K
+
+**Why this check exists.** The file of a gas has one set of numbers for 200 to 1000 K and a second one for 1000 to 6000 K. VULCAN takes the first 2 sets of the file. If a file starts with another range, for example with 50 to 200 K, the reverse rates of this gas are wrong and no error message appears.
+
+**What it tests.** The Gibbs energy $g$ of a gas has no jump. For each of the 146 gases with a file in the 20 networks, the test computes $g/(R\,T)$ at 1000 K from both sets, with $R$ the gas constant and $T$ the temperature. The 2 values must differ by less than 0.15. A second test checks nitric acid, HNO$_3$: its enthalpy at 298.15 K must be $-134.3$ kJ/mol, and its heat capacity must rise from 300 to 2000 K.
+
+**How we know the right answer.** Both sets describe the same gas at the temperature where they meet. The heat of formation of HNO$_3$ is that of Dorofeeva et al. (2003)[^cite-dorofeeva2003]. The heat capacity of a gas that is one molecule rises with each vibration that the heat excites.
+
+**Why it matters.** The reverse rate depends on the exponential of this number. A jump of 17, as from a wrong range, changes it by more than a factor of $10^7$.
+
+This case compares numbers with zero, so it has no plot.
+
+**Known limit.** A wrong gas in a file whose 2 sets fit each other passes; the case of the atoms above finds this for 7 atoms. The largest jump of a present file is 0.14, for TiH. `CRAHCNO_network_old.txt` has 3 gases without a file (CH2CHCH2, CH2CHCN and CH3CHCH2), so it cannot run.
+
+??? info "Test details"
+    - Reference: continuity of the Gibbs energy; heat of formation of Dorofeeva et al. (2003)[^cite-dorofeeva2003]
+    - Tolerance: jump of $g/(R\,T)$ below 0.15; enthalpy of HNO$_3$ to 50 J/mol
+    - Test ids: `tests/test_make_chem_funs.py::test_the_heat_data_of_each_gas_join_at_1000_k`, `tests/test_make_chem_funs.py::test_nitric_acid_has_the_heat_of_formation_of_dorofeeva_et_al`
+    - Command: `pytest tests/test_make_chem_funs.py -k "join_at_1000_k or nitric_acid"`
+
 ## HNCO breaks up at the measured rate
 
 **Why this check exists.** A rate coefficient reaches the network file by hand. A wrong exponent, a wrong unit or a missing product changes the chemistry without an error message.
@@ -299,3 +319,4 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 [^cite-baulch2005]: D. L. Baulch, C. T. Bowman, C. J. Cobos, R. A. Cox, T. Just, J. A. Kerr, M. J. Pilling, D. Stocker, J. Troe, W. Tsang, R. W. Walker, J. Warnatz, *[Evaluated Kinetic Data for Combustion Modeling: Supplement II](https://doi.org/10.1063/1.1748524)*, Journal of Physical and Chemical Reference Data, 34, 757-1397, 2005.
 [^cite-perry1985]: R. A. Perry, C. F. Melius, *[The rate and mechanism of the reaction of HCN with oxygen atoms over the temperature range 540-900 K](https://doi.org/10.1016/S0082-0784%2885%2980553-1)*, Symposium (International) on Combustion, 20, 639-646, 1985.
 [^cite-hickson2016]: K. M. Hickson, J.-C. Loison, V. Wakelam, *[Temperature dependent product yields for the spin forbidden singlet channel of the C(3P) + C2H2 reaction](https://doi.org/10.1016/j.cplett.2016.07.004)*, Chemical Physics Letters, 659, 70-75, 2016.
+[^cite-dorofeeva2003]: O. V. Dorofeeva, V. S. Iorish, V. P. Novikov, D. B. Neumann, *[NIST-JANAF Thermochemical Tables. II. Three Molecules Related to Atmospheric Chemistry: HNO3, H2SO4, and H2O2](https://doi.org/10.1063/1.1547435)*, Journal of Physical and Chemical Reference Data, 32, 879-901, 2003.

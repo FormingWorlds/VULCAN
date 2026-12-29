@@ -155,13 +155,13 @@ def test_the_measured_solar_spectrum_gives_the_solar_constant():
     at 2 au.
 
     Reference: Kopp and Lean (2011), https://doi.org/10.1029/2010GL045777, 1360.8 W m-2. The
-    spectrum ends in the infrared, so the limit is 2 %.
+    spectrum was scaled to an older solar constant and gives 0.4 % more, so the limit is 1 %.
     """
     cfg = Config()
     cfg.sflux_file = os.path.join(paths.VULCAN_DIR, 'atm/stellar_flux/Gueymard_solar.txt')
     cfg.r_star, cfg.orbit_radius = 1.0, 1.0
     near = agni._instellation(cfg)
-    assert near == pytest.approx(1360.8, rel=0.02)
+    assert near == pytest.approx(1360.8, rel=0.01)
     cfg.orbit_radius = 2.0
     assert agni._instellation(cfg) == pytest.approx(near / 4, rel=1e-12)
 

@@ -4,7 +4,7 @@
 
 Gravity separates light and heavy gases. Molecular diffusion can move molecules between layers of a closed atmosphere, but it must conserve each species in the absence of reactions. If two layers assign different fluxes to their shared interface, PROTEUS can pass a different gas mixture to the AGNI climate model.
 
-The first two cases test conservation and diffusive equilibrium. The third compares the speed at which a heavy gas sinks with a measured diffusion coefficient. The last two compare stored chemistry and climate runs. Each case gives the reference, the result and a command to repeat the check. The [overview](index.md) lists all cases.
+The first two cases test conservation and diffusive equilibrium. The third compares the speed at which a heavy gas sinks with a measured diffusion coefficient, and the fourth compares the coefficients in 4 background gases with measurements. The last two compare stored chemistry and climate runs. Each case gives the reference, the result and a command to repeat the check. The [overview](index.md) lists all cases.
 
 ## The column keeps its molecules when gravity falls with height
 
@@ -78,6 +78,29 @@ This case compares one number, so it has no plot.
     - Tolerance: `rel=1e-3` on the change in the top layer, because the fluxes change by about $6\times10^{-4}$ during the step (measured difference: $5.8\times10^{-4}$); below $10^{-6}$ of this change in the 6 lowest layers
     - Test id: `tests/test_op_smoke.py::test_molecular_diffusion_lets_the_heavy_gas_sink_at_the_known_rate`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_op_smoke.py::test_molecular_diffusion_lets_the_heavy_gas_sink_at_the_known_rate`
+
+## Gases diffuse at the measured rate in each background gas
+
+**Why this check exists.** The gas that fills most of the atmosphere, set by `atm_base`, decides how fast the other gases diffuse. VULCAN has one law for each background gas, with its own numbers. If the law of one gas stood in place of another, a run would give no error message.
+
+**What it tests.** The test sets up H$_2$, N$_2$, O$_2$ and CO$_2$ as background gas, each at 1 atm. It reads the diffusion coefficient $D$ that VULCAN computes for CH$_4$ in the first 3 gases and for H$_2$ in CO$_2$, at 6 temperatures over the range of the measurements. The product $p\,D$ of pressure and coefficient must be equal to the reference to 3 %, and to 5 % for H$_2$ in CO$_2$.
+
+**How we know the right answer.** Marrero & Mason (1972)[^cite-marrero1972] reviewed the measured coefficients of gas pairs. They fitted them with $p\,D = A\,T^s \exp(-S/T)$, with the temperature $T$ in K and the numbers $A$, $s$ and $S$ of their Table 13.
+
+**Why it matters.** The coefficient sets the height above which light and heavy gases separate. In an atmosphere of CO$_2$ or N$_2$ this height differs from that in H$_2$: at 500 K, CH$_4$ diffuses about 3 times as fast in H$_2$ as in the other gases.
+
+![Diffusion coefficient times pressure against temperature for 4 pairs of gases, and the difference between VULCAN and the measurements](../assets/validation/diffusion_background_gases.svg#only-light){ width="80%" }
+![Diffusion coefficient times pressure against temperature for 4 pairs of gases, and the difference between VULCAN and the measurements](../assets/validation/diffusion_background_gases_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The horizontal axis is the temperature in K. In the upper panel the vertical axis is $p\,D$ in atm cm$^2$/s on a logarithmic scale. The lines are the fits to the measurements and the circles are VULCAN. The lower panel gives the difference in %, with dashed lines at the tolerances of 3 and 5 %. A pass means that each coloured line stays between the dashed lines of its tolerance.
+
+**Known limit.** For CH$_4$ in H$_2$ and in N$_2$ the code has the numbers of the same paper, so this part can only find a wrong number, a wrong unit or an exchange of 2 gases. For CH$_4$ in O$_2$ and H$_2$ in CO$_2$ the code has other fits, which differ by up to 1.8 % and 4.7 %. The case does not test other gases, whose coefficients follow from their masses.
+
+??? info "Test details"
+    - Reference: Marrero & Mason (1972)[^cite-marrero1972], Eq. (4.3-2) with Table 13
+    - Tolerance: `rtol=0.03` for CH$_4$ in H$_2$ and N$_2$ (293 or 298 to 3000 K) and in O$_2$ (294 to 1100 K); `rtol=0.05` for H$_2$ in CO$_2$ (200 to 550 K)
+    - Test id: `tests/test_build_atm.py::test_gases_diffuse_at_the_measured_rate_in_each_background_gas`
+    - Command: `pytest tests/test_build_atm.py::test_gases_diffuse_at_the_measured_rate_in_each_background_gas` (add `--validation-plots` to write the plot pair)
 
 ## Pressure-weighted changes in a chemistry replay
 

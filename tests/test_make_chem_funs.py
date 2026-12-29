@@ -1150,8 +1150,9 @@ def test_a_reaction_that_stands_twice_is_reported_once(monkeypatch, caplog, reve
     """Reaction 1 written again as reaction 5, in either direction, gives 1 warning."""
     network = copy.deepcopy(chem_funs.re_wM_dict)
     monkeypatch.setattr(chem_funs, 're_wM_dict', network)
+    caplog.set_level('WARNING', logger='fwl.vulcan.make_chem_funs')
     check_duplicate(chem_funs.nr, photo_re_indx=8)
-    assert 'duplicates' not in caplog.text
+    assert not caplog.records
     network[5] = network[1][::-1] if reverse else network[1]
     check_duplicate(chem_funs.nr, photo_re_indx=8)
     assert [r.getMessage() for r in caplog.records] == ['Re1 and Re5 are duplicates!']

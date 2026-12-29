@@ -434,24 +434,44 @@ def _viscosity_from_fall(base, temperature):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-@pytest.mark.parametrize(
-    'base, known, rtol',
-    [
-        ('N2', [17.890, 26.063, 32.833, 41.543], 0.05),
-        ('O2', [20.652, 30.486, 38.653, 49.116], 0.05),
-        ('CO2', [15.003, 23.923, 31.533, 41.182], 0.20),
-    ],
-)
-def test_particles_fall_through_each_gas_at_the_speed_of_its_viscosity(base, known, rtol):
+def test_particles_fall_through_each_gas_at_the_speed_of_its_viscosity(validation_plot):
     """The fall gives the viscosity [uPa s] at 300, 500, 700 and 1000 K and 1 bar.
 
     Reference: Lemmon et al., Thermophysical Properties of Fluid Systems, NIST Chemistry WebBook,
     https://doi.org/10.18434/T4D303. CO2 takes the law of N2, which is 19 % too viscous at 300 K
     and 4 % too thin at 1000 K. The viscosity of O2 is 15 to 18 % above that of N2.
     """
-    viscosity = _viscosity_from_fall(base, [300.0, 500.0, 700.0, 1000.0])
-    np.testing.assert_allclose(viscosity, known, rtol=rtol)
-    assert np.all(np.diff(viscosity) > 0)  # a gas gets more viscous when it gets warmer
+    temperature = np.array([300.0, 500.0, 700.0, 1000.0])
+    known = {
+        'N2': [17.890, 26.063, 32.833, 41.543],
+        'O2': [20.652, 30.486, 38.653, 49.116],
+        'CO2': [15.003, 23.923, 31.533, 41.182],
+    }
+    for base, values in known.items():
+        viscosity = _viscosity_from_fall(base, temperature)
+        rtol = 0.20 if base == 'CO2' else 0.05
+        np.testing.assert_allclose(viscosity, values, rtol=rtol, err_msg=base)
+        assert np.all(np.diff(viscosity) > 0)  # a gas gets more viscous when it gets warmer
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        fine = np.linspace(300.0, 1000.0, 60)
+        laws = (('N2', '-', 'N$_2$ and CO$_2$'), ('O2', '--', 'O$_2$'))
+        for i, (base, style, name) in enumerate(laws):
+            law = _viscosity_from_fall(base, fine)
+            ax.plot(fine, law, style, color=f'C{i}', label=f'VULCAN, {name}')
+        for (base, values), marker, i in zip(known.items(), 'os^', (0, 1, 2)):
+            name = base.replace('2', '$_2$')
+            ax.plot(
+                temperature, values, marker, mfc='none', color=f'C{i}', label=f'NIST, {name}'
+            )
+        ax.set(xlabel='Temperature [K]', ylabel=r'Viscosity [$\mu$Pa s]')
+        ax.legend(loc='lower left', bbox_to_anchor=(0.0, 1.0), ncol=2)
+        return fig
+
+    validation_plot(figure, 'viscosity_background_gases')
 
 
 def test_a_particle_without_size_is_refused():
@@ -486,8 +506,7 @@ def _sulfur_over_liquid(temperature):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-@pytest.mark.parametrize('gas, rtol', [('S8', 0.05), ('S2', 0.10)])
-def test_sulfur_vapour_has_the_pressures_over_liquid_and_solid_sulfur(gas, rtol):
+def test_sulfur_vapour_has_the_pressures_over_liquid_and_solid_sulfur(validation_plot):
     """S2 and S8 over liquid sulfur at 420 to 700 K, and over solid sulfur at 250 to 380 K.
 
     Reference: Lyons (2008), J. Sulfur Chem. 29, 269, https://doi.org/10.1080/17415990802195615.
@@ -495,21 +514,42 @@ def test_sulfur_vapour_has_the_pressures_over_liquid_and_solid_sulfur(gas, rtol)
     measured total over orthorhombic sulfur. The law for the liquid lies more than a factor of 2
     above the solid at 300 K, so the 2 branches cannot be exchanged.
     """
-    warm = np.linspace(420.0, 700.0, 8)
-    np.testing.assert_allclose(
-        _saturation(gas, warm), _sulfur_over_liquid(warm)[gas], rtol=rtol
-    )
-    cold = np.linspace(250.0, 380.0, 8)
-    parts = _sulfur_over_liquid(cold)
-    total = 1.01325 * 10 ** (8.7832 - 5166.0 / cold)  # orthorhombic sulfur
-    solid = total * parts[gas] / sum(parts.values())
-    np.testing.assert_allclose(_saturation(gas, cold), solid, rtol=0.35)
-    assert _sulfur_over_liquid(300.0)[gas] > 2 * _saturation(gas, [300.0])[0]
+    warm, cold = np.linspace(420.0, 700.0, 8), np.linspace(250.0, 380.0, 8)
+
+    def over_solid(gas):
+        parts = _sulfur_over_liquid(cold)
+        total = 1.01325 * 10 ** (8.7832 - 5166.0 / cold)  # orthorhombic sulfur
+        return total * parts[gas] / sum(parts.values())
+
+    for gas, rtol in (('S8', 0.05), ('S2', 0.10)):
+        liquid = _sulfur_over_liquid(warm)[gas]
+        np.testing.assert_allclose(_saturation(gas, warm), liquid, rtol=rtol, err_msg=gas)
+        np.testing.assert_allclose(_saturation(gas, cold), over_solid(gas), rtol=0.35)
+        assert _sulfur_over_liquid(300.0)[gas] > 2 * _saturation(gas, [300.0])[0]
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        fine = np.linspace(250.0, 700.0, 120)
+        for i, (gas, name) in enumerate((('S8', 'S$_8$'), ('S2', 'S$_2$'))):
+            law, colour = _saturation(gas, fine), f'C{i}'
+            ax.semilogy(fine, law, '-', color=colour, label=f'VULCAN, {name}')
+            liquid = _sulfur_over_liquid(warm)[gas]
+            ax.semilogy(warm, liquid, 'o', mfc='none', color=colour, label=f'liquid, {name}')
+            ax.semilogy(
+                cold, over_solid(gas), '^', mfc='none', color=colour, label=f'solid, {name}'
+            )
+        ax.set(xlabel='Temperature [K]', ylabel='Saturation pressure [bar]')
+        ax.legend(loc='lower left', bbox_to_anchor=(0.0, 1.0), ncol=2)
+        return fig
+
+    validation_plot(figure, 'saturation_sulfur')
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_ammonia_and_carbon_have_the_saturation_pressures_of_the_tables():
+def test_ammonia_and_carbon_have_the_saturation_pressures_of_the_tables(validation_plot):
     """NH3 has 0.0609 bar at 195.49 K (triple point) and 1 atm at 239.83 K; C follows graphite.
 
     Reference: the NIST Chemistry WebBook, https://doi.org/10.18434/T4D303, for NH3, and the
@@ -525,6 +565,26 @@ def test_ammonia_and_carbon_have_the_saturation_pressures_of_the_tables():
     near = np.array([1990.0, 2010.0])
     slope = np.diff(np.log(_saturation('C', near)))[0] / np.diff(1.0 / near)[0]
     assert -slope * scipy.constants.R == pytest.approx(716.6e3, rel=0.01)  # [J mol-1]
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (left, right) = plt.subplots(1, 2, figsize=(7.4, 4.2))
+        known = (
+            (left, 'NH3', [195.49, 239.83], [0.0609, 1.01325], 'NH$_3$'),
+            (right, 'C', temperature, 10**log_kf, 'C'),
+        )
+        for ax, gas, points, values, name in known:
+            fine = np.linspace(points[0], points[-1], 60)
+            ax.semilogy(fine, _saturation(gas, fine), '-', label=f'VULCAN, {name}')
+            ax.semilogy(points, values, 'o', mfc='none', label=f'tables, {name}')
+            ax.set_xlabel('Temperature [K]')
+            ax.legend(loc='lower left', bbox_to_anchor=(0.0, 1.0))
+        left.set_ylabel('Saturation pressure [bar]')
+        fig.tight_layout()
+        return fig
+
+    validation_plot(figure, 'saturation_ammonia_carbon')
 
 
 def test_a_gas_without_saturation_data_is_refused():
