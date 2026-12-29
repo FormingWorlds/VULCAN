@@ -594,6 +594,180 @@ def test_n_and_cs_react_with_the_published_rate(tmp_path, monkeypatch):
     assert np.all(var.k[j + 1] < 0.1 * forward) and np.all(forward < 1e-10)
 
 
+# gases whose row in nasa9_2002_E.txt has another name than their file; X_p and X_m are X+ and X-
+TABLE_NAMES = dict(
+    names.split('=')
+    for names in """
+    C2H2=C2H2,acetylene C2H3=C2H3,vinyl C2H4O=C2H4O,ethylen-o C2H5CHO=C3H6O,propanal
+    C2H6CO=C3H6O,acetone C3H3=C3H3,2-propynl C3H4=C3H4,allene C3H5=C3H5,allyl
+    C3H6=C3H6,propylene C3H7=C3H7,n-propyl C3H7_1=C3H7,n-propyl C3H7_2=C3H7,i-propyl
+    C4H10=C4H10,n-butane C4H2=C4H2,butadiyne C4H6=C4H6,butadiene C4H8=C4H8,isobutene
+    C4H9=C4H9,i-butyl C4H9_1=C4H9,n-butyl C4H9_2=C4H9,t-butyl C6H5=C6H5,phenyl
+    CH2CCH2=C3H4,allene CH2CO=CH2CO,ketene CH2Cl=CH2CL CH3C2H=C3H4,propyne
+    CH3CCH=C3H4,propyne CH3CHO=CH3CHO,ethanal CH3CO=CH3CO,acetyl CH4O2=CH3OOH CHCl=CHCL
+    CO2H=COOH Cl=CL H2CCO=CH2CO,ketene H2CO=HCHO,formaldehy HC2N=HCCN HCl=HCL HOCI=HOCL
+    HOCl=HOCL HONO=HNO2 HONO2=HNO3 HS=SH NCCN=C2N2 NS=SN SCl=SCL SO2Cl2=SO2CL2 e=e-
+    """.split()
+)
+# files that differ from the table of 2002: start of the row that the file repeats, in
+# new_nasa9.TXT (Burcat) or nasa9_2002_E.txt, and what differs (H: heat of formation at 298 K;
+# calculated: quantum chemistry; ATcT: Active Thermochemical Tables)
+KNOWN_DIFFERENCES = {
+    'C2H5CHO': ('C3H6O Propionaldehyde', 'calculated entropy, 12 J/(mol K) lower'),
+    'C2H6CO': ('C3H6O Acetone', 'H = -214.8 for -217.1 kJ/mol, ATcT'),
+    'C2O': ('C2N2              Gurvich', 'FAULT: data of C2N2'),
+    'C3H3': ('C3H3  Propargyl', 'H = 351.5 for 331.8 kJ/mol, ATcT'),
+    'C3H7_1': ('C3H7,n-propyl     Radical. Ruscic', 'H = 101.3 for 100.5 kJ/mol, calculated'),
+    'C4': ('C4  triplet', 'H = 1059.7 for 1033.9 kJ/mol, calculated'),
+    'C4H2': ('C4H2  1,3-Butadiyne', 'H = 460.4 for 450.0 kJ/mol, ATcT'),
+    'C4H6': ('C4H6  1,3-butadiene', 'calculated entropy, 15 J/(mol K) higher'),
+    'C4H8': ('C4H8  Isobuten', 'calculated entropy, 6 J/(mol K) lower'),
+    'C4H9': (None, 'H = 73.8 for 57.3 kJ/mol, calculated; the file names Burcat'),
+    'C4H9_1': ('C4H9  n-butyl', 'H = 81.8 for 66.5 kJ/mol, calculated'),
+    'C4H9_2': ('t-C4H9  t-Butyl', 'H = 55.0 for 51.7 kJ/mol, calculated'),
+    'CH3CN': ('CH3CN Methyl-Cyanid', 'H = 74.0 for 66.4 kJ/mol, source given as Melius'),
+    'CO2H': ('HOCO trans', 'H = -184.8 for -213.0 kJ/mol, ATcT'),
+    'CO2_p': ('CO2+ quartet', 'FAULT: data of an excited state, 389 kJ/mol higher'),
+    'HCOOH': ('CH2O2  HCOOH syn', 'only the syn shape of the molecule'),
+    'HNO3': ('HNO3 NITRIC ACID', 'FAULT: the range 50 to 200 K stands first'),
+    'HONO': ('HONO trans', 'only the trans shape; the table has cis and trans'),
+    'NH2OH': ('NH2OH  cis', 'H = -25.2 for -50.0 kJ/mol, ATcT'),
+    'P4': ('P4  tetrahedral', 'H = 74.9 for 58.9 kJ/mol, calculated'),
+    'PH2': ('PH2  Phosphino', 'H = 135.5 for 119.6 kJ/mol, calculated'),
+    'PH3': ('PH3 Phosphine', 'H = 11.8 for 5.4 kJ/mol, calculated'),
+    'PN': (None, 'FAULT: the first number of the table without its minus sign'),
+    'PO2': ('PO2                G3B3', 'H = -283.5 for -281.5 kJ/mol, calculated'),
+    'PS': ('PS        Denis', 'H = 159.8 for 150.4 kJ/mol'),
+    'VN': (None, 'H = 524.5 for 523.0 kJ/mol; the file names Tsuji (1973)'),
+}
+UNREADABLE = ('C5', 'CH3Cl')  # 2 numbers of a line touch, so the model cannot read the file
+# files whose 2 ranges do not meet at 1000 K; those of graphite and water meet elsewhere
+JUMPS = {'C_graphite', 'H2O_l_s', 'HNO3', 'PN', 'TiH', 'VN'}
+# entropy of NaOH [J mol-1 K-1] at T [K] and 1 bar, Gurvich et al. (1996), Table 3-22
+NAOH_ENTROPY = {298.15: 228.975, 500: 254.821, 1000: 291.575, 2000: 330.791, 3000: 354.952}
+
+
+def _species_files():
+    """Low and high range (10 numbers each) of every species file, as `make_Gibbs` reads them."""
+    files = {p.stem: p for p in (THERMO / 'NASA9').glob('*.txt') if p.stem != 'nasa9_2002_E'}
+    for species in UNREADABLE:
+        with pytest.raises(ValueError, match='number of columns'):
+            np.loadtxt(files.pop(species))
+    return {name: np.loadtxt(p).ravel()[:20].reshape(2, 10) for name, p in files.items()}
+
+
+def _table_rows(table):
+    """Rows of a NASA-9 table: {first line of the row: [10 numbers as text, for each range]}."""
+    lines = (THERMO / 'NASA9' / table).read_text().splitlines()
+    starts = {i for i, line in enumerate(lines) if re.match(r'.{22} ?7 -2\.0 -1\.0', line)}
+    rows = {}
+    for i in sorted(starts):
+        if i - 3 not in starts:
+            ranges = rows[lines[i - 2]] = []
+        text = lines[i + 1].ljust(80) + lines[i + 2].ljust(80)
+        ranges.append([text[j : j + 16].strip() or '0' for j in range(0, 160, 16)])
+    return rows
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
+    """Entropy and Gibbs energy of each gas are those of the table of McBride et al. (2002).
+
+    The table is `thermo/NASA9/nasa9_2002_E.txt` (NASA/TP-2002-211556). The limits are
+    0.5 J mol-1 K-1 for S at 298.15 K and 0.1 for G / (R T) at 500, 1000 and 2000 K, which is
+    10 % of an equilibrium constant. `KNOWN_DIFFERENCES` lists every file outside them with its
+    source. The entropy of NaOH is that of Gurvich et al. (1996), J. Phys. Chem. Ref. Data 25,
+    1211, https://doi.org/10.1063/1.555982.
+    """
+    chem = _compile(_reactions('CHO_thermo_network.txt', tmp_path)[0], tmp_path)
+    files = _species_files()
+    rows = _table_rows('nasa9_2002_E.txt')
+    table = {head.split()[0]: np.array(rows[head][:2], dtype=float) for head in reversed(rows)}
+    assert len(table) > 2000 and set(TABLE_NAMES) <= set(files)
+    t = np.array([500.0, 1000.0, 2000.0])
+    compared, factor = [], {}  # factor: change of exp(-G / RT) at `t`
+    for species, (low, high) in files.items():
+        name = re.sub('_m$', '-', re.sub('_p$', '+', species))
+        name = TABLE_NAMES.get(species, name)
+        if name not in table:
+            assert species not in TABLE_NAMES, name
+            continue
+        compared.append(species)
+        entropy = R * (chem.s_R(298.15, low) - chem.s_R(298.15, table[name][0]))
+        gibbs = chem.g_RT(t, low, high) - chem.g_RT(t, *table[name])
+        if abs(entropy) > 0.5 or np.any(np.abs(gibbs) > 0.1):
+            factor[species] = np.exp(-gibbs)
+    assert len(compared) >= 196
+    assert sorted(factor) == sorted(KNOWN_DIFFERENCES)
+
+    rows |= _table_rows('new_nasa9.TXT')
+    for species, (source, reason) in KNOWN_DIFFERENCES.items():
+        if source:
+            (ranges,) = [rows[head] for head in rows if head.startswith(source)]
+            ranges = np.array(ranges, dtype=float)
+            same = [np.allclose(files[species][0], numbers, rtol=1e-6) for numbers in ranges]
+            assert sum(same) == 1, (species, reason)
+
+    def naoh(temperature):
+        low, high = (chem.s_R(temperature, numbers) for numbers in files['NaOH'])
+        return R * np.where(temperature < 1000, low, high)
+
+    published = np.array([*NAOH_ENTROPY.items()]).T
+    np.testing.assert_allclose(naoh(published[0]), published[1], atol=0.02, rtol=0)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (left, right) = plt.subplots(1, 2, figsize=(8.4, 4.0), layout='constrained')
+        grid = np.linspace(200, 3000, 57)
+        left.plot(grid, naoh(grid), label='VULCAN species file')
+        left.plot(*published, 'o', mfc='none', label='Gurvich et al. (1996)')
+        left.set_xlabel('Temperature [K]')
+        left.set_ylabel(r'Entropy of NaOH [J mol$^{-1}$ K$^{-1}$]')
+        left.legend(loc='lower right')
+        reactions = [
+            r for name in NETWORKS for r in LISTED.findall((THERMO / name).read_text())
+        ]
+        used = {species for r in reactions for side in _sides(r) for species in side}
+        shown = sorted(used & set(factor), key=lambda species: factor[species][0])
+        labels = [re.sub(r'(\d+)', r'$_{\1}$', species) for species in shown]
+        for i, marker in enumerate('osD'):
+            values = [factor[species][i] for species in shown]
+            right.semilogx(values, labels, marker, mfc='none', label=f'{t[i]:.0f} K')
+        right.axvspan(np.exp(-0.1), np.exp(0.1), alpha=0.3, color='C7')
+        right.set_xlabel('Equilibrium abundance relative to the 2002 table')
+        right.legend(loc='upper left')
+        fig.canvas.draw()
+        for ax in (left, right):
+            box = ax.get_legend().get_window_extent()
+            for line in ax.lines:
+                xy = np.c_[line.get_xdata(orig=False), line.get_ydata(orig=False)]
+                assert not box.count_contains(ax.transData.transform(xy))
+        return fig
+
+    validation_plot(figure, 'chemical_rates_species_heat_data')
+
+
+@pytest.mark.physics_invariant
+def test_two_ranges_of_a_species_file_meet_at_1000_k(tmp_path):
+    """Heat capacity, entropy and enthalpy of a gas have no jump above 0.5 % at 1000 K.
+
+    `JUMPS` names the files that have one. A jump shows that 1 of the 2 ranges is wrong, or
+    that the file has other ranges than the model expects.
+    """
+    chem = _compile(_reactions('CHO_thermo_network.txt', tmp_path)[0], tmp_path)
+    files = _species_files()
+    jumps = {}
+    for species, ranges in files.items():
+        values = np.array(
+            [[f(1000.0, a) for a in ranges] for f in (chem.cp_R, chem.s_R, chem.h_RT)]
+        )
+        jumps[species] = np.max(np.abs(values[:, 1] / values[:, 0] - 1))
+    assert len(jumps) > 290
+    assert {species for species, jump in jumps.items() if not jump < 5e-3} == JUMPS
+
+
 def _level_sums(atom, temperature):
     """cp / R, S / R and H / R [K] of an ideal gas of `atom` at 1 bar, from its energy levels.
 
