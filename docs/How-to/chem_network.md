@@ -178,6 +178,11 @@ a6 a7 0. a8 a9
 !!! note
     Mind the `0.` placeholder between `a7` and `a8` in each range. You can copy the layout from an existing file or from the bulk tables `thermo/NASA9/nasa9_2002_E.txt` / `new_nasa9.txt`.
 
+If the gas has a row in `nasa9_2002_E.txt` and your file follows another source, add it to
+`KNOWN_DIFFERENCES` in `tests/test_make_chem_funs.py` with that source. The
+[check of the species files](../Validation/chemical_rates.md#molecules-have-the-heat-data-of-the-nasa-table)
+fails otherwise.
+
 ### 2. Composition (element) entry
 
 Add the species to the composition file (`COM_FILE`, by default `thermo/all_compose.txt`),

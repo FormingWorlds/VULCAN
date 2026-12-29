@@ -56,7 +56,7 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 **How to read the plot.** Left: the horizontal axis is the temperature in K and the vertical axis the entropy at 1 bar in J mol$^{-1}$ K$^{-1}$. Lines come from the energy levels and circles from the files. Right: each row is an atom, and the horizontal axis is its largest relative deviation in units of 10$^{-4}$: circles for the heat capacity, squares for the entropy and crosses ("warming") for the heat that warms the gas from 298.15 to 3000 K. A pass means that the circles on the right lie below 2 (for N($^2$D) below 4) and the squares and crosses below 1. The heats of formation and the enthalpies above the normal atom are checked, but not shown. The left panel is the context: the test itself uses 5 temperatures.
 
-**Known limit.** The file of N($^2$D) has the heat capacity 5/2 $R$ at every temperature, with $R$ the gas constant. It leaves out that the 2 levels of N($^2$D) lie 12.5 K apart, which adds 0.017 % at 298 K and 0.037 % at 200 K. The file of O($^1$D) also holds the level $^1$S, which lies higher. The reaction test ends at 2000 K, because the [data of the normal atom include the excited states](../Explanations/chemical_networks.md#the-excited-nitrogen-atom-n2d) above 1000 K. The case does not test molecules.
+**Known limit.** The file of N($^2$D) has the heat capacity 5/2 $R$ at every temperature, with $R$ the gas constant. It leaves out that the 2 levels of N($^2$D) lie 12.5 K apart, which adds 0.017 % at 298 K and 0.037 % at 200 K. The file of O($^1$D) also holds the level $^1$S, which lies higher. The reaction test ends at 2000 K, because the [data of the normal atom include the excited states](../Explanations/chemical_networks.md#the-excited-nitrogen-atom-n2d) above 1000 K. The case does not test molecules; the [next case](#molecules-have-the-heat-data-of-the-nasa-table) does.
 
 ??? info "Test details"
     - Reference: energy levels of the NIST Atomic Spectra Database below 35,000 cm$^{-1}$, with the physical constants of `scipy.constants`; heats of formation of Cox et al. (1989)
@@ -64,6 +64,39 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
     - Test id: `tests/test_make_chem_funs.py::test_atoms_have_the_heat_data_of_their_energy_levels`, `tests/test_make_chem_funs.py::test_collisions_leave_the_thermal_share_of_excited_nitrogen`, `tests/test_fastchem.py::test_fastchem_gives_the_thermal_share_of_excited_nitrogen`
     - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_make_chem_funs.py tests/test_fastchem.py -k "heat_data or thermal_share"` (add `--validation-plots` to write the plot pair)
     - Related test: `tests/test_make_chem_funs.py::test_fastchem_has_the_heat_data_of_excited_nitrogen` checks that the 3 FastChem tables with N($^2$D) hold the same numbers
+
+## Molecules have the heat data of the NASA table
+
+**Why this check exists.** The heat data of most gases were copied by hand from a large table into small text files, 1 for each gas, in `thermo/NASA9/`. A lost minus sign, the row of another gas or a wrong fit gives no error message. An entropy that is 25.5 J mol$^{-1}$ K$^{-1}$ too high makes NaOH 17 times too abundant at equilibrium at 1000 K.
+
+**What it tests.** The table is `nasa9_2002_E.txt` in the same folder. The test finds a row for 196 species files. For each one it compares the entropy $S$ at 298.15 K, and the Gibbs energy $G$ at 500, 1000 and 2000 K. The equilibrium abundance of a gas is proportional to $\exp(-G/RT)$, with $R$ the gas constant and $T$ the temperature in K. The limit is 0.1 for $G/RT$, which is 10 % of the abundance.
+
+Of these files, 26 are outside the limits, because they follow a different source or have a fault. The dictionary `KNOWN_DIFFERENCES` in the test names each of them with the reason. For 23 of them the test also checks that the file repeats the row of the source that the dictionary names.
+
+A second test checks that the 2 sets of numbers in a file meet at 1000 K. It allows a jump of 0.5 % in the heat capacity, the entropy and the enthalpy.
+
+**How we know the right answer.** The table is the NASA report of McBride et al. (2002)[^cite-mcbride2002]. For NaOH the test also uses the entropy that Gurvich et al. (1996)[^cite-gurvich1996] computed from the shape of the molecule and estimates of its vibration frequencies. Many of the other files follow the newer collection of Goos et al. (2016)[^cite-goos2016], `new_nasa9.TXT` in the same folder.
+
+**Why it matters.** The networks use the Gibbs energy for every reverse rate. No network in `thermo/` has NaOH. CH3CN is in the C-H-O-N and sulfur networks of PROTEUS, and its file gives 0.39 times the equilibrium abundance of the 2002 table at 1000 K.
+
+![Left: entropy of NaOH against temperature, from the species file and from Gurvich et al. Right: equilibrium abundance of 9 gases with their files, relative to the NASA table of 2002, at 3 temperatures](../assets/validation/chemical_rates_species_heat_data.svg#only-light){ width="100%" }
+![Left: entropy of NaOH against temperature, from the species file and from Gurvich et al. Right: equilibrium abundance of 9 gases with their files, relative to the NASA table of 2002, at 3 temperatures](../assets/validation/chemical_rates_species_heat_data_dark.svg#only-dark){ width="100%" }
+
+**How to read the plot.** Left: the horizontal axis is the temperature in K and the vertical axis the entropy of NaOH at 1 bar. The line comes from the species file and the circles from the paper. A pass means that the circles lie on the line. Right: each row is a gas of a network whose file is outside the limits. The horizontal axis is $\exp(-G/RT)$ with the species file, divided by the same value with the table. The band is the limit of 10 %. These 9 gases are known differences, so they show where the choice of a source matters.
+
+**Known limit.** The test records these faults and does not repair them:
+
+- `HNO3.txt` starts with the numbers for 50 to 200 K, and VULCAN uses them up to 1000 K. HNO$_3$ is then 1.2 times too abundant at equilibrium at 500 K, 7 times at 700 K and 13,000 times at 900 K. It is in 6 networks in `thermo/`, but in none that PROTEUS can select.
+- `TiH.txt`, in 1 network, has a jump of 26 % in the entropy at 1000 K.
+- `PN.txt` has lost a minus sign, `C2O.txt` has the data of C$_2$N$_2$, and `CO2_p.txt` has an excited state of CO$_2^+$. VULCAN cannot read `C5.txt` and `CH3Cl.txt`. No network has these 5 gases.
+
+Another 99 files have no row in the table, or belong to a liquid or a solid. The second test still covers them.
+
+??? info "Test details"
+    - Reference: McBride et al. (2002); for NaOH Gurvich et al. (1996), Table 3-22, at 298.15, 500, 1000, 2000 and 3000 K
+    - Tolerance: entropy at 298.15 K 0.5 J mol$^{-1}$ K$^{-1}$; $G/RT$ 0.1 at 500, 1000 and 2000 K; entropy of NaOH 0.02 J mol$^{-1}$ K$^{-1}$, where the paper gives an uncertainty of 1.2 at 298.15 K; jump at 1000 K 0.5 %
+    - Test id: `tests/test_make_chem_funs.py::test_species_files_agree_with_the_table_of_2002`, `tests/test_make_chem_funs.py::test_two_ranges_of_a_species_file_meet_at_1000_k`
+    - Command: `pytest tests/test_make_chem_funs.py -k "table_of_2002 or meet_at"` (add `--validation-plots` to write the plot pair)
 
 ## HNCO breaks up at the measured rate
 
@@ -283,6 +316,9 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 [^cite-agundez2025]: M. Agúndez, *[The mutual influence of disequilibrium composition and temperature in exoplanet atmospheres](https://doi.org/10.1051/0004-6361/202554732)*, Astronomy & Astrophysics, 699, A306, 2025. [SciX](https://scixplorer.org/abs/2025A%26A...699A.306A/abstract).
 [^cite-cox1989]: J. D. Cox, D. D. Wagman, V. A. Medvedev, *CODATA Key Values for Thermodynamics*, Hemisphere Publishing, New York, 1989. Values as listed at <https://www.codata.info/resources/databases/key1.html>.
 [^cite-kramida1999]: A. Kramida, Yu. Ralchenko, J. Reader, NIST ASD Team, *[NIST Atomic Spectra Database](https://doi.org/10.18434/T4W30F)*, NIST Standard Reference Database 78, National Institute of Standards and Technology, 1999. Energy levels as listed in December 2026.
+[^cite-mcbride2002]: B. J. McBride, M. J. Zehe, S. Gordon, *[NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species](https://ntrs.nasa.gov/citations/20020085330)*, NASA/TP-2002-211556, 2002.
+[^cite-gurvich1996]: L. V. Gurvich, G. A. Bergman, L. N. Gorokhov, V. S. Iorish, V. Ya. Leonidov, V. S. Yungman, *[Thermodynamic Properties of Alkali Metal Hydroxides. Part 1. Lithium and Sodium Hydroxides](https://doi.org/10.1063/1.555982)*, Journal of Physical and Chemical Reference Data, 25, 1211-1276, 1996.
+[^cite-goos2016]: E. Goos, A. Burcat, B. Ruscic, *Extended Third Millennium Thermodynamic Database of New NASA Polynomials with Active Thermochemical Tables update*, version of 27 September 2016, <http://garfield.chem.elte.hu/Burcat/burcat.html>.
 [^cite-dean1992]: A. J. Dean, R. K. Hanson, *[CH and C-atom time histories in dilute hydrocarbon pyrolysis: Measurements and kinetics calculations](https://doi.org/10.1002/kin.550240602)*, International Journal of Chemical Kinetics, 24, 517-532, 1992.
 [^cite-wu1990]: C. H. Wu, H. T. Wang, M. C. Lin, R. A. Fifer, *[Kinetics of carbon monoxide and hydrogen-atom production from the decomposition of cyanic acid in shock waves](https://doi.org/10.1021/j100371a028)*, The Journal of Physical Chemistry, 94, 3344-3347, 1990.
 [^cite-woiki1996]: D. Woiki, P. Roth, *[A Shock Tube Study of the Reactions of H Atoms with COS, CS2, and H2S](https://doi.org/10.1002/ijch.199600039)*, Israel Journal of Chemistry, 36, 279-283, 1996.

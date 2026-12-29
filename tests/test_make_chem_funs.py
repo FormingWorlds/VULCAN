@@ -720,9 +720,10 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
         import matplotlib.pyplot as plt
 
         fig, (left, right) = plt.subplots(1, 2, figsize=(8.4, 4.0), layout='constrained')
-        grid = np.linspace(200, 3000, 57)
-        left.plot(grid, naoh(grid), label='VULCAN species file')
-        left.plot(*published, 'o', mfc='none', label='Gurvich et al. (1996)')
+        grid = np.linspace(200, 3000, 29)
+        left.plot(grid, naoh(grid), label='species file')
+        left.plot(*published, 'o', mfc='none', label='Gurvich et al.')
+        left.set_xticks([1000, 2000, 3000])
         left.set_xlabel('Temperature [K]')
         left.set_ylabel(r'Entropy of NaOH [J mol$^{-1}$ K$^{-1}$]')
         left.legend(loc='lower right')
@@ -731,12 +732,13 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
         ]
         used = {species for r in reactions for side in _sides(r) for species in side}
         shown = sorted(used & set(factor), key=lambda species: factor[species][0])
-        labels = [re.sub(r'(\d+)', r'$_{\1}$', species) for species in shown]
         for i, marker in enumerate('osD'):
             values = [factor[species][i] for species in shown]
-            right.semilogx(values, labels, marker, mfc='none', label=f'{t[i]:.0f} K')
+            right.semilogx(values, shown, marker, mfc='none', label=f'{t[i]:.0f} K')
         right.axvspan(np.exp(-0.1), np.exp(0.1), alpha=0.3, color='C7')
-        right.set_xlabel('Equilibrium abundance relative to the 2002 table')
+        right.set_xlabel('Abundance relative to the table')
+        right.set_xticks([0.01, 0.1, 1], ['0.01', '0.1', '1'], minor=False)
+        right.minorticks_off()
         right.legend(loc='upper left')
         fig.canvas.draw()
         for ax in (left, right):
