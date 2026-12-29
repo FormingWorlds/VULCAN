@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import inspect
 import re
@@ -13,8 +14,14 @@ import numpy as np
 import pytest
 from scipy.constants import N_A, R, atomic_mass, c, calorie, h, k
 
-from vulcan import Config, op, store
-from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
+from vulcan import Config, chem_funs, op, store
+from vulcan.make_chem_funs import (
+    check_conserv,
+    check_duplicate,
+    make_chemdf,
+    make_Gibbs,
+    read_network,
+)
 from vulcan.paths import FASTCHEM_DIR, THERMO_DIR
 from vulcan.phy_const import kb
 
@@ -1060,3 +1067,56 @@ def test_hcn_and_o_react_at_the_evaluated_total_rate(tmp_path, validation_plot, 
         return _label_and_legend(fig, ax, 'Rate / evaluated total')
 
     validation_plot(figure, 'chemical_rates_hcn_o')
+
+
+@pytest.mark.parametrize('network', NETWORKS)
+def test_without_light_only_the_photolysis_leaves_the_table(network, tmp_path):
+    """`use_photo = False` moves the reactions that need light to a second table, with their numbers.
+
+    Both tables together hold each reaction of the file once. A thermal reaction keeps the number
+    that it has with light, so the rates that are read from the file belong to it.
+    """
+    with_light, _ = _reactions(network, tmp_path)
+    cfg = Config()
+    cfg.network, cfg.use_photo = str(shutil.copy(THERMO / network, tmp_path)), False
+    dark, photolysis, first = read_network(cfg)
+
+    def numbered(table):
+        lines = [line for line in table.splitlines() if line.strip()][1:]
+        return dict(zip(lines[::2], lines[1::2]))
+
+    dark, photolysis = numbered(dark), numbered(photolysis)
+    assert not dark.keys() & photolysis.keys()
+    assert dark | photolysis == numbered(with_light)
+    assert len(dark) > 100 and all(label[1] in 'RMSC' for label in dark)
+    assert all(label[1] in 'PR' for label in photolysis)
+    assert bool(photolysis) == ('thermo' not in network)
+    if photolysis:
+        assert first == min(int(label[2:]) for label in photolysis)
+
+
+def test_a_network_that_makes_atoms_is_refused(monkeypatch, caplog):
+    """A reaction that loses an atom of hydrogen stops the set-up, and the log gives its number."""
+    check_conserv(chem_funs.nr)  # the default network is fine
+    broken = copy.deepcopy(chem_funs.re_dict)
+    assert broken[1] == [['OH', 'H2'], ['H2O', 'H']]
+    broken[1][1].remove('H')
+    monkeypatch.setattr(chem_funs, 're_dict', broken)
+    with pytest.raises(RuntimeError, match='Elements are not conserved'):
+        check_conserv(chem_funs.nr)
+    assert 'Re 1 not conserving element' in caplog.text
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_a_reaction_that_stands_twice_is_reported_once(monkeypatch, caplog, reverse):
+    """Reaction 1 written again as reaction 5, in either direction, gives 1 warning."""
+    network = copy.deepcopy(chem_funs.re_wM_dict)
+    monkeypatch.setattr(chem_funs, 're_wM_dict', network)
+    check_duplicate(chem_funs.nr, photo_re_indx=8)
+    assert 'duplicates' not in caplog.text
+    network[5] = network[1][::-1] if reverse else network[1]
+    check_duplicate(chem_funs.nr, photo_re_indx=8)
+    assert [r.getMessage() for r in caplog.records] == ['Re1 and Re5 are duplicates!']
+    caplog.clear()
+    check_duplicate(chem_funs.nr, photo_re_indx=4)  # reaction 5 needs light
+    assert not caplog.records

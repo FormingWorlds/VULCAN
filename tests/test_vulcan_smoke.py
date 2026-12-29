@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import logging
+import os
 import pickle
+import sys
 
 import netCDF4
 import numpy as np
 import pytest
 
-from vulcan import Config, op, run_vulcan
+from vulcan import Config, agni, op, run_vulcan
+from vulcan import vulcan as vulcan_main
 from vulcan.chem_funs import spec_list
+from vulcan.climate import ClimateUpdate
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
@@ -101,3 +106,105 @@ def test_a_cloud_that_cannot_be_held_keeps_the_old_results(tmp_path):
     with pytest.raises(ValueError, match='covers no layer'):
         run_vulcan(cfg, make_network=False)
     assert old.read_text() == 'result'
+
+
+def _short(tmp_path, **settings):
+    """Config of a run of 1 step on 10 layers that writes a pickle and no plots."""
+    cfg = Config()
+    cfg.nz, cfg.count_max, cfg.save_type = 10, 0, ['pickle']
+    cfg.output_dir, cfg.plot_dir = f'{tmp_path}/', f'{tmp_path}/plot/'
+    cfg.plot_TP = cfg.use_live_plot = cfg.use_plot_end = cfg.use_plot_evo = False
+    for key, value in settings.items():
+        assert hasattr(cfg, key), key
+        setattr(cfg, key, value)
+    return cfg
+
+
+def _result(cfg):
+    """The state that a run has written."""
+    with open(f'{cfg.output_dir}{cfg.out_name}.pkl', 'rb') as hdl:
+        return pickle.load(hdl)
+
+
+@pytest.mark.physics_invariant
+def test_a_cold_column_starts_with_the_water_of_its_cold_trap(tmp_path):
+    """At 190 K water starts at saturation, 0.0323 Pa over ice, and H + C2H5 has its cold limit.
+
+    Reference: Murphy and Koop (2005), https://doi.org/10.1256/qj.04.94, Eq. (7) for ice. The
+    column is isothermal, so the saturation ratio is smallest at the bottom, where the pressure
+    is highest: this layer is the trap, and all layers above it have its ratio. Supercooled water
+    would give 2.0 times as much.
+    """
+    cfg = _short(
+        tmp_path,
+        atm_type='isothermal',
+        Tiso=190.0,
+        use_photo=False,
+        ini_mix='const_mix',
+        const_mix={'H2': 0.99, 'H2O': 0.01},
+        use_condense=True,
+        condense_sp=['H2O'],
+        humidity=1.0,
+        use_ini_cold_trap=True,
+        use_lowT_limit_rates=True,
+    )
+    run_vulcan(cfg, make_network=False)
+    var, atm = (_result(cfg)[name] for name in ('variable', 'atm'))
+    over_ice = np.exp(9.550426 - 5723.265 / 190 + 3.53068 * np.log(190) - 0.00728332 * 190)
+    start = var['y_ini'][:, H2O] / var['y_ini'].sum(axis=1)
+    np.testing.assert_allclose(start, 10 * over_ice / atm['pco'][0], rtol=0.05)
+    (number,) = [i for i, r in var['Rf'].items() if r == 'H + C2H5 + M -> C2H6 + M']
+    np.testing.assert_allclose(var['k'][number], 2.49e-27, rtol=1e-12)
+
+
+@pytest.mark.parametrize('fails', [False, True])
+def test_a_run_starts_its_own_climate_model_and_ends_it(tmp_path, monkeypatch, fails):
+    """With `agni_call_frq > 0` AGNI sets the temperature before step 1, and is closed at the end.
+
+    AGNI is closed also when it fails, because its memory belongs to Julia.
+    """
+    calls = []
+
+    class Climate:
+        def __init__(self, cfg, atm, var):
+            calls.append('start')
+
+        def __call__(self, pco, tco, species, ymix):
+            calls.append('call')
+            if fails:
+                raise RuntimeError('AGNI did not converge')
+            return ClimateUpdate(p=pco, tmp=np.full(pco.size, 1234.0))
+
+        def close(self):
+            calls.append('close')
+
+    monkeypatch.setattr(agni, 'AgniClimate', Climate)
+    cfg = _short(tmp_path, agni_call_frq=10, use_photo=False)
+    if fails:
+        with pytest.raises(RuntimeError, match='did not converge'):
+            run_vulcan(cfg, make_network=False)
+        assert not os.path.exists(f'{cfg.output_dir}{cfg.out_name}.pkl')
+    else:
+        run_vulcan(cfg, make_network=False)
+        np.testing.assert_allclose(_result(cfg)['atm']['Tco'], 1234.0, rtol=1e-12)
+    assert calls[:2] == ['start', 'call'] and calls[-1] == 'close'
+    assert calls.count('close') == 1
+
+
+@pytest.mark.parametrize('flag', [[], ['-n']], ids=['new-network', 'old-network'])
+def test_the_command_line_runs_the_default_config(tmp_path, monkeypatch, flag):
+    """`vulcan` makes the network unless it gets `-n`, and logs into the output folder."""
+    runs = []
+    monkeypatch.setattr(vulcan_main, 'run_vulcan', lambda cfg, network: runs.append(network))
+    monkeypatch.setattr(vulcan_main, 'Config', lambda: _short(tmp_path / 'new'))
+    monkeypatch.setattr(sys, 'argv', ['vulcan', *flag])
+    monkeypatch.setattr(sys, 'excepthook', sys.excepthook)
+    logger = logging.getLogger('fwl')
+    handlers, level = logger.handlers[:], logger.level
+    try:
+        vulcan_main.run_cli()
+    finally:
+        logger.handlers[:] = handlers
+        logger.setLevel(level)
+    assert runs == [not flag]
+    assert os.path.isfile(tmp_path / 'new' / 'vulcan.log')
