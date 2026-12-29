@@ -6,9 +6,9 @@
 [![unit tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/FormingWorlds/VULCAN/badges/tests-unit.json)](https://proteus-framework.org/testing)
 [![integration tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/FormingWorlds/VULCAN/badges/tests-integration.json)](https://proteus-framework.org/testing)
 
-The badge row above shows, left to right, the fraction of the code that the unit, smoke and integration tests run, the status of the workflow `CI Test Suite for VULCAN` on `main`, and the live counts of total, unit, and integration tests. The coverage badge comes from the nightly workflow on `main`, the status badge from the workflow that runs on each pull request; the three count badges read `tests-{total,unit,integration}.json` on the repository's `badges` branch, which a workflow writes whenever a push to `main` changes the tests, the `src/vulcan` package, `pyproject.toml`, or the badge tooling, and on manual dispatch.
+This page explains how the tests of VULCAN are sorted, how to run them and how much of the code they run. Tests verify that the code keeps doing what was written. A passing suite confirms that a recent change has not perturbed locked behaviour; it is a regression net, not a proof of physical correctness, which is judged separately against data and published references ([Validation](../Validation/index.md)).
 
-Tests verify that the code keeps doing what was written. A passing suite confirms that a recent change has not perturbed locked behaviour; it is a regression net, not a proof of physical correctness, which is judged separately against data and published references.
+The badges show, from left to right, the fraction of the code that the unit, smoke and integration tests run, the status of the workflow `CI Test Suite for VULCAN` on `main`, and the counts of all, unit and integration tests.
 
 ## Markers
 
@@ -51,11 +51,19 @@ Coverage is the fraction of the statements and branches of `src/vulcan` that the
 
 `pyproject.toml` holds 2 lower limits: `[tool.coverage.report]` for the unit, smoke and integration tiers and `[tool.vulcan.coverage_fast]` for the unit and smoke tiers. A run below its limit fails. Both limits are 90 %, the highest value that they can have, and `tools/check_coverage_floor.py` refuses a pull request that lowers one.
 
-The count leaves out 306 of the 4,130 statements, because no supported configuration reaches them. These are the upwind scheme for the molecular diffusion, which VULCAN refuses at the start, a solver with every species fixed at the bottom, and 2 older functions that nothing calls. `pyproject.toml` lists them under `exclude_lines` with the reason for each. `tests/test_unreachable_code.py` checks in `src/vulcan` that nothing outside this code calls them, and that neither another line of these files nor a whole file is left out. Without them the unit, smoke and integration tiers cover 92 %; with them, 86 %.
+The count leaves out 306 of the 4,131 statements, because no supported configuration reaches them:
+
+- the upwind scheme for the molecular diffusion, which VULCAN refuses at the start,
+- a solver with every species fixed at the bottom, and
+- 2 older functions that nothing calls.
+
+`pyproject.toml` lists them under `exclude_lines` with the reason for each. `tests/test_unreachable_code.py` checks in `src/vulcan` that nothing outside this code calls them, and that neither another line of these files nor a whole file is left out. The unit, smoke and integration tiers cover 92 % of the counted code. With the 306 statements in the count it would be 86 %.
 
 ## Public categories
 
 The public badges collapse `smoke + integration + slow` into a single "integration tests" category, because a four-way split is confusing to non-developer readers. The "tests" badge counts the tests that `pytest -m "not skip"` selects and is the sum of the two sub-categories, because each test has one tier.
+
+The coverage badge comes from the nightly workflow on `main`, the status badge from the workflow that runs on each pull request. The 3 count badges read `tests-{total,unit,integration}.json` on the `badges` branch of the repository. A workflow writes these files when it is started by hand, and when a push to `main` changes the tests, the `src/vulcan` package, `pyproject.toml` or the badge tooling.
 
 ## Prerequisites
 

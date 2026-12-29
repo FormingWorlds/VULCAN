@@ -17,7 +17,7 @@ Light from the star drives the photochemistry and heats the atmosphere. VULCAN r
 ![Top-of-atmosphere flux against wavelength and its relative difference from the diluted input spectrum](../assets/validation/toa_flux_diluted_stellar_spectrum.svg#only-light){ width="80%" }
 ![Top-of-atmosphere flux against wavelength and its relative difference from the diluted input spectrum](../assets/validation/toa_flux_diluted_stellar_spectrum_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the wavelength in nm. The upper panel shows the flux in erg cm$^{-2}$ s$^{-1}$ nm$^{-1}$ on a logarithmic scale. The line is the diluted spectrum, at every 25th of the 2588 bins from 2 to 654 nm, and the dots are the flux in the top interface of the run, at every 100th bin. The lower panel shows their relative difference at every 50th bin, with the tolerance as a dashed line; bins that agree exactly are drawn at 1e-18. A pass means that all points lie below the dashed line.
+**How to read the plot.** The horizontal axis is the wavelength in nm. The upper panel shows the flux in erg cm$^{-2}$ s$^{-1}$ nm$^{-1}$ on a logarithmic scale. The line is the diluted spectrum and the dots are the flux in the top interface of the run. The lower panel shows their relative difference, with the tolerance as a dashed line; bins that agree exactly are drawn at 1e-18. The test compares all 2588 bins from 2 to 654 nm. The plot shows every 25th bin as the line, every 100th as a dot and every 50th difference. A pass means that all points lie below the dashed line.
 
 **Known limit.** The case compares the output of one step with its input. It does not test how the light is absorbed and scattered below the top interface.
 
@@ -31,7 +31,7 @@ Light from the star drives the photochemistry and heats the atmosphere. VULCAN r
 
 **Why this check exists.** VULCAN gives AGNI the total energy flux of the star at the distance of the planet, beside the file with the shape of the spectrum. VULCAN computes the flux from a spectrum in erg cm$^{-2}$ s$^{-1}$ nm$^{-1}$, and AGNI needs W m$^{-2}$. A mistake in the unit or in the dilution would heat the atmosphere with too much or too little light.
 
-**What it tests.** The test takes the spectrum of the Sun in `atm/stellar_flux/Gueymard_solar.txt`, a composite of several data sets. For a star of 1 solar radius at a distance of 1 au the flux must be 1360.8 W m$^{-2}$ within 1 %. At 2 au it must be a quarter of this value. A star of 3 solar radii at 2 au must give 9 times this quarter.
+**What it tests.** The test takes the spectrum of the Sun in `atm/stellar_flux/Gueymard_solar.txt`, a composite of several data sets. For a star of 1 solar radius at a distance of 1 au the flux must be 1360.8 W m$^{-2}$ within 1 %. At 2 au the flux must be 1/4 of the value that the code gives at 1 au. For a star of 3 solar radii at 2 au it must be 9/4 of that value.
 
 **How we know the right answer.** Kopp & Lean (2011)[^cite-kopp2011] give the total solar irradiance from satellite data. It is the energy flux of the Sun over all wavelengths at 1 au.
 

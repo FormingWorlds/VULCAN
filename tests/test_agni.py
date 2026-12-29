@@ -173,10 +173,11 @@ def test_the_solar_spectrum_gives_the_solar_constant():
     assert agni._instellation(cfg) == pytest.approx(solar * 9 / 4, rel=1e-12)
 
 
+@pytest.mark.physics_invariant
 def test_the_energy_flux_is_the_integral_of_the_spectrum(tmp_path):
     """A spectrum that rises as the wavelength has the integral (b^2 - a^2) / 2 on uneven steps.
 
-    1 erg cm-2 s-1 is 1e-3 W m-2. The sums over the left or the right ends give 3 / 4 or 5 / 4.
+    1 erg cm-2 s-1 is 1e-3 W m-2. The sums over the left or the right ends give 0.79 or 1.21.
     """
     cfg = Config()
     cfg.sflux_file = str(tmp_path / 'spectrum.txt')
@@ -184,9 +185,10 @@ def test_the_energy_flux_is_the_integral_of_the_spectrum(tmp_path):
     nm = np.array([100.0, 120.0, 200.0, 300.0])
     np.savetxt(cfg.sflux_file, np.column_stack([nm, nm]))
     integral = (300.0**2 - 100.0**2) / 2  # 4e4 erg cm-2 s-1 at the surface of the star
-    assert agni._instellation(cfg) == pytest.approx(1e-3 * integral, rel=1e-12)
-    left = 1e-3 * np.sum(nm[:-1] * np.diff(nm))
-    assert abs(left / (1e-3 * integral) - 1) > 0.15
+    flux = agni._instellation(cfg)
+    assert flux == pytest.approx(1e-3 * integral, rel=1e-12)
+    for ends in (nm[:-1], nm[1:]):
+        assert abs(1e-3 * np.sum(ends * np.diff(nm)) / flux - 1) > 0.2
 
 
 def test_agni_that_proteus_has_loaded_is_used_as_it_is(column, monkeypatch):
@@ -307,6 +309,7 @@ def test_a_failed_climate_solution_is_tried_again_with_larger_steps(column, monk
     AGNI must have the present composition of each layer, top down, when it solves.
     """
     cfg, atm, _ = column
+    cfg.agni_rtol, cfg.agni_atol = 2e-3, 5e-3
     julia, climate = _julia_double(monkeypatch), _hook(cfg, solved=False)
     water = []
     solution = [350.0, 450.0, 550.0, 650.0]  # [K]
@@ -322,7 +325,8 @@ def test_a_failed_climate_solution_is_tried_again_with_larger_steps(column, monk
     update = climate(atm.pco, atm.Tco, ['H2O', 'H2'], COMPOSITION)
     first, second = (c.kwargs for c in julia.AGNI.solver.solve_energy_b.call_args_list)
     assert second['dx_max'] == 2 * first['dx_max'] == pytest.approx(600.0)  # [K]
-    assert first['conv_rtol'] == second['conv_rtol'] == cfg.agni_rtol  # not a looser solution
+    for attempt in (first, second):  # the second one is not a looser solution
+        assert (attempt['conv_rtol'], attempt['conv_atol']) == (2e-3, 5e-3)
     np.testing.assert_allclose(water, [[0.7, 0.4, 0.2, 0.1]] * 2, rtol=1e-12)
     np.testing.assert_allclose(update.p, climate.atmos.p * 10.0, rtol=1e-15)
     np.testing.assert_array_equal(update.tmp, solution)  # from AGNI, not from VULCAN
@@ -336,14 +340,14 @@ def test_without_a_climate_solution_agni_still_gets_gas_and_temperature(column, 
     julia, climate = _julia_double(monkeypatch), _hook(cfg, solved=False)
 
     def fluxes(atmos, **_):
-        atmos.Kzz = np.append(atmos.tmp, 0.0)  # stands for the mixing at this temperature
+        # stands for the mixing at this temperature and composition
+        atmos.Kzz = np.append(atmos.tmp * atmos.gas_vmr['H2'], 0.0)
 
     julia.AGNI.energy.calc_fluxes_b.side_effect = fluxes
     update = climate(atm.pco, atm.Tco, ['H2O', 'H2'], COMPOSITION)
-    np.testing.assert_allclose(climate.atmos.gas_vmr['H2'], [0.3, 0.6, 0.8, 0.9], rtol=1e-12)
-    np.testing.assert_allclose(climate.atmos.tmp, atm.Tco[::-1], rtol=1e-12)
     np.testing.assert_array_equal(update.tmp, atm.Tco)
-    np.testing.assert_allclose(update.kzz[:-1], atm.Tco[::-1] * 1e4, rtol=1e-12)
+    expected = 1e4 * np.append(atm.Tco * COMPOSITION[:, 1], 0.0)[[3, 2, 1, 0, 4]]  # top down
+    np.testing.assert_allclose(update.kzz, expected, rtol=1e-12)
     julia.AGNI.solver.solve_energy_b.assert_not_called()
     julia.AGNI.energy.calc_fluxes_b.assert_called_once_with(climate.atmos, convective=True)
 

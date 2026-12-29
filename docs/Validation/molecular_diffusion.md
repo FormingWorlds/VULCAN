@@ -2,9 +2,15 @@
 
 ## What this page checks
 
-Gravity separates light and heavy gases. Molecular diffusion can move molecules between layers of a closed atmosphere, but it must conserve each species in the absence of reactions. If two layers assign different fluxes to their shared interface, PROTEUS can pass a different gas mixture to the AGNI climate model.
+This page checks how VULCAN mixes gases between layers. Molecular diffusion separates light and heavy gases, and eddies are turbulent motions of the gas. In a closed column without reactions, diffusion must conserve each species. If two layers assign different fluxes to their shared interface, PROTEUS can pass a different gas mixture to the AGNI climate model.
 
-The first two cases test conservation and diffusive equilibrium. The third compares the speed at which a heavy gas sinks with a measured diffusion coefficient, and the fourth compares the coefficients in 4 background gases with measurements. The fifth checks 2 laws for the mixing by eddies, which are turbulent motions of the gas. The last two compare stored chemistry and climate runs of earlier versions. Each case gives the reference, the result and a command to repeat the check. The [overview](index.md) lists all cases.
+Validation means that we run the code on a case with a known answer. The [overview](index.md) lists all cases; those on this page ask:
+
+- Is each species conserved, and does the flux vanish in diffusive equilibrium? (cases 1 and 2)
+- Does a heavy gas sink at the speed that a measured diffusion coefficient gives? (case 3)
+- Do the coefficients in 4 background gases agree with measurements? (case 4)
+- Do 2 laws for the mixing by eddies have their published values? (case 5)
+- What did stored chemistry and climate runs of earlier versions give? These 2 cases do not test the present code. (cases 6 and 7)
 
 ## The column keeps its molecules when gravity falls with height
 
@@ -92,9 +98,9 @@ This case compares one number, so it has no plot.
 ![Diffusion coefficient times pressure against temperature for 4 pairs of gases, and the difference between VULCAN and the measurements](../assets/validation/diffusion_background_gases.svg#only-light){ width="80%" }
 ![Diffusion coefficient times pressure against temperature for 4 pairs of gases, and the difference between VULCAN and the measurements](../assets/validation/diffusion_background_gases_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the temperature in K. The upper panel shows $p\,D$ in atm cm$^2$/s on a logarithmic scale: the lines are the fits to the measurements and the circles, which the test compares, are VULCAN. The lower panel shows the difference in % between VULCAN and each fit, with dashed lines at 3 and 5 %. A pass means that H$_2$ in CO$_2$ stays between the lines of 5 % and the other 3 pairs between those of 3 %.
+**How to read the plot.** The horizontal axis is the temperature in K. The upper panel shows $p\,D$ in atm cm$^2$/s on a logarithmic scale: the lines are the fits to the measurements and the circles are VULCAN. The lower panel shows the difference in % between VULCAN and each fit, with dashed lines at 3 and 5 %. The test compares the temperatures of the circles. A pass means that H$_2$ in CO$_2$ stays between the lines of 5 % and the other 3 pairs between those of 3 %.
 
-**Known limit.** For CH$_4$ in H$_2$ and in N$_2$ the code has the numbers of the same paper, so this part can only find a wrong number, a wrong unit or an exchange of 2 gases. For CH$_4$ in O$_2$ and H$_2$ in CO$_2$ the code has other fits, which differ from those of Marrero & Mason by up to 1.8 % and 4.7 %. VULCAN scales the coefficients of all other gases with their masses. No case compares the scaled values with measurements. The unit test `test_light_gases_diffuse_faster_and_towards_the_warm_side` checks only that the ratio of H$_2$ to CO$_2$ in N$_2$, O$_2$ and CO$_2$ follows the rule of the reduced mass.
+**Known limit.** For CH$_4$ in H$_2$ and in N$_2$ the code has the numbers of the same paper, so this part can only find a wrong number, a wrong unit or an exchange of 2 gases. For CH$_4$ in O$_2$ and H$_2$ in CO$_2$ the code has other fits, which differ from those of Marrero & Mason by up to 1.8 % and 4.7 %. VULCAN scales the coefficients of all other gases with their masses. No test compares the scaled values with measurements, and the error can be large: at 300 K the fits of the same paper give a value for H$_2$ in O$_2$ that VULCAN misses by 32 % (too low), and for H$_2$O in CO$_2$ by 43 % (too high). The unit test `test_light_gases_diffuse_faster_and_towards_the_warm_side` checks only 1 ratio: the coefficient of H$_2$ divided by that of CO$_2$, each in N$_2$, O$_2$ or CO$_2$. It must follow the inverse square root of the reduced mass, as in case 3.
 
 ??? info "Test details"
     - Reference: Marrero & Mason (1972)[^cite-marrero1972], Eq. (4.3-2) with Table 13
@@ -106,9 +112,12 @@ This case compares one number, so it has no plot.
 
 **Why this check exists.** Eddies are turbulent motions that mix the gas. Below the top of the atmosphere they mix it much faster than molecular diffusion does. Their strength is the eddy diffusion coefficient $K_{zz}$ in cm$^2$/s. Without a climate model, $K_{zz}$ comes from a file or from a law. The pressure in VULCAN is in dyn/cm$^2$ and the settings are in bar, so a mistake in the unit changes the mixing without a message.
 
-**What it tests.** The test sets up 5 layers from 1 bar to 0.1 mbar and reads $K_{zz}$ at the 4 interfaces between them. It does this for the law `JM16` with `K_deep` = 2 × 10$^5$ cm$^2$/s, and for the law `Pfunc` with `K_max` = 10$^6$ cm$^2$/s and `K_p_lev` = 0.02 bar.
+**What it tests.** The test sets up 5 layers from 1 bar to 0.1 mbar and reads $K_{zz}$ at the 4 interfaces between them, at 10$^{-0.5}$, 10$^{-1.5}$, 10$^{-2.5}$ and 10$^{-3.5}$ bar. It does this for 2 laws:
 
-**How we know the right answer.** `JM16` is the form that Moses et al. (2016)[^cite-moses2016] use, $K_{zz} = 10^5\,(300\,\text{mbar}/p)^{0.5}$ cm$^2$/s at the pressure $p$, but at least `K_deep`. `K_deep` sets the value at the lowest interface only. `Pfunc` is Eq. (28) of Tsai et al. (2021)[^cite-tsai2021]: $K_{zz}$ is `K_max` at pressures above `K_p_lev` and grows with $p^{-0.4}$ at lower pressures. The values of both laws at the 4 interfaces are worked out by hand.
+- `JM16` with `K_deep` = 2 × 10$^5$ cm$^2$/s. Here only the lowest interface takes this smallest value.
+- `Pfunc` with `K_max` = 10$^6$ cm$^2$/s and `K_p_lev` = 0.02 bar. The 2 lowest interfaces are at a higher pressure than `K_p_lev`.
+
+**How we know the right answer.** `JM16` is the form that Moses et al. (2016)[^cite-moses2016] use, $K_{zz} = 10^5\,(300\,\text{mbar}/p)^{0.5}$ cm$^2$/s at the pressure $p$, but at least `K_deep`. `Pfunc` is Eq. (28) of Tsai et al. (2021)[^cite-tsai2021]: $K_{zz}$ is `K_max` at pressures above `K_p_lev` and `K_max` × (`K_p_lev`$/p)^{0.4}$ at lower pressures. So `K_max`, despite its name, is the smallest value of this law. The values of both laws at the 4 interfaces are worked out by hand.
 
 **Why it matters.** $K_{zz}$ sets the height up to which the gases keep the ratios of the deep, hot layers.
 

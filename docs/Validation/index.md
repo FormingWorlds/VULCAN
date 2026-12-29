@@ -1,6 +1,8 @@
 # Validation
 
-This tab lists the tests that compare VULCAN with an independent result: a published benchmark, an analytical limit or a second implementation. Each case gives its reference, its tolerance, its test id and the command that runs it. The 2 rows with stored data are different: they read results of earlier versions and do not test the current code.
+## What this page checks
+
+This tab lists the tests that compare VULCAN with an independent result. Validation means that we run the code on a case for which another source gives the answer: a published benchmark, an analytical limit or a second implementation. Each case gives its reference, its tolerance, its test id and the command that runs it. The 2 rows with stored data are different: they read results of earlier versions and do not test the current code.
 
 ## Cases by process
 

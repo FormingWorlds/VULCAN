@@ -4551,7 +4551,7 @@ class ODESolver(object):
             otherwise False.
         """
 
-        if para.delta > rtol:  # truncation error larger than the tolerence value
+        if not para.delta <= rtol:  # truncation error larger than the tolerance, or NaN
             para.delta_count += 1
 
         elif np.any(var.y < 0):
@@ -5329,7 +5329,8 @@ class Ros2(ODESolver):
             largest = np.array(species)[np.argmax(rel_delta, axis=1)]
             log.info(np.where(rel_delta.any(axis=1), largest, '-'))  # one per layer
             layer, gas = divmod(int(np.argmax(rel_delta)), ni)
-            log.info(f'Largest delta (truncation error) from {species[gas]} at nz = {layer}')
+            where = f'Largest delta (truncation error) from {species[gas]} at nz = {layer}'
+            log.info(where if rel_delta.any() else 'No layer has a truncation error')
 
         delta = np.amax(rel_delta)
         if hold is not None:

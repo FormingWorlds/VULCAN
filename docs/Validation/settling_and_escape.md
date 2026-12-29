@@ -55,7 +55,7 @@ This case compares one number, so it has no plot.
 
 **Why this check exists.** VULCAN has viscosity laws for H$_2$, N$_2$, O$_2$ and steam, but none for CO$_2$, where it uses the law of N$_2$. In air or CO$_2$ a wrong law lets every cloud particle fall too fast or too slowly.
 
-**What it tests.** A test particle with a radius of 10 µm and a density of 1 g/cm$^3$ falls through N$_2$, O$_2$ and CO$_2$ at 300, 500, 700 and 1000 K, with a gravity of 1000 cm/s$^2$. The test solves the law of Stokes for the viscosity. It must agree with the reference within 5 % in N$_2$ and O$_2$ and within 20 % in CO$_2$, and it must rise with the temperature. In CO$_2$ it must be that of N$_2$, with a message in the log.
+**What it tests.** A test particle with a radius of 20 µm and a density of 3 g/cm$^3$ falls through N$_2$, O$_2$ and CO$_2$ at 300, 500, 700 and 1000 K, with a gravity of 1000 cm/s$^2$. The test solves the law of Stokes for the viscosity. It must agree with the reference within 5 % in N$_2$ and O$_2$ and within 20 % in CO$_2$, and it must rise with the temperature. In CO$_2$ it must be that of N$_2$, with a message in the log.
 
 **How we know the right answer.** The reference is the viscosity at 1 bar from the equations in the NIST Chemistry WebBook[^cite-nist].
 

@@ -173,7 +173,7 @@ def test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al(valida
     gas_constant = scipy.constants.R
     expected = 135.2 / gas_constant - 84.4e3 / (gas_constant * temperature)  # ln(p / atm)
     published = 1.01325 * np.exp(expected)  # [bar]
-    np.testing.assert_allclose(np.log(pressure), np.log(published), atol=0.025)
+    np.testing.assert_allclose(np.log(pressure), np.log(published), rtol=0, atol=0.025)
     heat = gas_constant * np.diff(np.log(pressure)) / np.diff(-1.0 / temperature)
     np.testing.assert_allclose(heat, 84.4e3, rtol=1e-3)
 
@@ -188,8 +188,10 @@ def test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al(valida
         top.set_ylabel('Pressure [bar]')
         fig.legend(loc='outside upper center', ncol=2)
         bottom.plot(temperature, 100 * (pressure / published - 1), 'o', color='C1', mfc='none')
-        for limit in (-2.5, 2.5):
-            bottom.axhline(limit, ls='--', color=plt.rcParams['text.color'], lw=1)
+        for limit in (-0.025, 0.025):
+            bottom.axhline(
+                100 * np.expm1(limit), ls='--', color=plt.rcParams['text.color'], lw=1
+            )
         bottom.set(xlabel='Temperature [K]', ylabel='Diff. [%]', ylim=(-4, 4))
         return fig
 
@@ -228,21 +230,25 @@ def _started(bottom=1000.0, **settings):
     return var.ymix[:, spec_list.index('H2O')], atm
 
 
-@pytest.mark.parametrize('bottom', [1000.0, 310.0])
-def test_the_cold_trap_at_the_start_is_off_by_default(bottom):
+@pytest.mark.parametrize(
+    'bottom, trap, humidity', [(1000.0, 1, 1.0), (310.0, 1, 0.4), (250.0, 0, 0.4)]
+)
+def test_the_cold_trap_at_the_start_is_off_by_default(bottom, trap, humidity):
     """Switched on, it dries the layer of the trap and the layers above it.
 
-    Water is saturated in a bottom layer at 310 K too, but the layer above has the smaller ratio.
+    The trap is the saturated layer with the smallest ratio of saturation pressure to pressure:
+    a bottom layer at 250 K traps more water than the colder layer above it, one at 310 K less.
     """
     mix = {'const_mix': {'H2': 0.999, 'H2O': 0.001}, 'ini_mix': 'const_mix'}
     x, _ = _started(bottom, **mix)
     np.testing.assert_allclose(x, 0.001, rtol=1e-12)
-    x, atm = _started(bottom, use_ini_cold_trap=True, **mix)
-    assert atm.sat_mix['H2O'][1] < 1e-3 / 2
-    assert (atm.sat_mix['H2O'][0] < 1e-3) == (bottom == 310)
-    np.testing.assert_allclose(x[1:], atm.sat_mix['H2O'][1], rtol=1e-3)
-    assert x[0] == pytest.approx(min(0.001, atm.sat_mix['H2O'][0]), rel=1e-3)
-    assert atm.conden_min_lev == {'H2O': 1}
+    x, atm = _started(bottom, use_ini_cold_trap=True, humidity=humidity, **mix)
+    ratio = humidity * np.minimum(1.0, atm.sat_p['H2O'] / atm.pco)
+    assert (ratio[0] < 1e-3) == (bottom < 1000)
+    assert ratio[trap] < min(1e-3, ratio[1 - trap]) / 1.5
+    np.testing.assert_allclose(x[trap:], ratio[trap], rtol=1e-3)
+    assert x[0] == pytest.approx(min(0.001, ratio[0]), rel=1e-3)
+    assert atm.conden_min_lev == {'H2O': trap}
 
 
 @pytest.mark.parametrize('ini_mix', ['vulcan_ini', 'table'])
@@ -560,15 +566,14 @@ def _sulfur_over_liquid(temperature):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_sulfur_vapour_has_the_pressures_over_liquid_and_solid_sulfur(validation_plot):
-    """S2 and S8 over liquid sulfur at 420 to 700 K, and over solid sulfur at 250 to 380 K.
+    """S2 and S8 over liquid sulfur at 420 to 700 K, and over solid sulfur at 250 to 360 K.
 
     Reference: Lyons (2008), J. Sulfur Chem. 29, 269, https://doi.org/10.1080/17415990802195615.
     Liquid: Eq. (2) with Table 1. Solid: Eq. (4), the share of the gas over the liquid times the
-    measured total over orthorhombic sulfur. The law for the liquid lies more than a factor of 2
-    above the solid at 300 K, so the 2 branches cannot be exchanged. Between 388 K, where sulfur
-    melts, and 413 K VULCAN still has the law for the solid, down to half of the liquid.
+    measured total over orthorhombic sulfur, the stable solid below 368 K. The law for the liquid
+    lies more than a factor of 2 above the solid at 300 K, so the 2 branches cannot be exchanged.
     """
-    warm, cold = np.linspace(420.0, 700.0, 8), np.linspace(250.0, 380.0, 8)
+    warm, cold = np.linspace(420.0, 700.0, 8), np.linspace(250.0, 360.0, 8)
 
     def over_solid(gas):
         parts = _sulfur_over_liquid(cold)
@@ -578,12 +583,12 @@ def test_sulfur_vapour_has_the_pressures_over_liquid_and_solid_sulfur(validation
     for gas, rtol in (('S8', 0.05), ('S2', 0.10)):
         liquid = _sulfur_over_liquid(warm)[gas]
         np.testing.assert_allclose(_saturation(gas, warm), liquid, rtol=rtol, err_msg=gas)
-        np.testing.assert_allclose(_saturation(gas, cold), over_solid(gas), rtol=0.35)
+        np.testing.assert_allclose(_saturation(gas, cold), over_solid(gas), rtol=0.25)
         assert _sulfur_over_liquid(300.0)[gas] > 2 * _saturation(gas, [300.0])[0]
-        near = np.array([388.4, 400.0, 412.9, 413.0, 413.1])
-        ratio = _saturation(gas, near) / _sulfur_over_liquid(near)[gas]
-        assert np.all(np.diff(ratio[:3]) > 0) and 0.45 < ratio[0] < 0.55
-        np.testing.assert_allclose(ratio[2:], 1.0, atol=0.03)  # the 2 laws meet
+        near = np.array([412.9, 413.0, 413.1])  # the 2 laws meet
+        np.testing.assert_allclose(
+            _saturation(gas, near), _sulfur_over_liquid(near)[gas], rtol=0.03
+        )
 
     def figure():
         import matplotlib.pyplot as plt
@@ -769,23 +774,32 @@ def test_an_unknown_profile_is_refused(tmp_path, setting, error, match):
     np.testing.assert_array_equal(atm.n_0, before)
 
 
-def test_a_file_that_ends_inside_the_column_keeps_its_end_values(tmp_path, caplog):
+@pytest.mark.parametrize(
+    'highest, lowest, deep, top',
+    [
+        (2e5, 5e2, 1800.0, 1700.0),
+        (2e5, 1e2, 1800.0, 1700.0),
+        (1e6, 5e2, 1800.0, 1700.0),
+        (1e6, 1e2, 1800.0, 1700.0),
+        (2e8, 2e7, 1700.0, 1700.0),
+    ],
+    ids=['both ends', 'bottom', 'top', 'whole column', 'too deep'],
+)
+def test_a_file_that_ends_inside_the_column_keeps_its_end_values(
+    tmp_path, caplog, highest, lowest, deep, top
+):
     """Beyond the lowest and the highest pressure of the file, T stays constant.
 
-    The log says so for each column that reaches beyond the file.
+    The log says so for each column that reaches beyond the file at one end or at both.
     """
     table = '# units\nPressure Temp Kzz vz\n{:.0e} 1800. 1e6 0.\n{:.0e} 1700. 1e7 0.\n'
-    make_atm, atm = _profiles(tmp_path, table.format(2e5, 5e2))
+    make_atm, atm = _profiles(tmp_path, table.format(highest, lowest))
     atm = make_atm.load_TPK(atm)
-    assert (atm.Tco[0], atm.Tco[-1]) == (1800.0, 1700.0)
-    assert np.all((atm.Tco[1:-1] > 1700.0) & (atm.Tco[1:-1] < 1800.0))
-    assert 'Constant extension is used' in caplog.text
-    caplog.clear()
-
-    make_atm, atm = _profiles(tmp_path, table.format(2e8, 2e7))
-    atm = make_atm.load_TPK(atm)
-    np.testing.assert_allclose(atm.Tco, 1700.0, rtol=1e-12)
-    assert 'Constant extension is used' in caplog.text
+    np.testing.assert_allclose(atm.Tco[[0, -1]], [deep, top], rtol=1e-12)
+    inside = (atm.pco > lowest) & (atm.pco < highest)
+    assert np.all((atm.Tco[inside] > 1700.0) & (atm.Tco[inside] < 1800.0))
+    extended = (highest, lowest) != (1e6, 1e2)
+    assert ('Constant extension is used' in caplog.text) == extended
 
 
 def test_a_table_with_another_number_of_layers_is_refused(tmp_path):

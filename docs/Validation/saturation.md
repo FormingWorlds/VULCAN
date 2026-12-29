@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-A gas condenses where its partial pressure is above its saturation pressure, the pressure of the gas in balance with its own ice or liquid. VULCAN computes the saturation pressure of each condensable gas from a short formula of the temperature. With a wrong saturation pressure, a wrong amount of gas stays in the atmosphere. Validation means that we compare a formula with data from elsewhere: measurements, published fits or reference tables. Four cases check the formulas for H$_2$S, S$_2$, S$_8$, NH$_3$, C and H$_2$SO$_4$. The last case checks with how much water a run starts above a cold trap; its reference is the pressure over water ice at 190 K. The [overview](index.md) lists all cases.
+A gas condenses where its partial pressure is above its saturation pressure, the pressure of the gas in balance with its own ice or liquid. VULCAN computes the saturation pressure of each condensable gas from a short formula of the temperature. With a wrong saturation pressure, a wrong amount of gas stays in the atmosphere. Validation means that we compare a formula with data from elsewhere: measurements, published fits or reference tables. Four cases check the formulas for H$_2$S, S$_2$, S$_8$, NH$_3$, C and H$_2$SO$_4$. The last case checks with how much water a run starts above a cold trap, the layer that freezes out the most water; its reference is the pressure over water ice at 190 K. The [overview](index.md) lists all cases.
 
 ## H2S has the saturation pressure of the reference data
 
@@ -31,7 +31,14 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 **Why this check exists.** Sulfur vapour is a mixture of molecules from S$_2$ to S$_8$. VULCAN has 2 laws for S$_2$ and 2 for S$_8$: below 413 K the law over solid sulfur, above it the law over liquid sulfur. An exchange of the 2 laws or of the 2 gases would move the sulfur clouds.
 
-**What it tests.** The test computes the saturation pressures of S$_8$ and S$_2$ at 8 temperatures from 420 to 700 K over liquid sulfur and at 8 temperatures from 250 to 380 K over solid sulfur. Over the liquid, VULCAN must agree with the reference to 5 % for S$_8$ and to 10 % for S$_2$; over the solid, to 35 % for both. At 412.9, 413.0 and 413.1 K, around the change of law, it must agree with the reference for the liquid to 3 %. The test also records a known gap: at 388.4 K VULCAN must give 0.45 to 0.55 of the reference for the liquid, and this ratio must rise from 388.4 to 400 and 412.9 K.
+**What it tests.** The test compares the saturation pressures of S$_8$ and S$_2$ with the reference:
+
+| Sulfur | Temperatures | S$_8$ agrees to | S$_2$ agrees to |
+|---|---|---|---|
+| liquid | 8 from 420 to 700 K | 5 % | 10 % |
+| solid | 8 from 250 to 360 K | 25 % | 25 % |
+
+At 412.9, 413.0 and 413.1 K, around the change of law, both gases must agree with the reference for the liquid to 3 %.
 
 **How we know the right answer.** Lyons (2008)[^cite-lyons2008] gives a fit for each molecule over the liquid. Over the solid, the paper takes the measured total pressure over orthorhombic sulfur and divides it between the molecules in the ratios of the liquid.
 
@@ -40,13 +47,15 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 ![Saturation pressure of S8 and S2 against temperature: the laws in VULCAN and the values of Lyons (2008) over liquid and solid sulfur](../assets/validation/saturation_sulfur.svg#only-light){ width="80%" }
 ![Saturation pressure of S8 and S2 against temperature: the laws in VULCAN and the values of Lyons (2008) over liquid and solid sulfur](../assets/validation/saturation_sulfur_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the temperature in K, the vertical axis the saturation pressure in bar on a logarithmic scale. The lines are the laws in VULCAN. The circles are the reference over the liquid and the triangles over the solid. A pass means that the symbols lie on the line of their gas.
+**How to read the plot.** The horizontal axis is the temperature in K, the vertical axis the saturation pressure in bar on a logarithmic scale. The lines are the laws in VULCAN. The circles are the reference over the liquid and the triangles over the solid. A pass means that the symbols lie on the line of their gas. The plot does not show the checks around 413 K.
 
-**Known limit.** The laws in VULCAN are a second fit of Zahnle et al. (2016)[^cite-zahnle2016] to the results of the same paper, so the case checks the transfer and not the measurements. Over the solid, VULCAN is up to 23 % too high for S$_8$, and 15 % too low to 16 % too high for S$_2$. Sulfur melts at 388 K[^cite-janaf] and not at 413 K, where the laws change. Between these temperatures VULCAN is too low against the reference for the liquid: by about half at 388 K and by 30 % at 400 K. The other molecules, S$_3$ to S$_7$, are not tested.
+**Known limit.** The laws in VULCAN are a second fit of Zahnle et al. (2016)[^cite-zahnle2016] to the results of the same paper, so the case checks the transfer and not the measurements. Over the solid, VULCAN is 17 to 21 % too high for S$_8$, and 15 % too low to 10 % too high for S$_2$. The solid is orthorhombic sulfur, which is stable below 368 K. Above this temperature the paper gives another fit for monoclinic sulfur, which this case does not use.
+
+Sulfur melts at 388 K[^cite-janaf], but VULCAN changes from the solid to the liquid at 413 K. No test covers the range between them, because the 2 fits of the paper do not meet there: at 388 K the pressure over the liquid is 2.4 times that over the solid, although both must be equal at the melting point. The paper made the fit for the liquid from data at 473 to 673 K and uses it above 392 K. The other molecules, S$_3$ to S$_7$, are not tested.
 
 ??? info "Test details"
     - Reference: Lyons (2008)[^cite-lyons2008], Eq. (2) with Table 1 for the liquid, Eq. (4) for the solid
-    - Tolerance: liquid `rtol=0.05` for S$_8$ and `rtol=0.10` for S$_2$; solid `rtol=0.35`; `atol=0.03` on the ratio at 412.9, 413.0 and 413.1 K; ratio of 0.45 to 0.55 at 388.4 K
+    - Tolerance: liquid `rtol=0.05` for S$_8$ and `rtol=0.10` for S$_2$; solid `rtol=0.25`; `rtol=0.03` at 412.9, 413.0 and 413.1 K
     - Test id: `tests/test_build_atm.py::test_sulfur_vapour_has_the_pressures_over_liquid_and_solid_sulfur`
     - Command: `pytest tests/test_build_atm.py::test_sulfur_vapour_has_the_pressures_over_liquid_and_solid_sulfur` (add `--validation-plots` to write the plot pair)
 
@@ -86,7 +95,7 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 ![Saturation pressure of H2SO4 against temperature: VULCAN and Ayers et al. (1980), and their difference](../assets/validation/saturation_sulfuric_acid.svg#only-light){ width="80%" }
 ![Saturation pressure of H2SO4 against temperature: VULCAN and Ayers et al. (1980), and their difference](../assets/validation/saturation_sulfuric_acid_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the temperature in K. The upper panel shows the saturation pressure in bar on a logarithmic scale: the line is the reference and the circles are VULCAN. The lower panel shows the difference in %, with dashed lines at the tolerance of 2.5 %. A pass means that all circles lie between the dashed lines.
+**How to read the plot.** The horizontal axis is the temperature in K. The upper panel shows the saturation pressure in bar on a logarithmic scale: the line is the reference and the circles are VULCAN. The lower panel shows the difference in %, with dashed lines at the tolerance. A pass means that all circles lie between the dashed lines.
 
 **Known limit.** The law in VULCAN is Eq. 5 of the same paper, so the case checks the numbers and the unit, not the measurement. Water in the droplets lowers the pressure, which VULCAN does not include.
 
@@ -98,9 +107,9 @@ A gas condenses where its partial pressure is above its saturation pressure, the
 
 ## A cold column starts with the water of its cold trap
 
-**Why this check exists.** Where the air is coldest against its pressure, water freezes out, and the layers above can only have the water that passes this cold trap. If the start of a run ignores the trap, the upper atmosphere begins with far too much water.
+**Why this check exists.** Water freezes out where its saturation pressure is smallest compared with the pressure of the gas. This place is the cold trap: the layers above can only have the water that passes it. If the start of a run ignores the trap, the upper atmosphere begins with far too much water.
 
-**What it tests.** The test starts a run of VULCAN in a column of H$_2$ that is 190 K everywhere, with 1 % water, 0.5 % CH$_4$ and `use_ini_cold_trap = True`. The saturation pressure is the same in every layer. Its ratio to the total pressure is smallest in the bottom layer, where the pressure is highest, so this layer is the trap. Every layer must start with the same mixing ratio of water: the saturation pressure at 190 K divided by the pressure of the bottom layer, to 5 %. The same run has `use_lowT_limit_rates = True`. Where the gas has less than 10$^{13}$ molecules per cm$^3$, the reaction H + C$_2$H$_4$ + M → C$_2$H$_5$ + M must then have the constant rate coefficient of the code for cold gas, 3.7 × 10$^{-30}$ cm$^6$/s; this number has no independent reference here.
+**What it tests.** The test starts a run of VULCAN in a column of H$_2$ that is 190 K everywhere, with 1 % water, 0.5 % CH$_4$ and `use_ini_cold_trap = True`. The saturation pressure is the same in every layer. Its ratio to the total pressure is smallest in the bottom layer, where the pressure is highest, so this layer is the trap. Every layer must start with the same mixing ratio of water: the saturation pressure at 190 K divided by the pressure of the bottom layer, to 5 %.
 
 **How we know the right answer.** Murphy & Koop (2005)[^cite-murphy2005] give the saturation pressure over ice from its heat of sublimation and heat capacity, fitted to measurements. At 190 K it is 0.0324 Pa.
 
@@ -112,7 +121,8 @@ This case compares one number, so it has no plot.
 
 ??? info "Test details"
     - Reference: Murphy & Koop (2005)[^cite-murphy2005], Eq. (7)
-    - Tolerance: `rtol=0.05` for the water in every layer; `rtol=1e-3` for the rate coefficient
+    - Tolerance: `rtol=0.05` for the water in every layer
+    - Also asserted, without an independent reference: with `use_lowT_limit_rates = True` the code gives H + C$_2$H$_4$ + M → C$_2$H$_5$ + M the rate coefficient 3.7 × 10$^{-30}$ cm$^6$/s in every layer at 300 K or below. The test reads it where the gas has less than 10$^{13}$ molecules per cm$^3$, to `rtol=1e-3`
     - Test id: `tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap`
     - Command: `pytest tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap`
 

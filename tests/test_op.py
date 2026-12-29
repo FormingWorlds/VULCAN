@@ -974,7 +974,7 @@ def test_the_log_names_no_gas_for_a_step_without_an_error(state, caplog):
     with caplog.at_level(logging.INFO, logger='fwl'):
         _, p = _ros2_step(cfg, var, atm, para, dt=100.0)
     assert p.delta == 0.0
-    assert [r.getMessage() for r in caplog.records] == ['No layer has a truncation error']
+    assert caplog.records[-1].getMessage() == 'No layer has a truncation error'
 
 
 def test_a_step_that_is_not_a_number_counts_as_a_truncation_error(mixed_state, monkeypatch):

@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_build_atm.py::test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al; command: pytest tests/test_build_atm.py::test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "log"], "categories": [null, null], "lines": [[8, 338.0, 445.0, 391.5, 22.928571428571406, -5.975249243663613, -2.839078931950327, -4.284292624349609, 0.6689416428929739], [8, 338.0, 445.0, 391.5, 22.928571428571406, -5.982482182088828, -2.844763020275063, -4.290690455599699, 0.6692720108984805]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}, {"scales": ["linear", "linear"], "categories": [null, null], "lines": [[8, 338.0, 445.0, 391.5, 22.928571428571406, -1.6516537456164992, -1.3002820343676391, -1.462290314213563, 0.07495165726796012], [2, 0.0, 1.0, 0.5, 0.5, -2.5, -2.5, -2.5, 0.0], [2, 0.0, 1.0, 0.5, 0.5, 2.5, 2.5, 2.5, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_build_atm.py::test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al; command: pytest tests/test_build_atm.py::test_sulfuric_acid_saturates_with_the_heat_and_entropy_of_ayers_et_al --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "log"], "categories": [null, null], "lines": [[8, 338.0, 445.0, 391.5, 22.928571428571406, -5.975249243663613, -2.839078931950327, -4.284292624349609, 0.6689416428929739], [8, 338.0, 445.0, 391.5, 22.928571428571406, -5.982482182088828, -2.844763020275063, -4.290690455599699, 0.6692720108984805]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}, {"scales": ["linear", "linear"], "categories": [null, null], "lines": [[8, 338.0, 445.0, 391.5, 22.928571428571406, -1.6516537456164992, -1.3002820343676391, -1.462290314213563, 0.07495165726796012], [2, 0.0, 1.0, 0.5, 0.5, -2.469008797166733, -2.469008797166733, -2.469008797166733, 0.0], [2, 0.0, 1.0, 0.5, 0.5, 2.531512052442884, 2.531512052442884, 2.531512052442884, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1436,13 +1436,13 @@ z
     </g>
    </g>
    <g id="line2d_69">
-    <path d="M 67.565 300.270052 
-L 461.99952 300.270052 
+    <path d="M 67.565 299.847957 
+L 461.99952 299.847957 
 " clip-path="url(#p317c3f0236)" style="fill: none; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #10151b"/>
    </g>
    <g id="line2d_70">
-    <path d="M 67.565 232.171023 
-L 461.99952 232.171023 
+    <path d="M 67.565 231.741835 
+L 461.99952 231.741835 
 " clip-path="url(#p317c3f0236)" style="fill: none; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #10151b"/>
    </g>
    <g id="patch_6">
