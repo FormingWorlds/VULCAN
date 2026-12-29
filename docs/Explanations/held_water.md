@@ -147,22 +147,30 @@ Three parts of a VULCAN run lie outside this budget:
 ## Example: an atmosphere from PROTEUS
 
 The example is a CO$_2$-rich atmosphere from a PROTEUS run, with 2.2 bar and 890 K at the surface and 10.5 % of water. AGNI has rained out a
-cloud from 13 to 1.4 mbar. Both runs start from this gas and last 1e8 s with the network `SNCHO_photo_network_2025.txt`. The run with held
-water takes 3684 time steps, the run with free water 13100.
+cloud from 13 to 1.4 mbar. Both runs use `SNCHO_photo_network_2025.txt` and stop just past 1e8 s, before steady state.
+Held water takes 3419 steps and free water 11286. The table uses log interpolation in pressure and mixing ratio.
 
 | Mixing ratio at 1 mbar | Water held | Water free |
 |---|---|---|
 | H$_2$O | 1.93e-3 | 8.99e-2 |
-| O | 3.3e-11 | 2.7e-13 |
-| OH | 7.1e-15 | 1.0e-14 |
-| H | 2.5e-10 | 3.6e-10 |
-| SO$_2$ | 1.6e-10 | 1.6e-12 |
+| O | 3.4e-11 | 2.8e-13 |
+| OH | 7.2e-15 | 1.1e-14 |
+| H | 2.5e-10 | 3.7e-10 |
+| SO$_2$ | 1.5e-10 | 1.4e-12 |
 
-The trace gases are less exact than the water. In 5 more runs with held water, whose starts differ by about 1 part in 10$^{12}$, H$_2$O agrees within 0.1 %, O, OH and H within 10 %, and SO$_2$ lies between 1.5e-10 and 2.2e-10.
+![Water and trace gases as a function of pressure with held and free water](../assets/held_water_example.svg#only-light){ width="100%" }
+![Water and trace gases as a function of pressure with held and free water](../assets/held_water_example_dark.svg#only-dark){ width="100%" }
 
-AGNI leaves 0.199 % of water at 1 mbar, and the run with held water ends at 0.193 %. Light does not destroy this water at 1 mbar: mixing
-replaces it there about 180 times faster than chemistry uses it. Summed from 0.16 to 0.1 mbar, chemistry destroys more water than it makes,
-and the flux that feeds these layers needs a gradient.
+**How to read the plot.** The band marks the cloud. Compare held (solid) and free (dashed) profiles with the initial water profile (thick line in a).
+At 1 mbar, held water gives about 100 times as much O and SO$_2$ (b).
+
+We perturb the initial densities by up to 1 part in 10$^{12}$ in 5 further runs with held water.
+Over all 6 runs (1.00e8 to 1.11e8 s), the spread at 1 mbar is below 0.1 % for H$_2$O,
+2 % for O, OH and H, and 5 % for SO$_2$.
+
+Water at 1 mbar falls from 0.199 % to 0.193 % with the cloud held.
+Near 1 mbar, chemical loss takes about 180 times as long as eddy mixing over a pressure scale height.
+From 0.16 to 0.1 mbar, chemistry consumes water on balance. Eddy diffusion supplies it from below.
 
 **Where this is checked.** The cases on [held water](../Validation/held_water.md) compare the water above the trap with an analytical profile
 and check the columns of the dry gases.
