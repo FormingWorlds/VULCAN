@@ -106,7 +106,7 @@ This case compares one number, so it has no plot.
 
 **Why this check exists.** Eddies are turbulent motions that mix the gas. Below the top of the atmosphere they mix it much faster than molecular diffusion does. Their strength is the eddy diffusion coefficient $K_{zz}$ in cm$^2$/s. Without a climate model, $K_{zz}$ comes from a file or from a law. The pressure in VULCAN is in dyn/cm$^2$ and the settings are in bar, so a mistake in the unit changes the mixing without a message.
 
-**What it tests.** The test sets up 5 layers from 1 bar to 0.1 mbar and reads $K_{zz}$ at the 4 interfaces between them. It does this for the law `JM16` with `K_deep` = 2 × 10$^5$ cm$^2$/s, and for the law `Pfunc` with `K_max` = 10$^6$ cm$^2$/s and `K_p_lev` = 0.1 bar.
+**What it tests.** The test sets up 5 layers from 1 bar to 0.1 mbar and reads $K_{zz}$ at the 4 interfaces between them. It does this for the law `JM16` with `K_deep` = 2 × 10$^5$ cm$^2$/s, and for the law `Pfunc` with `K_max` = 10$^6$ cm$^2$/s and `K_p_lev` = 0.02 bar.
 
 **How we know the right answer.** `JM16` is the form that Moses et al. (2016)[^cite-moses2016] use, $K_{zz} = 10^5\,(300\,\text{mbar}/p)^{0.5}$ cm$^2$/s at the pressure $p$, but at least `K_deep`. The test evaluates this formula at each interface; `K_deep` sets the value at the lowest one only. `Pfunc` is Eq. (28) of Tsai et al. (2021)[^cite-tsai2021]: $K_{zz}$ is `K_max` at pressures above `K_p_lev` and grows with $p^{-0.4}$ at lower pressures. The 4 values of `Pfunc` are worked out by hand.
 

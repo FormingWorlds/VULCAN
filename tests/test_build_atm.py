@@ -209,10 +209,13 @@ def test_water_has_a_saturation_pressure_at_every_temperature_around_melting():
     assert atm.sat_p['H2O'][0] == pressure[1]
 
 
-def _started(**settings):
-    """Mixing ratios of H2O at the start of a run with 3 layers, and their saturation values."""
+def _started(bottom=1000.0, **settings):
+    """Mixing ratios of H2O at the start of a run with 3 layers, and their saturation values.
+
+    The layers have the temperature `bottom`, 190 and 1000 K.
+    """
     make_atm, atm = _layers(
-        [1000.0, 190.0, 1000.0],
+        [bottom, 190.0, 1000.0],
         use_condense=True,
         condense_sp=['H2O'],
         atom_list=['H', 'O', 'C', 'He'],
@@ -225,15 +228,20 @@ def _started(**settings):
     return var.ymix[:, spec_list.index('H2O')], atm
 
 
-def test_the_cold_trap_at_the_start_is_off_by_default():
-    """Switched on, it dries the layer of the trap and the layers above it."""
+@pytest.mark.parametrize('bottom', [1000.0, 310.0])
+def test_the_cold_trap_at_the_start_is_off_by_default(bottom):
+    """Switched on, it dries the layer of the trap and the layers above it.
+
+    Water is saturated in a bottom layer at 310 K too, but the layer above has the smaller ratio.
+    """
     mix = {'const_mix': {'H2': 0.999, 'H2O': 0.001}, 'ini_mix': 'const_mix'}
-    x, _ = _started(**mix)
+    x, _ = _started(bottom, **mix)
     np.testing.assert_allclose(x, 0.001, rtol=1e-12)
-    x, atm = _started(use_ini_cold_trap=True, **mix)
+    x, atm = _started(bottom, use_ini_cold_trap=True, **mix)
     assert atm.sat_mix['H2O'][1] < 1e-3 / 2
+    assert (atm.sat_mix['H2O'][0] < 1e-3) == (bottom == 310)
     np.testing.assert_allclose(x[1:], atm.sat_mix['H2O'][1], rtol=1e-3)
-    assert x[0] == pytest.approx(0.001, rel=1e-12)
+    assert x[0] == pytest.approx(min(0.001, atm.sat_mix['H2O'][0]), rel=1e-3)
     assert atm.conden_min_lev == {'H2O': 1}
 
 
@@ -412,7 +420,7 @@ def test_gases_diffuse_at_the_measured_rate_in_each_background_gas(validation_pl
 
 
 def test_the_diffusion_between_two_layers_takes_their_mean_temperature_and_density():
-    """D goes with T^s / n: layers of 300 and 500 K with n = 1 and 3 atm give D at 400 K and 2 atm.
+    """D goes with T^s / n: the interface of 2 layers takes their mean T of 400 K and their mean n.
 
     With the values of one layer, D would be 1.60 or 0.79 times as large.
     """
@@ -462,13 +470,13 @@ def test_an_unknown_background_gas_is_refused():
 
 
 def _viscosity_from_fall(base, temperature):
-    """Viscosity [uPa s] of `base` in which a 10 um, 1 g cm-3 particle falls at 1000 cm s-2."""
+    """Viscosity [uPa s] of `base` in which a 20 um, 3 g cm-3 particle falls at 1000 cm s-2."""
     make_atm, atm = _layers([2000.0, *temperature], atm_base=base, non_gas_sp=['H2O'])
-    atm.rho_p, atm.r_p = {'H2O': 1.0}, {'H2O': 1e-3}
+    atm.rho_p, atm.r_p = {'H2O': 3.0}, {'H2O': 2e-3}
     atm.g[:] = 1000.0
     make_atm.settling_velocity(atm)
     # law of Stokes, v = -2 rho r^2 g / (9 mu); 1 g cm-1 s-1 is 1e5 uPa s
-    return -2.0 / 9.0 * 1e-6 * 1000.0 / atm.vs[:, spec_list.index('H2O')] * 1e5
+    return -2.0 / 9.0 * 3.0 * 4e-6 * 1000.0 / atm.vs[:, spec_list.index('H2O')] * 1e5
 
 
 @pytest.mark.physics_invariant
@@ -718,12 +726,12 @@ def test_the_two_mixing_laws_have_their_published_values(tmp_path, validation_pl
     assert law[0] < 2e5 < law[1]  # the floor acts in the lowest interface only
     jm16 = atm.Kzz.copy()
 
-    settings = dict(Kzz_prof='Pfunc', use_Kzz=True, K_max=1e6, K_p_lev=0.1)
+    settings = dict(Kzz_prof='Pfunc', use_Kzz=True, K_max=1e6, K_p_lev=0.02)
     make_atm, atm = _profiles(tmp_path, PROFILE, **settings)
     atm = make_atm.load_TPK(atm)
-    # interfaces at 0.316 bar, below the level of 0.1 bar, and at 10^-1.5, 10^-2.5 and 10^-3.5 bar
-    expected = [1e6, 1e6 * 10**0.2, 1e6 * 10**0.6, 1e6 * 10**1.0]
-    np.testing.assert_allclose(atm.Kzz, expected, rtol=1e-9)
+    # interfaces at 10^-0.5 and 10^-1.5 bar, below the level of 0.02 bar, 10^-2.5 and 10^-3.5 bar
+    expected = [1e6, 1e6, 2.0913e6, 5.2531e6]
+    np.testing.assert_allclose(atm.Kzz, expected, rtol=1e-4)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -732,7 +740,7 @@ def test_the_two_mixing_laws_have_their_published_values(tmp_path, validation_pl
         fine = np.logspace(0, -4, 60)  # [bar]
         laws = (
             ('JM16', np.maximum(1e5 * np.sqrt(0.3 / fine), 2e5), jm16),
-            ('Pfunc', 1e6 * np.maximum(0.1 / fine, 1.0) ** 0.4, atm.Kzz),
+            ('Pfunc', 1e6 * np.maximum(0.02 / fine, 1.0) ** 0.4, atm.Kzz),
         )
         for name, published, values in laws:
             (line,) = ax.loglog(published, fine, '-', label=f'law {name}')
@@ -772,6 +780,7 @@ def test_a_file_that_ends_inside_the_column_keeps_its_end_values(tmp_path, caplo
     atm = make_atm.load_TPK(atm)
     assert (atm.Tco[0], atm.Tco[-1]) == (1800.0, 1700.0)
     assert np.all((atm.Tco[1:-1] > 1700.0) & (atm.Tco[1:-1] < 1800.0))
+    caplog.clear()
 
     make_atm, atm = _profiles(tmp_path, table.format(2e8, 2e7))
     atm = make_atm.load_TPK(atm)

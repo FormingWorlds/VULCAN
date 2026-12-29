@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
-from vulcan import Config, agni, paths
+from vulcan import Config, agni, paths, phy_const
 from vulcan.chem_funs import spec_list
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
@@ -146,9 +146,9 @@ def column(tmp_path):
         pico=np.array([3e5, 3e4, 3e3, 3e2, 3e1]),
         Tco=np.array([800.0, 700.0, 600.0, 500.0]),  # 100 K per decade of pressure
     )
-    # layers at 1, 2, 4 and 40 units of a species: median 3, mean 11.75
+    # layers at 4, 1, 40 and 2 units of a species: median 3, mean 11.75
     var = SimpleNamespace(
-        ymix=np.outer([1.0, 2.0, 4.0, 40.0], np.arange(1, len(spec_list) + 1))
+        ymix=np.outer([4.0, 1.0, 40.0, 2.0], np.arange(1, len(spec_list) + 1))
     )
     return cfg, atm, var
 
@@ -171,6 +171,22 @@ def test_the_solar_spectrum_gives_the_solar_constant():
     assert agni._instellation(cfg) == pytest.approx(solar / 4, rel=1e-12)
     cfg.r_star = 3.0
     assert agni._instellation(cfg) == pytest.approx(solar * 9 / 4, rel=1e-12)
+
+
+def test_the_energy_flux_is_the_integral_of_the_spectrum(tmp_path):
+    """A spectrum that rises as the wavelength has the integral (b^2 - a^2) / 2 on uneven steps.
+
+    1 erg cm-2 s-1 is 1e-3 W m-2. The sums over the left or the right ends give 3 / 4 or 5 / 4.
+    """
+    cfg = Config()
+    cfg.sflux_file = str(tmp_path / 'spectrum.txt')
+    cfg.r_star, cfg.orbit_radius = 1.0, phy_const.r_sun / phy_const.au
+    nm = np.array([100.0, 120.0, 200.0, 300.0])
+    np.savetxt(cfg.sflux_file, np.column_stack([nm, nm]))
+    integral = (300.0**2 - 100.0**2) / 2  # 4e4 erg cm-2 s-1 at the surface of the star
+    assert agni._instellation(cfg) == pytest.approx(1e-3 * integral, rel=1e-12)
+    left = 1e-3 * np.sum(nm[:-1] * np.diff(nm))
+    assert abs(left / (1e-3 * integral) - 1) > 0.15
 
 
 def test_agni_that_proteus_has_loaded_is_used_as_it_is(column, monkeypatch):
@@ -293,11 +309,15 @@ def test_a_failed_climate_solution_is_tried_again_with_larger_steps(column, monk
     """
     cfg, atm, _ = column
     julia, climate = _julia_double(monkeypatch), _hook(cfg, solved=False)
-    water, answers = [], iter([False, True])
+    water = []
+    solution = [350.0, 450.0, 550.0, 650.0]  # [K]
 
     def solve(atmos, **_):
         water.append(atmos.gas_vmr['H2O'].copy())
-        return next(answers)
+        if len(water) == 1:
+            return False
+        atmos.tmp, atmos.Kzz = np.array(solution), atmos.Kzz * 7
+        return True
 
     julia.AGNI.solver.solve_energy_b.side_effect = solve
     update = climate(atm.pco, atm.Tco, ['H2O', 'H2'], COMPOSITION)
@@ -306,7 +326,8 @@ def test_a_failed_climate_solution_is_tried_again_with_larger_steps(column, monk
     assert first['conv_rtol'] == second['conv_rtol'] == cfg.agni_rtol  # not a looser solution
     np.testing.assert_allclose(water, [[0.7, 0.4, 0.2, 0.1]] * 2, rtol=1e-12)
     np.testing.assert_allclose(update.p, climate.atmos.p * 10.0, rtol=1e-15)
-    np.testing.assert_array_equal(update.tmp, climate.atmos.tmp)  # from AGNI, not from VULCAN
+    np.testing.assert_array_equal(update.tmp, solution)  # from AGNI, not from VULCAN
+    np.testing.assert_allclose(update.kzz, 7e4 * _fake_atmos().Kzz, rtol=1e-12)
 
 
 def test_without_a_climate_solution_agni_still_gets_gas_and_temperature(column, monkeypatch):
@@ -314,11 +335,16 @@ def test_without_a_climate_solution_agni_still_gets_gas_and_temperature(column, 
     cfg, atm, _ = column
     cfg.solve_rce = False
     julia, climate = _julia_double(monkeypatch), _hook(cfg, solved=False)
+
+    def fluxes(atmos, **_):
+        atmos.Kzz = np.append(atmos.tmp, 0.0)  # stands for the mixing at this temperature
+
+    julia.AGNI.energy.calc_fluxes_b.side_effect = fluxes
     update = climate(atm.pco, atm.Tco, ['H2O', 'H2'], COMPOSITION)
     np.testing.assert_allclose(climate.atmos.gas_vmr['H2'], [0.3, 0.6, 0.8, 0.9], rtol=1e-12)
     np.testing.assert_allclose(climate.atmos.tmp, atm.Tco[::-1], rtol=1e-12)
     np.testing.assert_array_equal(update.tmp, atm.Tco)
-    np.testing.assert_allclose(update.kzz, climate.atmos.Kzz * 1e4, rtol=1e-15)
+    np.testing.assert_allclose(update.kzz[:-1], atm.Tco[::-1] * 1e4, rtol=1e-12)
     julia.AGNI.solver.solve_energy_b.assert_not_called()
     julia.AGNI.energy.calc_fluxes_b.assert_called_once_with(climate.atmos, convective=True)
 
