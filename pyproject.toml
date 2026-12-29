@@ -162,7 +162,7 @@ exclude_lines = [
 
 [tool.vulcan.coverage_fast]
 # [%], unit and smoke tiers on each pull request; it can rise up to 90 and never falls
-fail_under = 70
+fail_under = 90
 
 [tool.coverage.html]
 directory = "htmlcov"
