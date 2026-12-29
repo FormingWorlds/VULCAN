@@ -677,6 +677,8 @@ def test_a_temperature_file_works_with_mixing_from_elsewhere(tmp_path, source):
     np.testing.assert_allclose(atm.Tco, expected, rtol=1e-12)
     np.testing.assert_allclose(atm.Kzz, 3e7 if source == 'const' else 0.0, rtol=1e-12)
     np.testing.assert_allclose(atm.n_0 * kb * atm.Tco, atm.pco, rtol=1e-12)
+    make_atm.use_Kzz = False
+    assert not np.any(make_atm.load_TPK(atm).Kzz)
 
 
 def test_wind_and_mixing_come_from_the_file_and_can_be_switched_off(tmp_path):

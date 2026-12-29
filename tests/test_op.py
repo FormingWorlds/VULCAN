@@ -1778,6 +1778,7 @@ def test_climate_update_moves_the_saturation_of_water(state):
     """At the boiling point, 373.12 K, water saturates at 1 atm; the ratio follows as 1 atm / p."""
     cfg, var, atm, para, _, make_atm = _climate_setup(state)
     cfg.use_condense, cfg.condense_sp, cfg.humidity = True, ['H2O'], 1.0
+    make_atm.sp_sat(atm)  # at the temperature of the start
     integ = _integration(cfg)
 
     def boiling(pco, tco, species, ymix):
