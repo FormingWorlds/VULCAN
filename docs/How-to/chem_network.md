@@ -178,17 +178,27 @@ a6 a7 0. a8 a9
 The first range must be the one that ends at 1000 K and the second the one that starts there.
 Some rows of the bulk tables begin with a range from 50 to 200 K: leave it out.
 
+The line above the numbers of a range lists their powers of the temperature. `a1` to `a7` belong
+to the powers -2 to 4. If the list begins with 0, put zeros in `a1` and `a2` and the 5 numbers in
+`a3` to `a7`, as in `C4H9.txt`.
+
 !!! note
     Mind the `0.` placeholder between `a7` and `a8` in each range. Copy the layout from an existing file. In the bulk tables `thermo/NASA9/nasa9_2002_E.txt` and `new_nasa9.TXT` the placeholder can be blank and 2 numbers can touch, so put a space between all numbers.
 
 The [check of the species files](../Validation/chemical_rates.md#molecules-have-the-heat-data-of-the-nasa-table)
-compares your file with its row in `nasa9_2002_E.txt`. If the row has another name than your
-file, add the name to `TABLE_NAMES` in `tests/test_make_chem_funs.py`. If your file is outside
-the limits of the check because it follows another source, add it to `KNOWN_DIFFERENCES` there,
-with the start of the source row and the reason. If the source has no row in
-`nasa9_2002_E.txt` or `new_nasa9.TXT`, put `None` in place of the row and add the difference to
-`NO_SOURCE_ROW`. A gas of a network in `thermo/` also appears in the plot of the check, so run
-the test with `--validation-plots` and commit the 2 plots.
+compares your file with the row of the gas in `nasa9_2002_E.txt`. The names below are in
+`tests/test_make_chem_funs.py`.
+
+- If the table has another name for the gas, add it to `TABLE_NAMES`.
+- If the table has no row for the gas, there is nothing to add. The test then only checks that
+  the 2 ranges meet at 1000 K.
+- If your file follows another source and is outside the limits, add it to `KNOWN_DIFFERENCES`,
+  with the start of the source row and the reason. If the source has no row in the 2 tables, put
+  `None` in place of the row, and add $G/RT$ of your file minus that of the table to
+  `NO_SOURCE_ROW`, at the temperatures of `TABLE_T`.
+
+The plot of the check shows the gases of `KNOWN_DIFFERENCES` that are in a network. If you add
+one, run the test with `--validation-plots` and commit both plots.
 
 ### 2. Composition (element) entry
 

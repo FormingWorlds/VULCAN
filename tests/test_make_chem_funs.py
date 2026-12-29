@@ -678,24 +678,30 @@ def _species_files():
 
 
 def _table_rows(table):
-    """Rows of a NASA-9 table: {first line of the row: [10 numbers as text, for each range]}.
+    """Rows of a NASA-9 table: {first line of the row: [(bounds [K], 10 numbers as text), ...]}.
 
-    Most ranges have 7 powers of T, from -2 to 4. Some rows leave out T^-2 and T^-1, and then
-    their 5 numbers stand first; they get their usual places here.
+    The header of a range lists the powers of T of its numbers. Most rows have -2 to 4; the
+    numbers of a row with fewer powers go to the places of these powers, and the rest are 0.
     """
     lines = (THERMO / 'NASA9' / table).read_text().splitlines()
-    powers = r'.{22} ?[567] +(-2\.0 -1\.0|0\.0  1\.0  2\.0)'
-    starts = {i for i, line in enumerate(lines) if re.match(powers, line)}
+    header = re.compile(r' *([\d.]+) +([\d.]+) *([1-7])((?: +-?\d\.0){8})')
+    headers = {i: match for i, line in enumerate(lines) if (match := header.match(line))}
     rows = {}
-    for i in sorted(starts):
-        if i - 3 not in starts:
+    for i, match in headers.items():
+        if i - 3 not in headers:
             ranges = rows[lines[i - 2]] = []
         text = lines[i + 1].ljust(80) + lines[i + 2].ljust(80)
-        numbers = [text[j : j + 16].strip() or '0' for j in range(0, 160, 16)]
-        if '-2.0' not in lines[i]:
-            numbers = numbers[5:7] + numbers[:5] + numbers[7:]
-        ranges.append(numbers)
+        values = [text[j : j + 16].strip() or '0' for j in range(0, 160, 16)]
+        numbers = ['0'] * 7 + values[7:]
+        for power, value in zip(match[4].split()[: int(match[3])], values):
+            numbers[int(float(power)) + 2] = value
+        ranges.append(((float(match[1]), float(match[2])), numbers))
     return rows
+
+
+def _around_1000_k(row):
+    """Numbers of the range that ends at 1000 K and of the one that starts there."""
+    return np.array([numbers for bounds, numbers in row if 1000.0 in bounds], dtype=float)
 
 
 @pytest.mark.physics_invariant
@@ -704,16 +710,16 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
     """Entropy and Gibbs energy of each gas are those of the table of McBride et al. (2002).
 
     The table is `thermo/NASA9/nasa9_2002_E.txt` (NASA/TP-2002-211556). The limits are
-    0.5 J mol-1 K-1 for S at 298.15 K and 0.1 for G / (R T) at `TABLE_T`, which is 10 % of
+    0.5 J mol-1 K-1 for S at 298.15 K and 0.1 for G / (R T) at `TABLE_T`, about 10 % of
     exp(-G / RT), the factor of a gas in an equilibrium constant. `KNOWN_DIFFERENCES` lists every
-    file outside them, and both ranges of such a file repeat the row of its source. The entropy
-    of NaOH is that of Gurvich et al. (1996), J. Phys. Chem. Ref. Data 25, 1211,
+    file outside them. Both ranges of such a file repeat the row of its source, or its difference
+    in G / (R T) is that of `NO_SOURCE_ROW`. The entropy of NaOH is that of Gurvich et al. (1996), J. Phys. Chem. Ref. Data 25, 1211,
     https://doi.org/10.1063/1.555982; the row of NaOH in `new_nasa9.TXT` is far from it.
     """
     chem = _compile(_reactions('CHO_thermo_network.txt', tmp_path)[0], tmp_path)
     files = _species_files()
     rows = _table_rows('nasa9_2002_E.txt')
-    table = {head.split()[0]: np.array(rows[head][:2], dtype=float) for head in rows}
+    table = {head.split()[0]: row for head, row in rows.items()}
     assert len(table) > 2000 and set(TABLE_NAMES) <= set(files)
     n_compared, difference = 0, {}  # difference: G / (R T) of the file minus the table
     for species, (low, high) in files.items():
@@ -723,12 +729,15 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
             assert species not in TABLE_NAMES, name
             continue
         n_compared += 1
-        entropy = R * (chem.s_R(298.15, low) - chem.s_R(298.15, table[name][0]))
-        gibbs = chem.g_RT(TABLE_T, low, high) - chem.g_RT(TABLE_T, *table[name])
+        table_low, table_high = _around_1000_k(table[name])
+        entropy = R * (chem.s_R(298.15, low) - chem.s_R(298.15, table_low))
+        gibbs = chem.g_RT(TABLE_T, low, high) - chem.g_RT(TABLE_T, table_low, table_high)
         if abs(entropy) > 0.5 or np.any(np.abs(gibbs) > 0.1):
             difference[species] = gibbs
     assert n_compared >= 196
     assert set(difference) == set(KNOWN_DIFFERENCES)
+    no_source = {species for species, (source, _) in KNOWN_DIFFERENCES.items() if not source}
+    assert no_source == set(NO_SOURCE_ROW)
 
     rows |= _table_rows('new_nasa9.TXT')
     for species, (source, reason) in KNOWN_DIFFERENCES.items():
@@ -736,9 +745,10 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
             expected = NO_SOURCE_ROW[species]
             np.testing.assert_allclose(difference[species], expected, atol=2e-3, err_msg=reason)
             continue
-        (ranges,) = [rows[head] for head in rows if head.startswith(source)]
-        ranges = ranges[:2] if species == 'HNO3' else ranges[-2:]
-        expected = np.array(ranges, dtype=float)
+        (row,) = [rows[head] for head in rows if head.startswith(source)]
+        expected = _around_1000_k(row)
+        if species == 'HNO3':  # the file has the first 2 of 3 ranges, 50 to 200 to 1000 K
+            expected = np.array([numbers for _, numbers in row[:2]], dtype=float)
         np.testing.assert_allclose(files[species], expected, rtol=1e-6, err_msg=species)
 
     def naoh(temperature, ranges):
@@ -749,14 +759,14 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
     np.testing.assert_allclose(
         naoh(published[0], files['NaOH']), published[1], atol=0.02, rtol=0
     )
-    (burcat,) = [rows[head][-2:] for head in rows if head.startswith('NaOH  gas')]
-    assert np.all(naoh(published[0], np.array(burcat, dtype=float)) - published[1] > 15)
+    (burcat,) = [rows[head] for head in rows if head.startswith('NaOH  gas')]
+    assert np.all(naoh(published[0], _around_1000_k(burcat)) - published[1] > 15)
 
     def figure():
         import matplotlib.pyplot as plt
 
         fig, (left, right) = plt.subplots(1, 2, figsize=(8.4, 4.0), layout='constrained')
-        grid = np.linspace(200, 3000, 29)
+        grid = np.union1d(np.linspace(200, 3000, 29), published[0])
         left.plot(grid, naoh(grid, files['NaOH']), label='species file')
         left.plot(*published, 'o', mfc='none', label='Gurvich et al.')
         left.set_xticks([1000, 2000, 3000])
@@ -800,9 +810,8 @@ def test_two_ranges_of_a_species_file_meet_at_1000_k(tmp_path):
         low, high = ([f(1000.0, a) for f in (chem.cp_R, chem.s_R, chem.h_RT)] for a in ranges)
         jumps[species] = np.array(high) / low - 1
     assert len(jumps) > 290
-    assert {species for species, jump in jumps.items() if not np.all(abs(jump) < 5e-3)} == set(
-        JUMPS
-    )
+    outside = {species for species, jump in jumps.items() if not np.all(abs(jump) < 5e-3)}
+    assert outside == set(JUMPS)
     np.testing.assert_allclose(
         [jumps[species] for species in JUMPS], [*JUMPS.values()], atol=1e-3
     )
