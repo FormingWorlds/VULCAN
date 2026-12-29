@@ -154,8 +154,8 @@ ions, a negative density of the electrons can stay. It then rejects the step and
 - the total of an element changed in this step by `loss_eps` times its amount at the start of the run, or more. A climate update
   scales this start amount with the density of the gas.
 
-If the smaller step size falls below `dt_min`, the code writes a warning and goes on. The gas takes the mixing ratios of the rejected
-step, and the time advances by `dt_min`. A run with many of these warnings is not reliable.
+If the smaller step size falls below `dt_min`, the run stops for a non-finite error or a shortage of water below a held cloud.
+Otherwise the code warns, keeps the mixing ratios of the rejected step and advances the time by `dt_min`. A run with many of these warnings is not reliable.
 
 ## When a run is steady
 

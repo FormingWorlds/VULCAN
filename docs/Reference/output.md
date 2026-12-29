@@ -79,7 +79,7 @@ reactions, and each even ID is the reverse of the reaction before it.
 | `reaction_type` | reaction | | `thermal`, `photolysis`, `photoionisation` or `condensation`. Reverse reactions inherit the type of their forward reaction. |
 | `reaction_is_reverse` | reaction | | Character `'y'` for reverse reactions, else `'n'`. |
 | `reaction_order` | reaction | | Number of reactants including M. |
-| `rate_coefficient` | layer, reaction | cm^(3*(reaction_order-1)) s-1 | Rate coefficient k: s-1, cm3 s-1 or cm6 s-1 for `reaction_order` 1, 2 or 3. Photolysis coefficients include `f_diurnal`. Removed and unused reverse reactions are zero. A removed condensation reaction gets a rate again once condensation starts, unless `use_relax` lists its gas. |
+| `rate_coefficient` | layer, reaction | cm^(3*(reaction_order-1)) s-1 | Rate coefficient k: s-1, cm3 s-1 or cm6 s-1 for `reaction_order` 1, 2 or 3. Photolysis coefficients include `f_diurnal`. Removed and unused reverse reactions are zero. With molecular diffusion, [condensation](../Explanations/condensation.md) can restore a removed rate only for a matching reaction of a gas in `condense_sp` outside `use_relax`. |
 | `reaction_rate` | layer, reaction | cm-3 s-1 | Rate k × Π(reactant number densities), with M taken from `third_body_density`. |
 
 The net chemical tendency of each species is recovered by summing `reaction_rate` weighted by
@@ -129,5 +129,4 @@ The full configuration is written separately to `vulcan_cfg.txt`.
     Photolysis rate coefficients are not updated at every step, but when the number of the step is a multiple of
     `ini_update_photo_frq`. Once the run is close to steady state, the interval is `final_update_photo_frq` instead.
     The coefficients can therefore lag the final abundances by some steps. Just after the change of the interval, the
-    lag can exceed `final_update_photo_frq` steps. With a climate model, every climate
-    update re-evaluates the rate coefficients at the new temperature. Those of condensation follow after the next step.
+    lag can exceed `final_update_photo_frq` steps. A climate update changes the thermal rates at once, but active condensation rates change only after the next step, if the run continues.

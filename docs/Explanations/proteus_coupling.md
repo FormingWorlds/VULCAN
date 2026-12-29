@@ -218,9 +218,8 @@ state. With `agni_call_frq` above its default of 0, it also calls the hook every
    pressure onto its own grid. It interpolates the logarithm of $K_{zz}$, or $K_{zz}$ itself if the profile has a zero.
 2. It keeps the mixing ratios and sets the number densities to $n = p / (k_B T)$ at the fixed
    pressures.
-3. It recomputes every rate coefficient, the molecular diffusion, the saturation pressures,
-   the scale heights and the photolysis rates at the new temperature. The condensation rates
-   follow in the next step, as in every step.
+3. It updates the thermal rates, molecular diffusion, saturation pressures, scale heights and, with `use_photo`, photolysis rates.
+   While condensation is active, the rate coefficients for growth and evaporation at the new temperature first act in the second step after the call.
 4. If the temperature changed by more than `agni_T_rtol` in some layer, VULCAN sets the time step
    back to its initial value `dttry`, because such a change starts a fast chemical transient. It then tests for a steady
    state again only when more than `count_min` steps have passed since this call. A smaller change does neither, so frequent updates of a climate that has settled do not hold the run back.

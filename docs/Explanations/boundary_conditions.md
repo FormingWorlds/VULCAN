@@ -50,7 +50,7 @@ give, and the transport operator and Jacobian apply them. A fixed mixing ratio c
 | Constant top flux | `use_topflux` | `top_BC_flux_file`: species, flux | `diff[-1] += top_flux/dzi[-1]` |
 | Constant bottom flux | `use_botflux` | `bot_BC_flux_file`: species, flux, $v_\mathrm{dep}$ | `diff[0] += (bot_flux - y[0]·bot_vdep)/dzi[0]` |
 | Deposition velocity | `use_botflux` | `bot_BC_flux_file` (3rd column) | `lhs_jac_*` diagonal term `+bot_vdep/dzi[0]` |
-| Diffusion-limited escape | `use_topflux` and `diff_esc` (e.g. `['H']`) | `top_BC_flux_file` must exist; without constant fluxes, a file with only comment lines is enough | `op.Integration.update_phi_esc` |
+| Diffusion-limited escape | `use_topflux`, `diff_esc` (e.g. `['H']`) and `use_moldiff = True`. Without molecular diffusion the escape flux is zero without a warning. | `top_BC_flux_file` must exist; without constant fluxes, a file with only comment lines is enough | `op.Integration.update_phi_esc` |
 | Fixed bottom mixing ratio | `use_fix_sp_bot` (e.g. `{'H2O': 0.00894}`) | none | `op.Ros2.solver` sets the listed species in the bottom layer, `sol[0]`, to the mixing ratio times `atm.n_0[0]` |
 
 The diffusion-limited flux in `update_phi_esc` is computed as

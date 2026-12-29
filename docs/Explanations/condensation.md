@@ -101,7 +101,9 @@ the layers in which H$_2$S is held fixed.
 
 Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration) and applied within the transport operator:
 
-- `Integration.conden` updates the rate coefficients of condensation and evaporation with the continuum form of Eq. (20). It runs after
+- `Integration.conden` updates the rate coefficients of condensation and evaporation with the continuum form of Eq. (20).
+  It acts on gases in `condense_sp` outside `use_relax`. With `use_moldiff = False` the rates are zero without a warning.
+  It runs after
   each step that began at `start_conden_time` or later, until the species in `fix_species` are held. With the default, an empty
   `fix_species`, it runs to the end. It has one branch per species
   (`H2O → H2O_l_s`, `H2SO4 → H2SO4_l`, `S2/S8 → *_l_s`, `C → C_s`). The code for NH$_3$ looks for a

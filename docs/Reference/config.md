@@ -190,7 +190,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `yconv_min` | `0.1` | Relaxed convergence threshold (paired with an internal minimum slope). |
 | `flux_cri` | `0.1` | Threshold on the actinic-flux change for convergence (photochemistry runs). |
 | `flux_atol` | `1.0` | Actinic-flux floor below which changes are ignored (photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$). |
-| `st_factor` | `0.5` | The look-back window of the convergence test starts at this fraction of the runtime. |
+| `st_factor` | `0.5` | The convergence test looks back to this fraction of the current simulation time. |
 | `conv_step` | `500` | The convergence test looks back over at most this number of saved steps. |
 | `conver_ignore` | `[]` | Species excluded from the convergence test (e.g. sinkless species like HC$_3$N). |
 
@@ -209,11 +209,11 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `rtol` | `0.25` | Relative tolerance controlling Rosenbrock step size. |
 | `use_adapt_rtol` | `True` | Adapt `rtol` from element loss during the run. |
 | `rtol_min`, `rtol_max` | `0.02`, `2.5` | Bounds for the adaptive `rtol`. |
-| `post_conden_rtol` | `0.1` | `rtol` used after `stop_conden_time`, only with a non-empty `fix_species`. |
+| `post_conden_rtol` | `0.1` | With `use_condense = True`, VULCAN sets `rtol` to this value once when it fixes the species in `fix_species` after `stop_conden_time`. The default `use_adapt_rtol = True` allows further changes. |
 | `atol` | `1e-1` | Absolute number-density floor for error control. |
 | `mtol` | `1e-22` | Minimum mixing ratio considered. |
 | `mtol_conv` | `1e-20` | Minimum mixing ratio considered for convergence. |
-| `pos_cut`, `nega_cut` | `0`, `-1.0` | Number densities from `nega_cut` to `pos_cut` are set to zero after each step. All other negative densities of a gas are set to zero as well, because their mixing ratio is below `mtol`. |
+| `pos_cut`, `nega_cut` | `0`, `-1.0` | Each step sets densities in `[nega_cut, pos_cut)` to zero, along with other negative densities where the total gas density is positive (see [the electron exception](../Explanations/basic_equations.md)). |
 | `loss_eps` | `1e-1` | Per-step element-conservation tolerance (steps exceeding it are rejected). |
 
 ---

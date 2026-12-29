@@ -67,7 +67,7 @@ The radiative-transfer and photolysis routines live in [`op.ODESolver`](../Refer
 
 [`build_atm.Atm.read_sflux`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.read_sflux) reads the stellar spectrum, multiplies it by the
 factor $(R_\star R_\odot / a\,\mathrm{au})^2$ and interpolates it onto the bin grid. With `log_level = 'DEBUG'` the log
-gives the energy on the bin grid in percent of the energy of the input spectrum, so 100 % means that this step kept the energy.
+gives the energy on the bin grid as a percentage of the input energy between the first and last wavelengths of the grid.
 
 [`ReadRate.make_bins_read_cross`](../Reference/api/op.md#vulcan.op.ReadRate.make_bins_read_cross) builds the wavelength grid with 2 bin widths:
 `dbin1` below the wavelength `dbin_12trans` and `dbin2` above it. This resolves the fine structure in the (X)UV without
