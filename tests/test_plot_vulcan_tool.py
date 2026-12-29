@@ -82,3 +82,31 @@ def test_the_end_and_the_start_of_a_run_share_one_vertical_axis(
     assert (ax.get_xscale(), ax.get_yscale()) == ('log', 'linear' if options else 'log')
     assert ax.get_ylim() == pytest.approx((vertical[0], vertical[-1]))
     assert ax.get_xlim()[0] < X_END.min() and X_END.max() < ax.get_xlim()[1]
+
+
+@pytest.mark.parametrize('condense', [False, True])
+def test_initial_sum_and_limits_follow_the_run(tmp_path, monkeypatch, condense):
+    """The dotted CO ratio uses the initial sum, even if the current settings differ."""
+    cfg = Config()
+    cfg.output_dir = cfg.plot_dir = str(tmp_path)
+    cfg.use_condense = condense
+    cfg.write_file()
+    cfg.use_condense = not condense
+    monkeypatch.setattr(vulcan.config, 'Config', lambda: cfg)
+    data = {
+        'variable': {
+            'species': ['H2', 'CO', 'H2O_l_s'],
+            'y_ini': np.array([[0.6, 0.15, 0.25], [0.75, 1e-23, 0.25], [0.2, 0.05, 0.75]]),
+            'ymix': np.array([[0.9, 0.1, 2.0], [1.0, 0.0, 3.0], [0.9, 0.1, 2.0]]),
+        },
+        'atm': {'pco': PRESSURE, 'gas_indx': [0, 1]},
+    }
+    source = tmp_path / 'run.pkl'
+    source.write_bytes(pickle.dumps(data))
+    monkeypatch.setattr(sys, 'argv', [str(SCRIPT), str(source), 'CO,H2O_l_s', 'cloud'])
+    runpy.run_path(str(SCRIPT), run_name='__main__')
+    ax = plt.gca()
+    assert ax.lines[1].get_xdata()[0] == pytest.approx(0.2 if condense else 0.15)
+    low, high = ax.get_xlim()
+    assert 0 < low < 1e-23
+    assert high > 3.0
