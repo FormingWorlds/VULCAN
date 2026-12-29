@@ -25,8 +25,8 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `remove_list` | `[]` | Reaction indices to switch off, given in forward/reverse pairs, e.g. `[1, 2]`. |
 
 !!! warning "Keep `atom_list` and `network` consistent"
-    The totals of each element that VULCAN follows during a run, and the FastChem setup with
-    `use_solar = False`, go through `atom_list`. A network with more elements (for example N or S)
+    VULCAN uses `atom_list` for the totals of each element that it follows during a run and for
+    the FastChem setup with `use_solar = False`. A network with more elements (for example N or S)
     needs an updated `atom_list` and, with `use_solar = False`, the abundances of these elements.
 
 ---
@@ -153,7 +153,8 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `rho_p` | `{'H2O_l_s': 1}` | Particle density (g cm$^{-3}$) per condensate. |
 | `humidity` | `1.0` | Relative-humidity multiplier on the H$_2$O saturation. |
 | `hold_water_clouds` | `[]` | Clouds whose water a climate model rained out: one pair of pressures (base, cold trap) for each cloud in dyn cm$^{-2}$, base first. The layers whose centre lies between them keep the water of the start, see the [limits](../Explanations/held_water.md#limits). Not possible with `use_ion`, with a network that has charged species, with a climate update, with a vertical wind (`use_vz` with `vz_prof = 'file'` or a nonzero `const_vz`), with `use_vm_mol`, with H$_2$O in `non_gas_sp`, or, with `use_condense = True`, with H$_2$O in `condense_sp` or a non-empty `use_relax` or `fix_species`. |
-| `start_conden_time`, `stop_conden_time` | `0.0`, `1e5` | Condensation starts at `start_conden_time` (s). `stop_conden_time` (s) acts only with a non-empty `fix_species`: after it, these species are held, and settling, relaxation and the update of the condensation rates stop. A condensation reaction without relaxation keeps its last rate coefficient where its species are not held. Without `fix_species`, condensation continues to the end of the run. |
+| `start_conden_time` | `0.0` | Time (s) at which condensation starts. |
+| `stop_conden_time` | `1e5` | Time (s). It acts only with a non-empty `fix_species`: after it, these species are held, and settling, relaxation and the update of the condensation rates stop. A condensation reaction without relaxation keeps its last rate coefficient where its species are not held. Without `fix_species`, condensation continues to the end of the run. |
 | `fix_species` | `[]` | Condensable species to hold fixed once `stop_conden_time` is reached. |
 | `fix_species_from_coldtrap_lev` | `False` | If `True`, hold each gas in `fix_species` fixed only below its cold-trap level, and each condensate in all layers; otherwise fix the whole column. Each species must be in `condense_sp` or `non_gas_sp`. |
 

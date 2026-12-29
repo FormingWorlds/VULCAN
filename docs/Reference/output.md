@@ -126,7 +126,8 @@ source term that VULCAN integrates.
 The full configuration is written separately to `vulcan_cfg.txt`.
 
 !!! note "Consistency of rate coefficients"
-    Photolysis rate coefficients are updated when the number of the step is a multiple of `ini_update_photo_frq`, and
-    of `final_update_photo_frq` once the run is close to steady state. They can therefore lag the final
-    abundances by some steps, just after this change by more than `final_update_photo_frq`. With a climate model, every climate
+    Photolysis rate coefficients are not updated at every step, but when the number of the step is a multiple of
+    `ini_update_photo_frq`. Once the run is close to steady state, the interval is `final_update_photo_frq` instead.
+    The coefficients can therefore lag the final abundances by some steps. Just after the change of the interval, the
+    lag can exceed `final_update_photo_frq` steps. With a climate model, every climate
     update re-evaluates the rate coefficients at the new temperature.

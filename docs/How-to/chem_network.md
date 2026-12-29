@@ -82,7 +82,7 @@ python run_vulcan.py
 ```
 
 !!! warning "Keep `atom_list` in sync"
-    2 parts of VULCAN go through `atom_list`: the totals of each element that it follows during a run, and the FastChem setup with `use_solar = False`. If the list does not match the elements in the network, the run can start with wrong abundances. VULCAN also does not notice the loss of an element that the list lacks.
+    VULCAN uses `atom_list` for 2 things: the totals of each element that it follows during a run, and the FastChem setup with `use_solar = False`. If the list does not match the elements in the network, the run can start with wrong abundances. VULCAN also does not notice the loss of an element that the list lacks.
 
 ---
 

@@ -115,8 +115,8 @@ with open(vul_data, 'rb') as handle:
 # pressure [bar] or height [km] of the layer centres
 vertical = data['atm']['zmco'] / 1e5 if use_height else data['atm']['pco'] / 1e6
 vulcan_spec = data['variable']['species']
-start = data['variable']['y_ini']
-start = start / start[:, data['atm']['gas_indx']].sum(axis=1, keepdims=True)
+y_ini = data['variable']['y_ini']
+ymix_ini = y_ini / y_ini[:, data['atm']['gas_indx']].sum(axis=1, keepdims=True)
 for color_index, sp in enumerate(plot_spec):
     if color_index == len(tableau20):  # when running out of colors
         tableau20.append(tuple(np.random.rand(3)))
@@ -129,7 +129,7 @@ for color_index, sp in enumerate(plot_spec):
     column = vulcan_spec.index(sp)
     colour = tableau20[color_index]
     plt.plot(data['variable']['ymix'][:, column], vertical, color=colour, label=sp_lab, lw=1.5)
-    plt.plot(start[:, column], vertical, color=colour, ls=':', lw=2.5)
+    plt.plot(ymix_ini[:, column], vertical, color=colour, ls=':', lw=2.5)
 
 
 plt.ylabel('Height (km)' if use_height else 'Pressure (bar)')

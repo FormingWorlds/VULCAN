@@ -50,7 +50,7 @@ give, and the transport operator and Jacobian apply them. A fixed mixing ratio c
 | Constant top flux | `use_topflux` | `top_BC_flux_file`: species, flux | `diff[-1] += top_flux/dzi[-1]` |
 | Constant bottom flux | `use_botflux` | `bot_BC_flux_file`: species, flux, $v_\mathrm{dep}$ | `diff[0] += (bot_flux - y[0]·bot_vdep)/dzi[0]` |
 | Deposition velocity | `use_botflux` | `bot_BC_flux_file` (3rd column) | `lhs_jac_*` diagonal term `+bot_vdep/dzi[0]` |
-| Diffusion-limited escape | `use_topflux` and `diff_esc` (e.g. `['H']`) | `top_BC_flux_file` must exist; without constant fluxes it can hold only comment lines | `op.Integration.update_phi_esc` |
+| Diffusion-limited escape | `use_topflux` and `diff_esc` (e.g. `['H']`) | `top_BC_flux_file` must exist; without constant fluxes, a file with only comment lines is enough | `op.Integration.update_phi_esc` |
 | Fixed bottom mixing ratio | `use_fix_sp_bot` (e.g. `{'H2O': 0.00894}`) | none | `op.Ros2.solver` sets the listed species in the bottom layer, `sol[0]`, to the mixing ratio times `atm.n_0[0]` |
 
 The diffusion-limited flux in `update_phi_esc` is computed as
@@ -59,12 +59,18 @@ capped at `max_flux`; a flux into the atmosphere has no limit. Without `use_topf
 
 ### How a fixed mixing ratio is applied
 
-The solver sets the fixed values after each step and then divides each mixing ratio in the bottom layer by the sum of the gases. Take a layer
-of pure H$_2$ in which only H$_2$O is fixed, at 0.00894. After the first step the sum is 1.00894, so the ratio is 0.00886. After 3 steps
-it is 0.00894. A larger target takes more steps, about 10 for a target of 0.5. The chemistry and the transport also change the number of molecules
-in the layer during a step, so a small error remains. It grows with the time step. In a column of H$_2$ with 1 % of CO at 1500 K, with the
-bottom at 100 bar, the ratio 0.00894 ends 0.1 % too high. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
-low by the share of the other gases that the chemistry forms, 0.2 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
+After each step the solver sets the fixed values. It then divides each mixing ratio in the bottom layer by the sum of the
+gases, so a fixed ratio reaches its target over several steps.
+
+**Example.** Take a layer of pure H$_2$ in which only H$_2$O is fixed, at 0.00894. After the first step the sum is 1.00894,
+so the ratio is 0.00886. After 3 steps it is 0.00894. A larger target takes more steps, about 10 for a target of 0.5.
+
+A small error remains in 2 cases:
+
+- The chemistry and the transport change the number of molecules in the layer during a step. This error grows with the
+  time step. In a column of H$_2$ with 1 % of CO at 1500 K, with the bottom at 100 bar, the ratio 0.00894 ends 0.1 % too high.
+- If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay low by the share of the other
+  gases that the chemistry forms, 0.2 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
 
 ### A double entry in the Earth file
 

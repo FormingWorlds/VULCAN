@@ -139,7 +139,7 @@ class Config:
         self.hold_water_clouds = []
 
         # ====== coupling to a climate model (AGNI) ======
-        # Steps between climate updates. With a hook, 0 updates at the start and at steady state.
+        # Steps between climate updates; with a hook, 0 = only at the start and at steady state.
         # Without a hook, a value > 0 couples to AGNI through vulcan.agni.AgniClimate.
         self.agni_call_frq = 0
         self.agni_T_rtol = 1e-2  # settled when max |dT|/T of an update is at most this

@@ -121,7 +121,7 @@ If it succeeds, results are written to the `output/` folder (the NetCDF output
 `output/example.nc` and diagnostic plots under `output/plot/`).
 
 !!! tip "Skip network regeneration"
-    `chem_funs.py` must be built again only after a change of `network`, of `use_photo` or of the reactions in the network file. VULCAN reads the rate coefficients and the thermodynamic data again at each start. Without such a change, pass `-n` to reuse the file of the last run and start faster:
+    `chem_funs.py` must be built again only after a change of `network`, of `use_photo` or of the reactions in the network file or their order. VULCAN reads the rate coefficients and the thermodynamic data again at each start. Without such a change, pass `-n` to reuse the file of the last run and start faster:
     ```sh
     python run_vulcan.py -n
     ```
@@ -136,11 +136,13 @@ If it succeeds, results are written to the `output/` folder (the NetCDF output
 
 ## Testing
 
-Install the developer extras and run the test suite (add `-m "not slow"` to leave out the test that needs AGNI, or `-m "unit or smoke"` to leave out also the model runs that take minutes):
+Install the developer extras and run the test suite:
 
 ```sh
 pip install -e ".[develop]"
-pytest
+pytest                      # every test
+pytest -m "not slow"        # without the test that needs AGNI
+pytest -m "unit or smoke"   # also without the model runs that take minutes
 ```
 
 If you run into any issues, please open an issue on

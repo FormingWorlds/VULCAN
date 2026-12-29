@@ -120,7 +120,7 @@ dotted lines.
   ```sh
   python run_vulcan.py -n
   ```
-  Only use `-n` if `network`, `use_photo` and the reactions in the network file are the same as
+  Only use `-n` if `network`, `use_photo` and the reactions in the network file, with their order, are the same as
   in the last run without `-n`, see
   [editing the chemical network](../How-to/chem_network.md).
 - **Turn off live plotting:** `self.use_live_plot = False`.

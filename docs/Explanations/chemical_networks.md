@@ -12,21 +12,21 @@ version spans reducing to oxidizing conditions.
 
 The full C–H–N–O–S network, `SNCHO_full_photo_network.txt`, contains **97 gases**, 2 condensates, **570 forward thermochemical
 reactions**, and **69 photodissociation branches**. Hydrocarbons are truncated at two
-carbons, except for a few higher-order species retained as sinks or haze precursors.
+carbons, except for a few higher-order species retained as sinks or haze precursors. The networks with C$_6$H$_6$ include a simplified [benzene mechanism](haze_precursors.md#benzene-mechanism) for studies of haze.
 
 The active network is selected with [`config.network`](../Reference/config.md#chemistry-network) (default
 `thermo/CHO_photo_network.txt`) and `config.atom_list`. The reaction files live under
-`thermo/` in the repository. The networks with C$_6$H$_6$ include a simplified [benzene mechanism](haze_precursors.md#benzene-mechanism) for studies of haze.
+`thermo/` in the repository.
 
 3 files in `thermo/` do not run as supplied, because VULCAN lacks data for some of their species: `SNCHO_DMS_photo_network_Tsai2024.txt` (4 organic sulfur gases), `PHO_full_photo_network.txt` (22 phosphorus species) and `CRAHCNO_network_old.txt` (3 hydrocarbons and nitriles). The run stops before it starts to integrate. `thermo/Test_networks/SNCHO_venus_photo_network.txt` stops too, because VULCAN cannot read its layout. The file `SNCHO_photo_network_C3.txt` runs, but 2 of its rates are doubtful, see [Limits of the C3 network](#limits-of-the-c3-network).
 
 ## The two sulfur networks
 
-How do the 2 sulfur networks differ? `SNCHO_photo_network.txt` is the older file, and PROTEUS uses it with `network = "SNCHO"`. `SNCHO_photo_network_2025.txt` is newer. The choice changes the result: in one PROTEUS atmosphere the newer file gives 4.3 times less CS$_2$ at 1 bar ([how H2CS changes CS and CS2](#how-h2cs-changes-cs-and-cs2)).
+How do the 2 sulfur networks differ? `SNCHO_photo_network_2025.txt` is newer. It has reactions of thioformaldehyde (H$_2$CS) and treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). `SNCHO_photo_network.txt` is the older file, and PROTEUS uses it with `network = "SNCHO"`. The choice changes the result: in one PROTEUS atmosphere the newer file gives 4.3 times less CS$_2$ at 1 bar ([how H2CS changes CS and CS2](#how-h2cs-changes-cs-and-cs2)).
 
 The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. This repository uses a modified copy. It differs in 5 reactions. 2 of them are [N + CS](#the-rate-of-n-cs-is-an-estimate) and [C + H + M](cold_c_h_rate.md), where M is a collision partner, any other molecule of the gas. The other 3 are CN + CO$_2$, S + O$_2$ and HCN + O → NCO + H, see [Three rates that need care](#three-rates-that-need-care). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
 
-Counting reactions in the direction listed, 27 occur only in the modified 2025 file. These include the reactions of thioformaldehyde (H$_2$CS). It treats 2 isomers of C$_3$H$_4$ separately, propyne (CH$_3$CCH) and allene (CH$_2$CCH$_2$). The 7 reactions below occur only in the older file in the direction shown.
+Counting reactions in the direction listed, 27 occur only in the modified 2025 file. These include the reactions of thioformaldehyde. The 7 reactions below occur only in the older file in the direction shown.
 
 | Reaction in the older file | In the 2025 file |
 |---|---|

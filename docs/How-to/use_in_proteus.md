@@ -40,7 +40,7 @@ The `mode` key controls the scheduling, and `times` selects the snapshots:
 
 A third value, `"online"`, is reserved for chemistry during the simulation. It is not implemented yet, and PROTEUS refuses it.
 
-With `times = "end"`, the default, VULCAN runs once, on the latest snapshot. With `"all"` it runs on every snapshot. It leaves out snapshots without an atmosphere and those with a surface pressure below `atmos_clim.agni.psurf_thresh`. The PROTEUS page [Atmospheric chemistry with VULCAN](https://proteus-framework.org/PROTEUS/How-to/usage_postprocessing.html#atmospheric-chemistry-with-vulcan) explains lists and tables of times.
+With `times = "end"`, the default, VULCAN runs once, on the latest snapshot. With `"all"` it runs on every snapshot. For every value of `times`, it leaves out snapshots without an atmosphere and those with a surface pressure below `atmos_clim.agni.psurf_thresh`. The PROTEUS page [Atmospheric chemistry with VULCAN](https://proteus-framework.org/PROTEUS/How-to/usage_postprocessing.html#atmospheric-chemistry-with-vulcan) explains lists and tables of times.
 
 ---
 
@@ -70,9 +70,13 @@ VULCAN also has a newer sulfur network, which PROTEUS cannot select yet; see the
     ini_mix = "profile"   # profile | outgas | previous
 ```
 
-- `"profile"` starts each species from the profile of the volume mixing ratio (VMR) that AGNI wrote. The VMR is the fraction of the gas molecules that are of one species. A species that the profile lacks starts at zero. With `escape_bc = true` the atoms of each element of the network start at 1e-10 or more.
+- `"profile"` starts each species from the profile of the volume mixing ratio (VMR) that AGNI wrote. The VMR is the fraction of the gas molecules that are of one species. A species that the profile lacks starts at zero.
 - `"outgas"` uses the composition at the surface as a uniform starting point.
 - `"previous"` starts from the chemistry result of the latest earlier snapshot, or from the profile when there is none. It needs `fix_surf = true`.
+
+With `escape_bc = true` in `[atmos_chem.vulcan]`, each element leaves the top of the atmosphere as atoms, at the escape
+rate of PROTEUS. This also needs `fix_surf = true`. The atoms of each element of the network then start with a VMR of 1e-10 or
+more, for every value of `ini_mix`.
 
 ---
 
@@ -105,7 +109,7 @@ To use a fixed eddy diffusivity rather than the profile computed by AGNI, set `K
     yconv_cri   = 0.05      # steady-state criterion on mixing ratio change
     slope_cri   = 0.0001    # steady-state criterion on rate of change
     clip_fl     = 1e-20     # stellar flux floor [erg/s/cm2/nm]
-    clip_vmr    = 1e-10     # the "outgas" start and the fixed surface take gases with a larger surface VMR
+    clip_vmr    = 1e-10     # the "outgas" start and the fixed surface take only gases with a surface VMR above this
 ```
 
 The defaults work for most cases. Tighten `yconv_cri` and `slope_cri` if you need stricter convergence; loosen them to speed up runs.

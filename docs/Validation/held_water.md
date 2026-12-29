@@ -8,6 +8,8 @@ compare. If this part were wrong, a PROTEUS run would have too much or too littl
 radicals OH, O and H from it. Each case below says why it exists, what it tests, how we know the right answer and why it matters. A plot and
 a box with the test details follow.
 
+## The column of both cases
+
 Both cases use the full solver on a column without chemistry. It has 40 layers from 1 bar to 0.3 mbar at 250 K, with a mixing coefficient $K_{zz}$ of
 1e7 cm$^2$/s. The dry gas is CO and C$_2$H$_4$, 2 gases of nearly the same mass (28.01 and 28.05 g/mol). There is 10 % of water below the cloud, which falls to 0.24 % at the
 cold trap. The [overview](index.md) lists all cases.

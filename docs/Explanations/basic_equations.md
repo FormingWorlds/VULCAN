@@ -57,7 +57,7 @@ runtime in [`Ros2.solver`](../Reference/api/op.md#vulcan.op.Ros2.solver) accordi
 
 | Method | `use_moldiff` | `use_settling` | `use_vm_mol` |
 |---|---|---|---|
-| `diffdf_no_mol` | `False` | any (see below) | `False` |
+| `diffdf_no_mol` | `False` | `False`, or `True` with an empty `non_gas_sp` | `False` |
 | `diffdf` | `True` | `False` | `False` |
 | `diffdf_settling` | `True` | `True` | `False` |
 
@@ -125,13 +125,16 @@ into `chem_funs.symjac`/`neg_symjac`); the transport part is added in the `lhs_j
 The combined block-tridiagonal matrix is stored in banded form. `Ros2.band_lu` factors it with
 the LAPACK routine `dgbtrf`, and `Ros2.band_solve` solves each of the 2 stages with `dgbtrs`.
 
-## Step-size control and convergence
+## Step-size control
  
 The step size adapts to the relative truncation error $\mathcal{E} = \max_{\text{i},\text{j}} |n_{\text{k}+1} - n^*_{\text{k}+1}| / n_{\text{k}+1}$, where
 $n^*_{\text{k}+1} = n_{\text{k}} + \Delta t\, g_1$ is the embedded first-order estimate. The maximum leaves out
-species with a mixing ratio below `mtol` or a number density below `atol`. It also leaves out the bottom layer when a bottom flux or a
-fixed bottom mixing ratio is set and, with condensation, the condensable gases, their condensates and the species held by `fix_species`. In
-[`Ros2.step_size`](../Reference/api/op.md#vulcan.op.Ros2.step_size),
+
+- species with a mixing ratio below `mtol` or a number density below `atol`,
+- the bottom layer, when a bottom flux or a fixed bottom mixing ratio is set, and
+- with condensation, the condensable gases, their condensates and the species held by `fix_species`.
+
+The step size follows from this error in [`Ros2.step_size`](../Reference/api/op.md#vulcan.op.Ros2.step_size):
  
 $$\Delta t_{\text{k}+1} = \Delta t_{\text{k}} \cdot \mathrm{clamp}\!\left(0.9\,(\mathrm{rtol}/\mathcal{E})^{1/2},\ r_{\min},\ r_{\max}\right) \tag{7}$$
  
@@ -148,6 +151,8 @@ of species with a mixing ratio below `mtol`. It then rejects the step and tries 
 
 If the smaller stepsize falls below `dt_min`, the code goes back to the state before the step, writes a warning and continues with the stepsize `dt_min`.
  
+## When a run is steady
+
 Steady state is declared in [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration.conv)
 from the long-term relative variation, following the criteria of Tsai et al. (2017)[^cite-tsai2017]. The look-back window runs
 from $f\tau$ to the current integration time $\tau$, with $f$ set by `st_factor`:
@@ -155,7 +160,7 @@ from $f\tau$ to the current integration time $\tau$, with $f$ set by `st_factor`
 $$\Delta\hat{n} \equiv \max_{\text{i},\text{j}} \frac{|n_{\text{i},\text{j},\text{k}} - n_{\text{i},\text{j},\text{k}'}|}{n_{\text{i},\text{j},\text{k}}},
 \qquad \Delta t \equiv t_{\text{k}} - t_{\text{k}'} \tag{8}$$
 
-Here $\text{k}'$ is the timestep at $f\tau$, but at most `conv_step` steps back. The maximum leaves out
+Here $\text{k}'$ is the timestep at $f\tau$, but at most `conv_step` steps back, and $\Delta t$ is the length of the look-back window, not the step size of Eq. (7). The maximum leaves out
 
 - species with a mixing ratio below `mtol_conv` or a number density below `atol`, so that traces do not decide,
 - the species in `conver_ignore`, and
@@ -168,7 +173,7 @@ The variation $\Delta\hat{n}$ and its rate $\Delta\hat{n}/\Delta t$ must both fa
 | primary | `yconv_cri` | `slope_cri` |
 | relaxed | `yconv_min` | $\min_{\text{j}} K_{zz,\text{j}}/(0.1\,H_{p,\text{j}})^2$, kept between $10^{-10}$ and $10^{-8}$ s$^{-1}$ |
 
-The rate limit of the relaxed pair follows the timescale of the vertical mixing. With photochemistry, the change of the actinic flux must also be below `flux_cri`.
+Here $H_{p,\text{j}}$ is the pressure scale height of layer $\text{j}$, so the rate limit of the relaxed pair follows the timescale of the vertical mixing. With photochemistry, the change of the actinic flux must also be below `flux_cri`.
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
 [^cite-chamberlain1987]: J. W. Chamberlain, D. M. Hunten, *Theory of Planetary Atmospheres: An Introduction to Their Physics and Chemistry*, 2nd ed., International Geophysics Series, 36, Academic Press, 1987. [SciX](https://scixplorer.org/abs/1987InGeo..36.....C/abstract).

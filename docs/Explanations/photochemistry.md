@@ -1,12 +1,12 @@
 # Computing photochemistry
 
-Stellar radiation drives disequilibrium chemistry through photodissociation. VULCAN computes
+Starlight splits molecules, and this drives the atmosphere away from chemical equilibrium. The splitting is called photolysis, or photodissociation. VULCAN computes
 the wavelength-dependent radiation field, then integrates it against photodissociation cross sections
 to obtain photolysis rates (Section 2.4 of Tsai et al. (2021)[^cite-tsai2021]).
 
 ## Photodissociation
 
-Photolysis, also called photodissociation, is the splitting of a molecule by a photon. It is written schematically as the unimolecular process
+A photolysis reaction is written schematically as the unimolecular process
 
 $$A + h\nu \rightarrow B + C \tag{15}$$
 
@@ -62,15 +62,17 @@ The radiative-transfer and photolysis routines live in [`op.ODESolver`](../Refer
 |---|---|---|
 | Optical depth, Eq. (17) | `compute_tau` | accumulates `y·dz·cross` (and scattering `cross_scat`) downward; uses `cross_T` for T-dependent species |
 | Radiation field, Eqs. (16), (18) | `compute_flux` | two-stream with $\zeta_\pm$, transmission `tran`, Eddington `edd`; direct beam by Beer's law `sflux_top·exp(-tau/cos(sl_angle))` |
-| Photolysis rates, Eq. (19) | `compute_J` | trapezoidal sum over each of the 2 parts of the bin grid, without the interval between the parts; writes `k[pho_rate_index]` |
+| Photolysis rates, Eq. (19) | `compute_J` | trapezoidal sum over the `dbin1` part and over the `dbin2` part of the bin grid (see below), without the interval between the 2 parts; writes `k[pho_rate_index]` |
 | Photoionization rates | `compute_Jion` | only when `use_ion = True` |
 
-The stellar spectrum is read and scaled to the planet in [`build_atm.Atm.read_sflux`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.read_sflux), by the
-factor $(R_\star R_\odot / a\,\mathrm{au})^2$, and interpolated onto the bin grid with an
-energy-conservation check logged as a percentage. The wavelength grid is built in
-[`ReadRate.make_bins_read_cross`](../Reference/api/op.md#vulcan.op.ReadRate.make_bins_read_cross) using two uniform resolutions, `dbin1` below `dbin_12trans`
-and `dbin2` above (`dbin1` everywhere if `dbin_12trans` lies outside the grid; the photolysis sum then leaves out the last interval), so that the fine structure in the (X)UV is resolved without oversampling
-the longer wavelengths (Appendix B of Tsai et al. (2021) gives the resolution errors).
+[`build_atm.Atm.read_sflux`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.read_sflux) reads the stellar spectrum, multiplies it by the
+factor $(R_\star R_\odot / a\,\mathrm{au})^2$ and interpolates it onto the bin grid. The log gives the change of the
+energy in this step in percent.
+
+[`ReadRate.make_bins_read_cross`](../Reference/api/op.md#vulcan.op.ReadRate.make_bins_read_cross) builds the wavelength grid with 2 bin widths:
+`dbin1` below the wavelength `dbin_12trans` and `dbin2` above it. This resolves the fine structure in the (X)UV without
+oversampling the longer wavelengths (Appendix B of Tsai et al. (2021) gives the resolution errors). If `dbin_12trans`
+lies outside the grid, the width is `dbin1` everywhere, and the photolysis sum leaves out the last interval.
 
 The rate coefficient of each branch is `f_diurnal` times the integral of Eq. (19). `f_diurnal` is the diurnal-averaging factor
 (`1.0` for a tidally locked planet, `0.5` for a rotating planet such as Earth). The actinic

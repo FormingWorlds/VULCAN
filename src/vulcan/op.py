@@ -1012,7 +1012,7 @@ class Integration(object):
     condensation rates, restores hydrostatic balance, adapts the step size and checks
     convergence (`stop`). The height grid and the escape fluxes follow every
     `Config.update_frq` steps. The climate hook runs at each steady state and, with
-    `Config.agni_call_frq` > 0, also every so many steps (`update_climate`).
+    `Config.agni_call_frq` > 0, also every `agni_call_frq` steps (`update_climate`).
 
     Notes
     -----

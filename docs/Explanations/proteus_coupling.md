@@ -31,7 +31,7 @@ of the broader PROTEUS architecture can be found
 
 !!! warning "AGNI-only support"
     VULCAN chemistry is only supported when `atmos_clim.module = "agni"`. With any other climate module
-    `run_vulcan` logs a warning and returns `False`, and PROTEUS then stops the chemistry with an error.
+    the dispatcher logs a warning and returns `False`, and PROTEUS then stops the chemistry with an error.
 
 ---
 
@@ -111,10 +111,16 @@ At each call, the dispatcher reads the current atmospheric state produced by AGN
     are iterated when writing `vmrs.dat`. The `x_gas` entry in `extra_keys` requests
     this family of keys from PROTEUS.
 
-The stellar spectrum is the `.sflux` file in `data/` that the climate of the snapshot used. If this file is missing, the dispatcher takes the latest spectrum from before the snapshot, or else the earliest one. The dispatcher scales it from
-the planet's orbital distance to the stellar surface, removes the wavelengths where the flux is not above `clip_fl` and writes it to `star.dat`. VULCAN
-then re-scales it internally from the stellar surface to the orbital distance. The distance is the flux-weighted distance of
-the orbit both times.
+### Stellar spectrum
+
+The dispatcher takes the `.sflux` file in `data/` that the climate of the snapshot used. If this file is missing, it takes
+the latest spectrum from before the snapshot, or else the earliest one. It then writes `star.dat`:
+
+1. It scales the spectrum from the orbital distance of the planet to the surface of the star.
+2. It keeps only the wavelengths where the flux is above `clip_fl`.
+
+VULCAN scales the spectrum from the surface of the star back to the orbital distance. Both steps use the flux-weighted
+distance of the orbit.
 
 ---
 
@@ -197,6 +203,9 @@ and optionally a new eddy diffusion profile $K_{zz}$ (`vulcan.climate.ClimateUpd
 `vulcan.agni.AgniClimate` is the hook for AGNI in a run of VULCAN alone. PROTEUS passes its own hook, built on its
 AGNI setup, so the climate matches the one in the planet's evolution.
 
+In a run of VULCAN alone, `AgniClimate` also works with `solve_rce = False`. AGNI then does not solve for the
+temperature: the hook returns VULCAN's own temperature, and only $K_{zz}$ comes from AGNI.
+
 ### When VULCAN calls the climate model
 
 VULCAN calls the hook once before it integrates and whenever the chemistry reaches a steady
@@ -211,10 +220,9 @@ state. With `agni_call_frq` above its default of 0, it also calls the hook every
 3. It recomputes every rate coefficient, the molecular diffusion, the saturation pressures,
    the scale heights and the photolysis rates at the new temperature. The condensation rates
    follow in the next step, as in every step.
-4. If the temperature changed by more than `agni_T_rtol` in some layer, VULCAN starts again
-   from the initial step size `dttry`, because such a change starts a fast chemical
-   transient. It then tests for a steady state only on the steps after this call, from `count_min` steps on. A smaller change
-   does neither, so frequent updates of a climate that has settled do not hold the run back.
+4. If the temperature changed by more than `agni_T_rtol` in some layer, VULCAN sets the time step
+   back to its initial value `dttry`, because such a change starts a fast chemical transient. It then tests for a steady
+   state again only when more than `count_min` steps have passed since this call. A smaller change does neither, so frequent updates of a climate that has settled do not hold the run back.
 
 ### When a coupled run ends
 
@@ -230,7 +238,4 @@ run stops with `end_case = 4`.
 - Fixed species (`fix_species`): the held amounts belong to the temperature at which VULCAN fixed them.
 - Temperature-dependent cross sections (`T_cross_sp`): VULCAN reads them once, at the start.
 - [Held water](held_water.md) (`hold_water_clouds`): the clouds are set once, at the start.
-
-In a run of VULCAN alone, `AgniClimate` also works with `solve_rce = False`. AGNI then does not solve for the
-temperature: the hook returns VULCAN's own temperature, and only $K_{zz}$ comes from AGNI.
 
