@@ -70,13 +70,12 @@ VULCAN also has a newer sulfur network, which PROTEUS cannot select yet; see the
     ini_mix = "profile"   # profile | outgas | previous
 ```
 
-- `"profile"` starts each species from the profile of the volume mixing ratio (VMR) that AGNI wrote. The VMR is the fraction of the gas molecules that are of one species. A species that the profile lacks starts at zero.
+- `"profile"` starts each species from the profile of the volume mixing ratio (VMR) that AGNI wrote. The VMR is the fraction of the gas molecules that are of one species. A species that the profile lacks starts at zero, except for the atoms that `escape_bc` adds.
 - `"outgas"` uses the composition at the surface as a uniform starting point.
 - `"previous"` starts from the chemistry result of the latest earlier snapshot, or from the profile when there is none. It needs `fix_surf = true`.
 
-With `escape_bc = true` in `[atmos_chem.vulcan]`, each element leaves the top of the atmosphere as atoms, at the escape
-rate of PROTEUS. This also needs `fix_surf = true`. The atoms of each element of the network then start with a VMR of about 1e-10 or
-more, for every value of `ini_mix`.
+With `escape_bc = true`, the atoms of each element of the network start with a VMR of about 1e-10 or more, for every value of
+`ini_mix` (see [section 7](#7-optional-set-the-boundary-conditions)).
 
 ---
 
@@ -116,7 +115,7 @@ The defaults work for most cases. Tighten `yconv_cri` and `slope_cri` if you nee
 
 ---
 
-## 7. Optional: fix the surface boundary condition
+## 7. Optional: set the boundary conditions
 
 To hold surface mixing ratios fixed throughout the chemistry integration (useful for sensitivity tests):
 
@@ -124,6 +123,9 @@ To hold surface mixing ratios fixed throughout the chemistry integration (useful
 [atmos_chem.vulcan]
     fix_surf = true
 ```
+
+With `escape_bc = true` as well, each element leaves the top of the atmosphere as atoms, at the escape rate of PROTEUS. This needs
+`fix_surf = true`.
 
 ---
 

@@ -4407,10 +4407,10 @@ class ODESolver(object):
 
     def clip(self, var, para, atm, pos_cut=0, nega_cut=-1):
         """
-        Set small and slightly negative densities to zero and update the element totals.
+        Set small and negative densities to zero and update the element totals.
 
         Values in [nega_cut, pos_cut) become zero, as do negative values with mixing ratio below
-        `Config.mtol`. Then calls `loss` and recomputes `ymix`.
+        `Config.mtol`: all of them where the gas has a positive total density. Then calls `loss` and recomputes `ymix`.
 
         Parameters
         ----------
@@ -4550,7 +4550,7 @@ class ODESolver(object):
         Returns
         -------
         bool
-            True if the time step reached `dt_min` and the integration should move on,
+            True if the time step would fall below `dt_min` and the integration should move on,
             otherwise False.
         """
 
@@ -5513,7 +5513,7 @@ class Ros2(ODESolver):
         Take solver steps until one is accepted.
 
         After each step, `clip` cleans the densities. The loop ends when `step_ok` accepts the
-        step, or when `step_reject` reaches `Config.dt_min`; otherwise the step is repeated
+        step, or when `step_reject` would go below `Config.dt_min`; otherwise the step is repeated
         with a smaller time step.
 
         Parameters

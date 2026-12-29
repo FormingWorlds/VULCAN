@@ -154,7 +154,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `rho_p` | `{'H2O_l_s': 1}` | Particle density (g cm$^{-3}$) per condensate. |
 | `humidity` | `1.0` | Relative-humidity multiplier on the H$_2$O saturation. |
 | `hold_water_clouds` | `[]` | Clouds whose water a climate model rained out: one pair of pressures (base, cold trap) for each cloud in dyn cm$^{-2}$, base first. The layers whose centre lies between them keep the water of the start, see the [limits](../Explanations/held_water.md#limits). Not possible with `use_ion`, with a network that has charged species, with a climate update, with a vertical wind (`use_vz` with `vz_prof = 'file'` or a nonzero `const_vz`), with `use_vm_mol`, with H$_2$O in `non_gas_sp`, or, with `use_condense = True`, with H$_2$O in `condense_sp` or a non-empty `use_relax` or `fix_species`. |
-| `start_conden_time` | `0.0` | Time (s) at which condensation starts. |
+| `start_conden_time` | `0.0` | Condensation starts with the first step that begins at this time (s) or later; its rates act from the next step on. |
 | `stop_conden_time` | `1e5` | Time (s). It acts only with a non-empty `fix_species`: after it, these species are held, and settling, relaxation and the update of the condensation rates stop. A condensation reaction without relaxation keeps its last rate coefficient where its species are not held. Without `fix_species`, condensation continues to the end of the run. |
 | `fix_species` | `[]` | Condensable species to hold fixed once `stop_conden_time` is reached. |
 | `fix_species_from_coldtrap_lev` | `False` | If `True`, hold each gas in `fix_species` fixed only below its cold-trap level, and each condensate in all layers; otherwise fix the whole column. Each species must be in `condense_sp` or `non_gas_sp`. |
@@ -190,8 +190,8 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `yconv_min` | `0.1` | Relaxed convergence threshold (paired with an internal minimum slope). |
 | `flux_cri` | `0.1` | Threshold on the actinic-flux change for convergence (photochemistry runs). |
 | `flux_atol` | `1.0` | Actinic-flux floor below which changes are ignored (photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$). |
-| `st_factor` | `0.5` | Fraction of the runtime used as the convergence look-back window. |
-| `conv_step` | `500` | Maximum number of steps to look back for convergence. |
+| `st_factor` | `0.5` | The look-back window of the convergence test starts at this fraction of the runtime. |
+| `conv_step` | `500` | The convergence test looks back over at most this number of saved steps. |
 | `conver_ignore` | `[]` | Species excluded from the convergence test (e.g. sinkless species like HC$_3$N). |
 
 ---
@@ -213,7 +213,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `atol` | `1e-1` | Absolute number-density floor for error control. |
 | `mtol` | `1e-22` | Minimum mixing ratio considered. |
 | `mtol_conv` | `1e-20` | Minimum mixing ratio considered for convergence. |
-| `pos_cut`, `nega_cut` | `0`, `-1.0` | Clipping thresholds for small/negative number densities. |
+| `pos_cut`, `nega_cut` | `0`, `-1.0` | Number densities from `nega_cut` to `pos_cut` are set to zero after each step. All other negative densities of a gas are set to zero as well, because their mixing ratio is below `mtol`. |
 | `loss_eps` | `1e-1` | Per-step element-conservation tolerance (steps exceeding it are rejected). |
 
 ---

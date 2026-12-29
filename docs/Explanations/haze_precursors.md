@@ -34,8 +34,8 @@ C$_6$H$_5$, for the steps in which a hydrogen atom is removed. The 2025 sulfur n
 Light splits benzene along 2 branches, which are poorly constrained. The dominant one is assumed to yield phenyl (C$_6$H$_5$), with
 a small share to C$_3$H$_3$ (estimated from Kislov et al. (2004)[^cite-kislov2004]). The file
 `thermo/photo_cross/C6H6/C6H6_branch.csv` gives the branching ratio of each. That of the C$_3$H$_3$ branch is 0.15 up to 157 nm, falls to
-0.005 at 193 nm and is zero from 206.3 nm on. Up to 157 nm the 2 ratios add up to 1.14, and VULCAN does not scale them to 1, so
-benzene there splits 14 % faster than it absorbs photons.
+0.005 at 193 nm and is zero from 206.3 nm on. From 155 to 157 nm the 2 ratios add up to 1.14, and VULCAN does not scale them to 1, so benzene there splits 14 % faster than it absorbs photons. The
+excess falls to zero at 193 nm. Below 155 nm the file of the cross sections holds no splitting at all.
 
 ## Diagnostic: column density above 1 mbar
 

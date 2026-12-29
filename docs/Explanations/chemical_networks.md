@@ -18,7 +18,16 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 `thermo/CHO_photo_network.txt`) and `config.atom_list`. The reaction files live under
 `thermo/` in the repository.
 
-4 files in `thermo/` do not run as supplied, because VULCAN lacks data that they need: `CHO_photo_network_lowT.txt` (the branching ratio of a second photolysis branch of C$_2$H$_2$), `SNCHO_DMS_photo_network_Tsai2024.txt` (4 organic sulfur gases), `PHO_full_photo_network.txt` (22 phosphorus species) and `CRAHCNO_network_old.txt` (3 hydrocarbons and nitriles). The run stops before it starts to integrate. `thermo/Test_networks/SNCHO_venus_photo_network.txt` stops too, because VULCAN cannot read its layout. The file `SNCHO_photo_network_C3.txt` runs, but 2 of its rates are doubtful, see [Limits of the C3 network](#limits-of-the-c3-network).
+## Network files that do not run as supplied
+
+4 files in `thermo/` do not run as supplied, because VULCAN lacks data that they need:
+
+- `CHO_photo_network_lowT.txt`: the branching ratio of a second photolysis branch of C$_2$H$_2$. It runs with `use_photo = False`.
+- `SNCHO_DMS_photo_network_Tsai2024.txt`: data for 4 organic sulfur gases.
+- `PHO_full_photo_network.txt`: data for 22 phosphorus species.
+- `CRAHCNO_network_old.txt`: data for 3 hydrocarbons and nitriles.
+
+The run stops before it starts to integrate. `thermo/Test_networks/SNCHO_venus_photo_network.txt` stops too, because VULCAN cannot read its layout. The file `SNCHO_photo_network_C3.txt` runs, but 2 of its rates are doubtful, see [Limits of the C3 network](#limits-of-the-c3-network).
 
 ## The two sulfur networks
 

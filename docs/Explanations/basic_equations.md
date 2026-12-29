@@ -1,8 +1,9 @@
 # Basic equations and numerics
 
-VULCAN solves the one-dimensional Eulerian continuity equation (Section 2.1 of
-Tsai et al. (2021)[^cite-tsai2021]) for the number density of each species. This page covers
-the transport flux, its spatial discretization, and the time-integration scheme.
+VULCAN computes how much of each gas sits at each height of an atmosphere. For each species it solves the one-dimensional Eulerian
+continuity equation for the number density (Section 2.1 of Tsai et al. (2021)[^cite-tsai2021]): chemistry makes and destroys
+molecules, and transport carries them up and down. This page covers the transport flux, its spatial discretization, the time
+integration, the step size and the test for a steady state.
 
 ## Continuity equation
 
@@ -126,7 +127,10 @@ The combined block-tridiagonal matrix is stored in banded form. `Ros2.band_lu` f
 the LAPACK routine `dgbtrf`, and `Ros2.band_solve` solves each of the 2 stages with `dgbtrs`.
 
 ## Step-size control
- 
+
+How long can one time step be? VULCAN lengthens the step when the error of the last step is small, and shortens it when the
+error is large. It repeats a step that fails a check.
+
 The step size adapts to the relative truncation error $\mathcal{E} = \max_{\text{i},\text{j}} |n_{\text{k}+1} - n^*_{\text{k}+1}| / n_{\text{k}+1}$, where
 $n^*_{\text{k}+1} = n_{\text{k}} + \Delta t\, g_1$ is the embedded first-order estimate. The maximum leaves out
 
@@ -142,27 +146,35 @@ where `rtol` is the desired relative tolerance and 0.9 is a safety factor. The s
 factor is bounded to $[r_{\min}, r_{\max}] = [0.5,\ 2]$ (the config parameters `dt_var_min`
 and `dt_var_max`) and the step itself to $[10^{-8},\ 10^{18}]$ s (`dt_min`, `dt_max`).
 
-After each step the code sets the negative number densities to zero in each layer with a positive total density. It then rejects the
-step and tries it again with a smaller stepsize if
+After each step the code sets the negative number densities to zero in each layer whose gas has a positive total density; with
+ions, a negative density of the electrons can stay. It then rejects the step and repeats it with a smaller step size if
 
 - $\mathcal{E} > \mathrm{rtol}$,
 - a negative number density is left, or
-- the total of an element changed in this step by `loss_eps` times its amount at the start of the run, or more. A climate update scales
-  this reference with the density of the gas.
+- the total of an element changed in this step by `loss_eps` times its amount at the start of the run, or more. A climate update
+  scales this start amount with the density of the gas.
 
-If the smaller stepsize falls below `dt_min`, the code writes a warning and goes on: the gas takes the mixing ratios of the rejected step, and the
-time advances by `dt_min`. A run with many of these warnings is not reliable.
- 
+If the smaller step size falls below `dt_min`, the code writes a warning and goes on. The gas takes the mixing ratios of the rejected
+step, and the time advances by `dt_min`. A run with many of these warnings is not reliable.
+
 ## When a run is steady
 
-Steady state is declared in [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration.conv)
-from the long-term relative variation, following the criteria of Tsai et al. (2017)[^cite-tsai2017]. The look-back window runs
+When can the integration stop? VULCAN compares the gas now with the gas at an earlier step. The run is steady when the mixing ratios
+changed little, and slowly, in between.
+
+The test is in [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration.conv) and follows the criteria of
+Tsai et al. (2017)[^cite-tsai2017]. It starts after the time `trun_min` and after `count_min` steps. The look-back window runs
 from $f\tau$ to the current integration time $\tau$, with $f$ set by `st_factor`:
 
 $$\Delta\hat{n} \equiv \max_{\text{i},\text{j}} \frac{|n_{\text{i},\text{j},\text{k}} - n_{\text{i},\text{j},\text{k}'}|}{n_{\text{i},\text{j},\text{k}}},
 \qquad \Delta t \equiv t_{\text{k}} - t_{\text{k}'} \tag{8}$$
 
-Here $\text{k}'$ is the timestep nearest to $f\tau$, but at most `conv_step` steps back and not before the last climate update that changed the temperature by more than `agni_T_rtol`, and $\Delta t$ is the length of the look-back window, not the step size of Eq. (7). The maximum leaves out
+Here $\text{k}$ is the current step and $\text{k}'$ the earlier step whose time is nearest to $f\tau$, with 2 limits:
+
+- it is one of the last `conv_step` steps,
+- it is not before the last climate update that changed the temperature by more than `agni_T_rtol`.
+
+$\Delta t$ is the length of the look-back window, not the step size of Eq. (7). The maximum leaves out
 
 - species with a mixing ratio below `mtol_conv` or a number density below `atol`, so that traces do not decide,
 - the species in `conver_ignore`, and

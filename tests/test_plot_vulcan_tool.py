@@ -81,4 +81,4 @@ def test_the_end_and_the_start_of_a_run_share_one_vertical_axis(
     assert (ax.get_xlabel(), ax.get_ylabel()) == ('Mixing ratio', label)
     assert (ax.get_xscale(), ax.get_yscale()) == ('log', 'linear' if options else 'log')
     assert ax.get_ylim() == pytest.approx((vertical[0], vertical[-1]))
-    assert ax.get_xlim()[0] < X_END.min() and X_START.max() < ax.get_xlim()[1]
+    assert ax.get_xlim()[0] < X_END.min() and X_END.max() < ax.get_xlim()[1]

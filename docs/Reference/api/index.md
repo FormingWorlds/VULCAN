@@ -70,6 +70,6 @@ src/vulcan
 
 | Module | Contents | Reference |
 |---|---|---|
-| `phy_const` | Physical constants in cgs units, except `hc` in erg nm (`kb`, `Navo`, `hc` and others) | [API](phy_const.md) |
+| `phy_const` | Physical constants (`kb`, `Navo`, `hc` and others) in cgs units; `hc` in erg nm | [API](phy_const.md) |
 | `paths` | `VULCAN_DIR`, `THERMO_DIR`, `CROSS_DIR` and related path constants | [API](paths.md) |
 | `logs` | Logger configuration (`fwl.*` loggers) | [API](logs.md) |

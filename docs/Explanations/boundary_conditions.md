@@ -1,7 +1,7 @@
 # Boundary conditions
 
-The solution of the ODE system (Eq. 1 in [basic equations](basic_equations.md)) requires
-boundary conditions at the top and bottom of the column. VULCAN supports the three standard
+What enters and leaves at the top and the bottom of the column, and what is held fixed there? These boundary conditions
+complete the system of ordinary differential equations (ODEs, Eq. 1 in [basic equations](basic_equations.md)). VULCAN supports the three standard
 quantities used in photochemical models (Hu et al. (2012)[^cite-hu2012]): **flux**, **velocity**,
 and **mixing ratio**, plus a diffusion-limited escape option (Section 2.2 of
 Tsai et al. (2021)[^cite-tsai2021]).
@@ -65,9 +65,9 @@ gases, so a fixed ratio reaches its target over several steps.
 **Example.** Take a layer of pure H$_2$ in which only H$_2$O is fixed, at 0.00894. After the first step the sum is 1.00894,
 so the ratio is 0.00886. After 3 steps it is 0.00894. A larger target takes more steps, about 10 for a target of 0.5.
 
-A small error remains in 2 cases:
+A small error remains, from 2 causes:
 
-- The chemistry and the transport change the number of molecules in the layer during a step. This error grows with the
+- The chemistry and the transport change the number of molecules in the layer during a step, so the ratio ends off its target. This error grows with the
   time step. In a column of H$_2$ with 1 % of CO at 1500 K, with the bottom at 100 bar, the ratio 0.00894 ends 0.1 % too high.
 - If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay low by the share of the other
   gases that the chemistry forms, 0.2 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.

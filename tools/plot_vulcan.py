@@ -2,7 +2,8 @@
 Plot the volume mixing ratios of a VULCAN run against pressure, or against height with `-h`.
 
 The script reads the pickle output (`.pkl`) and shows the mixing ratios at the start of the run
-as dotted lines. With `-h` both have the heights at the end of the run. It saves a PNG file in `Config.plot_dir`, by default `output/plot/`.
+as dotted lines. With `-h` both use the heights stored in the output. It saves a PNG file in
+`Config.plot_dir`, by default `output/plot/`; the third argument is its name without `.png`.
 """
 
 from __future__ import annotations

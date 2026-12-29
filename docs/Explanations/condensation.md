@@ -101,8 +101,9 @@ the layers in which H$_2$S is held fixed.
 
 Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration) and applied within the transport operator:
 
-- `Integration.conden` updates the condensation/evaporation rate coefficients each step, from `start_conden_time` until species are held by `fix_species`,
-  using the continuum form of Eq. (20), one branch per species
+- `Integration.conden` updates the rate coefficients of condensation and evaporation with the continuum form of Eq. (20). It runs after
+  each step that began at `start_conden_time` or later, until the species in `fix_species` are held. With the default, an empty
+  `fix_species`, it runs to the end. It has one branch per species
   (`H2O → H2O_l_s`, `H2SO4 → H2SO4_l`, `S2/S8 → *_l_s`, `C → C_s`). The code for NH$_3$ looks for a
   reaction `NH3 → NH3_l`, but the network with ammonia clouds names the condensate `NH3_l_s`. NH$_3$ therefore
   condenses only with the relaxation scheme below.

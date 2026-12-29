@@ -1,9 +1,8 @@
 # VULCAN in PROTEUS
 
 PROTEUS models how the interior and the atmosphere of a rocky planet evolve. Its climate model AGNI gives a profile of
-temperature and pressure. On that profile VULCAN integrates the thermal chemistry, the light and the mixing until the gases reach a
-steady state. It does this for each selected snapshot, a state of the PROTEUS run saved at one time. PROTEUS also keeps the result of a
-chemistry run that stops at a limit of time or steps: the attribute `termination` of its NetCDF file says how it ended. This page
+temperature and pressure. On that profile VULCAN integrates the thermal chemistry, the light and the mixing towards a
+steady state. It does this for each selected snapshot, a state of the PROTEUS run saved at one time. This page
 explains what passes between the 2 codes: which inputs PROTEUS prepares, how it sets up and starts VULCAN, and how it stores the results.
 The [PROTEUS framework](https://proteus-framework.org/PROTEUS) has its own documentation.
 
@@ -168,7 +167,8 @@ H$_2$, N$_2$, O$_2$, and CO$_2$ at the surface.
 ## Output files
 
 The paths are relative to the output folder of the run. `<time>` is the simulation time of the snapshot in years with 3 decimals
-and `p` for the decimal point, for example `100p000`.
+and `p` for the decimal point, for example `100p000`. PROTEUS also keeps the result of a chemistry run that stops at a limit of time
+or steps: the attribute `termination` of its NetCDF file says how the run ended.
 
 | File | Contents |
 |---|---|
