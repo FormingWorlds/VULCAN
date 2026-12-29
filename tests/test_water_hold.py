@@ -1106,6 +1106,22 @@ def test_water_added_to_an_empty_layer_counts_as_an_error(tmp_path, before, afte
     np.testing.assert_allclose(hold._step_error, [2.0 * added, added], rtol=0.02, atol=1.0)
 
 
+@pytest.mark.parametrize('bad', ['negative', 'nan'])
+def test_an_invalid_column_is_not_a_water_shortage(tmp_path, monkeypatch, bad):
+    """A failed solve cannot tell whether the layer below a cloud can supply water."""
+    _, solver, var, atm, para, _ = _start(tmp_path)
+    var.dt = solver.cfg.dt_min
+    solver.water_hold.short = True  # a previous attempt ran out of water
+    second = -4 * (1 + 1 / np.sqrt(2)) * var.y  # solution of -y
+    if bad == 'nan':
+        second[0, CO] = np.nan
+    stages = iter([np.zeros(var.y.size), second.ravel()])
+    monkeypatch.setattr(solver.water_hold, 'bordered', lambda solve: lambda rhs: next(stages))
+    with pytest.raises(RuntimeError, match='Non-finite truncation error'):
+        solver.one_step(var, atm, para)
+    assert not solver.water_hold.short
+
+
 def test_the_solver_tells_the_hold_whether_a_step_is_accurate(tmp_path):
     """The same overdraft of an empty layer stops an accurate step and repeats another one.
 

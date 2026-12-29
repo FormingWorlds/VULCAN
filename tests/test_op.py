@@ -1000,14 +1000,32 @@ def test_a_nonfinite_step_stops_before_the_run_saves_it(mixed_state, monkeypatch
     assert np.isfinite(var.y).all()
 
 
-def test_a_step_without_positive_densities_has_infinite_error(mixed_state, monkeypatch):
+def test_a_step_without_positive_densities_has_infinite_error(mixed_state, monkeypatch, caplog):
     """A second stage of -4 r y gives a solution of -y in every layer."""
     cfg, var, atm, para = mixed_state
     stages = iter([np.zeros(var.y.size), -4 * R_ROS2 * var.y.ravel()])
     monkeypatch.setattr(op.Ros2, 'band_solve', staticmethod(lambda *_: next(stages)))
-    v, p = _ros2_step(cfg, var, atm, para, dt=1e-3)
+    cfg.use_print_delta, cfg.print_prog_num = True, 1
+    with caplog.at_level(logging.INFO, logger='fwl'):
+        v, p = _ros2_step(cfg, var, atm, para, dt=1e-3)
     assert np.all(v.y < 0)
     assert p.delta == np.inf
+    assert 'No layer has a truncation error' not in caplog.text
+    assert 'No positive density' in caplog.text
+
+
+def test_a_boundary_mask_cannot_hide_an_infinite_density(mixed_state, monkeypatch):
+    """The surface flux masks the local error even when a gas density overflows."""
+    cfg, var, atm, para = mixed_state
+    cfg.use_botflux = True
+    second = np.zeros_like(var.y)
+    second[0, spec_list.index('CO')] = np.inf
+    stages = iter([np.zeros(var.y.size), second.ravel()])
+    monkeypatch.setattr(op.Ros2, 'band_solve', staticmethod(lambda *_: next(stages)))
+    with np.errstate(invalid='ignore'):
+        v, p = _ros2_step(cfg, var, atm, para, dt=1e-3)
+    assert np.isinf(v.y[0, spec_list.index('CO')])
+    assert not np.isfinite(p.delta)
 
 
 def test_a_step_that_is_not_a_number_counts_as_a_truncation_error(mixed_state, monkeypatch):
