@@ -21,7 +21,7 @@ src/vulcan
 ├── agni.py              # AgniClimate: the climate hook for the AGNI radiative-convective model
 ├── netcdf.py            # write_netcdf: the NetCDF output file
 ├── plot.py              # live, final, T-P and time evolution plots
-├── phy_const.py         # physical constants (cgs)
+├── phy_const.py         # physical constants (cgs; hc in erg nm)
 ├── paths.py             # VULCAN_DIR, THERMO_DIR, CROSS_DIR and other path resolution
 └── logs.py              # logging setup
 ```

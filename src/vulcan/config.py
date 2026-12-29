@@ -139,7 +139,7 @@ class Config:
         self.hold_water_clouds = []
 
         # ====== coupling to a climate model (AGNI) ======
-        # Steps between climate updates; 0 with a hook: once at the start and at steady state.
+        # Steps between climate updates. With a hook, 0 updates at the start and at steady state.
         # Without a hook, a value > 0 couples to AGNI through vulcan.agni.AgniClimate.
         self.agni_call_frq = 0
         self.agni_T_rtol = 1e-2  # settled when max |dT|/T of an update is at most this
@@ -208,7 +208,7 @@ class Config:
         # output: 'netcdf', 'pickle', 'plain' (human-readable text), or a list of these
         self.save_type = ['pickle', 'netcdf', 'plain']
         self.save_evolution = False  # save y_time and t_time (pickle and plain text)
-        self.save_evo_frq = 10  # keep 1 of so many steps
+        self.save_evo_frq = 10  # keep every save_evo_frq-th step
 
     def write_file(self):
         """

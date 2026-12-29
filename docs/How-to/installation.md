@@ -80,7 +80,7 @@ is missing, `build_atm.py` raises a clear error telling you to run `make` there.
     (`vulcan_ini`), or an ASCII table (`table`), FastChem is not required and this step can be
     skipped.
 
-## 5. (Optional) Install AGNI for RCE modelling
+## 5. (Optional) Install the climate model AGNI
 
 To couple VULCAN to the Julia-based 1D radiative–convective model
 [AGNI](https://www.h-nicholls.space/AGNI), which lets VULCAN update $T(p)$ self-consistently rather than using a fixed profile, install Julia:
@@ -121,13 +121,13 @@ If it succeeds, results are written to the `output/` folder (the NetCDF output
 `output/example.nc` and diagnostic plots under `output/plot/`).
 
 !!! tip "Skip network regeneration"
-    `chem_funs.py` must be built again only after a change of `network`, of `use_photo`, of the network file or of the thermodynamic data. Otherwise pass `-n` to reuse the file of the last run and start faster:
+    `chem_funs.py` must be built again only after a change of `network`, of `use_photo` or of the reactions in the network file. VULCAN reads the rate coefficients and the thermodynamic data again at each start. Without such a change, pass `-n` to reuse the file of the last run and start faster:
     ```sh
     python run_vulcan.py -n
     ```
 
 !!! tip "Threading"
-    VULCAN reads `OMP_NUM_THREADS` (default 2) and gives the same number to `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS`. Other libraries, for example OpenBLAS with its own variable, are not changed. Set it before the start:
+    VULCAN reads `OMP_NUM_THREADS` (default 2, at least 1) and gives the same number to `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS`. Other libraries, for example OpenBLAS with its own variable, are not changed. Set it before the start:
     ```sh
     OMP_NUM_THREADS=4 python run_vulcan.py
     ```
@@ -136,7 +136,7 @@ If it succeeds, results are written to the `output/` folder (the NetCDF output
 
 ## Testing
 
-Install the developer extras and run the test suite (add `-m "not slow"` to leave out the runs that need AGNI or take many minutes):
+Install the developer extras and run the test suite (add `-m "not slow"` to leave out the test that needs AGNI, or `-m "unit or smoke"` to leave out also the model runs that take minutes):
 
 ```sh
 pip install -e ".[develop]"

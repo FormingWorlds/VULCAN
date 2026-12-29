@@ -24,13 +24,13 @@ In summary:
 * you are requested to offer authorship and give credit in papers as appropriate.
 </b>
 
-PROTEUS would not exist without the efforts of the wider community. Contributions from research scientists, software developers, students, and many others have made development of the current framework possible. Thank you for your interest in contributing to PROTEUS, and the immense task of simulating the lifetimes of entire planets and stars.
+PROTEUS would not exist without the efforts of the wider community. Contributions from research scientists, software developers, students, and many others have made development of the current framework possible. Thank you for your interest in contributing to VULCAN and PROTEUS, and the immense task of simulating the lifetimes of entire planets and stars.
 
 "Alone we can do so little; together we can do so much." - Helen Keller
 
 ## How do I contribute?
 
-Contributing to PROTEUS is relatively straightforward. We use Git to manage the source code, and GitHub to host it online. Here is a simple workflow:
+Contributing to VULCAN is relatively straightforward. We use Git to manage the source code, and GitHub to host it online. Here is a simple workflow:
 
 1. Download the code and make sure that it runs on your machine
 2. Create a new 'branch' called `MY_BRANCH` using Git: `git checkout -b MY_BRANCH`
@@ -66,7 +66,7 @@ The version of VULCAN is defined using calendar versioning in the format `YY.MM.
 
 ### Large files, output, and input data
 
-Large files should **not** be committed to the repository. This means that model results, plots, and files you create during analysis should not be be staged and committed to an online branch. Including these (even accidentally) in the repository will make Git operations sluggish and make version control tricky, as Git is only meant for managing text (e.g. code) files.
+Large files should **not** be committed to the repository. This means that model results, plots, and files you create during analysis should not be staged and committed to an online branch. Including these (even accidentally) in the repository will make Git operations sluggish and make version control tricky, as Git is only meant for managing text (e.g. code) files.
 
 You can make files/folders invisible to Git by prepending `nogit_` to their names. For example, anything in a folder called `nogit_analysis/` will be ignored by Git. Large files could then be safely placed in this folder. Model outputs are generated in the `output/` folder, which is also ignored by Git.
 
@@ -95,10 +95,10 @@ pre-commit install
 
 VULCAN uses [pytest](https://docs.pytest.org/en/latest/) to run the tests on the code. Tests are important for ensuring that the code behaves as expected, and for finding bugs/errors as soon as they arise. You can read more about software testing in general [here](https://www.geeksforgeeks.org/software-testing/software-testing-basics/).
 
-Our tests are run automatically via a Github Action. You can also run the tests for yourself. This command leaves out the slow tests, which need AGNI or take minutes; [Testing](../Explanations/testing.md) explains the tiers:
+Our tests are run automatically via a Github Action. You can also run the tests for yourself. This command leaves out the model runs that take minutes and the test that needs AGNI; [Testing](../Explanations/testing.md) explains the tiers:
 
 ```console
-pytest -m "not slow"
+pytest -m "unit or smoke"
 ```
 
 Or to run a specific test containing a keyword:

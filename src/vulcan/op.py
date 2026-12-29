@@ -1011,8 +1011,8 @@ class Integration(object):
     Each step updates the photolysis rates when due, takes one solver step, updates the
     condensation rates, restores hydrostatic balance, adapts the step size and checks
     convergence (`stop`). The height grid and the escape fluxes follow every
-    `Config.update_frq` steps, and the climate hook every `Config.agni_call_frq` steps
-    (`update_climate`).
+    `Config.update_frq` steps. The climate hook runs at each steady state and, with
+    `Config.agni_call_frq` > 0, also every so many steps (`update_climate`).
 
     Notes
     -----
@@ -1534,7 +1534,8 @@ class Integration(object):
         left out. Converged means `longdy < yconv_cri` and `longdydt < slope_cri`, or
         `longdy < yconv_min` and `longdydt` below the smallest mixing rate Kzz / (0.1 H_p)^2,
         kept between 1e-10 and 1e-8 s-1; in both cases the actinic flux change must be below
-        `flux_cri`. Steps before the latest climate update are not compared.
+        `flux_cri`. Steps before the latest climate update that changed T by more than
+        `agni_T_rtol` are not compared.
 
         Parameters
         ----------

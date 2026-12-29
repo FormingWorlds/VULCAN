@@ -30,9 +30,10 @@ $$\mathrm{C_3H_3 + C_3H_3 \xrightarrow{M} C_6H_6}$$
 with $\mathrm{C_3H_3}$ produced from $\mathrm{CH_3 + C_2H \rightarrow C_3H_3 + H}$. The intention is to capture the main formation pathway at
 minimum network cost; benzene photodissociation branches are poorly constrained, so the
 dominant channel is assumed to yield phenyl (C$_6$H$_5$) with a small fraction to
-C$_3$H$_3$ (estimated from Kislov et al. (2004)[^cite-kislov2004]). In the data file this fraction is 0.15 up to 157 nm, falls to 0.005 at 193 nm
-and is zero from 206.3 nm on. See [chemical networks](chemical_networks.md)
-for the supporting species.
+C$_3$H$_3$ (estimated from Kislov et al. (2004)[^cite-kislov2004]). In `thermo/photo_cross/C6H6/C6H6_branch.csv` the weight of this
+fraction is 0.15 up to 157 nm, falls to 0.005 at 193 nm and is zero from 206.3 nm on. The weights of the 2 branches add up to 1.14 near 155 nm,
+and VULCAN does not scale them to 1, so benzene there splits up to 14 % faster than it absorbs photons. The networks also hold the supporting species
+C$_3$H$_2$, C$_3$H$_4$ and C$_6$H$_5$, for the steps in which a hydrogen atom is removed.
 
 ## Diagnostic: column density above 1 mbar
 

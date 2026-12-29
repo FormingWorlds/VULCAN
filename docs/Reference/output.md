@@ -50,7 +50,7 @@ the atmosphere** (highest pressure).
 | `pl` | level | dyn cm-2 | Pressure at interfaces. |
 | `tmp` | layer | K | Temperature at layer centres. |
 | `z` | layer | cm | Altitude at layer centres. |
-| `zl` | level | cm | Altitude at interfaces. Zero at the interface closest to 1 bar, or at the bottom if `rocky` or if `P_b` is below 1 bar. |
+| `zl` | level | cm | Altitude at interfaces. Zero at the interface closest to 1 bar in log pressure, or at the bottom if `rocky` or if `P_b` is less than 1 bar. |
 | `Kzz` | level | cm2 s-1 | Eddy diffusion coefficient. Defined on interior interfaces only; the two boundary levels are fill values. |
 | `vz` | level | cm s-1 | Vertical advection velocity, as `Kzz`. |
 | `mean_molecular_weight` | layer | g mol-1 | Mean molecular weight. |
@@ -79,7 +79,7 @@ reactions, and each even ID is the reverse of the reaction before it.
 | `reaction_type` | reaction | | `thermal`, `photolysis`, `photoionisation` or `condensation`. Reverse reactions inherit the type of their forward reaction. |
 | `reaction_is_reverse` | reaction | | Character `'y'` for reverse reactions, else `'n'`. |
 | `reaction_order` | reaction | | Number of reactants including M. |
-| `rate_coefficient` | layer, reaction | cm^(3*(reaction_order-1)) s-1 | Rate coefficient k: s-1, cm3 s-1 or cm6 s-1 for `reaction_order` 1, 2 or 3. Photolysis coefficients include `f_diurnal`. Removed and unused reverse reactions are zero. |
+| `rate_coefficient` | layer, reaction | cm^(3*(reaction_order-1)) s-1 | Rate coefficient k: s-1, cm3 s-1 or cm6 s-1 for `reaction_order` 1, 2 or 3. Photolysis coefficients include `f_diurnal`. Removed and unused reverse reactions are zero, except that a removed condensation reaction gets a rate again when condensation starts. |
 | `reaction_rate` | layer, reaction | cm-3 s-1 | Rate k × Π(reactant number densities), with M taken from `third_body_density`. |
 
 The net chemical tendency of each species is recovered by summing `reaction_rate` weighted by
@@ -126,7 +126,7 @@ source term that VULCAN integrates.
 The full configuration is written separately to `vulcan_cfg.txt`.
 
 !!! note "Consistency of rate coefficients"
-    Photolysis rate coefficients are updated every `ini_update_photo_frq` steps and, once the run is
-    close to steady state, every `final_update_photo_frq` steps. They can therefore lag the final
-    abundances by up to that number of steps. With a climate model, every climate
+    Photolysis rate coefficients are updated when the number of the step is a multiple of `ini_update_photo_frq`, and
+    of `final_update_photo_frq` once the run is close to steady state. They can therefore lag the final
+    abundances by some steps, just after this change by more than `final_update_photo_frq`. With a climate model, every climate
     update re-evaluates the rate coefficients at the new temperature.

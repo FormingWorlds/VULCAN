@@ -7,8 +7,8 @@ treatment of titanium and vanadium species, used in the WASP-33b case study
 
 ## Species and thermodynamic data
 
-The species list is expanded with **Ti, TiO, TiO$_2$, TiH, TiC, TiN, V, and VO**. All data files
-in `thermo/NASA9/` have the form of NASA-9 polynomials. Their sources are:
+The species list is expanded with **Ti, TiO, TiO$_2$, TiH, TiC, TiN, V, and VO**. Each of these
+species has a data file in `thermo/NASA9/` with NASA-9 polynomials, fits of its heat data with 9 coefficients. The sources of the data are:
 
 | Species | Thermodynamic source |
 |---|---|

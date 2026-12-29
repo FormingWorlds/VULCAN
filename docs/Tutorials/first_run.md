@@ -82,7 +82,7 @@ self.O_H       = 5.37e-4
 self.C_H       = 5.37e-4   # C/O = 1.0  (raise C_H above O_H for C/O > 1)
 ```
 
-`ini_mix = 'eq'` (the default) reads your `*_H` values only with `use_solar = False`.
+`ini_mix = 'eq'` (the default) reads your `*_H` values only with `use_solar = False`. `ini_mix = 'const_lowt'` always reads `O_H`, `C_H`, `N_H` and `He_H`.
 
 ### Disable live plotting (faster)
 
@@ -120,18 +120,15 @@ dotted lines.
   ```sh
   python run_vulcan.py -n
   ```
-  Only use `-n` if `network`, `use_photo`, the network file and the thermodynamic data are the same as
+  Only use `-n` if `network`, `use_photo` and the reactions in the network file are the same as
   in the last run without `-n`, see
   [editing the chemical network](../How-to/chem_network.md).
 - **Turn off live plotting:** `self.use_live_plot = False`.
-- **Lower the vertical resolution.** The number of layers is `nz` (default 50); fewer layers
-  run faster at the cost of vertical detail:
+- **Lower the vertical resolution.** The number of layers is `nz` (default 50). Fewer layers
+  run faster at the cost of vertical detail; more layers, for example 100, run slower and resolve more:
   ```python
   self.nz = 40
   ```
-
-!!! tip "Layer count `self.nz`"
-    The layer count is `self.nz`. Increasing it (e.g. to 100) makes the run *slower* and more finely resolved; to speed things up, decrease it.
 
 ---
 

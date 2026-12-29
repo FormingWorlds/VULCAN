@@ -56,8 +56,7 @@ def read_network(vulcan_cfg: Config):
     photo_table : str
         The photolysis, radiative and ionisation reactions left out without `use_photo`.
     photo_re_indx : int
-        Number that the first reaction after the header `# photo` has or would have, or 0 if the
-        network has no such header.
+        Next free reaction number at the header `# photo`, or 0 without that header.
     """
 
     Rf, Rindx = {}, {}

@@ -23,7 +23,7 @@ there. The run starts with 2 times too much water above the trap and lasts 1e8 s
 $$x(p) = x_\text{trap} - \frac{F\,H\,k_B T}{K_{zz}}\left(\frac{1}{p} - \frac{1}{p_\text{trap}}\right)$$
 
 Here $p$ is the pressure in dyn/cm$^2$, $H$ the scale height in cm, $T$ the temperature in K and $k_B$ the Boltzmann constant. The index "trap" marks
-the cold trap. The test takes them from the layer that the cloud in the settings marks as the cold trap, not from the layers that the solver holds.
+the cold trap. The test takes $x_\text{trap}$ and $p_\text{trap}$ from the layer that the cloud in the settings marks as the cold trap, not from the layers that the solver holds.
 
 **How we know the right answer.** In a steady state the same flux passes every height, so $K_{zz}\,n\,\mathrm{d}x/\mathrm{d}z = -F$, with $n = p/(k_B T)$. In a
 column with one temperature, $p$ falls as $\exp(-z/H)$ with the height $z$. The integral from the trap upwards gives the formula.

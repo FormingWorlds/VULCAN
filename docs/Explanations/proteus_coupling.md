@@ -1,15 +1,14 @@
 # VULCAN in PROTEUS
 
-VULCAN serves as the atmospheric chemistry module within the
-[PROTEUS framework](https://proteus-framework.org/PROTEUS), computing steady-state
-photochemical and thermochemical mixing-ratio profiles from the temperature–pressure
-structure produced by AGNI at each selected snapshot. This page describes the data flow
-between PROTEUS and VULCAN: what inputs are prepared, how VULCAN is configured and
-invoked, and how the results are stored and passed back.
+PROTEUS models how the interior and the atmosphere of a rocky planet evolve. Its climate model AGNI gives a profile of
+temperature and pressure. VULCAN then computes the gas mixing ratios that thermal chemistry, light and mixing produce on that
+profile in steady state. It does this for each selected snapshot, a state of the PROTEUS run saved at one time. This page
+explains what passes between the 2 codes: which inputs PROTEUS prepares, how it sets up and starts VULCAN, and how it stores the results.
+The [PROTEUS framework](https://proteus-framework.org/PROTEUS) has its own documentation.
 
 The source code for this coupling lives in the
 [vulcan dispatcher](https://github.com/FormingWorlds/PROTEUS/blob/main/src/proteus/atmos_chem/vulcan.py)
-(`run_vulcan`) and the outer
+(`run_vulcan` of PROTEUS, called the dispatcher on this page) and the outer
 [chemistry wrapper](https://github.com/FormingWorlds/PROTEUS/blob/main/src/proteus/atmos_chem/wrapper.py)
 (`run_chemistry`) inside PROTEUS. A description and
 [flowchart](https://proteus-framework.org/PROTEUS/Explanations/code_architecture.html#architecture-diagram)
@@ -24,8 +23,9 @@ of the broader PROTEUS architecture can be found
     - **`mode = "offline"`**: the chemistry runs after the main PROTEUS loop has ended.
     - **`mode = "online"`**: not implemented yet; PROTEUS refuses the config.
 
-    `times` selects the snapshots: `"end"` (the final state, the default), `"all"`, a list of times in years or a
-    table of helpfile columns. VULCAN runs once for each. See
+    `times` selects the snapshots: `"end"` (the latest one, the default), `"all"`, a list of times in years or a
+    table of helpfile columns. VULCAN runs once for each, but not for a snapshot without an atmosphere or with a surface
+    pressure below `atmos_clim.agni.psurf_thresh`. See
     [Atmospheric chemistry with VULCAN](https://proteus-framework.org/PROTEUS/How-to/usage_postprocessing.html#atmospheric-chemistry-with-vulcan)
     in the PROTEUS documentation.
 
@@ -37,7 +37,7 @@ of the broader PROTEUS architecture can be found
 
 ## Step-by-step flow
 
-The following flowchart describes each chemistry run in PROTEUS step-by-step. The source code for this diagram can be found in the [VULCAN dispatcher](https://github.com/FormingWorlds/PROTEUS/blob/main/src/proteus/atmos_chem/vulcan.py) in PROTEUS.  
+The following flowchart describes each chemistry run in PROTEUS step-by-step. A VMR is a volume mixing ratio, the fraction of the gas molecules that are of one species. The source code for this diagram can be found in the [VULCAN dispatcher](https://github.com/FormingWorlds/PROTEUS/blob/main/src/proteus/atmos_chem/vulcan.py) in PROTEUS.  
 
 ```mermaid
 flowchart TD
@@ -111,7 +111,7 @@ At each call, the dispatcher reads the current atmospheric state produced by AGN
     are iterated when writing `vmrs.dat`. The `x_gas` entry in `extra_keys` requests
     this family of keys from PROTEUS.
 
-The stellar spectrum is the `.sflux` file in `data/` that the climate of the snapshot used. The dispatcher scales it from
+The stellar spectrum is the `.sflux` file in `data/` that the climate of the snapshot used. If this file is missing, the dispatcher takes the latest spectrum from before the snapshot, or else the earliest one. The dispatcher scales it from
 the planet's orbital distance to the stellar surface, removes the wavelengths where the flux is not above `clip_fl` and writes it to `star.dat`. VULCAN
 then re-scales it internally from the stellar surface to the orbital distance. The distance is the flux-weighted distance of
 the orbit both times.
@@ -129,17 +129,17 @@ attributes. The key mappings are:
 | `atmos_chem.photo_on` | `vcfg.use_photo`; also selects photo vs thermo network for CHO/NCHO |
 | `atmos_chem.vulcan.ini_mix = "profile"` | `vcfg.ini_mix = 'table'`, with the climate profile in `vmrs.dat` |
 | `atmos_chem.vulcan.ini_mix = "previous"` | `vcfg.ini_mix = 'table'`, with the chemistry result of the latest earlier snapshot in `vmrs.dat`, or the climate profile when there is none. Needs `fix_surf = true` |
-| `atmos_chem.vulcan.ini_mix = "outgas"` | `vcfg.ini_mix = 'const_mix'`: the surface VMRs at every level |
-| `atmos_chem.vulcan.fix_surf = true` | `vcfg.use_fix_sp_bot = const_mix` (surface VMRs held fixed) |
+| `atmos_chem.vulcan.ini_mix = "outgas"` | `vcfg.ini_mix = 'const_mix'`: the surface VMRs above `clip_vmr` at every level |
+| `atmos_chem.vulcan.fix_surf = true` | `vcfg.use_fix_sp_bot = const_mix` (surface VMRs above `clip_vmr` held fixed) |
 | `atmos_chem.vulcan.fix_surf = false` | `vcfg.use_fix_sp_bot = {}` (free lower boundary) |
-| `atmos_chem.vulcan.escape_bc = true` | `vcfg.use_topflux = True`: each element leaves the top as atoms, at the PROTEUS escape rate. Needs `fix_surf = true` |
+| `atmos_chem.vulcan.escape_bc = true` | `vcfg.use_topflux = True`: each element leaves the top as atoms, at the PROTEUS escape rate. The atoms of each element start with a VMR of 1e-10 or more. Needs `fix_surf = true` |
 | `atmos_chem.Kzz_const` (a number) | `vcfg.Kzz_prof = 'const'`; `vcfg.const_Kzz = Kzz_const` |
 | `atmos_chem.Kzz_const = "none"` | `vcfg.Kzz_prof = 'file'` (reads from `profile.dat`), or `'climate'` with `couple_agni = true` |
 | `atmos_chem.moldiff_on` | `vcfg.use_moldiff` |
 | `atmos_chem.vulcan.use_vz` | `vcfg.use_vz` (default `false`: no vertical wind) |
 | `atmos_chem.updraft_const` | `vcfg.const_vz` |
 | `atmos_chem.vulcan.use_condense` | `vcfg.use_condense`, for every gas that the network and the dispatcher can condense |
-| `atmos_chem.vulcan.couple_agni` | Passes a climate hook to VULCAN, see [below](#climate-coupling-during-the-chemistry) |
+| `atmos_chem.vulcan.couple_agni` | Passes a climate hook to VULCAN, see [below](#climate-coupling-during-the-chemistry). Needs `atmos_clim.agni.solve_energy = true` |
 | `orbit.zenith_angle` | `vcfg.sl_angle` (converted to radians) |
 | `orbit.s0_factor` | `vcfg.f_diurnal` |
 | `atmos_chem.vulcan.yconv_cri` | `vcfg.yconv_cri` |
@@ -191,27 +191,32 @@ By default VULCAN keeps the temperature profile it starts from. A chemistry run 
 change the temperature, because the gases it makes or destroys absorb and emit radiation
 differently. To follow this, VULCAN can call a climate model during its integration.
 
-The climate model is given to `run_vulcan` as a *climate hook*: a function that receives
-VULCAN's pressures, temperatures, species names and mixing ratios and returns a new temperature profile,
+The climate model is given to `vulcan.run_vulcan` as a *climate hook*. This is a function that receives
+VULCAN's pressures, temperatures, species names and mixing ratios. It returns a new temperature profile,
 and optionally a new eddy diffusion profile $K_{zz}$ (`vulcan.climate.ClimateUpdate`).
-`vulcan.agni.AgniClimate` is the hook for AGNI; PROTEUS passes its own hook, built on its
+`vulcan.agni.AgniClimate` is the hook for AGNI in a run of VULCAN alone. PROTEUS passes its own hook, built on its
 AGNI setup, so the climate matches the one in the planet's evolution.
 
-VULCAN calls the hook once before it integrates and whenever the chemistry reaches a steady
-state. With `agni_call_frq` above its default of 0, it also calls the hook every `agni_call_frq` steps. After each call it:
+### When VULCAN calls the climate model
 
-1. takes the new temperature, and the new $K_{zz}$ when `Kzz_prof = 'climate'`, both
-   interpolated in log pressure onto its own grid ($K_{zz}$ as its logarithm);
-2. keeps the mixing ratios and sets the number densities to $n = p / (k_B T)$ at the fixed
-   pressures;
-3. recomputes every rate coefficient, the molecular diffusion, the saturation pressures,
+VULCAN calls the hook once before it integrates and whenever the chemistry reaches a steady
+state. With `agni_call_frq` above its default of 0, it also calls the hook every `agni_call_frq` steps.
+
+### What happens after a call
+
+1. VULCAN takes the new temperature, and the new $K_{zz}$ when `Kzz_prof = 'climate'`. It interpolates both in log
+   pressure onto its own grid. It interpolates the logarithm of $K_{zz}$, or $K_{zz}$ itself if the profile has a zero.
+2. It keeps the mixing ratios and sets the number densities to $n = p / (k_B T)$ at the fixed
+   pressures.
+3. It recomputes every rate coefficient, the molecular diffusion, the saturation pressures,
    the scale heights and the photolysis rates at the new temperature. The condensation rates
-   follow in the next step, as in every step;
-4. if the update changed the temperature by more than `agni_T_rtol` in some layer, restarts
+   follow in the next step, as in every step.
+4. If the temperature changed by more than `agni_T_rtol` in some layer, VULCAN starts again
    from the initial step size `dttry`, because such a change starts a fast chemical
-   transient, and tests for a steady state only on the steps after it, from `count_min` steps on. A smaller change
-   does neither, so frequent updates of a climate that has settled do not hold the run
-   back.
+   transient. It then tests for a steady state only on the steps after this call, from `count_min` steps on. A smaller change
+   does neither, so frequent updates of a climate that has settled do not hold the run back.
+
+### When a coupled run ends
 
 The run ends when a steady state is reached and the climate update made at that steady
 state changes the temperature by no more than `agni_T_rtol` in any layer. The chemistry and
@@ -220,9 +225,12 @@ saves the state from before it: the temperature, $K_{zz}$ and rates that the che
 steady for. If the temperature has not settled within `agni_max_calls` such updates, the
 run stops with `end_case = 4`.
 
-With `solve_rce = False`, AGNI does not solve for the temperature: the hook returns
-VULCAN's own temperature unchanged, and only $K_{zz}$ comes from AGNI. Fixed species
-(`fix_species`), temperature-dependent cross sections (`T_cross_sp`) and
-[held water](held_water.md) (`hold_water_clouds`) cannot be used with a climate: the cross sections
-and the clouds are set once, at the start, and the held amounts of the fixed species belong to the
-temperature at which VULCAN fixed them.
+### Settings that do not work with a climate
+
+- Fixed species (`fix_species`): the held amounts belong to the temperature at which VULCAN fixed them.
+- Temperature-dependent cross sections (`T_cross_sp`): VULCAN reads them once, at the start.
+- [Held water](held_water.md) (`hold_water_clouds`): the clouds are set once, at the start.
+
+In a run of VULCAN alone, `AgniClimate` also works with `solve_rce = False`. AGNI then does not solve for the
+temperature: the hook returns VULCAN's own temperature, and only $K_{zz}$ comes from AGNI.
+

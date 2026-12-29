@@ -256,7 +256,6 @@ class Variables(object):
                         'ion_br_ratio',
                     ]
                 )
-        # 'charge_list' has every charged species but the electron, 'ion_sp' the species that light ionises
         self.var_evol_save = ['y_time', 't_time']
         self.conden_re_list = []
 
@@ -298,7 +297,7 @@ class AtmData(object):
         Distance between the centres of adjacent layers, shape (nz - 1,) [cm].
     zco : np.ndarray
         Height of the interfaces, shape (nz + 1,) [cm]. Zero at the bottom, or for a gas
-        giant with `P_b` >= 1 bar at the interface closest to 1 bar.
+        giant with `P_b` >= 1 bar at the interface closest to 1 bar in log pressure.
     zmco : np.ndarray
         Height of the layer centres, shape (nz,) [cm].
     Hp : np.ndarray

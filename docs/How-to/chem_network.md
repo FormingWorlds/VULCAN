@@ -82,7 +82,7 @@ python run_vulcan.py
 ```
 
 !!! warning "Keep `atom_list` in sync"
-    The totals of each element that VULCAN follows during a run, and the FastChem setup with `use_solar = False`, loop over `atom_list`. If it does not match the elements in the network, the run can start with wrong abundances, and it does not notice when a missing element is lost.
+    2 parts of VULCAN go through `atom_list`: the totals of each element that it follows during a run, and the FastChem setup with `use_solar = False`. If the list does not match the elements in the network, the run can start with wrong abundances. VULCAN also does not notice the loss of an element that the list lacks.
 
 ---
 
@@ -176,7 +176,7 @@ a6 a7 0. a8 a9
 ```
 
 !!! note
-    Mind the `0.` placeholder between `a7` and `a8` in each range. You can copy the layout from an existing file or from the bulk tables `thermo/NASA9/nasa9_2002_E.txt` / `new_nasa9.TXT`.
+    Mind the `0.` placeholder between `a7` and `a8` in each range. Copy the layout from a file that VULCAN loads, such as `thermo/NASA9/H2O.txt`. The bulk tables `thermo/NASA9/nasa9_2002_E.txt` and `new_nasa9.TXT` have columns of fixed width without spaces between some numbers: put a space between them and write the `0.`.
 
 ### 2. Composition (element) entry
 
@@ -203,6 +203,12 @@ cross sections and branching ratios under `thermo/photo_cross/<SPECIES>/` (read 
 ```sh
 python run_vulcan.py
 ```
+
+## Making a smaller network
+
+VULCAN has no tool that shortens a network. Copy a network file and keep only the reactions in which every species belongs to
+your chosen set. Keep the short-lived intermediates that link the species: without them the kinetics lack whole
+pathways, while an equilibrium code such as FastChem needs only the species themselves.
 
 ---
 

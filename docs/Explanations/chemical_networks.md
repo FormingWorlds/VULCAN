@@ -16,13 +16,13 @@ carbons, except for a few higher-order species retained as sinks or haze precurs
 
 The active network is selected with [`config.network`](../Reference/config.md#chemistry-network) (default
 `thermo/CHO_photo_network.txt`) and `config.atom_list`. The reaction files live under
-`thermo/` in the repository.
+`thermo/` in the repository. The networks with C$_6$H$_6$ include a simplified [benzene mechanism](haze_precursors.md#benzene-mechanism) for studies of haze.
 
 3 files in `thermo/` do not run as supplied, because VULCAN lacks data for some of their species: `SNCHO_DMS_photo_network_Tsai2024.txt` (4 organic sulfur gases), `PHO_full_photo_network.txt` (22 phosphorus species) and `CRAHCNO_network_old.txt` (3 hydrocarbons and nitriles). The run stops before it starts to integrate. `thermo/Test_networks/SNCHO_venus_photo_network.txt` stops too, because VULCAN cannot read its layout. The file `SNCHO_photo_network_C3.txt` runs, but 2 of its rates are doubtful, see [Limits of the C3 network](#limits-of-the-c3-network).
 
 ## The two sulfur networks
 
-Which sulfur network should a run use? `SNCHO_photo_network_2025.txt` is the newer one. `SNCHO_photo_network.txt` is the older file, and the one that PROTEUS uses with `network = "SNCHO"`.
+How do the 2 sulfur networks differ? `SNCHO_photo_network.txt` is the older file, and PROTEUS uses it with `network = "SNCHO"`. `SNCHO_photo_network_2025.txt` is newer. The choice changes the result: in one PROTEUS atmosphere the newer file gives 4.3 times less CS$_2$ at 1 bar ([how H2CS changes CS and CS2](#how-h2cs-changes-cs-and-cs2)).
 
 The 2025 file is a network of S.-M. Tsai, published in the original [VULCAN repository](https://github.com/exoclime/VULCAN) (state of 9 September 2026, commit `a68d715`) under the GPL-3.0 licence. This repository uses a modified copy. It differs in 5 reactions. 2 of them are [N + CS](#the-rate-of-n-cs-is-an-estimate) and [C + H + M](cold_c_h_rate.md), where M is a collision partner, any other molecule of the gas. The other 3 are CN + CO$_2$, S + O$_2$ and HCN + O → NCO + H, see [Three rates that need care](#three-rates-that-need-care). The network has no paper of its own. Yang et al. (2026)[^cite-yang2026] tested it on the CS$_2$ of a gas giant. Cite the file, "S.-M. Tsai, SNCHO_photo_network_2025.txt, 2025", together with Tsai et al. (2021).
 
@@ -260,18 +260,6 @@ analytic Jacobians `symjac` and `neg_symjac`. The driver `make_all` (in `make_ch
 runs this pipeline and then verifies the network with `check_conserv` (element conservation
 per reaction) and `check_duplicate` (no repeated reactions).
 
-## Benzene and modular networks
-
-A simplified benzene mechanism is embedded for haze-precursor studies (see
-[haze precursors](haze_precursors.md)): benzene forms through propargyl recombination
-$\mathrm{C_3H_3 + C_3H_3 \xrightarrow{M} C_6H_6}$ (Frenklach (2002)[^cite-frenklach2002]), with
-$\mathrm{C_3H_3}$ produced from $\mathrm{CH_3 + C_2H}$ and supporting species
-(C$_3$H$_2$, C$_3$H$_4$, C$_6$H$_5$) added for the hydrogen-abstraction steps.
-
-A user can also build a **modular** network by hand: copy a network file and keep only the reactions
-in which every species belongs to the chosen subset. VULCAN has no tool for this step. Unlike with
-Gibbs-minimization equilibrium codes, care is needed to keep important trace intermediates in the subset.
-
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
 [^cite-blitz2012]: M. A. Blitz, D. Talbi, P. W. Seakins, I. W. M. Smith, *[Rate Constants and Branching Ratios for the Reaction of CH Radicals with NH3: A Combined Experimental and Theoretical Study](https://doi.org/10.1021/jp209383t)*, The Journal of Physical Chemistry A, 116, 5877-5885, 2012.
 [^cite-yang2026]: J. Yang, V. Nagpal, M. Zhang, Q. Xue, E. M.-R. Kempton, J. L. Bean, M. R. Line, J. J. Fortney, P. Gao, M. C. Nixon, C. Piaulet-Ghorayeb, K. B. Stevenson, M. Brady, J. P. Wardenier, L. Welbanks, J.-M. Désert, G. Fu, V. Parmentier, D. Powell, *[Photochemical Production of CS2 in Temperate-to-warm Gas Giant Exoplanet Atmospheres](https://doi.org/10.3847/2041-8213/aea4af)*, The Astrophysical Journal Letters, 1009, L29, 2026.
@@ -287,7 +275,6 @@ Gibbs-minimization equilibrium codes, care is needed to keep important trace int
 [^cite-dean2000]: A. M. Dean, J. W. Bozzelli, *[Combustion Chemistry of Nitrogen](https://doi.org/10.1007/978-1-4612-1310-9_2)*, in Gas-Phase Combustion Chemistry, W. C. Gardiner (ed.), Springer, 125-341, 2000.
 [^cite-jasper2007]: A. W. Jasper, S. J. Klippenstein, L. B. Harding, B. Ruscic, *[Kinetics of the Reaction of Methyl Radical with Hydroxyl Radical and Methanol Decomposition](https://doi.org/10.1021/jp067585p)*, The Journal of Physical Chemistry A, 111, 3932-3950, 2007. [SciX](https://scixplorer.org/abs/2007JPCA..111.3932J/abstract).
 [^cite-moses2011]: J. I. Moses, C. Visscher, J. J. Fortney, A. P. Showman, N. K. Lewis, C. A. Griffith, S. J. Klippenstein, M. Shabram, A. J. Friedson, M. S. Marley, R. S. Freedman, *[Disequilibrium Carbon, Oxygen, and Nitrogen Chemistry in the Atmospheres of HD 189733b and HD 209458b](https://doi.org/10.1088/0004-637x/737/1/15)*, The Astrophysical Journal, 737, 15, 2011. [SciX](https://scixplorer.org/abs/2011ApJ...737...15M/abstract).
-[^cite-frenklach2002]: M. Frenklach, *[Reaction mechanism of soot formation in flames](https://doi.org/10.1039/b110045a)*, Physical Chemistry Chemical Physics, 4, 2028-2037, 2002. [SciX](https://scixplorer.org/abs/2002PCCP....4.2028F/abstract).
 [^cite-wang1991]: N. S. Wang, D. L. Yang, M. C. Lin, C. F. Melius, *[Kinetics of CN reactions with N2O and CO2](https://doi.org/10.1002/kin.550230206)*, International Journal of Chemical Kinetics, 23, 151-160, 1991.
 [^cite-lu2004]: C.-W. Lu, Y.-J. Wu, Y.-P. Lee, R. S. Zhu, M. C. Lin, *[Experimental and theoretical investigations of rate coefficients of the reaction S(3P)+O2 in the temperature range 298-878 K](https://doi.org/10.1063/1.1792611)*, The Journal of Chemical Physics, 121, 8271-8278, 2004.
 [^cite-perry1985]: R. A. Perry, C. F. Melius, *[The rate and mechanism of the reaction of HCN with oxygen atoms over the temperature range 540-900 K](https://doi.org/10.1016/S0082-0784%2885%2980553-1)*, Symposium (International) on Combustion, 20, 639-646, 1985.

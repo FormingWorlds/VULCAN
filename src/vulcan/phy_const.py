@@ -1,7 +1,7 @@
 """
 ----
 
-Physical constants (in cgs).
+Physical constants in cgs units, except `hc` in erg nm.
 
 Values taken from the [astropy package](http://docs.astropy.org/en/stable/index.html).
 

@@ -25,9 +25,9 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `remove_list` | `[]` | Reaction indices to switch off, given in forward/reverse pairs, e.g. `[1, 2]`. |
 
 !!! warning "Keep `atom_list` and `network` consistent"
-    Initialization, the FastChem setup, and the element-conservation check all iterate over
-    `atom_list`. Switching to a network with more elements (e.g. adding N or S) requires
-    updating `atom_list` **and** the relevant elemental abundances.
+    The totals of each element that VULCAN follows during a run, and the FastChem setup with
+    `use_solar = False`, go through `atom_list`. A network with more elements (for example N or S)
+    needs an updated `atom_list` and, with `use_solar = False`, the abundances of these elements.
 
 ---
 
@@ -39,7 +39,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `P_b` | `1e8` | Pressure at the bottom boundary (dyne cm$^{-2}$); default $\approx$ 100 bar. |
 | `P_t` | `1e-2` | Pressure at the top boundary (dyne cm$^{-2}$); default $\approx 10^{-8}$ bar. |
 | `atm_base` | `'H2'` | Background gas (`'H2'`, `'N2'`, `'O2'`, `'CO2'`); sets the molecular-diffusion reference coefficients and viscosity. `'H2O'` has a viscosity but no diffusion coefficients, so it needs `use_moldiff = False`. |
-| `rocky` | `False` | If `False`, gravity is referenced at 1 bar (gas giants); if `True`, `gs` is the surface gravity. With `P_b` below 1 bar, `gs` applies at the bottom in both cases. |
+| `rocky` | `False` | If `False`, gravity is referenced at 1 bar (gas giants); if `True`, `gs` is the surface gravity. With `P_b` less than 1 bar, `gs` applies at the bottom in both cases. |
 | `gs` | `2140.0` | Gravitational acceleration (cm s$^{-2}$) at the surface or at 1 bar, see `rocky`. |
 | `Rp` | `1.138  R_J` | Planetary radius (cm). |
 
@@ -75,8 +75,8 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `vul_ini` | `'_unset_'` | Path to a previous run (pickle/table) for `ini_mix='vulcan_ini'`/`'table'` and `atm_type='vulcan_ini'`/`'table'`. |
 | `use_solar` | `True` | If `True`, FastChem uses built-in protosolar abundances; the custom `*_H` values below are ignored. Read only with `ini_mix='eq'`. |
 | `fastchem_met_scale` | `1.0` | Factor on the solar abundances of the elements that are not in `atom_list`, helium excluded (used only when `ini_mix='eq'` and `use_solar=False`). |
-| `O_H`, `C_H`, `N_H`, `S_H` | `5.37e-4`, `2.95e-4`, `7.08e-5`, `1.41e-5` | Custom elemental abundances relative to H, for the elements in `atom_list`. Used when `ini_mix='eq'` and `use_solar=False`; `ini_mix='const_lowt'` reads `O_H`, `C_H` and `N_H` whatever the value of `use_solar`. |
-| `He_H` | `0.0838` | Helium-to-hydrogen ratio. Used as the other `*_H` values: with `ini_mix='eq'` only when `'He'` is in `atom_list`, else helium keeps its solar abundance. |
+| `O_H`, `C_H`, `N_H`, `S_H` | `5.37e-4`, `2.95e-4`, `7.08e-5`, `1.41e-5` | Custom elemental abundances relative to H, for the elements in `atom_list`. Used when `ini_mix='eq'` and `use_solar=False`; `ini_mix='const_lowt'` reads `O_H`, `C_H`, `N_H` and `He_H` whatever the value of `use_solar`. |
+| `He_H` | `0.0838` | Helium-to-hydrogen ratio. With `ini_mix='eq'` and `use_solar=False` it is used only when `'He'` is in `atom_list`; otherwise helium keeps its solar abundance. `ini_mix='const_lowt'` always reads it. |
 
 !!! warning "Custom abundances require `use_solar = False`"
     With `ini_mix = 'eq'` and the default `use_solar = True`, FastChem starts from solar abundances
@@ -153,7 +153,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `rho_p` | `{'H2O_l_s': 1}` | Particle density (g cm$^{-3}$) per condensate. |
 | `humidity` | `1.0` | Relative-humidity multiplier on the H$_2$O saturation. |
 | `hold_water_clouds` | `[]` | Clouds whose water a climate model rained out: one pair of pressures (base, cold trap) for each cloud in dyn cm$^{-2}$, base first. The layers whose centre lies between them keep the water of the start, see the [limits](../Explanations/held_water.md#limits). Not possible with `use_ion`, with a network that has charged species, with a climate update, with a vertical wind (`use_vz` with `vz_prof = 'file'` or a nonzero `const_vz`), with `use_vm_mol`, with H$_2$O in `non_gas_sp`, or, with `use_condense = True`, with H$_2$O in `condense_sp` or a non-empty `use_relax` or `fix_species`. |
-| `start_conden_time`, `stop_conden_time` | `0.0`, `1e5` | Condensation starts at `start_conden_time` (s). `stop_conden_time` (s) acts only with a non-empty `fix_species`: after it, these species are held and condensation stops. Without `fix_species`, condensation continues to the end of the run. |
+| `start_conden_time`, `stop_conden_time` | `0.0`, `1e5` | Condensation starts at `start_conden_time` (s). `stop_conden_time` (s) acts only with a non-empty `fix_species`: after it, these species are held, and settling, relaxation and the update of the condensation rates stop. A condensation reaction without relaxation keeps its last rate coefficient where its species are not held. Without `fix_species`, condensation continues to the end of the run. |
 | `fix_species` | `[]` | Condensable species to hold fixed once `stop_conden_time` is reached. |
 | `fix_species_from_coldtrap_lev` | `False` | If `True`, hold each gas in `fix_species` fixed only below its cold-trap level, and each condensate in all layers; otherwise fix the whole column. Each species must be in `condense_sp` or `non_gas_sp`. |
 
@@ -225,7 +225,7 @@ are the shipped configuration, which describes the hot Jupiter **HD 189733b**.
 | `out_name` | `'example'` | Output file stem; the extension is set by `save_type`. A trailing `.pkl` or `.nc` is stripped. |
 | `clean_output` | `True` | Wipe the output directory at startup. |
 | `save_type` | `['pickle', 'netcdf', 'plain']` | Output format(s): `'netcdf'` (`.nc`, see [Output files](output.md)), `'pickle'` (`.pkl`), `'plain'` (human-readable `.var`/`.atm`/`.par` text), or a list such as `['netcdf', 'pickle']`. Replaces the deprecated `output_humanread`. |
-| `save_evolution` | `False` | Save the time evolution (`y_time`, `t_time`), in the pickle and plain-text outputs only. |
+| `save_evolution` | `False` | Save the time evolution (`y_time`, `t_time`), in the pickle and plain-text outputs only. NumPy shortens large arrays in the plain-text output, so use the pickle for these values. |
 | `save_evo_frq` | `10` | Step interval for storing evolution data. |
 | `log_level` | `'INFO'` | Logging verbosity (`'DEBUG'`, `'INFO'`, `'WARNING'`, `'ERROR'`). |
 | `use_print_prog`, `print_prog_num` | `True`, `20` | Print progress, and how often (steps). |

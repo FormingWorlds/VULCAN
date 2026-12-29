@@ -36,8 +36,8 @@ at the bottom only.
 
 When the detailed exchange is complex but the abundance is known, a constant mixing ratio
 can be prescribed (e.g. surface water set by relative humidity on an ocean world). Because a
-fixed mixing ratio does not allow the composition at the boundary to change, it cannot be
-combined with flux or velocity conditions for the same species. The code does not refuse such a
+fixed mixing ratio does not allow the composition at the boundary to change, do not combine it
+with flux or velocity conditions for the same species. The code does not refuse such a
 combination: the fixed value then replaces the result of the flux in the bottom layer.
 
 ## Implementation in VULCAN
@@ -50,12 +50,14 @@ give, and the transport operator and Jacobian apply them. A fixed mixing ratio c
 | Constant top flux | `use_topflux` | `top_BC_flux_file`: species, flux | `diff[-1] += top_flux/dzi[-1]` |
 | Constant bottom flux | `use_botflux` | `bot_BC_flux_file`: species, flux, $v_\mathrm{dep}$ | `diff[0] += (bot_flux - y[0]·bot_vdep)/dzi[0]` |
 | Deposition velocity | `use_botflux` | `bot_BC_flux_file` (3rd column) | `lhs_jac_*` diagonal term `+bot_vdep/dzi[0]` |
-| Diffusion-limited escape | `use_topflux` and `diff_esc` (e.g. `['H']`) | none | `op.Integration.update_phi_esc` |
+| Diffusion-limited escape | `use_topflux` and `diff_esc` (e.g. `['H']`) | `top_BC_flux_file` must exist; without constant fluxes it can hold only comment lines | `op.Integration.update_phi_esc` |
 | Fixed bottom mixing ratio | `use_fix_sp_bot` (e.g. `{'H2O': 0.00894}`) | none | `op.Ros2.solver` sets the listed species in the bottom layer, `sol[0]`, to the mixing ratio times `atm.n_0[0]` |
 
 The diffusion-limited flux in `update_phi_esc` is computed as
 `-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·Tco[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative. An escape flux is
-capped at `max_flux`; a flux into the atmosphere has no limit. Without `use_topflux = True`, no flux enters the transport equations.
+capped at `max_flux`; a flux into the atmosphere has no limit. Without `use_topflux = True`, no top flux enters the transport equations; the bottom fluxes depend only on `use_botflux`.
+
+### How a fixed mixing ratio is applied
 
 The solver sets the fixed values after each step and then divides each mixing ratio in the bottom layer by the sum of the gases. Take a layer
 of pure H$_2$ in which only H$_2$O is fixed, at 0.00894. After the first step the sum is 1.00894, so the ratio is 0.00886. After 3 steps
@@ -64,8 +66,12 @@ in the layer during a step, so a small error remains. It grows with the time ste
 bottom at 100 bar, the ratio 0.00894 ends 0.1 % too high. If the fixed values add up to 1, no room is left for other gases. All fixed ratios then stay
 low by the share of the other gases that the chemistry forms, 0.2 % for a gas of H$_2$O, CO$_2$, CO and H$_2$ at 2500 K and 100 bar.
 
+### A double entry in the Earth file
+
 The file `atm/BC_bot_Earth.txt` lists H$_2$SO$_4$ twice, as the original VULCAN does. The second row
 replaces the first: H$_2$SO$_4$ gets no prescribed flux, and it leaves the bottom layer with a deposition velocity of 1 cm s$^{-1}$.
+
+### Boundary terms in the Jacobian
 
 A constant-flux term contributes nothing to the Jacobian, but the deposition term **does**
 and is therefore included on the diagonal of the left-hand-side matrix in every `lhs_jac_*`

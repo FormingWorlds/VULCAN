@@ -34,16 +34,13 @@ Temperature-dependent photoabsorption cross sections are included for:
 | N$_2$O | 714 to 2000, 6 files | Zuev & Starikovskii (1990)[^cite-zuev1990] |
 | SO$_2$ | 800 | label in the file: `Hippler(1988)` |
 
-Tsai et al. (2021) do not discuss the hot data of H$_2$O$_2$, N$_2$O and SO$_2$. We list their sources as the files name them and did not read these papers.
-
 The room-temperature file of H$_2$O follows the measurement of Ranjan et al. (2020)[^cite-ranjan2020] in the near UV, and that of SH takes the ExoMol data above 314 nm.
 
-The measured cross sections of H$_2$O at 423 and 573 K are noisy beyond 216 nm, so Tsai et al. (2021) replace the noisy part with a log-linear fit as a conservative
-estimate. In the 2 data files this fit holds from 190.01 nm on. At 195 nm and 423 K it is 2.2 times below the measured value in the file `H2O_cross_423K_raw.csv`,
-and at 205 nm 3.4 times above it.
+## Limits of the data
 
-The headers of the H$_2$S, COS and CS$_2$ data files at 423, 573 and 773 K name Grosch et al. (2015); the room-temperature files of H$_2$S and COS name no source.
-In the text of Section 2.5, Tsai et al. (2021) cite Gorman et al. (2019) for these 3 species; that work is a line list of SH and its isotopologues.
+- **Noisy H$_2$O data.** Tsai et al. (2021) state that the measured cross sections at 423 and 573 K are noisy beyond 216 nm, and replace the noisy part with a log-linear fit as a conservative estimate. The 2 data files use the fit over a wider range, from 190.01 nm on. At 195 nm and 423 K the fit is 2.2 times below the measured value in `H2O_cross_423K_raw.csv`, and at 205 nm 3.4 times above it.
+- **Sources that we did not read.** Tsai et al. (2021) do not discuss the hot data of H$_2$O$_2$, N$_2$O and SO$_2$. The table names their sources as the data files do.
+- **H$_2$S, COS and CS$_2$.** The headers of the files at 423, 573 and 773 K name Grosch et al. (2015). The room-temperature files of H$_2$S and COS name no source. In Section 2.5, Tsai et al. (2021) cite Gorman et al. (2019) for these 3 species; that work is a line list of SH and its isotopologues.
 
 ## Interpolation scheme
 

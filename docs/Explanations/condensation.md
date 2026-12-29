@@ -103,9 +103,9 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
 
 - `Integration.conden` updates the condensation/evaporation rate coefficients each step
   using the continuum form of Eq. (20), one branch per species
-  (`H2O → H2O_l_s`, `H2SO4 → H2SO4_l`, `S2/S8 → *_l_s`, `C → C_s`). NH$_3$ condenses only with the
-  relaxation scheme below: its branch waits for a reaction `NH3 → NH3_l`, and the network with ammonia
-  clouds calls the condensate `NH3_l_s`.
+  (`H2O → H2O_l_s`, `H2SO4 → H2SO4_l`, `S2/S8 → *_l_s`, `C → C_s`). The code for NH$_3$ looks for a
+  reaction `NH3 → NH3_l`, but the network with ammonia clouds names the condensate `NH3_l_s`. NH$_3$ therefore
+  condenses only with the relaxation scheme below.
 - Settling enters the transport operator and Jacobian through the
   `diffdf_settling` / `lhs_jac_settling` variants when `use_settling` and `use_moldiff` are both `True`; the settling
   velocity is stored in `atm.vs` (computed in `f_mu_dz`).

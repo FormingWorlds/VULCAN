@@ -57,11 +57,11 @@ runtime in [`Ros2.solver`](../Reference/api/op.md#vulcan.op.Ros2.solver) accordi
 
 | Method | `use_moldiff` | `use_settling` | `use_vm_mol` |
 |---|---|---|---|
-| `diffdf_no_mol` | `False` | any | `False` |
+| `diffdf_no_mol` | `False` | any (see below) | `False` |
 | `diffdf` | `True` | `False` | `False` |
 | `diffdf_settling` | `True` | `True` | `False` |
 
-A run with `use_vm_mol = True`, the upwind scheme for molecular diffusion, stops at its start with an error, because this scheme is still in development.
+A run with `use_vm_mol = True`, the upwind scheme for molecular diffusion, stops at its start with an error, because this scheme is still in development. So does a run with `use_settling = True`, `use_moldiff = False` and a species in `non_gas_sp`.
 
 The upwind advection appears as the `(vz>0)`/`(vz<0)` masks. Interface quantities ($T_{\text{i}}$, $H_{p,\text{i}}$, $\Delta z_{\text{i}}$) are
 precomputed in [`build_atm.Atm.f_mu_dz`](../Reference/api/build_atm.md), and the molecular
@@ -129,34 +129,46 @@ the LAPACK routine `dgbtrf`, and `Ros2.band_solve` solves each of the 2 stages w
  
 The step size adapts to the relative truncation error $\mathcal{E} = \max_{\text{i},\text{j}} |n_{\text{k}+1} - n^*_{\text{k}+1}| / n_{\text{k}+1}$, where
 $n^*_{\text{k}+1} = n_{\text{k}} + \Delta t\, g_1$ is the embedded first-order estimate. The maximum leaves out
-species with a mixing ratio below `mtol` or a number density below `atol`. In
+species with a mixing ratio below `mtol` or a number density below `atol`. It also leaves out the bottom layer when a bottom flux or a
+fixed bottom mixing ratio is set and, with condensation, the condensable gases, their condensates and the species held by `fix_species`. In
 [`Ros2.step_size`](../Reference/api/op.md#vulcan.op.Ros2.step_size),
  
 $$\Delta t_{\text{k}+1} = \Delta t_{\text{k}} \cdot \mathrm{clamp}\!\left(0.9\,(\mathrm{rtol}/\mathcal{E})^{1/2},\ r_{\min},\ r_{\max}\right) \tag{7}$$
  
 where `rtol` is the desired relative tolerance and 0.9 is a safety factor. The step-change
 factor is bounded to $[r_{\min}, r_{\max}] = [0.5,\ 2]$ (the config parameters `dt_var_min`
-and `dt_var_max`) and the step itself to $[10^{-8},\ 10^{18}]$ s (`dt_min`, `dt_max`). A step
-is rejected and retried with a smaller stepsize if $\mathcal{E} > \mathrm{rtol}$, if a number density is
-negative, or if the total amount of an element changes by a fraction of `loss_eps` or more. If the smaller
-stepsize falls below `dt_min`, the code sets the negative densities to zero, writes a warning and moves on.
+and `dt_var_max`) and the step itself to $[10^{-8},\ 10^{18}]$ s (`dt_min`, `dt_max`).
+
+After each step the code first sets small negative number densities to zero: those between `nega_cut` and 0 cm$^{-3}$, and those
+of species with a mixing ratio below `mtol`. It then rejects the step and tries it again with a smaller stepsize if
+
+- $\mathcal{E} > \mathrm{rtol}$,
+- a negative number density is left, or
+- the total of an element changed in this step by `loss_eps` times its amount at the start of the run, or more.
+
+If the smaller stepsize falls below `dt_min`, the code goes back to the state before the step, writes a warning and continues with the stepsize `dt_min`.
  
 Steady state is declared in [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration.conv)
-from the long-term relative variation, following the criteria of Tsai et al. (2017)[^cite-tsai2017],
-evaluated over a look-back window from $f\tau$ to the current integration time $\tau$ (with $f$
-set by `st_factor`):
+from the long-term relative variation, following the criteria of Tsai et al. (2017)[^cite-tsai2017]. The look-back window runs
+from $f\tau$ to the current integration time $\tau$, with $f$ set by `st_factor`:
 
 $$\Delta\hat{n} \equiv \max_{\text{i},\text{j}} \frac{|n_{\text{i},\text{j},\text{k}} - n_{\text{i},\text{j},\text{k}'}|}{n_{\text{i},\text{j},\text{k}}},
 \qquad \Delta t \equiv t_{\text{k}} - t_{\text{k}'} \tag{8}$$
- 
-where $\text{k}'$ is the timestep at $f\tau$, but at most `conv_step` steps back. Species with mixing ratios below `mtol_conv` or number
-densities below `atol` are excluded from the maximum so that negligible trace species do not
-trigger it spuriously, and so are the species in `conver_ignore` and, with condensation, those in `non_gas_sp`. Convergence requires both $\Delta\hat{n}$ and its rate
-$\Delta\hat{n}/\Delta t$ to fall below either the primary thresholds (`yconv_cri`, `slope_cri`)
-or a relaxed pair: `yconv_min` for the variation, and for its rate the slope
-$\min_{\text{j}} K_{zz,\text{j}}/(0.1\,H_{p,\text{j}})^2$, which follows the local vertical-diffusion timescale and
-which the code keeps between $10^{-10}$ and $10^{-8}$ s$^{-1}$. With photochemistry
-enabled, both conditions additionally require the actinic-flux change to fall below `flux_cri`.
+
+Here $\text{k}'$ is the timestep at $f\tau$, but at most `conv_step` steps back. The maximum leaves out
+
+- species with a mixing ratio below `mtol_conv` or a number density below `atol`, so that traces do not decide,
+- the species in `conver_ignore`, and
+- with condensation, the species in `non_gas_sp`.
+
+The variation $\Delta\hat{n}$ and its rate $\Delta\hat{n}/\Delta t$ must both fall below one pair of limits:
+
+| Pair | Limit of $\Delta\hat{n}$ | Limit of $\Delta\hat{n}/\Delta t$ |
+|---|---|---|
+| primary | `yconv_cri` | `slope_cri` |
+| relaxed | `yconv_min` | $\min_{\text{j}} K_{zz,\text{j}}/(0.1\,H_{p,\text{j}})^2$, kept between $10^{-10}$ and $10^{-8}$ s$^{-1}$ |
+
+The rate limit of the relaxed pair follows the timescale of the vertical mixing. With photochemistry, the change of the actinic flux must also be below `flux_cri`.
 
 [^cite-tsai2021]: S.-M. Tsai, M. Malik, D. Kitzmann, J. R. Lyons, A. Fateev, E. Lee, K. Heng, *[A Comparative Study of Atmospheric Chemistry with VULCAN](https://doi.org/10.3847/1538-4357/ac29bc)*, The Astrophysical Journal, 923, 264, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...923..264T/abstract).
 [^cite-chamberlain1987]: J. W. Chamberlain, D. M. Hunten, *Theory of Planetary Atmospheres: An Introduction to Their Physics and Chemistry*, 2nd ed., International Geophysics Series, 36, Academic Press, 1987. [SciX](https://scixplorer.org/abs/1987InGeo..36.....C/abstract).

@@ -1,6 +1,6 @@
 # Stellar irradiation
 
-The flux that enters the top interface of the atmosphere comes from the stellar spectrum in `sflux_file`, given at the stellar surface, diluted by the geometric factor (R_star / a)^2 and interpolated onto the wavelength bins of the model (`build_atm.Atm.read_sflux`). The [overview](index.md) lists every case of the tab.
+The flux that enters the top interface of the atmosphere comes from the stellar spectrum in `sflux_file`, given at the stellar surface, diluted by the geometric factor (R_star / a)^2 and interpolated onto the wavelength bins of the model (`build_atm.read_sflux`). The [overview](index.md) lists every case of the tab.
 
 ## Top-of-atmosphere flux
 

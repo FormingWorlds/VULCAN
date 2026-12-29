@@ -45,13 +45,13 @@ The physics described in the [model pages](#model-pages) maps onto the source co
 | Module | Role |
 |---|---|
 | `vulcan.py` | Top-level driver (`run_vulcan`): builds the atmosphere, reads rates, runs the integration loop, saves output |
-| `config.py` | The `Config` class holding every run parameter (replaces the legacy `vulcan_cfg.py`) |
+| `config.py` | The `Config` class holding every run parameter |
 | `store.py` | `Variables`, `AtmData`, `Parameters` containers for state, atmospheric structure, and numerical counters |
 | `build_atm.py` | `InitialAbun` (initial mixing ratios, FastChem equilibrium, cold-trap setup) and `Atm` (T–P, $K_{zz}$, scale heights, molecular diffusion $D_{zz}$, settling, saturation pressures) |
 | `make_chem_funs.py` | Parses the network file and **generates** `chem_funs.py` (the `chemdf` source term, the `Gibbs` reversal function, and the analytic Jacobians) |
 | `op.py` | `ReadRate` (rate constants and cross sections), `Integration` (time stepping, condensation), `ODESolver`/`Ros2` (transport discretization, radiative transfer, photolysis, banded solve), `Output` (plots and saving) |
 | `water_hold.py` | `WaterHold`: keeps the water of clouds that a climate model rained out, and its budget, inside the solver step (off by default) |
-| `agni.py` | Optional coupling to the AGNI radiative–convective solver for self-consistent $T(p)$ (post-2021 addition; off by default) |
+| `agni.py` | Optional coupling to the AGNI radiative–convective solver for self-consistent $T(p)$ (off by default) |
 | `climate.py` | The interface between VULCAN and a climate model (`ClimateUpdate`) and the interpolation between their grids |
 | `netcdf.py`, `plot.py` | NetCDF output; plots during and after a run |
 | `phy_const.py`, `paths.py`, `logs.py` | Physical constants (cgs; `hc` in erg nm), path resolution, logging |
