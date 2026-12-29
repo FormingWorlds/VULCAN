@@ -11,6 +11,7 @@ import logging
 import os
 import pickle
 import re
+import shutil
 from functools import partial
 
 import numpy as np
@@ -139,6 +140,15 @@ def test_safe_rm_refuses_git_repository(tmp_path, caplog):
         assert op.safe_rm(str(repo)) is False
     assert (repo / '.git').is_dir()
     assert 'Git repository' in caplog.text
+
+
+def test_safe_rm_leaves_a_named_pipe(tmp_path, caplog):
+    """Only files and folders are removed; another kind of path stays and the log names it."""
+    pipe = tmp_path / 'pipe'
+    os.mkfifo(pipe)
+    assert not op.safe_rm(str(pipe))
+    assert pipe.exists()
+    assert str(pipe) in caplog.text
 
 
 def test_safe_rm_refuses_current_directory(tmp_path, monkeypatch):
@@ -639,6 +649,34 @@ def test_jacobian_entries_match_rhs_coefficients(
             # linear at fixed ysum: the difference is exact up to round-off of base
             atol = 1e-12 * np.abs(base[:, i]).max() / e
             np.testing.assert_allclose(jac[:, i, layer, i], diff, rtol=1e-9, atol=atol)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('settling', [False, True])
+def test_a_condensate_is_no_part_of_the_gas_that_mixes(mixed_state, settling):
+    """Twice as much of a condensate gives the same mixing of every gas.
+
+    Eddies carry the mixing ratio in the gas. With the condensate in the total density, its
+    amount would change the flux of all gases.
+    """
+    cfg, var, atm, _ = mixed_state
+    solid = spec_list.index('H2O')  # stands for a condensate, which the CHO network lacks
+    cfg.non_gas_sp, cfg.use_settling, cfg.use_condense = ['H2O'], settling, True
+    atm.gas_indx.remove(solid)
+    atm.vs = np.zeros((NZ - 1, ni))
+    solver = op.Ros2(cfg)
+    matrix = solver.lhs_jac_settling if settling else solver.lhs_jac_tot
+    gas = np.array([i * ni + j for i in range(NZ) for j in atm.gas_indx])
+
+    def of_the_gas():
+        return matrix(var, atm)[np.ix_(gas, gas)]
+
+    once = of_the_gas()
+    var.y[:, solid] *= 2.0
+    np.testing.assert_allclose(of_the_gas(), once, rtol=1e-12)
+    cfg.non_gas_sp, cfg.use_condense = [], False  # H2O is a gas again
+    used = once != 0
+    assert np.abs(of_the_gas()[used] / once[used] - 1).max() > 1e-3
 
 
 @pytest.mark.physics_invariant
@@ -1400,6 +1438,64 @@ def test_stop_does_not_converge_while_abundances_change(state):
     assert var.longdy == pytest.approx(expected, rel=1e-12)
 
 
+@pytest.mark.parametrize('ignored', ['conver_ignore', 'non_gas_sp'])
+def test_a_species_that_has_no_steady_state_can_be_left_out(state, ignored):
+    """A change of 50 % in one gas alone delays the end, unless it is ignored or a condensate."""
+    cfg, var, atm, para = state
+    _history(var, para, cfg.count_min + 10)
+    var.y_time[-1][:, spec_list.index('CH4')] *= 1.5
+    assert not _integration(cfg).conv(var, para, atm)
+    assert var.longdy == pytest.approx(0.5, rel=0.01)
+    setattr(cfg, ignored, ['CH4'])
+    cfg.use_condense = ignored == 'non_gas_sp'
+    assert _integration(cfg).conv(var, para, atm)
+    assert var.longdy < 1e-12
+
+
+def test_the_steady_state_test_never_compares_a_step_with_itself(state):
+    """After one step longer than all steps before it, the reference is the step before the last.
+
+    The last step is then the closest one to the time `t * st_factor`. Compared with itself, a
+    column that still changes by 50 % would look steady.
+    """
+    cfg, var, atm, para = state
+    _history(var, para, 200, last_change=0.5)
+    cfg.st_factor = 0.99
+    var.t_time[-1] = var.t = np.float64(1e12)
+    assert not _integration(cfg).conv(var, para, atm)
+    assert var.longdy == pytest.approx(0.5, rel=0.01)
+
+
+@pytest.mark.parametrize(
+    'loss, rtol, expected',
+    [
+        (1e-3, 0.1, 0.075),  # atoms are lost: smaller steps
+        (-1e-3, 0.1, 0.075),  # atoms are gained
+        (1e-3, 0.021, 0.02),  # not below `rtol_min`
+        (3e-4, 0.1, 0.1),  # between the limits of 2e-4 and 5e-4
+        (1e-5, 0.1, 0.125),  # atoms are kept: larger steps
+        (1e-5, 2.4, 2.5),  # not above `rtol_max`
+    ],
+)
+def test_the_error_limit_follows_the_loss_of_atoms(state, loss, rtol, expected):
+    """At step 1000 `rtol` falls by 25 % when atoms are lost and rises by 25 % when none are."""
+    cfg, var, atm, para = state
+    cfg.rtol, cfg.rtol_min, cfg.rtol_max, cfg.use_adapt_rtol = rtol, 0.02, 2.5, True
+    cfg.count_min, cfg.count_max, para.count, para.start_time = 5000, 1000, 1000, 0.0
+    cfg.use_print_prog = False
+    var.y_prev, var.dy_prev = var.y.copy(), np.copy(var.dy)
+    var.atom_loss = dict.fromkeys(cfg.atom_list, 0.0)
+
+    class OneLoss(op.Ros2):
+        def one_step(self, var, atm, para):
+            var.atom_loss['C'] = loss
+            return var, para
+
+    op.Integration(OneLoss(cfg), op.Output(cfg), cfg)(var, atm, para, build_atm.Atm(cfg))
+    assert para.count == 1001 and para.end_case == 3
+    assert cfg.rtol == pytest.approx(expected, rel=1e-12)
+
+
 def test_stop_at_runtime_and_step_limits(state):
     """Exceeding runtime gives end_case 2; exceeding count_max gives end_case 3."""
     cfg, var, atm, para = state
@@ -1445,6 +1541,38 @@ def test_save_out_writes_pickle_and_plain(state):
     with open(os.path.join(cfg.output_dir, 'unit.var')) as hdl:
         assert hdl.readline().strip() == '# species'
     assert not os.path.exists(os.path.join(cfg.output_dir, 'unit.nc'))
+
+
+def test_save_out_keeps_every_nth_step_of_the_evolution(state):
+    """`save_evolution` stores times and densities of the same steps, also in a new folder."""
+    cfg, var, atm, para = state
+    cfg.use_plot_evo = cfg.use_plot_end = False
+    cfg.save_evolution, cfg.save_evo_frq, cfg.save_type = True, 3, ['pickle']
+    out = op.Output(cfg)
+    var.t_time = [10.0**i for i in range(8)]
+    var.y_time = [var.y * t for t in var.t_time]
+    shutil.rmtree(cfg.output_dir)
+
+    out.save_out(var, atm, para)
+
+    with open(out._out_path('.pkl'), 'rb') as hdl:
+        saved = pickle.load(hdl)['variable']
+    np.testing.assert_array_equal(saved['t_time'], [1e0, 1e3, 1e6])
+    np.testing.assert_allclose(saved['y_time'][2], var.y * 1e6, rtol=1e-15)
+
+
+def test_an_old_result_is_removed_at_the_start_and_other_files_stay(state, caplog):
+    """Without `clean_output` only the file that this run writes is removed, with a warning."""
+    cfg, *_ = state
+    cfg.clean_output, cfg.save_type = False, ['pickle']
+    old = op.Output(cfg)._out_path('.pkl')
+    other = os.path.join(cfg.output_dir, 'notes.txt')
+    for path in (old, other):
+        with open(path, 'w') as file:
+            file.write('old')
+    op.Output(cfg)
+    assert not os.path.exists(old) and os.path.exists(other)
+    assert f'{old} already exists' in caplog.text
 
 
 def test_output_rejects_unknown_save_type(state):
@@ -1534,6 +1662,64 @@ def test_climate_update_recomputes_densities_and_rates_at_the_new_temperature(st
     i = atm.pref_indx
     hp_ref = kb * atm.Tco[i] / (atm.mu[i] / Navo * atm.gs)
     assert atm.Hp[i] == pytest.approx(hp_ref, rel=1e-12)
+
+
+@pytest.mark.physics_invariant
+def test_climate_update_gives_the_light_of_the_new_temperature(state):
+    """A hotter column at the same pressures holds the same molecules, so it is as opaque.
+
+    The density falls as 1 / T and the heights grow as T, so the optical depth changes only by
+    the gravity, which falls with height: by less than 5 % for 30 % in T. Old heights with new
+    densities would lower it by 23 %. Removed photolysis reactions stay off.
+    """
+    cfg, var, atm, para, integ, make_atm = _climate_setup(state)
+    cfg.use_photo, cfg.remove_list = True, [min(var.pho_rate_index.values())]
+    integ = _integration(cfg)
+    op.ReadRate(cfg).make_bins_read_cross(var, atm)
+    make_atm.read_sflux(var, atm)
+    integ.odesolver.compute_tau(var, atm)
+    old = var.tau.copy()
+
+    integ.update_climate(_isothermal_scaled(1.3), var, atm, para, make_atm)
+
+    opaque = old > 0
+    assert np.count_nonzero(opaque) > 100
+    np.testing.assert_allclose(var.tau[opaque], old[opaque], rtol=0.05)
+    assert not np.array_equal(var.tau, old)
+    assert all(np.any(j > 0) for j in var.J_sp.values())
+    assert not np.any(var.k[cfg.remove_list[0]])
+    assert np.any(var.k[max(var.pho_rate_index.values())] > 0)
+
+
+def test_climate_update_keeps_the_limits_of_the_cold_rates(state):
+    """After an update to 195 K, H + C2H5 + M has the low-temperature limit of 2.49e-27 cm6 s-1."""
+    cfg, var, atm, para, integ, make_atm = _climate_setup(state)
+    index = _reaction_index(var, 'H + C2H5 + M -> C2H6 + M')
+
+    def cold(pco, tco, species, ymix):
+        return ClimateUpdate(p=pco, tmp=np.full(pco.size, 195.0))
+
+    integ.update_climate(cold, var, atm, para, make_atm)
+    assert var.k[index][0] < 1e-30  # the high pressure of the lowest layer limits it
+    cfg.use_lowT_limit_rates = True
+    integ.update_climate(cold, var, atm, para, make_atm)
+    np.testing.assert_allclose(var.k[index], 2.49e-27, rtol=1e-12)
+
+
+@pytest.mark.physics_invariant
+def test_climate_update_moves_the_saturation_of_water(state):
+    """At the boiling point, 373.12 K, water saturates at 1 atm; the ratio follows as 1 atm / p."""
+    cfg, var, atm, para, _, make_atm = _climate_setup(state)
+    cfg.use_condense, cfg.condense_sp, cfg.humidity = True, ['H2O'], 1.0
+    integ = _integration(cfg)
+
+    def boiling(pco, tco, species, ymix):
+        return ClimateUpdate(p=pco, tmp=np.full(pco.size, 373.12))
+
+    integ.update_climate(boiling, var, atm, para, make_atm)
+    expected = np.minimum(1.0, 1.01325e6 / atm.pco)
+    assert np.any(expected < 1) and np.any(expected == 1)
+    np.testing.assert_allclose(atm.sat_mix['H2O'], expected, rtol=0.01)
 
 
 def test_a_climate_update_too_cold_for_the_viscosity_of_steam_changes_nothing(state):
@@ -2132,6 +2318,60 @@ _ION_SECTION = '# ionisation\n' + ''.join(
     f'{{{n}}}  [ {sp} -> {sp} + H ]  {sp}  {_ION_SPECIES[: n + 1].count(sp)}\n'
     for n, sp in enumerate(_ION_SPECIES)
 )
+
+
+def _cross_section_folder(tmp_path, monkeypatch, sp):
+    """Folder of cross sections with the files of the repository, and a copy of those of `sp`."""
+    folder = tmp_path / 'cross'
+    folder.mkdir()
+    for name in os.listdir(CROSS_DIR):
+        if name not in (sp, 'thresholds.txt'):
+            os.symlink(os.path.join(CROSS_DIR, name), folder / name)
+    shutil.copytree(os.path.join(CROSS_DIR, sp), folder / sp)
+    shutil.copy(os.path.join(CROSS_DIR, 'thresholds.txt'), folder)
+    monkeypatch.setattr(op, 'CROSS_DIR', f'{folder}/')
+    return folder
+
+
+@pytest.mark.parametrize('place', [0, 1], ids=['first', 'second'])
+@pytest.mark.parametrize(
+    'missing, match',
+    [
+        ('cross', 'Missing the cross section from {}'),
+        ('branch', 'Missing the branching ratio from {}'),
+        ('threshold', '{} not in threshol'),
+    ],
+)
+def test_photolysis_data_that_are_missing_are_named(
+    state, tmp_path, monkeypatch, place, missing, match
+):
+    """Without a file or a threshold of one gas, the set-up stops and names the gas."""
+    cfg, var, atm, _ = state
+    sp = var.photo_sp[place]
+    folder = _cross_section_folder(tmp_path, monkeypatch, sp)
+    op.ReadRate(cfg).make_bins_read_cross(var, atm)  # complete
+    assert sp in var.cross
+    if missing == 'threshold':
+        table = folder / 'thresholds.txt'
+        rows = table.read_text().splitlines(keepends=True)
+        table.write_text(''.join(r for r in rows if r.split()[0] != sp))
+    else:
+        (folder / sp / f'{sp}_{missing}.csv').unlink()
+    with pytest.raises(RuntimeError, match=match.format(sp)):
+        op.ReadRate(cfg).make_bins_read_cross(var, atm)
+
+
+def test_a_cross_section_file_that_ends_with_zero_is_refused(state, tmp_path, monkeypatch):
+    """A zero at the end of a file would set the range of the grid, so the set-up stops."""
+    cfg, var, atm, _ = state
+    sp = var.photo_sp[0]
+    folder = _cross_section_folder(tmp_path, monkeypatch, sp)
+    path = folder / sp / f'{sp}_cross.csv'
+    rows = path.read_text().rstrip()
+    path.write_text(rows + '\n900.0' + ',0.0' * rows.splitlines()[-1].count(',') + '\n')
+    with pytest.raises(OSError, match=f'zeros in the cross file of {sp}'):
+        op.ReadRate(cfg).make_bins_read_cross(var, atm)
+    assert not hasattr(var, 'cross')
 
 
 def test_ion_species_are_listed_once_in_file_order(state, tmp_path):

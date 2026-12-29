@@ -260,7 +260,7 @@ def test_a_failed_climate_solution_is_tried_again_with_larger_steps(column):
     with patch.object(agni, '_julia', return_value=julia):
         update = climate(atm.pco, atm.Tco, ['H2O', 'H2'], np.full((4, 2), 0.5))
     first, second = (c.kwargs for c in julia.AGNI.solver.solve_energy_b.call_args_list)
-    assert second['dx_max'] == 2 * first['dx_max'] == 600.0
+    assert second['dx_max'] == 2 * first['dx_max'] == pytest.approx(600.0)  # [K]
     assert first['conv_rtol'] == second['conv_rtol'] == cfg.agni_rtol  # not a looser solution
     np.testing.assert_allclose(update.p, climate.atmos.p * 10.0, rtol=1e-15)
     np.testing.assert_array_equal(update.tmp, climate.atmos.tmp)  # from AGNI, not from VULCAN
