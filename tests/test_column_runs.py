@@ -24,9 +24,9 @@ DATA = Path(__file__).parent / 'validation' / 'data'
 SPECIES = 'H2O CO CO2 CH4 NH3 N2 HCN H OH O O2 C2H2 NO'.split()
 # lowest and highest pressure [dyn cm-2] of each range and the largest difference [dex] there
 RANGES = ((1e3, 1e9, 0.03), (1.0, 1e3, 0.10))
-CH4_VENOT, CH4_MOSES = 5.20e-6, 1.51e-5  # quenched CH4 of 2 other codes
 
-# The published configuration, cfg_HD189.txt, where it differs from the defaults of VULCAN
+# The published configuration, cfg_HD189.txt, where it differs from the defaults of VULCAN. Both
+# have `use_topflux = False`, so no hydrogen escapes.
 _SCRIPT = """
 import sys
 
@@ -50,7 +50,7 @@ vulcan.run_vulcan(cfg)
 
 
 @pytest.fixture(scope='module')
-def atmosphere(tmp_path_factory):
+def output_file(tmp_path_factory):
     """Output file of the published model, made by a copy of the package.
 
     The run compiles its own network into the package, so it needs a copy and its own process.
@@ -62,6 +62,7 @@ def atmosphere(tmp_path_factory):
     shutil.copytree(Path(VULCAN_DIR) / 'fastchem_vulcan', tree / 'fastchem_vulcan')
     for name in ('thermo', 'atm'):
         (tree / name).symlink_to(Path(VULCAN_DIR) / name)
+    # a copy, because VULCAN writes the network file again when it compiles it
     network = shutil.copy(DATA / 'hd189_network_tsai2021.txt', folder)
     done = subprocess.run(
         [sys.executable, '-c', _SCRIPT, str(tree), str(network), f'{out}/'],
@@ -74,26 +75,37 @@ def atmosphere(tmp_path_factory):
     return out / 'hd189.nc'
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_hd189733b_has_the_published_abundances(atmosphere, plot_of_run):
+def test_hd189733b_has_the_published_abundances(output_file, plot_of_run):
     """13 species of HD 189733 b agree with the published run of VULCAN at each pressure.
 
     Reference: Tsai et al. (2021), https://doi.org/10.3847/1538-4357/ac29bc, Sect. 3.1 and the
     table HD189_NCHO_nominal.txt of its supplement, with the network and the configuration of
-    that run. The limits are 0.03 dex at pressures above 1 mbar and 0.10 dex down to 1 ubar,
-    where a species has more than 1e-10. Above that height round-off alone changes the result. The start in chemical equilibrium is 10 times further
-    away. The quenched CH4 lies between the values of Venot et al. (2012) and Moses et al. (2011).
+    that run. The limits are 0.03 dex at pressures above 1 mbar and 0.10 dex down to 1 ubar, for
+    a species with more than 1e-10. At lower pressures a change of 1e-12 in the radius of the star
+    already changes the result. The start in chemical equilibrium is more than 10 times a limit
+    away. Mixing keeps CH4 nearly constant from 1 bar to 10 mbar, where its equilibrium falls by
+    a factor of 9.
     """
     table = np.genfromtxt(DATA / 'hd189_tsai2021.csv', delimiter=',', names=True, skip_header=2)
     published = np.array([table[sp] for sp in SPECIES])
-    with netCDF4.Dataset(atmosphere) as ds:
+    with netCDF4.Dataset(output_file) as ds:
         ds.set_auto_mask(False)
         assert ds.termination == 'converged to steady state'
         columns = [list(ds['species'][:]).index(sp) for sp in SPECIES]
         pressure = ds['p'][:]
-        x, density = ds['x_gas'][:][:, columns].T, ds['N_gas_ini'][:]
+        every_gas, density = ds['x_gas'][:], ds['N_gas_ini'][:]
+        hydrogen, helium = (
+            every_gas[:, list(ds['species'][:]).index(sp)] for sp in ('H2', 'He')
+        )
+        x = every_gas[:, columns].T
         start = (density[:, columns] / density.sum(axis=1, keepdims=True)).T
     np.testing.assert_allclose(pressure, table['pressure'], rtol=1e-3)
+    np.testing.assert_allclose(every_gas.sum(axis=1), 1.0, rtol=1e-9)
+    deep = pressure > 1e3
+    protons = 2 * hydrogen[deep] + x[SPECIES.index('H')][deep]
+    np.testing.assert_allclose(helium[deep] / protons, 0.09692, rtol=0.01)  # He / H of the gas
 
     def difference(mixing_ratio):
         """Largest difference [dex] over the species with more than 1e-10, in each layer."""
@@ -102,12 +114,15 @@ def test_hd189733b_has_the_published_abundances(atmosphere, plot_of_run):
         return np.where(published > 1e-10, dex, 0.0).max(axis=0)
 
     for low, high, limit in RANGES:
-        layers = (pressure > low) & (pressure <= 1.001 * high)  # the file rounds the pressure
+        layers = (pressure > low) & (pressure <= high)
         assert layers.sum() > 30
         assert difference(x)[layers].max() < limit
         assert difference(start)[layers].max() > 10 * limit
-    quenched = x[SPECIES.index('CH4')][np.abs(np.log(pressure / 1e5)).argmin()]  # 0.1 bar
-    assert CH4_VENOT < quenched < CH4_MOSES
+        assert x[:, layers][published[:, layers] <= 1e-10].max() < 1.3e-10  # still a trace
+    mixed = (pressure > 1e4) & (pressure < 1e6)
+    methane, at_start = (y[SPECIES.index('CH4')][mixed] for y in (x, start))
+    assert methane.max() < 1.2 * methane.min()
+    assert at_start.max() > 5 * at_start.min()
 
     def figure():
         import matplotlib.pyplot as plt
@@ -125,8 +140,9 @@ def test_hd189733b_has_the_published_abundances(atmosphere, plot_of_run):
         left.set_ylabel('Pressure [bar]')
         fig.legend(*left.get_legend_handles_labels(), loc='outside upper center', ncol=5)
         right.semilogy(difference(x), bar, '-', color='C0')
-        steps = [0.03, 0.03, 0.1, 0.1], [1e3, 1e-3, 1e-3, 1e-6]
-        right.semilogy(*steps, '--', color=ink)
+        limits = [limit for *_, limit in RANGES for _ in range(2)]
+        edges = [p / 1e6 for low, high, _ in RANGES for p in (high, low)]
+        right.semilogy(limits, edges, '--', color=ink)
         right.set(xlim=(0, 0.25), xlabel='Difference [dex]')
         left.set(xticks=[1e-9, 1e-6, 1e-3], yticks=[1e-6, 1e-3, 1, 1e3])
         left.minorticks_off()

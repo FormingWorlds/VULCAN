@@ -136,8 +136,10 @@ def _assert_matches_equilibrium(run, x_eq):
     # this are not converged (VULCAN's own check ignores mixing ratios < mtol_conv = 1e-20)
     mask = x_eq > 1e-10
     assert len(set(np.nonzero(mask)[1])) >= 10  # non-vacuous: many species compared
-    # rtol: the steady-state criterion allows ~1% residual drift (yconv_cri = 0.01); the two
-    # codes' thermodynamic data differ by much less (~4e-4 seen at 1500 K)
+    assert x[~mask].max() < 1.1e-10 and x.min() >= 0.0  # nothing else becomes abundant
+    np.testing.assert_allclose(x.sum(axis=1), 1.0, rtol=1e-9)
+    # rtol: the steady-state criterion allows ~1% residual drift (yconv_cri = 0.01); the
+    # pressure of 4 digits that FastChem gets changes CH4 by up to 4e-4
     np.testing.assert_allclose(x[mask], x_eq[mask], rtol=1e-2)
 
 
@@ -163,7 +165,10 @@ def test_kinetics_relax_to_fastchem_equilibrium(equilibrium_runs, plot_of_run):
     """
     x_eq, const_mix, _, from_mix = equilibrium_runs
     i_co = spec_list.index('CO')
-    assert 'CO' not in const_mix
+    start = from_mix['variable']['y_ini'] / from_mix['atm']['n_0'][:, None]
+    asked = np.array([const_mix.get(sp, 0.0) for sp in spec_list])
+    np.testing.assert_allclose(start, np.tile(asked, (len(start), 1)), rtol=1e-9)
+    assert asked[i_co] == 0.0
     assert x_eq[-1, i_co] > 0.5 * _element_totals(x_eq[-1:])['C']  # CO dominant at the top
     _assert_matches_equilibrium(from_mix, x_eq)
 
@@ -182,10 +187,10 @@ def test_kinetics_relax_to_fastchem_equilibrium(equilibrium_runs, plot_of_run):
         left.set(xlim=(1e-9, 1e-2), xlabel='Mixing ratio', ylabel='Pressure [bar]')
         left.set_ylim(bar[0], bar[-1])
         fig.legend(*left.get_legend_handles_labels(), loc='outside upper center', ncol=6)
-        change = np.where(x_eq > 1e-10, np.abs(x / x_eq - 1), 0.0).max(axis=1)
-        right.loglog(change, bar, 'o-', color='C0')
+        difference = np.where(x_eq > 1e-10, np.abs(x / x_eq - 1), 0.0).max(axis=1)
+        right.loglog(difference, bar, 'o-', color='C0')
         right.axvline(1e-2, ls='--', color=plt.rcParams['text.color'])
-        right.set(xlim=(1e-8, 1e-1), xlabel='Relative difference')
+        right.set(xlim=(1e-11, 1e-1), xlabel='Relative difference')
         for ax in (left, right):
             ax.minorticks_off()
         return fig
