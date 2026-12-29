@@ -74,11 +74,11 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 - the entropy $S$ at 298.15 K;
 - the Gibbs energy $G$ at 500, 1000, 2000 and 6000 K.
 
-A gas enters an equilibrium constant with the factor $\exp(-G/RT)$, where $R$ is the gas constant and $T$ the temperature in K. This text calls it the Gibbs factor. The limit is a difference of 0.1 in $G/RT$, which is about 10 % of the Gibbs factor.
+A gas enters an equilibrium constant with the factor $\exp(-G/RT)$, where $R$ is the gas constant and $T$ the temperature in K. This text calls it the Gibbs factor. The limit is a difference of 0.1 in $G/RT$, a change of about 10 % in the Gibbs factor.
 
 Of the 196 files, 26 are outside the limits, because they follow a different source or have a fault. The dictionary `KNOWN_DIFFERENCES` in the test gives the reason for each. For 24 of them the test checks that both sets of numbers in the file repeat the row of the named source. The other 2 have no such row, so the test compares their differences in $G/RT$ with stored values.
 
-A second test checks that the 2 sets of numbers in a file meet at 1000 K. The heat capacity, the entropy and the enthalpy must jump by less than 0.5 %. Six files have a larger jump, and the test compares it with a stored value: `C_graphite`, `H2O_l_s`, `HNO3`, `PN`, `TiH` and `VN`. The sets of graphite and liquid water meet at another temperature.
+A second test checks that the 2 sets of numbers in a file meet at 1000 K. The heat capacity, the entropy and the enthalpy must change by less than 0.5 % from the lower to the upper set. Six files have a larger jump in at least 1 of them, and the test compares all 3 jumps with stored values: `C_graphite`, `H2O_l_s`, `HNO3`, `PN`, `TiH` and `VN`. The sets of graphite and liquid water meet at another temperature.
 
 **How we know the right answer.** The table is the NASA report of McBride et al. (2002)[^cite-mcbride2002]. For NaOH the test also uses the entropy that Gurvich et al. (1996)[^cite-gurvich1996] computed from the shape of the molecule and estimates of its vibration frequencies. Many of the files outside the limits follow the newer collection of Goos et al. (2016)[^cite-goos2016], `new_nasa9.TXT` in the same folder.
 
@@ -87,7 +87,7 @@ A second test checks that the 2 sets of numbers in a file meet at 1000 K. The he
 ![Left: entropy of NaOH against temperature, from the species file and from Gurvich et al. Right: Gibbs factor of 9 gases with their files, divided by the value of the NASA table of 2002, at 3 temperatures](../assets/validation/chemical_rates_species_heat_data.svg#only-light){ width="100%" }
 ![Left: entropy of NaOH against temperature, from the species file and from Gurvich et al. Right: Gibbs factor of 9 gases with their files, divided by the value of the NASA table of 2002, at 3 temperatures](../assets/validation/chemical_rates_species_heat_data_dark.svg#only-dark){ width="100%" }
 
-**How to read the plot.** Left: the entropy of NaOH at 1 bar in J mol$^{-1}$ K$^{-1}$ against the temperature in K. The line comes from the species file and the circles from the paper. Each circle must agree with the line within 0.02 J mol$^{-1}$ K$^{-1}$, which is too little to see. Right: each row is a gas that is in a network and outside the limits. The horizontal axis is the Gibbs factor with the species file, divided by that with the table. Circles, squares and diamonds are the values at 500, 1000 and 2000 K; the test also checks 6000 K. The band is the limit. Points outside the band are the recorded differences, so they do not fail the test.
+**How to read the plot.** Left: the entropy of NaOH at 1 bar in J mol$^{-1}$ K$^{-1}$ against the temperature in K. The line comes from the species file and the circles from the paper. Each circle must agree with the line within 0.02 J mol$^{-1}$ K$^{-1}$, which is too little to see. Right: each row is a gas that is in a network and outside the limits. The horizontal axis is the Gibbs factor with the species file, divided by that with the table. Circles, squares and diamonds are the values at 500, 1000 and 2000 K; the test also checks 6000 K. The band is the limit. A point outside the band passes only if the file matches its recorded source or difference.
 
 **Known limit.** The test records these faults and does not repair them:
 
@@ -95,11 +95,15 @@ A second test checks that the 2 sets of numbers in a file meet at 1000 K. The he
 - `TiH.txt`, in 1 network, has a jump of 26 % in the entropy at 1000 K.
 - `PN.txt` has lost a minus sign, `C2O.txt` has the data of C$_2$N$_2$, and `CO2_p.txt` has an excited state of CO$_2^+$. VULCAN cannot read `C5.txt` and `CH3Cl.txt`. No network has these 5 gases.
 
-Another 99 files have no row in the table, or belong to a liquid or a solid. Only the second test covers them.
+Another 99 files have no row in the table, or belong to a liquid or a solid. Only the second test covers them, and a file with the numbers of another gas can pass it.
 
 ??? info "Test details"
     - Reference: McBride et al. (2002); for NaOH Gurvich et al. (1996), Table 3-22, at 200, 298.15, 500, 1000, 2000 and 3000 K
-    - Tolerance: entropy at 298.15 K 0.5 J mol$^{-1}$ K$^{-1}$; $G/RT$ 0.1 at 500, 1000, 2000 and 6000 K; numbers of a named source `rtol=1e-6`; stored differences in $G/RT$ `atol=2e-3`; entropy of NaOH 0.02 J mol$^{-1}$ K$^{-1}$, where the paper gives an uncertainty of 1.2 at 298.15 K and the row of Goos et al. (2016) is more than 15 too high; jump at 1000 K 0.5 %, stored jumps `atol=1e-3`
+    - Tolerance:
+        - entropy at 298.15 K: 0.5 J mol$^{-1}$ K$^{-1}$; $G/RT$ at 500, 1000, 2000 and 6000 K: 0.1
+        - numbers of a named source: `rtol=1e-6`; stored differences in $G/RT$: `atol=2e-3`
+        - entropy of NaOH: 0.02 J mol$^{-1}$ K$^{-1}$, where the paper gives an uncertainty of 1.2 at 298.15 K and the row of Goos et al. (2016) is more than 15 too high
+        - jump at 1000 K: 0.5 %; stored jumps: `atol=1e-3`
     - Test id: `tests/test_make_chem_funs.py::test_species_files_agree_with_the_table_of_2002`, `tests/test_make_chem_funs.py::test_two_ranges_of_a_species_file_meet_at_1000_k`
     - Command: `pytest tests/test_make_chem_funs.py -k "table_of_2002 or meet_at"` (add `--validation-plots` to write the plot pair)
 

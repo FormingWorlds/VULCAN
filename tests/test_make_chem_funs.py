@@ -684,24 +684,27 @@ def _table_rows(table):
     numbers of a row with fewer powers go to the places of these powers, and the rest are 0.
     """
     lines = (THERMO / 'NASA9' / table).read_text().splitlines()
-    header = re.compile(r' *([\d.]+) +([\d.]+) *([1-7])((?: +-?\d\.0){8})')
+    header = re.compile(r' *([\d.]+) +([\d.]+) *([1-7])((?: +(?:-[12]|[0-4])\.0){8})')
     headers = {i: match for i, line in enumerate(lines) if (match := header.match(line))}
     rows = {}
     for i, match in headers.items():
+        start, end, count, powers = match.groups()
         if i - 3 not in headers:
             ranges = rows[lines[i - 2]] = []
         text = lines[i + 1].ljust(80) + lines[i + 2].ljust(80)
         values = [text[j : j + 16].strip() or '0' for j in range(0, 160, 16)]
         numbers = ['0'] * 7 + values[7:]
-        for power, value in zip(match[4].split()[: int(match[3])], values):
+        for power, value in zip(powers.split()[: int(count)], values):
             numbers[int(float(power)) + 2] = value
-        ranges.append(((float(match[1]), float(match[2])), numbers))
+        ranges.append(((float(start), float(end)), numbers))
     return rows
 
 
 def _around_1000_k(row):
     """Numbers of the range that ends at 1000 K and of the one that starts there."""
-    return np.array([numbers for bounds, numbers in row if 1000.0 in bounds], dtype=float)
+    (low,) = [numbers for (_, end), numbers in row if end == 1000]
+    (high,) = [numbers for (start, _), numbers in row if start == 1000]
+    return np.array([low, high], dtype=float)
 
 
 @pytest.mark.physics_invariant
@@ -710,8 +713,8 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
     """Entropy and Gibbs energy of each gas are those of the table of McBride et al. (2002).
 
     The table is `thermo/NASA9/nasa9_2002_E.txt` (NASA/TP-2002-211556). The limits are
-    0.5 J mol-1 K-1 for S at 298.15 K and 0.1 for G / (R T) at `TABLE_T`, about 10 % of
-    exp(-G / RT), the factor of a gas in an equilibrium constant. `KNOWN_DIFFERENCES` lists every
+    0.5 J mol-1 K-1 for S at 298.15 K and 0.1 for G / (R T) at `TABLE_T`, a change of about
+    10 % in exp(-G / RT), the factor of a gas in an equilibrium constant. `KNOWN_DIFFERENCES` lists every
     file outside them. Both ranges of such a file repeat the row of its source, or its difference
     in G / (R T) is that of `NO_SOURCE_ROW`. The entropy of NaOH is that of Gurvich et al. (1996), J. Phys. Chem. Ref. Data 25, 1211,
     https://doi.org/10.1063/1.555982; the row of NaOH in `new_nasa9.TXT` is far from it.
@@ -736,7 +739,7 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
             difference[species] = gibbs
     assert n_compared >= 196
     assert set(difference) == set(KNOWN_DIFFERENCES)
-    no_source = {species for species, (source, _) in KNOWN_DIFFERENCES.items() if not source}
+    no_source = {species for species, (row, _) in KNOWN_DIFFERENCES.items() if row is None}
     assert no_source == set(NO_SOURCE_ROW)
 
     rows |= _table_rows('new_nasa9.TXT')
@@ -747,7 +750,7 @@ def test_species_files_agree_with_the_table_of_2002(tmp_path, validation_plot):
             continue
         (row,) = [rows[head] for head in rows if head.startswith(source)]
         expected = _around_1000_k(row)
-        if species == 'HNO3':  # the file has the first 2 of 3 ranges, 50 to 200 to 1000 K
+        if species == 'HNO3':  # the model reads the ranges 50 to 200 K and 200 to 1000 K
             expected = np.array([numbers for _, numbers in row[:2]], dtype=float)
         np.testing.assert_allclose(files[species], expected, rtol=1e-6, err_msg=species)
 
