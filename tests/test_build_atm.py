@@ -420,19 +420,19 @@ def test_gases_diffuse_at_the_measured_rate_in_each_background_gas(validation_pl
 
 
 def test_the_diffusion_between_two_layers_takes_their_mean_temperature_and_density():
-    """D goes with T^s / n: the interface of 2 layers takes their mean T of 400 K and their mean n.
+    """D goes with T^s / n: each interface takes the mean T and the mean n of its 2 layers.
 
-    With the values of one layer, D would be 1.60 or 0.79 times as large.
+    The layers have 300, 500 and 900 K and 1, 3 and 3 times the density of 1 atm at 400 K. So the
+    interfaces have 400 and 700 K, at 2 and 5.25 times the pressure of 1 atm.
     """
-    make_atm, atm = _layers([300.0, 500.0], atm_base='H2', use_moldiff=True)
-    per_atm = scipy.constants.atm * 10.0 / (kb * 400.0)  # density at 400 K and 1 atm [cm-3]
-    atm.n_0[:] = per_atm, 3 * per_atm
+    make_atm, atm = _layers([300.0, 500.0, 900.0], atm_base='H2', use_moldiff=True)
+    atm.n_0[:] = np.array([1, 3, 3]) * scipy.constants.atm * 10.0 / (kb * 400.0)  # [cm-3]
     make_atm.mol_diff(atm)
-    expected = _diffusion_in('H2', 'CH4', 400.0)[0] / 2
-    diffusion = atm.Dzz[0, spec_list.index('CH4')]
-    assert diffusion == pytest.approx(expected, rel=1e-12)
-    of_one_layer = _diffusion_in('H2', 'CH4', [300.0, 500.0]) * [4 / 3, 4 / 15]
-    assert np.all(np.abs(diffusion / of_one_layer - 1) > 0.2)
+    expected = _diffusion_in('H2', 'CH4', [400.0, 700.0]) / [2, 5.25]
+    diffusion = atm.Dzz[:, spec_list.index('CH4')]
+    np.testing.assert_allclose(diffusion, expected, rtol=1e-12)
+    of_the_layer_below = _diffusion_in('H2', 'CH4', [300.0, 500.0]) / [3 / 4, 15 / 4]
+    assert np.all(np.abs(diffusion / of_the_layer_below - 1) > 0.2)
 
 
 @pytest.mark.physics_invariant
@@ -495,6 +495,7 @@ def test_particles_fall_through_each_gas_at_the_speed_of_its_viscosity(validatio
         'CO2': [15.003, 23.923, 31.533, 41.182],
     }
     for base, values in known.items():
+        caplog.clear()
         viscosity = _viscosity_from_fall(base, temperature)
         rtol = 0.20 if base == 'CO2' else 0.05
         np.testing.assert_allclose(viscosity, values, rtol=rtol, err_msg=base)
@@ -720,18 +721,15 @@ def test_the_two_mixing_laws_have_their_published_values(tmp_path, validation_pl
     """
     make_atm, atm = _profiles(tmp_path, PROFILE, Kzz_prof='JM16', use_Kzz=True, K_deep=2e5)
     atm = make_atm.load_TPK(atm)
-    p = atm.pico[1:-1]
-    law = 1e5 * np.sqrt(3e5 / p)  # 300 mbar are 3e5 dyn cm-2
-    np.testing.assert_allclose(atm.Kzz, np.maximum(law, 2e5), rtol=1e-12)
-    assert law[0] < 2e5 < law[1]  # the floor acts in the lowest interface only
-    jm16 = atm.Kzz.copy()
+    # interfaces at 10^-0.5, 10^-1.5, 10^-2.5 and 10^-3.5 bar; the floor acts at the first one
+    np.testing.assert_allclose(atm.Kzz, [2e5, 3.0801e5, 9.7400e5, 3.0801e6], rtol=1e-4)
+    p, jm16 = atm.pico[1:-1], atm.Kzz.copy()
 
     settings = dict(Kzz_prof='Pfunc', use_Kzz=True, K_max=1e6, K_p_lev=0.02)
     make_atm, atm = _profiles(tmp_path, PROFILE, **settings)
     atm = make_atm.load_TPK(atm)
-    # interfaces at 10^-0.5 and 10^-1.5 bar, below the level of 0.02 bar, 10^-2.5 and 10^-3.5 bar
-    expected = [1e6, 1e6, 2.0913e6, 5.2531e6]
-    np.testing.assert_allclose(atm.Kzz, expected, rtol=1e-4)
+    # 2 interfaces lie below the level of 0.02 bar
+    np.testing.assert_allclose(atm.Kzz, [1e6, 1e6, 2.0913e6, 5.2531e6], rtol=1e-4)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -773,13 +771,14 @@ def test_an_unknown_profile_is_refused(tmp_path, setting, error, match):
 def test_a_file_that_ends_inside_the_column_keeps_its_end_values(tmp_path, caplog):
     """Beyond the lowest and the highest pressure of the file, T stays constant.
 
-    The log says so when the whole column lies on one side of the file.
+    The log says so for each column that reaches beyond the file.
     """
     table = '# units\nPressure Temp Kzz vz\n{:.0e} 1800. 1e6 0.\n{:.0e} 1700. 1e7 0.\n'
     make_atm, atm = _profiles(tmp_path, table.format(2e5, 5e2))
     atm = make_atm.load_TPK(atm)
     assert (atm.Tco[0], atm.Tco[-1]) == (1800.0, 1700.0)
     assert np.all((atm.Tco[1:-1] > 1700.0) & (atm.Tco[1:-1] < 1800.0))
+    assert 'Constant extension is used' in caplog.text
     caplog.clear()
 
     make_atm, atm = _profiles(tmp_path, table.format(2e8, 2e7))

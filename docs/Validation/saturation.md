@@ -114,7 +114,7 @@ This case compares one number, so it has no plot.
     - Reference: Murphy & Koop (2005)[^cite-murphy2005], Eq. (7)
     - Tolerance: `rtol=0.05` for the water in every layer; `rtol=1e-3` for the rate coefficient
     - Test id: `tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap`
-    - Command: `make` in `fastchem_vulcan/`, then `pytest tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap`
+    - Command: `pytest tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap`
 
 [^cite-giauque1936]: W. F. Giauque, R. W. Blue, *[Hydrogen Sulfide. The Heat Capacity and Vapor Pressure of Solid and Liquid. The Heat of Vaporization. A Comparison of Thermodynamic and Spectroscopic Values of the Entropy](https://doi.org/10.1021/ja01296a045)*, Journal of the American Chemical Society, 58, 831-837, 1936. [SciX](https://scixplorer.org/abs/1936JAChS..58..831G/abstract).
 [^cite-goodwin1983]: R. D. Goodwin, *Hydrogen sulfide provisional thermophysical properties from 188 to 700 K at pressures to 75 MPa*, National Bureau of Standards report NBSIR 83-1694, 1983. Values as listed in the NIST Chemistry WebBook, <https://webbook.nist.gov/cgi/cbook.cgi?ID=C7783064&Mask=4>.

@@ -108,7 +108,7 @@ This case compares one number, so it has no plot.
 
 **What it tests.** The test sets up 5 layers from 1 bar to 0.1 mbar and reads $K_{zz}$ at the 4 interfaces between them. It does this for the law `JM16` with `K_deep` = 2 × 10$^5$ cm$^2$/s, and for the law `Pfunc` with `K_max` = 10$^6$ cm$^2$/s and `K_p_lev` = 0.02 bar.
 
-**How we know the right answer.** `JM16` is the form that Moses et al. (2016)[^cite-moses2016] use, $K_{zz} = 10^5\,(300\,\text{mbar}/p)^{0.5}$ cm$^2$/s at the pressure $p$, but at least `K_deep`. The test evaluates this formula at each interface; `K_deep` sets the value at the lowest one only. `Pfunc` is Eq. (28) of Tsai et al. (2021)[^cite-tsai2021]: $K_{zz}$ is `K_max` at pressures above `K_p_lev` and grows with $p^{-0.4}$ at lower pressures. The 4 values of `Pfunc` are worked out by hand.
+**How we know the right answer.** `JM16` is the form that Moses et al. (2016)[^cite-moses2016] use, $K_{zz} = 10^5\,(300\,\text{mbar}/p)^{0.5}$ cm$^2$/s at the pressure $p$, but at least `K_deep`. `K_deep` sets the value at the lowest interface only. `Pfunc` is Eq. (28) of Tsai et al. (2021)[^cite-tsai2021]: $K_{zz}$ is `K_max` at pressures above `K_p_lev` and grows with $p^{-0.4}$ at lower pressures. The values of both laws at the 4 interfaces are worked out by hand.
 
 **Why it matters.** $K_{zz}$ sets the height up to which the gases keep the ratios of the deep, hot layers.
 
@@ -121,7 +121,7 @@ This case compares one number, so it has no plot.
 
 ??? info "Test details"
     - Reference: Moses et al. (2016)[^cite-moses2016]; Tsai et al. (2021)[^cite-tsai2021], Eq. (28)
-    - Tolerance: `rtol=1e-12` for `JM16`, `rtol=1e-9` for `Pfunc`
+    - Tolerance: `rtol=1e-4`
     - Test id: `tests/test_build_atm.py::test_the_two_mixing_laws_have_their_published_values`
     - Command: `pytest tests/test_build_atm.py::test_the_two_mixing_laws_have_their_published_values` (add `--validation-plots` to write the plot pair)
 

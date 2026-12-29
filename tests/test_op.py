@@ -965,6 +965,23 @@ def test_the_log_names_the_gas_with_the_largest_error_of_each_layer(
         assert lines[1] == 'Largest delta (truncation error) from CO at nz = 6'
 
 
+def test_a_step_that_is_not_a_number_has_no_error_limit_to_pass(mixed_state, monkeypatch):
+    """One NaN in the solution makes the error of the step NaN, which is not below any limit."""
+    cfg, var, atm, para = mixed_state
+    solve, stages = op.Ros2.band_solve, []
+
+    def broken(*args):
+        stages.append(solve(*args))
+        if len(stages) == 2:  # the code refuses a first stage that is not a number
+            stages[1].flat[5 * ni + 3] = np.nan
+        return stages[-1]
+
+    monkeypatch.setattr(op.Ros2, 'band_solve', staticmethod(broken))
+    v, p = _ros2_step(cfg, var, atm, para, dt=1e-3)
+    assert np.isnan(v.y[5, 3]) and np.isnan(p.delta)
+    assert not op.Ros2(cfg).step_ok(v, p, loss_eps=1.0, rtol=np.inf)
+
+
 def test_the_error_of_a_step_is_its_largest_one(mixed_state):
     """Gaps of CO in layers 3 and 6 give the larger of the errors that each gap gives alone."""
     cfg, var, atm, para = mixed_state
