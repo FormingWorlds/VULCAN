@@ -29,7 +29,7 @@ RANGES = ((1e3, 1e10, 0.03), (1.0, 1e3, 0.10))
 ELEMENTS = {'C': 2.7761e-4, 'N': 8.1853e-5, 'O': 5.0225e-4, 'He': 0.09692}
 
 # The published configuration, cfg_HD189.txt, where it differs from the defaults of VULCAN. Both
-# have `use_topflux = False`, so no hydrogen escapes. A stricter `loss_eps` keeps the elements.
+# have `use_topflux = False`, so no hydrogen escapes. The step limit uses density sums.
 _SCRIPT = """
 import sys
 
@@ -44,7 +44,7 @@ cfg.O_H, cfg.C_H, cfg.N_H = 6.0618e-4, 2.7761e-4, 8.1853e-5  # He / H is that of
 cfg.nz, cfg.P_b, cfg.P_t = 150, 1e9, 1e-2  # dyn cm-2
 cfg.use_vz = cfg.use_topflux = False
 cfg.dttry, cfg.dt_min, cfg.dt_max = 1e-10, 1e-14, 1e17  # s
-cfg.rtol, cfg.use_adapt_rtol, cfg.loss_eps = 0.5, False, 1e-3
+cfg.rtol, cfg.use_adapt_rtol, cfg.loss_eps = 0.5, False, 3e-4
 cfg.output_dir, cfg.plot_dir, cfg.out_name = out_dir, out_dir + 'plot/', 'hd189'
 cfg.plot_TP = cfg.use_live_plot = cfg.use_plot_end = cfg.use_plot_evo = False
 cfg.use_print_prog, cfg.save_type = False, ['netcdf']
