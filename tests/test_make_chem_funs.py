@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import inspect
 import re
@@ -13,8 +14,14 @@ import numpy as np
 import pytest
 from scipy.constants import N_A, R, atomic_mass, c, calorie, h, k
 
-from vulcan import Config, op, store
-from vulcan.make_chem_funs import make_chemdf, make_Gibbs, read_network
+from vulcan import Config, chem_funs, op, store
+from vulcan.make_chem_funs import (
+    check_conserv,
+    check_duplicate,
+    make_chemdf,
+    make_Gibbs,
+    read_network,
+)
 from vulcan.paths import FASTCHEM_DIR, THERMO_DIR
 from vulcan.phy_const import kb
 
@@ -1060,3 +1067,68 @@ def test_hcn_and_o_react_at_the_evaluated_total_rate(tmp_path, validation_plot, 
         return _label_and_legend(fig, ax, 'Rate / evaluated total')
 
     validation_plot(figure, 'chemical_rates_hcn_o')
+
+
+@pytest.mark.parametrize('network', NETWORKS)
+def test_without_light_only_the_photolysis_leaves_the_table(network, tmp_path):
+    """`use_photo = False` moves the reactions that need light to a second table, with their numbers.
+
+    Both tables together hold each reaction of the file once. A thermal reaction keeps the number
+    that it has with light, so the rates that are read from the file belong to it.
+    """
+    original = (THERMO / network).read_text()
+    headers = r'^# (3-body|special|condensation|photo)'
+    thermal, *sections = re.split(headers, original, flags=re.M)
+    labels = {'two-body': 'R', '3-body': 'M', 'special': 'S', 'condensation': 'C', 'photo': 'P'}
+    expected, light = [], []
+    first = 0
+    for name, text in zip(['two-body', *sections[::2]], [thermal, *sections[1::2]]):
+        if name == 'photo':
+            first = len(expected) + 1
+        for reaction in LISTED.findall(text):
+            number = len(expected) + len(light) + 1  # each entry takes 2 lines
+            table = light if name == 'photo' else expected
+            table.extend([f'#{labels[name]}{number}', reaction.strip()])
+
+    with_light, _ = _reactions(network, tmp_path)
+    assert [line for line in with_light.splitlines() if line.strip()][1:] == expected + light
+    cfg = Config()
+    cfg.network, cfg.use_photo = str(tmp_path / network), False
+    # Start with even numbers so that an unchanged file fails the check.
+    Path(cfg.network).write_text(re.sub(r'^\d+(?=\s*\[)', '0', original, flags=re.M))
+    dark, photolysis, start = read_network(cfg)
+    assert start == first
+    assert [line for line in dark.splitlines() if line.strip()][1:] == expected
+    assert [line for line in photolysis.splitlines() if line.strip()][1:] == light
+    rewritten = Path(cfg.network).read_text()
+    numbers = [int(n) for n in re.findall(r'^\s*(\d+)\s*\[', rewritten, re.M)]
+    assert numbers == list(range(1, len(expected) + len(light), 2))
+    assert bool(light) == ('thermo' not in network)
+
+
+def test_a_network_that_makes_atoms_is_refused(monkeypatch, caplog):
+    """A reaction that loses an atom of hydrogen stops the set-up, and the log gives its number."""
+    check_conserv(chem_funs.nr)  # the default network is fine
+    broken = copy.deepcopy(chem_funs.re_dict)
+    assert broken[1] == [['OH', 'H2'], ['H2O', 'H']]
+    broken[1][1].remove('H')
+    monkeypatch.setattr(chem_funs, 're_dict', broken)
+    with pytest.raises(RuntimeError, match='Elements are not conserved'):
+        check_conserv(chem_funs.nr)
+    assert 'Re 1 not conserving element' in caplog.text
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_a_reaction_that_stands_twice_is_reported_once(monkeypatch, caplog, reverse):
+    """Reaction 1 written again as reaction 5, in either direction, gives 1 warning."""
+    network = copy.deepcopy(chem_funs.re_wM_dict)
+    monkeypatch.setattr(chem_funs, 're_wM_dict', network)
+    caplog.set_level('WARNING', logger='fwl.vulcan.make_chem_funs')
+    check_duplicate(chem_funs.nr, photo_re_indx=7)
+    assert not caplog.records
+    network[5] = network[1][::-1] if reverse else network[1]
+    check_duplicate(chem_funs.nr, photo_re_indx=7)
+    assert [r.getMessage() for r in caplog.records] == ['Re1 and Re5 are duplicates!']
+    caplog.clear()
+    check_duplicate(chem_funs.nr, photo_re_indx=5)  # reaction 5 needs light
+    assert not caplog.records

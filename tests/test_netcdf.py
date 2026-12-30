@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import getpass
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -258,3 +259,19 @@ def test_write_netcdf_booleans_as_yn_chars(tmp_path):
         assert ds.use_photo == 'y'
         assert ds['reaction_is_reverse'].dtype == np.dtype('S1')
         np.testing.assert_array_equal(ds['reaction_is_reverse'][:], [b'n', b'y', b'n', b'y'])
+
+
+def test_write_netcdf_names_the_kind_of_each_reaction_and_the_climate_updates(tmp_path):
+    """A reaction and its reverse have one kind, and the last climate update is the smallest."""
+    var, atm, para, cfg = _state()
+    var.pho_rate_index, var.conden_re_list = {}, [1]
+    var.ion_rate_index = {('B', 1): 3}
+    para.climate_dT, para.start_time = [0.2, 0.004], time.time() - 60.0
+    path = tmp_path / 'out.nc'
+    write_netcdf(str(path), var, atm, para, cfg, SPECIES, NR, RE_WM_DICT)
+    with nc.Dataset(path) as ds:
+        kinds = list(ds['reaction_type'][:])
+        assert ds.climate_updates == 2
+        np.testing.assert_allclose(ds.climate_max_rel_dT, [0.2, 0.004], rtol=1e-15)
+        assert 60.0 <= ds.wall_time_s < 90.0  # [s]
+    assert kinds == ['condensation'] * 2 + ['photoionisation'] * 2
