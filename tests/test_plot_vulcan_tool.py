@@ -132,7 +132,7 @@ def test_initial_sum_and_limits_follow_the_run(
     assert ax.lines[1].get_xdata()[0] == pytest.approx(0.2 if condense else 0.15)
     assert ax.lines[3].get_xdata()[-1] == pytest.approx(3.0 if condense else 0.75)
     low, high = ax.get_xlim()
-    assert 0 < low < 1e-23
+    assert 1e-25 < low < 1e-23
     assert high > 3.0
 
 
@@ -156,3 +156,26 @@ def test_gas_profiles_without_settings(tmp_path, monkeypatch, ratio):
     else:
         runpy.run_path(str(SCRIPT), run_name='__main__')
         np.testing.assert_allclose(plt.gca().lines[1].get_xdata(), ratio)
+
+
+def test_gas_column_with_roundoff_needs_no_settings(tmp_path, monkeypatch):
+    """The same eight gas densities can sum to different values in different orders."""
+    cfg = Config()
+    cfg.plot_dir = str(tmp_path)
+    monkeypatch.setattr(vulcan.config, 'Config', lambda: cfg)
+    species = ['H2', 'CH4', 'H2O', 'CO', 'CO2', 'N2', 'NH3', 'H']
+    densities = np.tile([1e16] + [1.0] * 7, (len(PRESSURE), 1))  # cm-3
+    indices = list(range(len(species)))
+    gas = densities[:, indices].sum(axis=1, keepdims=True)
+    assert not np.array_equal(gas, densities.sum(axis=1, keepdims=True))
+    data = {
+        'variable': {'species': species, 'y_ini': densities, 'ymix': densities / gas},
+        'atm': {'pco': PRESSURE, 'gas_indx': indices},
+    }
+    source = tmp_path / 'gas.pkl'
+    source.write_bytes(pickle.dumps(data))
+    monkeypatch.setattr(sys, 'argv', [str(SCRIPT), str(source), 'CH4', 'gas'])
+
+    runpy.run_path(str(SCRIPT), run_name='__main__')
+
+    np.testing.assert_allclose(plt.gca().lines[1].get_xdata(), 1e-16, rtol=1e-14, atol=0)
