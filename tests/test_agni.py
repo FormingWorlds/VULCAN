@@ -155,7 +155,7 @@ def column(tmp_path):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_the_solar_spectrum_gives_the_solar_constant():
+def test_the_solar_spectrum_gives_the_solar_constant(validation_plot):
     """1 au from a star of 1 solar radius the solar spectrum gives the solar constant.
 
     Reference: Kopp and Lean (2011), https://doi.org/10.1029/2010GL045777, 1360.8 W m-2 from
@@ -166,11 +166,44 @@ def test_the_solar_spectrum_gives_the_solar_constant():
     cfg.sflux_file = os.path.join(paths.VULCAN_DIR, 'atm/stellar_flux/Gueymard_solar.txt')
     cfg.r_star, cfg.orbit_radius = 1.0, 1.0
     solar = agni._instellation(cfg)
-    assert solar == pytest.approx(1360.8, rel=0.01)
+    satellite, tolerance = 1360.8, 0.01
+    assert solar == pytest.approx(satellite, rel=tolerance)
     cfg.orbit_radius = 2.0
-    assert agni._instellation(cfg) == pytest.approx(solar / 4, rel=1e-12)
+    distant = agni._instellation(cfg)
+    assert distant == pytest.approx(solar / 4, rel=1e-12)
     cfg.r_star = 3.0
     assert agni._instellation(cfg) == pytest.approx(solar * 9 / 4, rel=1e-12)
+
+    def figure():
+        """Compare the diluted solar spectrum with the measurement at 1 au."""
+        import matplotlib.pyplot as plt
+
+        fig, (orbit, earth) = plt.subplots(
+            1, 2, figsize=(7.4, 3.8), width_ratios=[1.6, 1], layout='constrained'
+        )
+        distance = np.linspace(0.5, 3, 101)
+        orbit.plot(distance, solar / distance**2)
+        orbit.plot([1, 2], [solar, distant], 'o', color='C1')
+        orbit.set(xlabel='Distance [au]', ylabel=r'Energy flux [W m$^{-2}$]')
+        earth.axhspan(satellite * (1 - tolerance), satellite * (1 + tolerance), alpha=0.2)
+        earth.plot(0, satellite, 's', color='C0')
+        earth.plot(1, solar, 'o', color='C1')
+        earth.set(
+            xticks=[0, 1],
+            xticklabels=['Satellite', 'VULCAN'],
+            xlim=(-0.5, 1.5),
+            ylim=(1340, 1380),
+            xlabel='At 1 au',
+            ylabel=r'Energy flux [W m$^{-2}$]',
+        )
+        fig.canvas.draw()
+        for ax in fig.axes:
+            for label in (ax.xaxis.label, ax.yaxis.label):
+                assert not label.get_window_extent().overlaps(ax.get_window_extent())
+        assert orbit.get_window_extent().x1 < earth.yaxis.label.get_window_extent().x0
+        return fig
+
+    validation_plot(figure, 'solar_constant')
 
 
 def _linear_spectrum(cfg, tmp_path):

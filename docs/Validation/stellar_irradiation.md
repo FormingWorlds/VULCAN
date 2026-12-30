@@ -37,7 +37,10 @@ Light from the star drives the photochemistry and heats the atmosphere. VULCAN r
 
 **Why it matters.** The flux sets the temperature of the atmosphere in a run with AGNI.
 
-This case compares one number, so it has no plot.
+![Solar flux with distance and the satellite measurement at 1 au](../assets/validation/solar_constant.svg#only-light){ width="80%" }
+![Solar flux with distance and the satellite measurement at 1 au](../assets/validation/solar_constant_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The line shows the flux in W m$^{-2}$ from the VULCAN solar spectrum, scaled with the inverse square of distance in au. The dots mark the VULCAN results at 1 and 2 au. The right panel shows the 1 au result beside the satellite measurement (square). The shaded band spans 1 % above and below the square and must contain the dot. At 2 au the flux must fall to a quarter of its value at 1 au.
 
 **Known limit.** The flux from the spectrum in the file is 0.4 % higher than the reference. The case does not test the shape of the spectrum.
 
@@ -45,6 +48,6 @@ This case compares one number, so it has no plot.
     - Reference: Kopp & Lean (2011)[^cite-kopp2011], 1360.8 W m$^{-2}$
     - Tolerance: `rel=0.01` at 1 au; `rel=1e-12` for the ratios of the distances and radii
     - Test id: `tests/test_agni.py::test_the_solar_spectrum_gives_the_solar_constant`
-    - Command: `pytest tests/test_agni.py::test_the_solar_spectrum_gives_the_solar_constant`
+    - Command: `pytest tests/test_agni.py::test_the_solar_spectrum_gives_the_solar_constant --validation-plots`
 
 [^cite-kopp2011]: G. Kopp, J. L. Lean, *[A new, lower value of total solar irradiance: Evidence and climate significance](https://doi.org/10.1029/2010GL045777)*, Geophysical Research Letters, 38, L01706, 2011. [SciX](https://scixplorer.org/abs/2011GeoRL..38.1706K/abstract).

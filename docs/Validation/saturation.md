@@ -115,16 +115,19 @@ Sulfur melts at 388 K[^cite-janaf], but VULCAN changes from the solid to the liq
 
 **Why it matters.** Water above the trap is split by the light of the star and gives the hydrogen that escapes.
 
-This case compares one number, so it has no plot.
+![Water vapour pressure over ice and liquid water with the initial pressure in the cold trap at 190 K](../assets/validation/water_cold_trap.svg#only-light){ width="80%" }
+![Water vapour pressure over ice and liquid water with the initial pressure in the cold trap at 190 K](../assets/validation/water_cold_trap_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The left panel shows saturation pressure in Pa on a logarithmic scale against temperature in K. The solid line is for ice and the dashed line for supercooled water. The dot shows the initial water partial pressure in the bottom layer of VULCAN. The right panel compares the 3 pressures at 190 K on a linear scale. The dot must lie in the shaded band within 5 % of the ice value (square). The pressure over liquid water (triangle) is about twice that over ice.
 
 **Known limit.** VULCAN starts with 3.7 % more water than the reference. Of this, 2.7 % comes from its law, which takes 0 °C as 273.0 K. The remaining 1 % comes from the scaling of the gases to a sum of 1 after the water has left. The case tests one temperature. Supercooled water would give twice the pressure of ice, so the case does find an exchange of the laws for ice and for liquid.
 
 ??? info "Test details"
-    - Reference: Murphy & Koop (2005)[^cite-murphy2005], Eq. (7)
-    - Tolerance: `rtol=0.05` for the water in every layer
+    - Reference: Murphy & Koop (2005)[^cite-murphy2005], Eq. (7) for ice and Eq. (10) for liquid water
+    - Tolerance: `rtol=0.05` for the water in every layer. The liquid pressure must lie outside this band. Its ratio to the ice pressure must be 2.0 ± 0.05 (half a unit in the last decimal place).
     - Regression check: with `use_lowT_limit_rates = True` the code gives H + C$_2$H$_4$ + M → C$_2$H$_5$ + M the rate coefficient 3.7 × 10$^{-30}$ cm$^6$/s in every layer at 300 K or below. The test checks every layer of the 190 K column to `rtol=1e-3`
     - Test id: `tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap`
-    - Command: `pytest tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap`
+    - Command: `pytest tests/test_vulcan_smoke.py::test_a_cold_column_starts_with_the_water_of_its_cold_trap --validation-plots`
 
 [^cite-giauque1936]: W. F. Giauque, R. W. Blue, *[Hydrogen Sulfide. The Heat Capacity and Vapor Pressure of Solid and Liquid. The Heat of Vaporization. A Comparison of Thermodynamic and Spectroscopic Values of the Entropy](https://doi.org/10.1021/ja01296a045)*, Journal of the American Chemical Society, 58, 831-837, 1936. [SciX](https://scixplorer.org/abs/1936JAChS..58..831G/abstract).
 [^cite-goodwin1983]: R. D. Goodwin, *Hydrogen sulfide provisional thermophysical properties from 188 to 700 K at pressures to 75 MPa*, National Bureau of Standards report NBSIR 83-1694, 1983. Values as listed in the NIST Chemistry WebBook, <https://webbook.nist.gov/cgi/cbook.cgi?ID=C7783064&Mask=4>.

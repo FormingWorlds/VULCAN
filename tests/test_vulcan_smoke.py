@@ -126,9 +126,27 @@ def _result(cfg):
         return pickle.load(hdl)
 
 
+def _water_pressures(temperature):
+    """Saturation pressures [Pa] over ice and liquid at temperature [K].
+
+    Murphy and Koop (2005), Eqs. (7) and (10), https://doi.org/10.1256/qj.04.94.
+    """
+    t = temperature
+    ice = 9.550426 - 5723.265 / t + 3.53068 * np.log(t) - 0.00728332 * t
+    liquid = (
+        54.842763
+        - 6763.22 / t
+        - 4.210 * np.log(t)
+        + 0.000367 * t
+        + np.tanh(0.0415 * (t - 218.8))
+        * (53.878 - 1331.22 / t - 9.44523 * np.log(t) + 0.014025 * t)
+    )
+    return np.exp(ice), np.exp(liquid)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_a_cold_column_starts_with_the_water_of_its_cold_trap(tmp_path):
+def test_a_cold_column_starts_with_the_water_of_its_cold_trap(tmp_path, validation_plot):
     """At 190 K water starts at saturation, 0.0324 Pa over ice, and H + C2H4 has its cold limit.
 
     Reference: Murphy and Koop (2005), https://doi.org/10.1256/qj.04.94, Eq. (7) for ice. The
@@ -152,12 +170,54 @@ def test_a_cold_column_starts_with_the_water_of_its_cold_trap(tmp_path):
     run_vulcan(cfg, make_network=False)
     result = _result(cfg)
     var, atm = result['variable'], result['atm']
-    over_ice = np.exp(9.550426 - 5723.265 / 190 + 3.53068 * np.log(190) - 0.00728332 * 190)
+    over_ice, over_liquid = _water_pressures(190.0)
+    tolerance = 0.05
+    assert not np.isclose(over_liquid, over_ice, rtol=tolerance, atol=0)
+    # Half a unit in the last decimal place of the quoted ratio.
+    assert over_liquid / over_ice == pytest.approx(2.0, abs=0.05)
     start = var['y_ini'][:, H2O] / var['y_ini'].sum(axis=1)
-    np.testing.assert_allclose(start, 10 * over_ice / atm['pco'][0], rtol=0.05)
+    np.testing.assert_allclose(start, 10 * over_ice / atm['pco'][0], rtol=tolerance)
     (number,) = [i for i, r in var['Rf'].items() if r == 'H + C2H4 + M -> C2H5 + M']
     # Regression value for the cold rate [cm6 s-1], also in the dense lower layers.
     np.testing.assert_allclose(var['k'][number], 3.7e-30, rtol=1e-3)
+
+    def figure():
+        """Show the pressure at the trap on the saturation curves and on a linear scale."""
+        import matplotlib.pyplot as plt
+
+        fig, (curves, trap) = plt.subplots(
+            1, 2, figsize=(7.4, 3.8), width_ratios=[1.2, 1], layout='constrained'
+        )
+        temperature = np.linspace(160, 230, 36)
+        ice, liquid = _water_pressures(temperature)
+        pressure = start[0] * atm['pco'][0] / 10  # dyn cm-2 to Pa
+        curves.semilogy(temperature, ice, color='C0')
+        curves.semilogy(temperature, liquid, '--', color='C1')
+        curves.semilogy(190, pressure, 'o', color='C2')
+        curves.minorticks_off()
+        curves.set(xlabel='Temperature [K]', ylabel='Water vapour pressure [Pa]')
+        trap.axhspan(over_ice * (1 - tolerance), over_ice * (1 + tolerance), alpha=0.2)
+        trap.plot(0, over_ice, 's', color='C0')
+        trap.plot(1, pressure, 'o', color='C2')
+        trap.plot(2, over_liquid, '^', color='C1')
+        trap.set(
+            xticks=[0, 1, 2],
+            xticklabels=['Ice', 'VULCAN', 'Liquid'],
+            xlim=(-0.5, 2.5),
+            ylim=(0, 0.07),
+            xlabel='At 190 K',
+            ylabel='Water vapour pressure [Pa]',
+        )
+        fig.canvas.draw()
+        for ax in fig.axes:
+            for label in (ax.xaxis.label, ax.yaxis.label):
+                assert not label.get_window_extent().overlaps(ax.get_window_extent())
+        assert curves.get_window_extent().x1 < trap.yaxis.label.get_window_extent().x0
+        names = [tick.get_window_extent() for tick in trap.get_xticklabels()]
+        assert names[0].x1 < names[1].x0 and names[1].x1 < names[2].x0
+        return fig
+
+    validation_plot(figure, 'water_cold_trap')
 
 
 @pytest.mark.parametrize('fails', [False, True])
