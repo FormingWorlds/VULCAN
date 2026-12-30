@@ -112,7 +112,7 @@ versus pressure (or height with `-h`), with the initial (equilibrium) abundances
 dotted lines. Keep the matching `vulcan_cfg.txt` beside the pickle, especially if several runs share a directory.
 A column with zero initial density for every non-gas species needs no settings file.
 If any particle density is nonzero and the pickle lacks particle and saturation data, the script needs the file to choose the density sum.
-The log axis spans all positive values of the requested profiles, even very small ones. At least one value must be positive.
+The log axis starts at 1e-14 or four orders of magnitude below the smallest positive peak among the initial and final profiles, whichever is lower. At least one value must be positive.
 
 ---
 

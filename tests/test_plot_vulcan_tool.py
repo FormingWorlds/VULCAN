@@ -112,17 +112,19 @@ def test_initial_sum_and_limits_follow_the_run(
     monkeypatch.setattr(vulcan.config, 'Config', lambda: cfg)
     data = {
         'variable': {
-            'species': ['H2', 'CO', 'H2O_l_s'],
-            'y_ini': np.array([[0.6, 0.15, 0.25], [0.75, 1e-23, 0.25], [0.2, 0.05, 0.75]]),
-            'ymix': np.array([[0.9, 0.1, 2.0], [1.0, 0.0, 3.0], [0.9, 0.1, 2.0]]),
+            'species': ['H2', 'CO', 'H2O_l_s', 'NH3'],
+            'y_ini': np.array(
+                [[0.6, 0.15, 0.25, 1e-20], [0.75, 1e-23, 0.25, 0], [0.2, 0.05, 0.75, 0]]
+            ),
+            'ymix': np.array([[0.9, 0.1, 2.0, 1e-20], [1.0, 0.0, 3.0, 0], [0.9, 0.1, 2.0, 0]]),
         },
-        'atm': {'pco': PRESSURE, 'gas_indx': [0, 1], 'r_p': {}, 'rho_p': {}, 'sat_mix': {}},
+        'atm': {'pco': PRESSURE, 'gas_indx': [0, 1, 3], 'r_p': {}, 'rho_p': {}, 'sat_mix': {}},
     }
     if metadata:
         data['atm'][metadata]['H2O_l_s'] = 1.0
     source = tmp_path / 'run.pkl'
     source.write_bytes(pickle.dumps(data))
-    monkeypatch.setattr(sys, 'argv', [str(SCRIPT), str(source), 'CO,H2O_l_s', 'cloud'])
+    monkeypatch.setattr(sys, 'argv', [str(SCRIPT), str(source), 'CO,H2O_l_s,NH3', 'cloud'])
     if condense is None:
         with pytest.raises(ValueError, match='vulcan_cfg.txt'):
             runpy.run_path(str(SCRIPT), run_name='__main__')
@@ -134,6 +136,40 @@ def test_initial_sum_and_limits_follow_the_run(
     low, high = ax.get_xlim()
     assert 1e-25 < low < 1e-23
     assert high > 3.0
+
+
+@pytest.mark.parametrize(
+    ('start', 'end', 'left'),
+    [(0.0, 1e-3, 1e-14), (1e-13, 1e-3, 1e-17), (1e-3, 1e-13, 1e-17)],
+    ids=['small tail', 'initial trace gas', 'final trace gas'],
+)
+def test_mixing_ratio_limits_follow_profile_peaks(tmp_path, monkeypatch, start, end, left):
+    """Show trace peaks and abundant hydrogen even when methane falls to 1e-49."""
+    cfg = Config()
+    cfg.plot_dir = str(tmp_path)
+    monkeypatch.setattr(vulcan.config, 'Config', lambda: cfg)
+    initial = np.full(len(PRESSURE), start)
+    final = np.array([1e-49, end, 0.0])
+    data = {
+        'variable': {
+            'species': ['CH4', 'H2', 'He'],
+            'y_ini': np.column_stack((initial, [0.9] * 3, 0.1 - initial)),
+            'ymix': np.column_stack((final, [0.9] * 3, 0.1 - final)),
+        },
+        'atm': {'pco': PRESSURE, 'gas_indx': [0, 1, 2]},
+    }
+    source = tmp_path / 'gas.pkl'
+    source.write_bytes(pickle.dumps(data))
+    monkeypatch.setattr(sys, 'argv', [str(SCRIPT), str(source), 'CH4,H2', 'gas'])
+
+    runpy.run_path(str(SCRIPT), run_name='__main__')
+
+    low, high = plt.gca().get_xlim()
+    assert low == pytest.approx(left, rel=1e-12, abs=0)
+    assert low < end < 0.9 < high
+    if start:
+        assert low < start < high
+    np.testing.assert_array_equal(plt.gca().lines[0].get_xdata(), final)
 
 
 @pytest.mark.parametrize('ratio', [0.0, 0.1])

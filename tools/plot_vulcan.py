@@ -182,10 +182,16 @@ if not use_height:
 plt.ylim((vertical[0], vertical[-1]))
 plt.xlabel('Mixing ratio')
 
-profiles = (line.get_xdata() for line in plt.gca().lines)
-if not any(np.any(np.isfinite(x) & (x > 0)) for x in profiles):
+peaks = []
+for line in plt.gca().lines:
+    ratios = line.get_xdata()
+    positive = ratios[np.isfinite(ratios) & (ratios > 0)]
+    if positive.size:
+        peaks.append(positive.max())
+if not peaks:
     raise ValueError('The log axis needs a positive mixing ratio in a requested profile.')
 plt.gca().set_xscale('log')
+plt.xlim(left=min(1e-14, 1e-4 * min(peaks)))
 plt.legend(frameon=0, prop={'size': 12}, loc='best')
 # handles, labels = plt.gca().get_legend_handles_labels()
 # display = range(len(sp_list))
