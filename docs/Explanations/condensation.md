@@ -16,13 +16,14 @@ $$\frac{\mathrm{d}n_A}{\mathrm{d}t} = -\frac{D_A\,m_A}{\rho_\text{p}\,r_\text{p}
 where $D_A$ and $m_A$ are the molecular diffusion coefficient and mass of gas $A$, $\rho_\text{p}$ and
 $r_\text{p}$ the particle density and radius, and $n_A^\mathrm{sat}$ the saturation number density.
 A negative value (when $n_A > n_A^\mathrm{sat}$) is condensation; a positive value
-(when $n_A < n_A^\mathrm{sat}$) is evaporation.
+(when $n_A < n_A^\mathrm{sat}$) is evaporation. For evaporation the code multiplies by the number density of the
+condensate in place of the last factor $n_A$, so evaporation stops when no condensate is left.
 
 !!! note "Difference from earlier models"
     Hu et al. (2012)[^cite-hu2012] and Rimmer & Helling (2016)[^cite-rimmer2016] use the *kinetic*-regime
     growth rate. VULCAN uses the **continuum** form because, for most applications,
     condensation occurs in the lower atmosphere with micron-size or larger particles. The
-    code does contain a commented-out kinetic-regime expression (`rate_c`) for reference.
+    code also contains the kinetic-regime expression (`rate_c`) for reference, and does not use it.
 
 ## Particle settling
 
@@ -64,11 +65,10 @@ condensable species:
 
 | Species | Parameterization |
 |---|---|
-| H$_2$O | Ackerman & Marley (2001)[^cite-ackerman2001], separate ice ($T<0$ °C) and liquid branches |
+| H$_2$O | Ackerman & Marley (2001)[^cite-ackerman2001], separate ice ($T<273.0$ K) and liquid branches |
 | NH$_3$ | Weast (1971)[^cite-weast1971], as fitted by Ackerman & Marley (2001) |
 | H$_2$SO$_4$ | Ayers et al. (1980)[^cite-ayers1980], Eq. 5 for the pure acid, measured from 338 to 445 K |
 | S$_2$, S$_8$ | Zahnle et al. (2016)[^cite-zahnle2016], refit from Lyons (2008)[^cite-lyons2008]; piecewise at 413 K |
-| S$_4$ | Lyons (2008) |
 | C | NIST fit |
 | H$_2$S | Giauque & Blue (1936)[^cite-giauque1936], ice from 164.9 to 187.6 K and liquid from 187.6 to 213.2 K |
 
@@ -85,11 +85,11 @@ falls with temperature. Do not list H$_2$S in `condense_sp` for a column with la
 
 H$_2$S has no condensation reaction in the networks of VULCAN. Its saturation pressure is used only with
 `use_condense = True` and H$_2$S in `condense_sp`. With `use_ini_cold_trap = True` it then changes the gas at the start of a run,
-in 3 steps. If the composition comes from a table or an earlier run, VULCAN does only step 3.
+in 3 steps. If the composition comes from a table or an earlier run, or without `use_ini_cold_trap`, VULCAN does only step 3.
 
 1. It lowers the abundance in each saturated layer to the saturation mixing ratio $p_\mathrm{sat}(T)/p$.
 2. It takes the saturated layer with the smallest such ratio, the cold trap, and gives this ratio to every layer above it.
-3. It divides the mixing ratios of each layer by their sum, so that they add up to 1 again.
+3. It divides the mixing ratios of each layer by the sum of the gases, so that the gases add up to 1 again.
 
 Step 3 raises the ratios of a layer that lost gas, so the layer can end above its saturation mixing ratio. The effect is small for a trace gas and large for a
 main gas: equal parts of H$_2$S and H$_2$ at 170 K and 1 bar become 0.095 of H$_2$S, and the limit is 0.053.
@@ -101,9 +101,16 @@ the layers in which H$_2$S is held fixed.
 
 Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.Integration) and applied within the transport operator:
 
-- `Integration.conden` updates the condensation/evaporation rate coefficients each step
-  using the continuum form of Eq. (20), one branch per species
-  (`H2O → H2O_l_s`, `NH3 → NH3_l`, `H2SO4 → H2SO4_l`, `S2/S4/S8 → *_l_s`, `C → C_s`).
+- `Integration.conden` updates the rate coefficients of condensation and evaporation with the continuum form of Eq. (20).
+  It acts on gases in `condense_sp` outside `use_relax`. With `use_moldiff = False` the rates are zero without a warning.
+  It runs after
+  each step that began at `start_conden_time` or later, until the species in `fix_species` are held. With the default, an empty
+  `fix_species`, it runs to the end. It has one branch per species
+  (`H2O → H2O_l_s`, `H2SO4 → H2SO4_l`, `S2/S8 → *_l_s`, `C → C_s`).
+  With `S4` in `condense_sp`, the run stops before condensation with `No saturation vapor data for S4`.
+  The code for NH$_3$ looks for a
+  reaction `NH3 → NH3_l`, but the network with ammonia clouds names the condensate `NH3_l_s`. NH$_3$ therefore
+  condenses only with the relaxation scheme below.
 - Settling enters the transport operator and Jacobian through the
   `diffdf_settling` / `lhs_jac_settling` variants when `use_settling` and `use_moldiff` are both `True`; the settling
   velocity is stored in `atm.vs` (computed in `f_mu_dz`).

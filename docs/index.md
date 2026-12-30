@@ -22,21 +22,22 @@ long-term evolution of rocky-planet atmospheres and interiors.
 
 ## Key features
 
-- **Editable  networks**: chemistry is read from plain-text reaction files
+- **Editable networks**: chemistry is read from plain-text reaction files
   (hierarchical C–H–O, C–H–N–O, C–H–N–O–S); VULCAN
   auto-generates the source term and analytic Jacobian from the network at runtime.
 - **Thermochemistry *and* photochemistry**: forward reactions are reversed from NASA-9
   thermodynamic data to recover equilibrium, while a two-stream radiative-transfer scheme
-  drives photodissociation with temperature-dependent UV cross sections.
+  drives photodissociation, with optional temperature-dependent UV cross sections.
 - **Full vertical transport**: advection, eddy diffusion, and molecular plus thermal
   diffusion, with flexible boundary conditions.
 - **Condensation and settling**: saturation-based condensation/evaporation with gravitational particle settling for species such as H$_2$O, NH$_3$, and sulfur.
 - **Equilibrium initialization**: compositions are initialized at chemical equilibrium with
   the embedded [FastChem](https://github.com/NewStrangeWorlds/FastChem) code.
-- **Validated across regimes**: benchmarked against hot Jupiters, Jupiter, and modern Earth,
-  from reducing to oxidizing atmospheres.
+- **Validated**: the [papers on VULCAN](Reference/bibliography.md) compare the code with other codes
+  and with observations for hot Jupiters, Jupiter and modern Earth. The
+  [validation pages](Validation/index.md) list the tests of this version.
 - **Optional self-consistent climate**: couples to the radiative–convective model
-  [AGNI](https://www.h-nicholls.space/AGNI) to update the temperature structure during a run
+  [AGNI](https://www.h-nicholls.space/AGNI) to update the temperature structure during a run.
 
 
 ## Get started
@@ -65,7 +66,7 @@ VULCAN is released under the [GPL-3.0 license](https://github.com/FormingWorlds/
  
 ### FastChem
  
-VULCAN embeds [FastChem](https://github.com/NewStrangeWorlds/FastChem) (Daniel Kitzmann & Joachim Stock) for equilibrium-chemistry initialisation of mixing ratios. FastChem carries its own license and should be cited independently. The relevant papers are listed in the [publications](Reference/bibliography.md). Please see the separate [FastChem page](fastchem.md) for more information.
+VULCAN embeds [FastChem](https://github.com/NewStrangeWorlds/FastChem) (Daniel Kitzmann & Joachim Stock) for equilibrium-chemistry initialisation of mixing ratios. FastChem has its own licence, the GPL version 3 or later, and should be cited independently. The relevant papers are listed in the [publications](Reference/bibliography.md). Please see the separate [FastChem page](fastchem.md) for more information.
  
 !!! info "Licenses across the PROTEUS framework"
     Different components within the PROTEUS framework carry different licenses. Please find information about the use of licenses within the PROTEUS framework on the PROTEUS [licence page](https://proteus-framework.org/license).

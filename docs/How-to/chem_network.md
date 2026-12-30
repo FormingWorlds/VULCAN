@@ -15,7 +15,7 @@ The shipped networks live in **`thermo/`**. The default is
 covers and how it is used:
 
 - **Element prefix**: the elements the network spans, e.g. `CHO` (C, H, O), `NCHO` (adds N),
-  `SNCHO` (adds S), `PHO` (P, H, O), `TiSNCHO` (N-C-H-O plus TiO/VO kinetics).
+  `SNCHO` (adds S), `PHO` (P, H, O), `TiSNCHO` (S-N-C-H-O plus TiO/VO kinetics).
 - **`_photo_` vs `_thermo_`**: `photo` networks include a photochemistry section;
   `thermo` networks are thermochemistry-only (no photodissociation).
 - **`_full`**: a more complete set than the standard variant (e.g.
@@ -23,7 +23,9 @@ covers and how it is used:
 - **`_lowT`**: extended with low-temperature rate fits (pair these with
   `use_lowT_limit_rates` in `config.py`).
 - **Target/variant suffixes**: `_Jupiter`, `_earth`, `_oxidising`, `_DMS`, `_C3`, `_2024`,
-  `_2025`, etc. denote application- or version-specific variants. [4 files do not run as supplied](../Explanations/chemical_networks.md#network-hierarchy). [The two sulfur networks of PROTEUS](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus) compares `SNCHO_photo_network.txt` and `SNCHO_photo_network_2025.txt`.
+  `_2025`, etc. denote application- or version-specific variants.
+
+[4 files in `thermo/` do not run as supplied](../Explanations/chemical_networks.md#network-files-that-do-not-run-as-supplied). [The two sulfur networks](../Explanations/chemical_networks.md#the-two-sulfur-networks) compares `SNCHO_photo_network.txt` and `SNCHO_photo_network_2025.txt`.
 
 The main networks, grouped by element coverage:
 
@@ -33,7 +35,7 @@ The main networks, grouped by element coverage:
 | N–C–H–O | `NCHO_photo_network.txt`, `NCHO_full_photo_network.txt`, `NCHO_thermo_network.txt`, `NCHO_photo_network_lowT.txt`, `NCHO_photo_network_lowT_Jupiter.txt`, `NCHO_earth_photo_network.txt`, `NCHO_photo_oxidising_network.txt` |
 | S–N–C–H–O | `SNCHO_photo_network.txt`, `SNCHO_full_photo_network.txt`, `SNCHO_photo_network_2024.txt`, `SNCHO_photo_network_2025.txt`, `SNCHO_photo_network_C3.txt`, `SNCHO_DMS_photo_network_Tsai2024.txt` |
 | P–H–O | `PHO_full_photo_network.txt` |
-| N–C–H–O + Ti/V | `TiSNCHO_photo_network.txt` |
+| S–N–C–H–O + Ti/V | `TiSNCHO_photo_network.txt` |
 | older C/H/N/O sets | `CRAHCNO_network_old.txt`, `CRAHCNO_network_v3.txt` |
 | specialized mechanism | `SO3-H2SO4_mechanism.txt` (S oxidation sub-mechanism, not a standalone network) |
 
@@ -75,6 +77,8 @@ self.atom_list = ['H', 'O', 'C', 'N']
 # make sure N_H (and S_H for an S network, etc.) are set
 ```
 
+Set `use_photo = False` for `CHO_thermo_network.txt` and `NCHO_thermo_network.txt`.
+
 Then run **without** `-n`:
 
 ```sh
@@ -82,7 +86,7 @@ python run_vulcan.py
 ```
 
 !!! warning "Keep `atom_list` in sync"
-    Initialization, element-conservation checking, and the FastChem equilibrium setup all loop over `atom_list`. If it does not match the elements present in the network (and in the composition file), the run will fail the conservation check or misinitialize abundances.
+    VULCAN uses `atom_list` for 2 things: the totals of each element that it follows during a run, and the FastChem setup with `use_solar = False`. If the list does not match the elements in the network, the run can start with wrong abundances. VULCAN also does not notice the loss of an element that the list lacks.
 
 ---
 
@@ -128,8 +132,8 @@ Reaction types are grouped under comment headers, which the parser uses to switc
 | `# special` | hard-coded rate forms (e.g. `OH + CH3 + M -> CH3OH + M`) | — |
 | `# condensation` | condensation/evaporation pairs | (set internally) |
 | `# radiative` | radiative recombination | `A B C` |
-| `# photo` | photodissociation branches | branch index (not Arrhenius) |
-| `# ionisation` | photoionization branches | branch index |
+| `# photo` | photodissociation branches | species and branch index |
+| `# ionisation` | photoionization branches | species and branch index |
 
 ---
 
@@ -176,7 +180,7 @@ a6 a7 0. a8 a9
 ```
 
 !!! note
-    Mind the `0.` placeholder between `a7` and `a8` in each range. You can copy the layout from an existing file or from the bulk tables `thermo/NASA9/nasa9_2002_E.txt` / `new_nasa9.txt`.
+    Mind the `0.` placeholder between `a7` and `a8` in each range. Copy the layout from a file that VULCAN loads, such as `thermo/NASA9/H2O.txt`. The bulk tables `thermo/NASA9/nasa9_2002_E.txt` and `new_nasa9.TXT` have columns of fixed width without spaces between some numbers: put a space between them and write the `0.`.
 
 ### 2. Composition (element) entry
 
@@ -193,16 +197,26 @@ This file drives the element-conservation check, so an incorrect atom count will
 
 ### 3. (Photodissociating species only) cross sections
 
+Write the species and branch number after each reaction, for example `[ H2O -> H + OH ] H2O 1`, and list its threshold in nm in `thermo/photo_cross/thresholds.txt`.
+
 A species that appears in the `# photo` section also needs photoabsorption / dissociation
 cross sections and branching ratios under `thermo/photo_cross/<SPECIES>/` (read by
-`op.ReadRate.make_bins_read_cross`). Without them the run stops with a
-`Missing the cross section from <SPECIES>` error.
+`op.ReadRate.make_bins_read_cross`). If the run reports `Missing the cross section`, check `<SPECIES>_cross.csv`, and for `Missing the branching ratio`, check `<SPECIES>_branch.csv`.
 
 ### 4. Run
 
 ```sh
 python run_vulcan.py
 ```
+
+## Making a smaller network
+
+VULCAN has no tool that shortens a network. Copy a network file and keep only the reactions in which every species belongs to
+your chosen set. Keep the short-lived intermediates that link the species: without them the kinetics lack whole
+pathways, while an equilibrium code such as FastChem needs only the species themselves.
+
+The photolysis branches of each species must be numbered from 1 in ascending order without a gap, and the file with the branching
+ratios must have a column `br_ratio_<n>` for each number. If you remove a branch, change both.
 
 ---
 

@@ -10,7 +10,7 @@ VULCAN tracks a set of gas-phase **precursor species** as proxies for haze forma
 The model preferentially considers precursors related to polycyclic aromatic hydrocarbon
 (PAH) or nitrile formation. The full precursor set is:
 
-$$\mathrm{C_2H_2,\ C_2H_6,\ C_4H_2,\ C_6H_6,\ HCN,\ HC_3N,\ CH_2NH,\ CH_3CN,\ CS_2}$$
+$$\mathrm{C_2H_2,\ C_2H_6,\ C_4H_2,\ C_6H_6,\ HCN,\ HC_3N,\ H_2CN,\ CH_2NH,\ CH_3CN,\ CS_2}$$
 
 - **Benzene (C$_6$H$_6$)** is treated as the key PAH proxy: once the first aromatic ring forms,
   the thermodynamics of attaching further rings changes little, and benzene formation is
@@ -27,11 +27,15 @@ The simplified benzene-forming pathway uses propargyl recombination (Frenklach (
 
 $$\mathrm{C_3H_3 + C_3H_3 \xrightarrow{M} C_6H_6}$$
 
-with $\mathrm{C_3H_3}$ produced from $\mathrm{CH_3 + C_2H \rightarrow C_3H_3 + H}$. The intention is to capture the main formation pathway at
-minimum network cost; benzene photodissociation branches are poorly constrained, so the
-dominant channel is assumed to yield phenyl (C$_6$H$_5$) with a small (~15%) fraction to
-C$_3$H$_3$ (Kislov et al. (2004)[^cite-kislov2004]). See [chemical networks](chemical_networks.md)
-for the supporting species.
+with $\mathrm{C_3H_3}$ produced from $\mathrm{CH_3 + C_2H \rightarrow C_3H_3 + H}$. The intention is to capture the main
+formation pathway at minimum network cost. The networks also hold the supporting species C$_3$H$_2$, C$_3$H$_4$ and
+C$_6$H$_5$, for the steps in which a hydrogen atom is removed. The 2025 sulfur network has 2 isomers in place of C$_3$H$_4$.
+
+Light splits benzene along 2 branches, which are poorly constrained. The dominant one is assumed to yield phenyl (C$_6$H$_5$), with
+a small share to C$_3$H$_3$ (estimated from Kislov et al. (2004)[^cite-kislov2004]). The file
+`thermo/photo_cross/C6H6/C6H6_branch.csv` gives the branching ratio of each. That of the C$_3$H$_3$ branch is 0.15 up to 157 nm, falls to
+0.005 at 193 nm and is zero from 206.3 nm on. From 155 to 157 nm the 2 ratios add up to 1.14, and VULCAN does not scale them to 1, so benzene there splits 14 % faster than it absorbs photons. The
+excess falls to zero at 193 nm. Below 155 nm the file of the cross sections holds no splitting at all.
 
 ## Diagnostic: column density above 1 mbar
 
@@ -45,7 +49,8 @@ the opposite trend; CS$_2$ (containing no hydrogen) is most favored in hot Jupit
 
 As with the [Ti/V chemistry](titanium_vanadium.md), haze precursors require no dedicated code
 path: the precursor species and the benzene mechanism are part of the network file and are
-integrated like any other species through `chemdf` and the photolysis routines. The benzene
+integrated like any other species through `chemdf`, and those with cross sections (C$_2$H$_2$, C$_2$H$_6$, C$_4$H$_2$, C$_6$H$_6$, HCN and CS$_2$)
+through the photolysis routines. The benzene
 cross sections (Boechat-Roberty et al. (2004)[^cite-boechatroberty2004]; Capalbo et al.
 (2016)[^cite-capalbo2016]) and photodissociation branches (estimated from Kislov et al.
 (2004)[^cite-kislov2004]) are read by [`op.ReadRate.make_bins_read_cross`](../Reference/api/op.md#vulcan.op.ReadRate.make_bins_read_cross) and applied in `compute_J`.

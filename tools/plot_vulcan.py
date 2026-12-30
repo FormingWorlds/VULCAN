@@ -1,6 +1,9 @@
 """
-This script reads VULCAN output (.vul) files using pickle and plot the species volumn mixing ratios as a function of pressure, with the initial abundances (typically equilibrium) shown in dashed lines.
-Plots are saved in the folder assigned in vulcan_cfg.py, with the default plot_dir = 'plot/'.
+Plot the volume mixing ratios of a VULCAN run against pressure, or against height with `-h`.
+
+The script reads the pickle output (`.pkl`) and shows the mixing ratios at the start of the run
+as dotted lines. With `-h` both use the heights stored in the output. It saves a PNG file in
+`Config.plot_dir`, by default `output/plot/`; the third argument is its name without `.png`.
 """
 
 from __future__ import annotations
@@ -8,11 +11,54 @@ from __future__ import annotations
 import os
 import pickle
 import sys
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
 from vulcan.config import Config
+
+
+def initial_ratios(source, atm, densities):
+    """Recover the initial mixing ratios from a saved column.
+
+    Parameters
+    ----------
+    source : Path
+        Pickle file of the run.
+    atm : dict
+        Atmospheric data from the pickle.
+    densities : ndarray
+        Initial number densities [cm-3] by layer and species.
+
+    Returns
+    -------
+    ndarray
+        Initial mixing ratios [1] by layer and species.
+
+    Raises
+    ------
+    ValueError
+        If particles are present and the condensation setting cannot be determined.
+    """
+    gas = densities[:, atm['gas_indx']].sum(axis=1, keepdims=True)
+    no_particles = not np.delete(densities, atm['gas_indx'], axis=1).any()
+    if no_particles or any(atm.get(key) for key in ('r_p', 'rho_p', 'sat_mix')):
+        return densities / gas
+
+    settings = source.with_name('vulcan_cfg.txt')
+    if settings.is_file():
+        fields = (line.split(maxsplit=1) for line in settings.read_text().splitlines())
+        cfg = {pair[0]: pair[1].strip() for pair in fields if len(pair) == 2}
+        stem = cfg.get('out_name', '').removesuffix('.pkl').removesuffix('.nc')
+        if stem == source.stem and cfg.get('use_condense') in ('True', 'False'):
+            if cfg['use_condense'] == 'True':
+                return densities / gas
+            return densities / densities.sum(axis=1, keepdims=True)
+    raise ValueError(
+        f'Keep the matching vulcan_cfg.txt beside {source} for the initial ratios.'
+    )
+
 
 vulcan_cfg = Config()
 
@@ -32,9 +78,9 @@ plot_name = sys.argv[3]
 plot_dir = vulcan_cfg.plot_dir
 # Checking if the plot folder exsists
 if not os.path.exists(plot_dir):
-    print('The plotting directory assigned in vulcan_cfg.py does not exist.')
+    print('The folder `Config.plot_dir` does not exist.')
     print('Directory ', plot_dir, ' created.')
-    os.mkdir(plot_dir)
+    os.makedirs(plot_dir)
 
 # taking user input species and splitting into separate strings and then converting the list to a tuple
 plot_spec = tuple(plot_spec.split(','))
@@ -110,8 +156,11 @@ tex_labels = {
 with open(vul_data, 'rb') as handle:
     data = pickle.load(handle)
 
-color_index = 0
+# pressure [bar] or height [km] of the layer centres
+vertical = data['atm']['zmco'] / 1e5 if use_height else data['atm']['pco'] / 1e6
 vulcan_spec = data['variable']['species']
+y_ini = data['variable']['y_ini']
+ymix_ini = initial_ratios(Path(vul_data), data['atm'], y_ini)
 for color_index, sp in enumerate(plot_spec):
     if color_index == len(tableau20):  # when running out of colors
         tableau20.append(tuple(np.random.rand(3)))
@@ -121,52 +170,28 @@ for color_index, sp in enumerate(plot_spec):
     else:
         sp_lab = sp
 
-    if not use_height:
-        plt.plot(
-            data['variable']['ymix'][:, vulcan_spec.index(sp)],
-            data['atm']['pco'] / 1.0e6,
-            color=tableau20[color_index],
-            label=sp_lab,
-            lw=1.5,
-        )
-        plt.plot(
-            data['variable']['y_ini'][:, vulcan_spec.index(sp)] / data['atm']['n_0'],
-            data['atm']['pco'] / 1.0e6,
-            color=tableau20[color_index],
-            ls=':',
-            lw=2.5,
-        )  # plotting the initial
-
-    else:
-        plt.plot(
-            data['variable']['ymix'][:, vulcan_spec.index(sp)],
-            data['atm']['zco'][1:] / 1.0e5,
-            color=tableau20[color_index],
-            label=sp_lab,
-            lw=1.5,
-        )
-        plt.plot(
-            data['variable']['y_ini'][:, vulcan_spec.index(sp)] / data['atm']['n_0'],
-            data['atm']['pco'] / 1.0e6,
-            color=tableau20[color_index],
-            ls=':',
-            lw=2.5,
-        )  # plotting the initial (equilibrium) abundances
+    column = vulcan_spec.index(sp)
+    colour = tableau20[color_index]
+    plt.plot(data['variable']['ymix'][:, column], vertical, color=colour, label=sp_lab, lw=1.5)
+    plt.plot(ymix_ini[:, column], vertical, color=colour, ls=':', lw=2.5)
 
 
+plt.ylabel('Height (km)' if use_height else 'Pressure (bar)')
 if not use_height:
     plt.gca().set_yscale('log')
-    plt.gca().invert_yaxis()
-    plt.ylim((data['atm']['pco'][0] / 1e6, data['atm']['pco'][-1] / 1e6))
-    plt.ylabel('Pressure (bar)')
-else:
-    plt.ylim((data['atm']['zmco'][0] / 1e5, data['atm']['zmco'][-1] / 1e5))
-    plt.xlabel('Mixing Ratio')
+plt.ylim((vertical[0], vertical[-1]))
+plt.xlabel('Mixing ratio')
 
-# plt.title('T1400')
-
+peaks = []
+for line in plt.gca().lines:
+    ratios = line.get_xdata()
+    positive = ratios[np.isfinite(ratios) & (ratios > 0)]
+    if positive.size:
+        peaks.append(positive.max())
+if not peaks:
+    raise ValueError('The log axis needs a positive mixing ratio in a requested profile.')
 plt.gca().set_xscale('log')
-plt.xlim((1.0e-14, 0.01))
+plt.xlim(left=min(1e-14, 1e-4 * min(peaks)))
 plt.legend(frameon=0, prop={'size': 12}, loc='best')
 # handles, labels = plt.gca().get_legend_handles_labels()
 # display = range(len(sp_list))
@@ -176,6 +201,6 @@ plt.legend(frameon=0, prop={'size': 12}, loc='best')
 # Artist2 = plt.Line2D((0,1),(0,0), color='black', ls='--',lw=1.5)
 # plt.legend([Artist1,Artist2],['Equilibrium','Kinetics'], frameon=False, prop={'size':12}, loc='best')
 
-plt.savefig(plot_dir + plot_name + '.png')
+plt.savefig(os.path.join(plot_dir, plot_name + '.png'))
 # plt.savefig(plot_dir + plot_name + '.eps')
 plt.show()

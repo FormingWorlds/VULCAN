@@ -7,11 +7,11 @@ This guide covers the installation of VULCAN, and running a quick verification.
 
 !!! info "Prerequisites"
     - **Python** ≥ 3.11 (3.12 and 3.13 also supported)
-    - **C/C++ compiler** and **make**: required to build FastChem
+    - **C++ compiler** and **make**: required to build FastChem
     - **Git**: to clone the repository
     - **Internet access**: once, to clone the repo and pull Python dependencies
     - *(Optional)* **Conda** or **venv**: recommended to isolate the installation
-    - *(Optional)* **Julia** ≥ 1.9: only needed for self-consistent climate (RCE) calculations with AGNI
+    - *(Optional)* **Julia** 1.11, 1.12 or 1.13: only needed for runs coupled to the climate model AGNI (`agni_call_frq > 0`)
 
 ---
 
@@ -80,7 +80,7 @@ is missing, `build_atm.py` raises a clear error telling you to run `make` there.
     (`vulcan_ini`), or an ASCII table (`table`), FastChem is not required and this step can be
     skipped.
 
-## 5. (Optional) Install AGNI for RCE modelling
+## 5. (Optional) Install the climate model AGNI
 
 To couple VULCAN to the Julia-based 1D radiative–convective model
 [AGNI](https://www.h-nicholls.space/AGNI), which lets VULCAN update $T(p)$ self-consistently rather than using a fixed profile, install Julia:
@@ -99,8 +99,8 @@ file AGNI/agni.jl
 
 VULCAN talks to AGNI through `juliacall` and expects to find `AGNI/agni.jl` at that path
 (`agni.py` checks for it), or in `agni_dir` when that is set. The coupling is **off by
-default**: enable it by setting `agni_call_frq > 0` (and `solve_rce` as desired) in your
-configuration.
+default**: enable it by setting `agni_call_frq > 0` in your configuration. AGNI changes the temperature
+only with `solve_rce = True`, see the [parameters](../Reference/config.md#agni-climate-coupling-optional).
 
 ---
 
@@ -121,13 +121,15 @@ If it succeeds, results are written to the `output/` folder (the NetCDF output
 `output/example.nc` and diagnostic plots under `output/plot/`).
 
 !!! tip "Skip network regeneration"
-    Building `chem_funs.py` is only necessary when the network changes. Pass `-n` to reuse the existing file and start faster:
+    Run without `-n` if you change `network`, `use_photo`, the reactions or their order. Every reaction needs an integer before the opening bracket, so run without `-n` after you restore a network file. VULCAN reads the rate coefficients and the thermodynamic data again at each start. To reuse `chem_funs.py` and the numbered network, run
     ```sh
     python run_vulcan.py -n
     ```
 
 !!! tip "Threading"
-    VULCAN reads `OMP_NUM_THREADS` (default 2) and propagates it to the BLAS/threading backends. Set it before launching to control the linear-algebra thread count, e.g.:
+    VULCAN reads `OMP_NUM_THREADS` (default 2, at least 1) and gives the same number to `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS`.
+    VULCAN imports NumPy before it sets these variables. Set the thread limits for your numerical libraries before Python starts.
+    For example, to set the OpenMP limit, run
     ```sh
     OMP_NUM_THREADS=4 python run_vulcan.py
     ```
@@ -140,7 +142,9 @@ Install the developer extras and run the test suite:
 
 ```sh
 pip install -e ".[develop]"
-pytest
+pytest                      # every test
+pytest -m "not slow"        # without the test that needs AGNI
+pytest -m "unit or smoke"   # also without the model runs that take minutes
 ```
 
 If you run into any issues, please open an issue on

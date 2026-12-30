@@ -76,6 +76,10 @@ def test_regrid_kzz_with_zeros_interpolates_linearly_and_keeps_zeros():
     assert out[0] == pytest.approx(1e6, rel=1e-12)
     assert out[1] == 0.0
     assert np.all(np.isfinite(out))
+    update = _update(kzz=np.array([1.0, 100.0, 0.0]), p_kzz=np.array([1e2, 1e4, 1e6]))
+    # halfway in ln p: the mean of the neighbours, not their geometric mean
+    out = regrid_kzz(update, np.array([1e3, 1e5]))
+    np.testing.assert_allclose(out, [50.5, 50.0], rtol=1e-12)
 
 
 def test_regrid_kzz_refuses_an_update_without_kzz():

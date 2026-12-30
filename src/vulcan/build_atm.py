@@ -218,8 +218,8 @@ class InitialAbun(object):
         Writes the FastChem inputs (elemental abundances and the T-P profile in bar and K)
         inside `paths.FASTCHEM_DIR` and runs FastChem there; `ini_y` reads the result from
         `output/vulcan_EQ.dat`. With `Config.use_solar = False`, the elements in `atom_list`
-        take the ratios `<X>_H` from the configuration and the others are scaled by
-        `fastchem_met_scale`.
+        except H take the ratios `<X>_H` from the configuration and the others, except He, are
+        scaled by `fastchem_met_scale`.
 
         Parameters
         ----------
@@ -388,7 +388,7 @@ class InitialAbun(object):
         ValueError
             If a 'table' file has a different number of layers; if a 'table' or 'vulcan_ini' file
             has no H2O although `hold_water_clouds` holds a cloud; or if `use_ion` is set and no charged species were
-            found (always the case for `ini_mix = 'table'`).
+            found (always the case for `ini_mix = 'table'` and 'const_lowt').
         IOError
             If `ini_mix` is not recognised.
         """
@@ -665,10 +665,10 @@ class Atm(object):
         - `Config.atm_type` sets T: 'isothermal' (`Tiso`), 'analytical' (`TP_H14`), 'file'
           (from `atm_file`, constant beyond its pressure range), 'vulcan_ini' (from a
           previous run) or 'table' (p and T from `vul_ini`).
-        - `Kzz_prof` sets Kzz on the interior interfaces: 'const' (`const_Kzz`), 'file',
-          'JM16' (1e5 (300 / p[mbar])^0.5 cm2 s-1, at least `K_deep`), 'Pfunc'
-          (`K_max` (`K_p_lev` / p)^0.4, at least `K_max`) or 'climate' (zero until the
-          first climate update, before the integration).
+        - `Kzz_prof` sets Kzz on the interior interfaces: 'const' (`const_Kzz`), 'file' (only
+          with `atm_type = 'file'`, else zero), 'JM16' (1e5 (300 / p[mbar])^0.5 cm2 s-1, at
+          least `K_deep`), 'Pfunc' (`K_max` (`K_p_lev` / p)^0.4 with p in bar, at least
+          `K_max`) or 'climate' (zero until the first climate update, before the integration).
         - `vz_prof` sets vz: 'const' (`const_vz`) or 'file' (needs `atm_type = 'file'`).
 
         Kzz and vz are zero when `use_Kzz` and `use_vz` are off.
@@ -955,10 +955,10 @@ class Atm(object):
 
         Integrates hydrostatic balance layer by layer, dz = H_p ln(p_i / p_{i+1}) with
         H_p = k_B T N_A / (mu g) and g = g_s (R_p / (R_p + z))^2. For a gas giant with
-        `P_b` >= 1 bar, z = 0 and g = g_s at the interface closest to 1 bar; otherwise at
-        the bottom. With `use_settling`, also calls `settling_velocity`. Plots the T-P
-        profile when `plot_TP` is set and warns when T is outside the 200 to 6000 K range of
-        the thermodynamic data.
+        `P_b` >= 1 bar, z = 0 and g = g_s at the interface closest to 1 bar in log pressure;
+        otherwise at the bottom. With `use_settling`, also calls `settling_velocity`.
+        Plots the T-P profile when `plot_TP` is set and warns when T is outside the
+        200 to 6000 K range of the thermodynamic data.
 
         Parameters
         ----------
@@ -1079,7 +1079,8 @@ class Atm(object):
             If a non-gaseous species has no particle radius or density, or falls through steam
             colder than 250 K.
         OSError
-            If `Config.atm_base` is not N2, H2, CO2, H2O or O2.
+            If there is a non-gaseous species and `Config.atm_base` is not N2, H2, CO2, H2O or
+            O2.
         """
         if not self.cfg.non_gas_sp:
             return

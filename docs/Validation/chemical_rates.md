@@ -12,7 +12,7 @@ A chemical network is a list of reactions with their rate coefficients. VULCAN r
 
 $$n_i = \frac{P_0}{k_B T} \exp\left(-\frac{g_i}{R T}\right),$$
 
-which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$ the temperature in K, $g_i$ the Gibbs energy of the species in J/mol and $R$ the gas constant. The rates come from the functions that VULCAN generates from the network file, at 800 K with $[M] = 10^{19}$ cm$^{-3}$ and at 2500 K with $[M] = 3 \times 10^{19}$ cm$^{-3}$. Each forward rate must be the product of its rate coefficient and the densities of the reactants, M included, and the reverse rate must be equal to it. The forward rate coefficient is a made-up number that differs between the reactions and between the 2 states, so that a mix-up shows. The densities $n_i$ stand for no real gas: they do not add up to $[M]$, and the test does not need that. The test runs for the 6 network files that PROTEUS can select.
+which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the standard pressure of 1 bar, $k_B$ the Boltzmann constant, $T$ the temperature in K, $g_i$ the Gibbs energy of the species in J/mol and $R$ the gas constant. The rates come from the functions that VULCAN generates from the network file, at 800 K with $[M] = 10^{19}$ cm$^{-3}$ and at 2500 K with $[M] = 3 \times 10^{19}$ cm$^{-3}$. Each forward rate must be the product of its rate coefficient and the densities of the reactants, M included, and the reverse rate must be equal to it. The forward rate coefficient is a made-up number that differs between the reactions and between the 2 states, so that a mix-up shows. The densities $n_i$ stand for no real gas: they do not add up to $[M]$, and the test does not need that. The test runs for 6 network files: the 5 that PROTEUS can select and `SNCHO_photo_network_2025.txt`.
 
 **How we know the right answer.** This is the principle of detailed balance: in equilibrium each reaction runs equally fast in both directions. Thermodynamics fixes the equilibrium constant of each reaction. The balance of each single reaction also needs that the motion of the molecules is reversible in time (microscopic reversibility). It does not depend on the value of the rate coefficient.
 
@@ -21,13 +21,13 @@ which satisfies the equilibrium of every reversible reaction. Here $P_0$ is the 
 ![Reverse rate against forward rate of each three-body reaction at chemical equilibrium, with and without M as a product](../assets/validation/chemical_rates_detailed_balance.svg#only-light){ width="80%" }
 ![Reverse rate against forward rate of each three-body reaction at chemical equilibrium, with and without M as a product](../assets/validation/chemical_rates_detailed_balance_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each circle is one reaction with M in `SNCHO_photo_network.txt`, the older of the 2 sulfur networks of PROTEUS, at 2500 K. The horizontal axis is its forward rate and the vertical axis its reverse rate, both in cm$^{-3}$ s$^{-1}$. The size of a rate has no meaning here, because the test chooses the rate coefficients; only the comparison of the 2 directions counts. A pass means that all circles lie on the dashed line of equal rates. The dotted line shows the same reactions with the reverse rate divided by $[M]$, as if M were missing from the products: it lies more than 19 powers of 10 too low. The test also checks 800 K and the reactions without M, which the plot leaves out.
+**How to read the plot.** Each circle is one reaction with M in `SNCHO_photo_network.txt`, the sulfur network that PROTEUS uses, at 2500 K. The horizontal axis is its forward rate and the vertical axis its reverse rate, both in cm$^{-3}$ s$^{-1}$. The size of a rate has no meaning here, because the test chooses the rate coefficients; only the comparison of the 2 directions counts. A pass means that all circles lie on the dashed line of equal rates. The dotted line shows the same reactions with the reverse rate divided by $[M]$, as if M were missing from the products: it lies more than 19 powers of 10 too low. The test also checks 800 K and the reactions without M, which the plot leaves out.
 
 **Known limit.** This case cannot detect an incorrect forward rate. Other cases on this page check rate coefficients for individual reactions against independent references. This case also cannot detect an incorrect Gibbs energy because the densities and the reverse rates use the same Gibbs energies. The [next case](#atoms-have-the-heat-data-of-their-energy-levels) does that for the atoms.
 
 ??? info "Test details"
     - Reference: detailed balance at the equilibrium composition of the NASA 9-coefficient Gibbs energies
-    - Tolerance: relative difference between the 2 rates below 1e-11 for every reversible reaction; forward rate equal to mass action within `rtol=1e-12`
+    - Tolerance: relative difference between the 2 rates at most 1e-11 for every reversible reaction; forward rate equal to mass action within `rtol=1e-12`
     - Test id: `tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium`
     - Command: `pytest tests/test_make_chem_funs.py::test_net_rates_vanish_at_chemical_equilibrium` (add `--validation-plots` to write the plot pair)
     - Related test in the same file: `test_third_body_is_a_reactant_and_a_product` checks that each three-body reaction has one M on each side and a reverse rate, in each of the 20 network files in `thermo/`
@@ -84,7 +84,7 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 ??? info "Test details"
     - Reference: Wu et al. (1990)[^cite-wu1990], abstract, rate constant of reaction 2
-    - Tolerance: `rtol=5e-3`, the rounding of the coefficient 1.66e-7 cm$^3$ s$^{-1}$ in the file
+    - Tolerance: `rtol=5e-3`, which covers the rounding of the coefficient 1.66e-7 cm$^3$ s$^{-1}$ in the file (up to 0.3 %)
     - Test id: `tests/test_make_chem_funs.py::test_a_break_up_follows_the_shock_tube_rate`
     - Command: `pytest tests/test_make_chem_funs.py -k "break_up and HNCO"` (add `--validation-plots` to write the plot pair)
 
@@ -140,13 +140,13 @@ Here 10 and 4 are the numbers of quantum states of the 2 atoms, and $T$ is the t
 
 ## CS2 is lost to hydrogen within a factor of 2 of the measured rate
 
-**Why this check exists.** Carbon disulfide (CS$_2$) reacts with atomic hydrogen to form SH and CS. The 2 sulfur networks in PROTEUS give rate coefficients that differ by a factor of 23 to 36 between 1170 and 1810 K. A shock tube experiment gives an independent estimate.
+**Why this check exists.** Carbon disulfide (CS$_2$) reacts with atomic hydrogen to form SH and CS. The older sulfur network and the 2025 network give rate coefficients that differ by a factor of 23 to 36 between 1170 and 1810 K. A shock tube experiment gives an independent estimate.
 
 **What it tests.** The file `SNCHO_photo_network_2025.txt` lists the opposite reaction, SH + CS → CS$_2$ + H, with a constant rate coefficient of $10^{-11}$ cm$^3$ s$^{-1}$. VULCAN uses this coefficient and the Gibbs energies of the 4 species to calculate the rate coefficient for CS$_2$ + H → SH + CS. The older file, `SNCHO_photo_network.txt`, lists this direction directly. The test compares both coefficients with the experimental fit at 7 temperatures from 1170 to 1810 K. It divides the published coefficient by the Avogadro constant to convert from moles to molecules.
 
 **How we know the right answer.** Woiki & Roth (1996)[^cite-woiki1996] made H atoms behind shock waves in argon with 98 to 300 ppm of CS$_2$, and measured with light at 121.6 nm how fast the H atoms disappear. There is much more CS$_2$ than H, so the amount of CS$_2$ hardly changes and the decay of H gives the rate coefficient. Their fit is $k = 1.4 \times 10^{15} \exp(-9250\,\mathrm{K}/T)$ cm$^3$ mol$^{-1}$ s$^{-1}$, with an uncertainty of about 20 %. They did not measure the products. They infer SH + CS from the reaction enthalpies.
 
-**Why it matters.** At a given density of H atoms, a smaller rate coefficient gives CS$_2$ a longer lifetime against this reaction. Other reactions also affect the abundance of CS$_2$, as the [comparison of the 2 sulfur networks](../Explanations/chemical_networks.md#the-two-sulfur-networks-of-proteus) shows.
+**Why it matters.** At a given density of H atoms, a smaller rate coefficient gives CS$_2$ a longer lifetime against this reaction. Other reactions also affect the abundance of CS$_2$, as the [comparison of the 2 sulfur networks](../Explanations/chemical_networks.md#the-two-sulfur-networks) shows.
 
 ![Rate coefficient of CS2 + H against temperature: shock tube fit, 2025 network and older network](../assets/validation/chemical_rates_cs2_loss.svg#only-light){ width="80%" }
 ![Rate coefficient of CS2 + H against temperature: shock tube fit, 2025 network and older network](../assets/validation/chemical_rates_cs2_loss_dark.svg#only-dark){ width="80%" }

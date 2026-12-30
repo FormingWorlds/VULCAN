@@ -67,7 +67,8 @@ class Config:
 
         # If using ini_mix = 'eq'
         self.use_solar = True
-        # customized elemental abundance (only read when use_solar = False)
+        # Elemental abundances X/H for use_solar = False.
+        # With ini_mix = 'const_lowt', only O_H, C_H, He_H and N_H enter the calculation.
         self.fastchem_met_scale = 1.0
         self.O_H = 5.37e-4  # *(0.793)
         self.C_H = 2.95e-4
@@ -98,7 +99,7 @@ class Config:
 
         # ====== Mixing processes ======
         self.use_moldiff = True
-        self.use_vm_mol = False  # use upwind scheme for molecular diffusion -- under testing
+        self.use_vm_mol = False  # upwind scheme for molecular diffusion; True stops the run
         self.use_vz = True
         self.vz_prof = 'const'  # Options: 'const' or 'file'
         self.const_vz = 0.0  # (cm/s)
@@ -139,7 +140,7 @@ class Config:
         self.hold_water_clouds = []
 
         # ====== coupling to a climate model (AGNI) ======
-        # Steps between climate updates; 0 updates only at steady state, given a climate hook.
+        # Steps between climate updates; with a hook, 0 = only at the start and at steady state.
         # Without a hook, a value > 0 couples to AGNI through vulcan.agni.AgniClimate.
         self.agni_call_frq = 0
         self.agni_T_rtol = 1e-2  # settled when max |dT|/T of an update is at most this
@@ -189,7 +190,7 @@ class Config:
 
         # ====== Setting up numerical parameters for Ros2 ODE solver ======
         self.rtol = 0.25  # relative tolerence for adjusting the stepsize
-        self.post_conden_rtol = 0.1  # switched to this value after stop_conden_time
+        self.post_conden_rtol = 0.1  # after stop_conden_time, with fix_species
         self.rtol_min = 0.02
         self.rtol_max = 2.5
         self.use_adapt_rtol = True
@@ -207,8 +208,8 @@ class Config:
 
         # output: 'netcdf', 'pickle', 'plain' (human-readable text), or a list of these
         self.save_type = ['pickle', 'netcdf', 'plain']
-        self.save_evolution = False  # save the evolution of chemistry (y_time and t_time) for every save_evo_frq step
-        self.save_evo_frq = 10
+        self.save_evolution = False  # save y_time and t_time (pickle and plain text)
+        self.save_evo_frq = 10  # keep every save_evo_frq-th step
 
     def write_file(self):
         """

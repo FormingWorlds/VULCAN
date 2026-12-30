@@ -17,19 +17,30 @@ species.
 
 Temperature-dependent photoabsorption cross sections are included for:
 
-| Species | Source |
-|---|---|
-| H$_2$O | ExoMol; with the above-200 nm measurement of Ranjan et al. (2020)[^cite-ranjan2020] and Schulz et al. (2002)[^cite-schulz2002] above 1500 K |
-| CO$_2$ | Venot et al. (2018)[^cite-venot2018]; 1160 K from ExoMol |
-| NH$_3$ | ExoMol |
-| O$_2$ | Frederick & Mentall (1982)[^cite-frederick1982]; Vattulainen et al. (1997)[^cite-vattulainen1997] |
-| SH | Gorman et al. (2019)[^cite-gorman2019], above 314 nm |
-| H$_2$S, OCS (`COS` in VULCAN), CS$_2$ | Grosch et al. (2015)[^cite-grosch2015], at 423, 573 and 773 K |
+| Species | Temperature (K) | Source |
+|---|---|---|
+| H$_2$O | 423, 573, 1630, 1773 | measurements of A. Fateev in the ExoMol database |
+| | 1540, 1820, 2010, 2360 | Schulz et al. (2002)[^cite-schulz2002] |
+| CO$_2$ | 150 to 800, 9 files | Venot et al. (2018)[^cite-venot2018] |
+| | 1160 | A. Fateev, ExoMol; below 123.6 nm the 800 K data of Venot et al. |
+| NH$_3$ | 175 | label in the file: `Chen(1999)` |
+| | 562 | A. Fateev, ExoMol |
+| O$_2$ | 200, 250 | Frederick & Mentall (1982)[^cite-frederick1982] |
+| | 873, 1073 | Vattulainen et al. (1997)[^cite-vattulainen1997] |
+| SH | 500 to 3000, 10 files | Gorman et al. (2019)[^cite-gorman2019], 272 to 800 nm |
+| H$_2$S, OCS (`COS` in VULCAN), CS$_2$ | 423, 573, 773 | Grosch et al. (2015)[^cite-grosch2015] |
+| H$_2$O$_2$ | 355, 381 | Nicovich & Wine (1988)[^cite-nicovich1988] |
+| | 873, 1373 | label in the files: `Troe(1969)` |
+| N$_2$O | 714 to 2000, 6 files | Zuev & Starikovskii (1990)[^cite-zuev1990] |
+| SO$_2$ | 800 | label in the file: `Hippler(1988)` |
 
-For H$_2$O the noisy data above 216 nm are fitted log-linearly as a conservative estimate.
+The room-temperature file of H$_2$O follows the measurement of Ranjan et al. (2020)[^cite-ranjan2020] in the near UV, and that of SH takes the ExoMol data above 314 nm.
 
-The headers of the H$_2$S, COS and CS$_2$ data files at 423, 573 and 773 K name Grosch et al. (2015); the room-temperature files of H$_2$S and COS name no source.
-In the text of Section 2.5, Tsai et al. (2021) cite Gorman et al. (2019) for these 3 species; that work is a line list of SH and its isotopologues.
+## Limits of the data
+
+- **Noisy H$_2$O data.** Tsai et al. (2021) state that the measured cross sections at 423 and 573 K are noisy beyond 216 nm, and replace the noisy part with a log-linear fit as a conservative estimate. The data files at 423 and 573 K use the fit over a wider range, from 190.01 nm on. At 195 nm and 423 K the fit is 2.2 times below the measured value in `H2O_cross_423K_raw.csv`, and at 205 nm 3.4 times above it.
+- **Sources that we did not read.** Tsai et al. (2021) do not discuss the hot data of H$_2$O$_2$, N$_2$O and SO$_2$. The table names their sources as the data files do.
+- **H$_2$S, COS and CS$_2$.** The headers of the files at 423, 573 and 773 K name Grosch et al. (2015). The room-temperature files of H$_2$S and COS name no source. In Section 2.5, Tsai et al. (2021) cite Gorman et al. (2019) for these 3 species; that work is a line list of SH and its isotopologues.
 
 ## Interpolation scheme
 
@@ -50,7 +61,7 @@ default). In [`op.ReadRate.make_bins_read_cross`](../Reference/api/op.md#vulcan.
   temperatures $T_\mathrm{low}$ and $T_\mathrm{high}$ around the local $T_z$ whose files cover this wavelength,
   interpolates $\log_{10}\sigma$ linearly between them, and stores the result in
   `cross_T[sp]` (shape $n_z \times n_\mathrm{bin}$) and the per-branch `cross_J_T[(sp, i)]`.
-- The room-temperature file counts at every wavelength, with zero outside its range. Absorption that was
+- The room-temperature file counts at every wavelength, with practically zero (10$^{-100}$ cm$^2$) outside its range. Absorption that was
   measured only in hot gas is therefore not given to cold gas. Below the lowest and above the highest temperature with
   data at a wavelength, the nearest one holds.
 
@@ -58,8 +69,8 @@ These layer-resolved arrays then feed `compute_tau` (optical depth) and `compute
 (photolysis rates), where the T-dependent branch is taken for any species in `T_cross_sp`.
 
 !!! note "Caveat"
-    For high temperatures ($T > 1000$ K) the assembled data only cover wavelengths longer
-    than about 190 nm, so the effect of temperature dependence in the FUV is not captured and
+    Above 1000 K, only the files of CO$_2$ at 1160 K and of H$_2$O at 1630 K reach the far UV (from about 116 nm). All others
+    start at 182 nm or at a longer wavelength, so most of the effect of temperature in the far UV is not captured and
     may be larger than the current model implies. The CO$_2$ shielding effect on other species
     is real but, in the cases studied, was found to be masked once sulfur species are included.
 
@@ -72,3 +83,5 @@ These layer-resolved arrays then feed `compute_tau` (optical depth) and `compute
 [^cite-vattulainen1997]: J. Vattulainen, L. Wallenius, J. Stenberg, R. Hernberg, V. Linna, *[Experimental Determination of SO₂, C₂H₂, and O₂ UV Absorption Cross Sections at Elevated Temperatures and Pressures](https://doi.org/10.1366/0003702971942312)*, Applied Spectroscopy, 51, 1311-1315, 1997. [SciX](https://scixplorer.org/abs/1997ApSpe..51.1311V/abstract).
 [^cite-gorman2019]: M. N. Gorman, S. N. Yurchenko, J. Tennyson, *[ExoMol molecular line lists XXXVI: X²Π-X²Π and A²Σ⁺-X²Π transitions of SH](https://doi.org/10.1093/mnras/stz2517)*, Monthly Notices of the Royal Astronomical Society, 490, 1652-1665, 2019. [SciX](https://scixplorer.org/abs/2019MNRAS.490.1652G/abstract).
 [^cite-grosch2015]: H. Grosch, A. Fateev, S. Clausen, *[UV absorption cross-sections of selected sulfur-containing compounds at temperatures up to 500 °C](https://doi.org/10.1016/j.jqsrt.2014.11.020)*, Journal of Quantitative Spectroscopy and Radiative Transfer, 154, 28-34, 2015. [SciX](https://scixplorer.org/abs/2015JQSRT.154...28G/abstract).
+[^cite-nicovich1988]: J. M. Nicovich, P. H. Wine, *[Temperature-dependent absorption cross sections for hydrogen peroxide vapor](https://doi.org/10.1029/JD093iD03p02417)*, Journal of Geophysical Research: Atmospheres, 93, 2417-2421, 1988. [SciX](https://scixplorer.org/abs/1988JGR....93.2417N/abstract).
+[^cite-zuev1990]: A. P. Zuev, A. Yu. Starikovskii, *[UV absorption cross section of the molecules O2, NO, N2O, CO2, H2O, and NO2](https://doi.org/10.1007/BF00665356)*, Journal of Applied Spectroscopy, 52, 304-313, 1990.

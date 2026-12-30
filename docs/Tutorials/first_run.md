@@ -17,7 +17,7 @@ If you haven't installed VULCAN yet, follow the [installation guide](../How-to/i
 
 ## 1. Run the default model
 
-From the top-level `VULCAN/` directory:
+Run all commands from the top-level `VULCAN/` directory.
 
 ```sh
 python run_vulcan.py
@@ -45,7 +45,7 @@ deletes the log file that the run opened before it.
 
 !!! note "The default model is a hot Jupiter, not Earth"
     The defaults in `config.py` describe HD 189733b: the T–P and $K_{zz}$ profile come from
-    `atm/atm_HD189_Kzz.txt`, the stellar spectrum from `sflux-HD189_Moses11.txt`, with
+    `atm/atm_HD189_Kzz.txt`, the stellar spectrum from `atm/stellar_flux/sflux-HD189_Moses11.txt`, with
     $g = 2140$ cm s$^{-2}$, $R_p = 1.138\,R_\mathrm{J}$, and an orbital distance of 0.03142 au.
     To model a different planet you change the atmosphere file, stellar flux, and planetary
     parameters.
@@ -82,7 +82,7 @@ self.O_H       = 5.37e-4
 self.C_H       = 5.37e-4   # C/O = 1.0  (raise C_H above O_H for C/O > 1)
 ```
 
-Set `use_solar = False` for your `*_H` values to take effect.
+`ini_mix = 'eq'` (the default) reads your `*_H` values only with `use_solar = False`. `ini_mix = 'const_lowt'` always reads `O_H`, `C_H`, `N_H` and `He_H` and requires H2, H2O, CH4, NH3 and He in the network.
 
 ### Disable live plotting (faster)
 
@@ -98,40 +98,40 @@ A plotting helper lives in `tools/`. It reads the pickle output, which the defau
 writes:
 
 ```sh
-cd tools/
-python plot_vulcan.py <vulcan_output.pkl> <species> <plot_name> [-h for height axis]
+python tools/plot_vulcan.py <vulcan_output.pkl> <species> <plot_name> [-h for height axis]
 ```
 
 For example, to plot the default species from the HD 189733b run:
 
 ```sh
-python plot_vulcan.py ../output/example.pkl H2,H,H2O,CH4,CO,CO2,C2H2 hd189b
+python tools/plot_vulcan.py output/example.pkl H2,H,H2O,CH4,CO,CO2,C2H2 hd189b
 ```
 
 This reads the pickled output and writes `hd189b.png` to `plot_dir`, showing mixing ratio
 versus pressure (or height with `-h`), with the initial (equilibrium) abundances shown as
-dotted lines.
+dotted lines. Keep the matching `vulcan_cfg.txt` beside the pickle, especially if several runs share a directory.
+A column with zero initial density for every non-gas species needs no settings file.
+If any particle density is nonzero and the pickle lacks particle and saturation data, the script needs the file to choose the density sum.
+The log axis starts at 1e-14 or four orders of magnitude below the smallest positive peak among the initial and final profiles, whichever is lower. At least one value must be positive.
 
 ---
 
 ## 4. Speed tips
 
-- **Skip chemistry regeneration.** If you only changed `config.py` (not the reaction network),
-  reuse the compiled `chem_funs.py`:
+- **Skip chemistry regeneration.** Reuse the `chem_funs.py` of the last run:
   ```sh
   python run_vulcan.py -n
   ```
-  Only use `-n` if you have **not** edited the network, see
+  Only use `-n` if `network`, `use_photo` and the reactions in the network file, with their order, are the same as
+  in the last run without `-n`, see
   [editing the chemical network](../How-to/chem_network.md).
+  Every reaction needs an integer before the opening bracket, so run without `-n` after you restore a network file.
 - **Turn off live plotting:** `self.use_live_plot = False`.
-- **Lower the vertical resolution.** The number of layers is `nz` (default 50); fewer layers
-  run faster at the cost of vertical detail:
+- **Lower the vertical resolution.** The number of layers is `nz` (default 50). Fewer layers
+  run faster at the cost of vertical detail; more layers, for example 100, run slower and resolve more:
   ```python
   self.nz = 40
   ```
-
-!!! tip "Layer count `self.nz`"
-    The layer count is `self.nz`. Increasing it (e.g. to 100) makes the run *slower* and more finely resolved; to speed things up, decrease it.
 
 ---
 
@@ -140,7 +140,7 @@ dotted lines.
 !!! failure "FastChem not found"
     Compile it once, then re-run:
     ```sh
-    cd fastchem_vulcan && make && cd ..
+    make -C fastchem_vulcan
     ```
     VULCAN looks for the `fastchem` binary inside `fastchem_vulcan/`.
 
@@ -165,7 +165,8 @@ dotted lines.
 - **Switch planet:** change `atm_file`, `sflux_file`, and the planetary parameters in
   `config.py` to model a different target.
 - **Compare mixing strengths:** run with `Kzz_prof = 'const'` at a few values of `const_Kzz`
-  and compare the quench levels of CH$_4$ and NH$_3$.
+  and compare the quench levels of CH$_4$ and CO. For NH$_3$ you need a network with nitrogen, see
+  [using a different network](../How-to/chem_network.md).
 - **Sweep the C/O ratio:** with `use_solar = False`, step `C_H` across solar-to-carbon-rich
   values and watch the hydrocarbon and oxide abundances respond.
 - **Toggle photochemistry:** set `use_photo = False` for a thermochemistry-only run and

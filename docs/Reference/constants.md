@@ -1,7 +1,7 @@
 # Physical constants
 
 Constants used throughout VULCAN, defined in [`phy_const.py`](api/phy_const.md). All values are in **cgs units**,
-taken from the [astropy package](http://docs.astropy.org/en/stable/index.html).
+except for the wavelength in nm that `hc` contains. The source is the [astropy package](https://docs.astropy.org/en/stable/constants/index.html); `kb` and `Navo` are the CODATA 2014 values.
 
 | Symbol | Name | Value | Units |
 |---|---|---|---|
@@ -15,4 +15,4 @@ taken from the [astropy package](http://docs.astropy.org/en/stable/index.html).
 
 !!! note "Gas constant $R$"
     The universal gas constant is $R = k_B \times N_\text{avo}$, and the specific gas constant for a species with molar mass $M$ is $R_\text{spec} = R / M$.
-    `hc` is used to convert the stellar flux to actinic flux (photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$).
+    `hc` converts the radiation field in each layer from energy units to the actinic flux (photons cm$^{-2}$ s$^{-1}$ nm$^{-1}$).
