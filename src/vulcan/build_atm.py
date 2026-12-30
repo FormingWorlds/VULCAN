@@ -1078,7 +1078,7 @@ class Atm(object):
         ValueError
             If a non-gaseous species has no particle radius or density, or falls through steam
             colder than 250 K.
-        NameError
+        OSError
             If there is a non-gaseous species and `Config.atm_base` is not N2, H2, CO2, H2O or
             O2.
         """
@@ -1104,6 +1104,8 @@ class Atm(object):
             na = 1.46
             a = 2.294e-5
             b = 164.4
+        elif self.cfg.atm_base != 'H2O':
+            raise OSError(f'No viscosity law for atm_base = {self.cfg.atm_base!r}')
 
         if self.cfg.atm_base == 'H2O':
             dmu = steam_viscosity(data_atm.Tco)

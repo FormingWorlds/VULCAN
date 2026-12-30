@@ -4533,8 +4533,9 @@ class ODESolver(object):
         Reject the step: count the reason, restore y and reduce the time step.
 
         The time step is multiplied by `Config.dt_var_min`. If it falls below `Config.dt_min`,
-        it is set to `dt_min` and the integration moves on. `ymix` is not restored, so the gas
-        takes the mixing ratios of the rejected step.
+        a non-finite error stops the run. For a finite error the solver sets the step to
+        `dt_min`, clips negative densities to zero and continues.
+        `ymix` still holds the mixing ratios of the rejected step.
 
         Parameters
         ----------
@@ -4552,9 +4553,15 @@ class ODESolver(object):
         bool
             True if the time step would fall below `dt_min` and the integration should move on,
             otherwise False.
+
+        Raises
+        ------
+        RuntimeError
+            If the step cannot shrink further and the truncation error is non-finite
+            or the layer below a held cloud has too little water.
         """
 
-        if para.delta > rtol:  # truncation error larger than the tolerence value
+        if not para.delta <= rtol:  # truncation error larger than the tolerance, or NaN
             para.delta_count += 1
 
         elif np.any(var.y < 0):
@@ -4575,6 +4582,13 @@ class ODESolver(object):
 
         if var.dt < self.cfg.dt_min:
             var.dt = self.cfg.dt_min
+            if self.water_hold is not None and self.water_hold.short:
+                raise RuntimeError(NO_WATER)
+            if not np.isfinite(para.delta):
+                raise RuntimeError(
+                    f'Non-finite truncation error at step {para.count + 1}, t = {var.t} s. '
+                    f'Cannot reduce the step below dt_min = {var.dt} s.'
+                )
             var.y[var.y < 0] = 0.0  # clipping of negative values
 
             log.warning(
@@ -5326,21 +5340,26 @@ class Ros2(ODESolver):
 
                     delta[:, species.index(sp)] = 0
 
-        if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
-            max_indx = np.nanargmax(delta / sol, axis=1)
-            max_lev_indx = np.nanargmax(delta / sol)
-            log.info(
-                'Largest delta (truncation error) from nz = ' + str(int(max_lev_indx / ni))
-            )
-            log.info(np.array(species)[max_indx])
-            log.info(
-                'Largest delta (truncation error) from '
-                + species[max_indx % ni]
-                + ' at nz = '
-                + str(int(max_indx / ni))
-            )
+        # A failed solve gives no estimate of the water available below a cloud.
+        finite = np.isfinite(sol).all()
+        if not finite or np.all(sol <= 0):
+            if hold is not None:
+                hold.short = False
+            if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
+                log.info('No positive density' if finite else 'Non-finite density')
+            var.y = sol
+            para.delta = np.inf if finite else np.nan
+            return var, para
 
-        delta = np.amax(delta[sol > 0] / sol[sol > 0])
+        rel_delta = np.divide(delta, sol, out=np.zeros_like(sol), where=sol > 0)
+        if self.cfg.use_print_delta and para.count % self.cfg.print_prog_num == 0:
+            largest = np.array(species)[np.argmax(rel_delta, axis=1)]
+            log.info(np.where(rel_delta.any(axis=1), largest, '-'))  # one per layer
+            layer, gas = divmod(int(np.argmax(rel_delta)), ni)
+            where = f'Largest delta (truncation error) from {species[gas]} at nz = {layer}'
+            log.info(where if rel_delta.any() else 'No layer has a truncation error')
+
+        delta = np.amax(rel_delta)
         if hold is not None:
             hold.check_payment(sol, y, yk2, first, atm, delta, self.cfg.rtol)
             if hold.short:
@@ -5533,27 +5552,24 @@ class Ros2(ODESolver):
         Raises
         ------
         RuntimeError
-            If the layer below a held cloud cannot pay for the shortest time step, or if
-            `water_hold.WaterHold.accept` refuses the step.
+            If the truncation error stays non-finite at the shortest step, the layer below
+            a held cloud cannot supply the water or `water_hold.WaterHold.accept` refuses it.
         """
 
         while True:
             var, para = getattr(self, para.solver_str)(var, atm, para)
 
-            # clipping small negative values and also calculating atomic loss (atom_loss)
-            var, para = self.clip(
-                var,
-                para,
-                atm,
-                pos_cut=self.cfg.pos_cut,
-                nega_cut=self.cfg.nega_cut,
-            )
-
-            if self.step_ok(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
-                break
-            elif self.step_reject(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
-                if self.water_hold is not None and self.water_hold.short:
-                    raise RuntimeError(NO_WATER)
+            if np.isfinite(para.delta):
+                var, para = self.clip(
+                    var,
+                    para,
+                    atm,
+                    pos_cut=self.cfg.pos_cut,
+                    nega_cut=self.cfg.nega_cut,
+                )
+                if self.step_ok(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
+                    break
+            if self.step_reject(var, para, loss_eps=self.cfg.loss_eps, rtol=self.cfg.rtol):
                 break
 
         if self.water_hold is not None:  # also for a rejected step: its `ymix` stays

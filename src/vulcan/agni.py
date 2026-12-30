@@ -219,7 +219,11 @@ def init_agni_atmos(vulcan_cfg: Config, atm, var):
     if not jl.AGNI.atmosphere.allocate_b(atmos, input_star):
         raise RuntimeError('Could not allocate AGNI atmos object')
 
-    set_temperature(atmos, atm.pco, atm.Tco)
+    try:
+        set_temperature(atmos, atm.pco, atm.Tco)
+    except BaseException:  # also when the user stops the run
+        deallocate_atmos(atmos)
+        raise
     return atmos
 
 
