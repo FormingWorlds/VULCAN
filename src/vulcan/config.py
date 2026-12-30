@@ -67,7 +67,8 @@ class Config:
 
         # If using ini_mix = 'eq'
         self.use_solar = True
-        # elemental abundances X/H, read when use_solar = False and by ini_mix = 'const_lowt'
+        # Elemental abundances X/H for use_solar = False.
+        # With ini_mix = 'const_lowt', only O_H, C_H, He_H and N_H enter the calculation.
         self.fastchem_met_scale = 1.0
         self.O_H = 5.37e-4  # *(0.793)
         self.C_H = 2.95e-4

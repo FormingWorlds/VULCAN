@@ -1740,8 +1740,9 @@ class Integration(object):
         coefficient of X, m its molecular mass, and rho_p and r_p the particle density and
         radius. The positive part is the condensation coefficient and the magnitude of the
         negative part the evaporation coefficient of the reverse reaction [s-1]. Handles
-        H2O (with `Config.humidity`), NH3 (only as `NH3 -> NH3_l`), H2SO4, S2, S4, S8 and C. The
-        rate of H2O or NH3 is zero if `Config.use_relax` lists the species.
+        H2O (with `Config.humidity`), NH3 (only as `NH3 -> NH3_l`), H2SO4, S2, S8 and C.
+        With S4 in `condense_sp`, `sp_sat` stops first with "No saturation vapor data for S4".
+        The rate of H2O or NH3 is zero if `Config.use_relax` lists the species.
 
         Parameters
         ----------
@@ -4410,7 +4411,8 @@ class ODESolver(object):
         Set small and negative densities to zero and update the element totals.
 
         Values in [nega_cut, pos_cut) become zero, as do negative values with mixing ratio below
-        `Config.mtol`: all of them where the gas has a positive total density. Then calls `loss` and recomputes `ymix`.
+        `Config.mtol`: all of them where the gas has a positive total density.
+        Then calls `loss` and recomputes `ymix`.
 
         Parameters
         ----------
@@ -5532,8 +5534,8 @@ class Ros2(ODESolver):
         Take solver steps until one is accepted.
 
         After each step, `clip` cleans the densities. The loop ends when `step_ok` accepts the
-        step, or when `step_reject` would go below `Config.dt_min`; otherwise the step is repeated
-        with a smaller time step.
+        step or when `step_reject` would go below `Config.dt_min`. Otherwise the solver
+        repeats the step with a smaller time step.
 
         Parameters
         ----------

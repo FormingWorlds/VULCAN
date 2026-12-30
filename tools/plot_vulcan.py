@@ -39,11 +39,11 @@ def initial_ratios(source, atm, densities):
     Raises
     ------
     ValueError
-        If the two density sums differ and the run settings are unknown.
+        If particles are present and the condensation setting cannot be determined.
     """
     gas = densities[:, atm['gas_indx']].sum(axis=1, keepdims=True)
-    total = densities.sum(axis=1, keepdims=True)
-    if np.array_equal(gas, total) or any(atm.get(key) for key in ('r_p', 'rho_p', 'sat_mix')):
+    no_particles = not np.delete(densities, atm['gas_indx'], axis=1).any()
+    if no_particles or any(atm.get(key) for key in ('r_p', 'rho_p', 'sat_mix')):
         return densities / gas
 
     settings = source.with_name('vulcan_cfg.txt')
@@ -52,7 +52,9 @@ def initial_ratios(source, atm, densities):
         cfg = {pair[0]: pair[1].strip() for pair in fields if len(pair) == 2}
         stem = cfg.get('out_name', '').removesuffix('.pkl').removesuffix('.nc')
         if stem == source.stem and cfg.get('use_condense') in ('True', 'False'):
-            return densities / (gas if cfg['use_condense'] == 'True' else total)
+            if cfg['use_condense'] == 'True':
+                return densities / gas
+            return densities / densities.sum(axis=1, keepdims=True)
     raise ValueError(
         f'Keep the matching vulcan_cfg.txt beside {source} for the initial ratios.'
     )
@@ -184,7 +186,6 @@ profiles = (line.get_xdata() for line in plt.gca().lines)
 if not any(np.any(np.isfinite(x) & (x > 0)) for x in profiles):
     raise ValueError('The log axis needs a positive mixing ratio in a requested profile.')
 plt.gca().set_xscale('log')
-plt.margins(x=0.05)
 plt.legend(frameon=0, prop={'size': 12}, loc='best')
 # handles, labels = plt.gca().get_legend_handles_labels()
 # display = range(len(sp_list))

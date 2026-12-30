@@ -127,7 +127,9 @@ If it succeeds, results are written to the `output/` folder (the NetCDF output
     ```
 
 !!! tip "Threading"
-    VULCAN reads `OMP_NUM_THREADS` (default 2, at least 1) and gives the same number to `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS`. Other libraries, for example OpenBLAS with its own variable, are not changed. Set it before the start:
+    VULCAN reads `OMP_NUM_THREADS` (default 2, at least 1) and gives the same number to `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS`.
+    VULCAN imports NumPy before it sets these variables. Set the thread limits for your numerical libraries before Python starts.
+    For example, to set the OpenMP limit, run
     ```sh
     OMP_NUM_THREADS=4 python run_vulcan.py
     ```

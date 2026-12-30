@@ -68,7 +68,11 @@ The radiative-transfer and photolysis routines live in [`op.ODESolver`](../Refer
 [`build_atm.Atm.read_sflux`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.read_sflux) reads the stellar spectrum, multiplies it by the
 factor $(R_\star R_\odot / a\,\mathrm{au})^2$ and interpolates it onto the bin grid. With `log_level = 'DEBUG'` the log
 estimates the energy on the bin grid as a percentage of the input energy over the grid's wavelength range.
-The sum omits the interval just below the change in bin width, or the last interval if the width stays constant.
+The energy estimate depends on where `dbin_12trans` falls on the wavelength grid.
+
+- At any grid point after the first, the sum omits the interval immediately below `dbin_12trans`, even when `dbin1 == dbin2`.
+- If no grid point equals `dbin_12trans`, the sum omits the last interval.
+- At the first grid point, the sum includes all intervals but subtracts an extra term, `dbin1` times the mean of the first and last flux densities.
 
 [`ReadRate.make_bins_read_cross`](../Reference/api/op.md#vulcan.op.ReadRate.make_bins_read_cross) builds the wavelength grid with 2 bin widths:
 `dbin1` below the wavelength `dbin_12trans` and `dbin2` above it. This resolves the fine structure in the (X)UV without

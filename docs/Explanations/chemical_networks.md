@@ -27,6 +27,8 @@ The active network is selected with [`config.network`](../Reference/config.md#ch
 - `PHO_full_photo_network.txt`: data for 22 phosphorus species.
 - `CRAHCNO_network_old.txt`: data for 3 hydrocarbons and nitriles.
 
+`thermo/SO3-H2SO4_mechanism.txt` contains part of a network. It cannot run on its own because it lacks the line `# reverse stops`.
+
 The run stops before it starts to integrate. `thermo/Test_networks/SNCHO_venus_photo_network.txt` stops too, because VULCAN cannot read its layout. The file `SNCHO_photo_network_C3.txt` runs, but 2 of its rates are doubtful, see [Limits of the C3 network](#limits-of-the-c3-network).
 
 ## The two sulfur networks

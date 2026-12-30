@@ -23,7 +23,15 @@ For light escaping species, the top flux can instead be set to the diffusion-lim
 
 $$\Phi_{\text{i},\mathrm{top}} = -D_\text{i}\left(\frac{1}{H_\text{i}} - \frac{1}{H_0}\right) n_\text{i} \tag{9}$$
 
-which assumes escape is throttled by diffusion into the exosphere.
+where diffusion into the exosphere limits escape. All quantities refer to the top layer.
+$D_{\text{i}}$ is the molecular diffusion coefficient (cm$^2$ s$^{-1}$) and $n_{\text{i}}$ the number density (cm$^{-3}$).
+$H_{\text{i}}$ and $H_0$ are the scale heights (cm) of the species and the atmosphere, respectively.
+
+Set `use_topflux = True` and `use_moldiff = True` and list the species in `diff_esc` (default `['H']`).
+Without molecular diffusion the escape flux is zero without a warning.
+`max_flux` limits the magnitude of the escape flux to $10^{13}$ molecules cm$^{-2}$ s$^{-1}$ by default. A flux into the atmosphere has no limit.
+
+**Where this is checked.** [Hydrogen escapes as fast as it can diffuse](../Validation/settling_and_escape.md#hydrogen-escapes-as-fast-as-it-can-diffuse).
 
 ## Velocity boundary conditions
 
@@ -43,19 +51,22 @@ combination: the fixed value then replaces the result of the flux in the bottom 
 ## Implementation in VULCAN
 
 [`build_atm.Atm.BC_flux`](../Reference/api/build_atm.md#vulcan.build_atm.Atm.BC_flux) reads the fluxes and deposition velocities from files that you
-give, and the transport operator and Jacobian apply them. A fixed mixing ratio comes from the configuration, not from a file:
+give, and the transport operator and Jacobian apply them. The configuration supplies fixed mixing ratios.
+
+Start each data row in either file with a species name from the network. Lines that start with `#` are comments.
+At both boundaries a positive flux (molecules cm$^{-2}$ s$^{-1}$) adds molecules to the atmosphere. Escape at the top therefore has a negative sign.
+Give the deposition velocity in cm s$^{-1}$.
 
 | Condition | Config flag | Input file column(s) | Applied in |
 |---|---|---|---|
 | Constant top flux | `use_topflux` | `top_BC_flux_file`: species, flux | `diff[-1] += top_flux/dzi[-1]` |
 | Constant bottom flux | `use_botflux` | `bot_BC_flux_file`: species, flux, $v_\mathrm{dep}$ | `diff[0] += (bot_flux - y[0]·bot_vdep)/dzi[0]` |
 | Deposition velocity | `use_botflux` | `bot_BC_flux_file` (3rd column) | `lhs_jac_*` diagonal term `+bot_vdep/dzi[0]` |
-| Diffusion-limited escape | `use_topflux`, `diff_esc` (e.g. `['H']`) and `use_moldiff = True`. Without molecular diffusion the escape flux is zero without a warning. | `top_BC_flux_file` must exist; without constant fluxes, a file with only comment lines is enough | `op.Integration.update_phi_esc` |
+| Diffusion-limited escape | `use_topflux`, `diff_esc`, `use_moldiff` | `top_BC_flux_file` must exist. Without constant fluxes, a file with only comment lines is enough | `op.Integration.update_phi_esc` |
 | Fixed bottom mixing ratio | `use_fix_sp_bot` (e.g. `{'H2O': 0.00894}`) | none | `op.Ros2.solver` sets the listed species in the bottom layer, `sol[0]`, to the mixing ratio times `atm.n_0[0]` |
 
 The diffusion-limited flux in `update_phi_esc` is computed as
-`-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·Tco[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative. An escape flux is
-capped at `max_flux`; a flux into the atmosphere has no limit. Without `use_topflux = True`, no top flux enters the transport equations; the bottom fluxes depend only on `use_botflux`.
+`-Dzz[-1]·y[-1]·(1/Hp[-1] - ms·g[-1]/(Navo·kb·Tco[-1]))`, which is Eq. (9) with the opposite sign, because `top_flux` counts escape as negative. Without `use_topflux = True`, no top flux enters the transport equations. The bottom fluxes depend only on `use_botflux`.
 
 ### How a fixed mixing ratio is applied
 

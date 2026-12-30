@@ -106,7 +106,9 @@ Condensation is driven from [`op.Integration`](../Reference/api/op.md#vulcan.op.
   It runs after
   each step that began at `start_conden_time` or later, until the species in `fix_species` are held. With the default, an empty
   `fix_species`, it runs to the end. It has one branch per species
-  (`H2O → H2O_l_s`, `H2SO4 → H2SO4_l`, `S2/S4/S8 → *_l_s`, `C → C_s`). The code for NH$_3$ looks for a
+  (`H2O → H2O_l_s`, `H2SO4 → H2SO4_l`, `S2/S8 → *_l_s`, `C → C_s`).
+  With `S4` in `condense_sp`, the run stops before condensation with `No saturation vapor data for S4`.
+  The code for NH$_3$ looks for a
   reaction `NH3 → NH3_l`, but the network with ammonia clouds names the condensate `NH3_l_s`. NH$_3$ therefore
   condenses only with the relaxation scheme below.
 - Settling enters the transport operator and Jacobian through the

@@ -48,8 +48,13 @@ flux divergence in layer $\text{j}$ is
 
 $$\frac{\partial \Phi_{\text{i}}}{\partial z}\bigg|_{\text{j}} \approx \frac{\Phi_{\text{i},\,\text{j}+1/2} - \Phi_{\text{i},\,\text{j}-1/2}}{\Delta z_{\text{j}}} \tag{3}$$
 
-Substituting Eq. (2) reduces Eq. (1) to a system of ODEs of the form
-$A_{\text{j}} y_{\text{j}} + B_{\text{j}+1} y_{\text{j}+1} + C_{\text{j}-1} y_{\text{j}-1}$ per layer.
+Substituting Eq. (2) into Eq. (1) gives a system of ordinary differential equations (ODEs) in time, one per species in each layer.
+For a species with number density $y_{\text{j}}$ in layer $\text{j}$, the transport contribution to $\mathrm{d}y_{\text{j}}/\mathrm{d}t$ has the form
+
+$$A_{\text{j}} y_{\text{j}} + B_{\text{j}+1} y_{\text{j}+1} + C_{\text{j}-1} y_{\text{j}-1}$$
+
+The coefficients $A$, $B$ and $C$ multiply the densities in the layer itself, the layer above and the layer below, respectively.
+See [boundary conditions](boundary_conditions.md) for the first and last layers.
 
 ### Implementation in VULCAN
 
@@ -64,11 +69,16 @@ runtime in [`Ros2.solver`](../Reference/api/op.md#vulcan.op.Ros2.solver) accordi
 
 A run with `use_vm_mol = True`, the upwind scheme for molecular diffusion, stops with an error before it integrates, because this scheme is still in development. So does a run with `use_settling = True`, `use_moldiff = False` and a species in `non_gas_sp`.
 
-The upwind advection appears as the `(vz>0)`/`(vz<0)` masks. Interface quantities ($T_{\text{i}}$, $H_{p,\text{i}}$, $\Delta z_{\text{i}}$) are
-precomputed in [`build_atm.Atm.f_mu_dz`](../Reference/api/build_atm.md), and the molecular
-diffusion coefficients $D_{zz}$ and thermal diffusion factors $\alpha_T$ in
-[`build_atm.Atm.mol_diff`](../Reference/api/build_atm.md). The latter scales a reference binary
-diffusion coefficient of the background gas `atm_base` (H$_2$, N$_2$, O$_2$ or CO$_2$) by molecular mass.
+The upwind advection uses the `(vz>0)` and `(vz<0)` masks.
+[`build_atm.Atm.f_mu_dz`](../Reference/api/build_atm.md) computes the interface spacing $\Delta z_{\text{i}}$ (`dzi`).
+With molecular diffusion it also computes the interface temperature $T_{\text{i}}$ (`Ti`) and pressure scale height $H_{p,\text{i}}$ (`Hpi`).
+Here the subscript $\text{i}$ denotes an interface.
+
+### Molecular and thermal diffusion coefficients
+
+[`build_atm.Atm.mol_diff`](../Reference/api/build_atm.md) computes the molecular diffusion coefficients $D_{zz}$ ($D_{\text{i}}$ for species $\text{i}$ in Eq. 2)
+and the thermal diffusion factors $\alpha_T$. It scales a reference binary diffusion coefficient of the background gas
+`atm_base` (H$_2$, N$_2$, O$_2$ or CO$_2$) by molecular mass.
 Appendix A of Tsai et al. (2021)[^cite-tsai2021] takes this reference from Marrero & Mason (1972)[^cite-marrero1972]
 for H$_2$ and from Banks & Kockarts (1973)[^cite-banks1973] for N$_2$ and CO$_2$. The code differs in 2 places: an O$_2$ background takes
 the coefficient of the CO$_2$ case of the paper, $7.51\times10^{16}\,T^{0.759}$, and a CO$_2$ background takes $2.15\times10^{17}\,T^{0.750}$.

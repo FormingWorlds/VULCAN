@@ -956,9 +956,9 @@ class Atm(object):
         Integrates hydrostatic balance layer by layer, dz = H_p ln(p_i / p_{i+1}) with
         H_p = k_B T N_A / (mu g) and g = g_s (R_p / (R_p + z))^2. For a gas giant with
         `P_b` >= 1 bar, z = 0 and g = g_s at the interface closest to 1 bar in log pressure;
-        otherwise at the bottom. With `use_settling`, also calls `settling_velocity`. Plots the T-P
-        profile when `plot_TP` is set and warns when T is outside the 200 to 6000 K range of
-        the thermodynamic data.
+        otherwise at the bottom. With `use_settling`, also calls `settling_velocity`.
+        Plots the T-P profile when `plot_TP` is set and warns when T is outside the
+        200 to 6000 K range of the thermodynamic data.
 
         Parameters
         ----------

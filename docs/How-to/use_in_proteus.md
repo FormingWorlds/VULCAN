@@ -3,7 +3,7 @@
 This page walks you through enabling and configuring the VULCAN atmospheric chemistry module in a PROTEUS config file. For a description of how VULCAN is wired into the framework, see the [PROTEUS coupling page](../Explanations/proteus_coupling.md). 
 
 !!! info "Working PROTEUS + VULCAN installation"
-    This page assumes you have installed PROTEUS by following its [installation guide](https://proteus-framework.org/PROTEUS/How-to/installation.html) and [installed VULCAN as an optional dependency](https://proteus-framework.org/PROTEUS/How-to/installation.html#atmospheric-chemistry-vulcan).
+    This page assumes you have installed PROTEUS by following its [installation guide](https://proteus-framework.org/PROTEUS/How-to/installation.html) and [installed VULCAN as an optional dependency](https://proteus-framework.org/PROTEUS/How-to/optionalmodules_installation.html#atmospheric-chemistry-vulcan).
 
 ---
 
@@ -106,12 +106,21 @@ To use a fixed eddy diffusivity rather than the profile computed by AGNI, set `K
 ```toml
 [atmos_chem.vulcan]
     yconv_cri   = 0.05      # steady-state criterion on mixing ratio change
+    yconv_min   = 0.5       # change limit for the eddy diffusion criterion
     slope_cri   = 0.0001    # steady-state criterion on rate of change
     clip_fl     = 1e-20     # stellar flux floor [erg/s/cm2/nm]
     clip_vmr    = 1e-10     # the "outgas" start and the fixed surface take only gases with a surface VMR above this
 ```
 
-Once the flux settles, the change in mixing ratio and its slope must fall below one of 2 pairs of limits, either `yconv_cri` and `slope_cri` or `yconv_min` and a slope limit from eddy diffusion. For stricter convergence, reduce `yconv_min` as well as `yconv_cri` and `slope_cri`.
+VULCAN compares the mixing ratios at the current step with those at an earlier step.
+For a steady state, the relative change and its rate must both fall below the limits in the same pair.
+
+- The first pair uses `yconv_cri` for the change and `slope_cri` for the rate.
+- The second uses `yconv_min` for the change and a rate limit from eddy diffusion.
+
+With photochemistry, the relative change in the actinic flux (the light available for photolysis at each height) must also fall below `flux_cri`.
+For stricter convergence, reduce `yconv_min` as well as `yconv_cri` and `slope_cri`.
+See [when a run is steady](../Explanations/basic_equations.md#when-a-run-is-steady).
 
 ---
 
@@ -155,3 +164,21 @@ A complete `[atmos_chem]` block for an offline SNCHO run:
         clip_vmr    = 1e-10
         save_frames = false
 ```
+---
+
+## 9. Run and find the results
+
+Start the simulation with `proteus start -c <config.toml>`. With `mode = "offline"`, PROTEUS runs the chemistry after the main loop.
+To run the chemistry later on saved snapshots, use `proteus offchem -c <config.toml>`.
+
+Find these files in the output folder of the run. Replace `<time>` with the snapshot time in years, for example `100p000` for 100 years.
+
+| File | Contents |
+|---|---|
+| `data/<time>_chem.nc` | VULCAN output in NetCDF format |
+| `data/<time>_chematm.nc` | AGNI atmosphere with `couple_agni = true` |
+| `offchem/vulcan_<time>.csv` | Temperature, pressure, height, eddy diffusivity and volume mixing ratios |
+| `offchem/vulcan.csv` | Copy of the CSV file for the latest selected snapshot |
+
+Read the `termination` attribute of `data/<time>_chem.nc` to see how the run ended.
+See [output files](../Explanations/proteus_coupling.md#output-files) for units and column order.

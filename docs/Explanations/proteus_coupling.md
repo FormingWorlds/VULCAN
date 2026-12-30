@@ -2,18 +2,18 @@
 
 PROTEUS models how the interior and the atmosphere of a rocky planet evolve. Its climate model AGNI gives a profile of
 temperature and pressure. On that profile VULCAN integrates the thermal chemistry, the light and the mixing towards a
-steady state. It does this for each selected snapshot, a state of the PROTEUS run saved at one time. This page
-explains what passes between the 2 codes: which inputs PROTEUS prepares, how it sets up and starts VULCAN, and how it stores the results.
+steady state. It does this for each selected snapshot, a state of the PROTEUS run saved at one time. This page explains how PROTEUS
+prepares the inputs, starts VULCAN and stores the results. It also shows how VULCAN can update the climate during a run.
+To enable the chemistry, follow [Use VULCAN in PROTEUS](../How-to/use_in_proteus.md).
 The [PROTEUS framework](https://proteus-framework.org/PROTEUS) has its own documentation.
 
-The source code for this coupling lives in the
-[vulcan dispatcher](https://github.com/FormingWorlds/PROTEUS/blob/main/src/proteus/atmos_chem/vulcan.py)
-(`run_vulcan` of PROTEUS, called the dispatcher on this page) and the outer
+Two functions in PROTEUS connect the codes. The
 [chemistry wrapper](https://github.com/FormingWorlds/PROTEUS/blob/main/src/proteus/atmos_chem/wrapper.py)
-(`run_chemistry`) inside PROTEUS. A description and
-[flowchart](https://proteus-framework.org/PROTEUS/Explanations/code_architecture.html#architecture-diagram)
-of the broader PROTEUS architecture can be found
-[here](https://proteus-framework.org/PROTEUS/Explanations/code_architecture.html).
+(`run_chemistry`) calls the
+[VULCAN dispatcher](https://github.com/FormingWorlds/PROTEUS/blob/main/src/proteus/atmos_chem/vulcan.py)
+(`run_vulcan`) for each selected snapshot. The PROTEUS documentation describes the
+[wider architecture](https://proteus-framework.org/PROTEUS/Explanations/code_architecture.html) and includes a
+[flowchart](https://proteus-framework.org/PROTEUS/Explanations/code_architecture.html#architecture-diagram).
 
 !!! info "When the chemistry runs"
     `atmos_chem.mode` and `atmos_chem.times` select the runs:
@@ -37,7 +37,9 @@ of the broader PROTEUS architecture can be found
 
 ## Step-by-step flow
 
-The following flowchart describes each chemistry run in PROTEUS step-by-step. A VMR is a volume mixing ratio, the fraction of the gas molecules that are of one species. The source code for this diagram can be found in the [VULCAN dispatcher](https://github.com/FormingWorlds/PROTEUS/blob/main/src/proteus/atmos_chem/vulcan.py) in PROTEUS.  
+The flowchart shows how the dispatcher handles one snapshot. A VMR is a volume mixing ratio, the fraction of gas molecules of one species.
+With `proteus offchem --grid`, if any VULCAN case sets `make_funs = true`, PROTEUS compiles the shared network once before the cases start.
+The dispatcher then skips compilation for every snapshot.
 
 ```mermaid
 flowchart TD
@@ -52,7 +54,7 @@ flowchart TD
 
     BuildConfig["<b>Build VULCAN config:</b>\nSet network, species, boundary\nconditions, transport, convergence\nand time-stepping parameters"]
 
-    MakeFuns{"<code>make_funs = true</code> <b>and</b> first snapshot?"}
+    MakeFuns{"<code>make_funs = true</code> <b>and</b> first snapshot\n<b>and</b> no prior grid compilation?"}
     Compile["<b>vulcan.make_chem_funs.make_all</b>\nCompile the network"]
 
     RunVULCAN["<b>vulcan.run_vulcan</b>\nIntegrate chemical kinetics to steady state"]
@@ -173,6 +175,7 @@ or steps: the attribute `termination` of its NetCDF file says how the run ended.
 | File | Contents |
 |---|---|
 | `data/<time>_chem.nc` | The [NetCDF output](../Reference/output.md) of VULCAN. PROTEUS switches the pickle output off |
+| `data/<time>_chematm.nc` | The AGNI atmosphere after the chemistry run with `couple_agni = true` |
 | `offchem/vulcan_<time>.csv` | T, p, z, Kzz, and per-species VMRs (human-readable) |
 | `offchem/vulcan.csv` | A copy of the CSV file of the latest snapshot |
 
@@ -211,6 +214,8 @@ temperature: the hook returns VULCAN's own temperature, and only $K_{zz}$ comes 
 
 VULCAN calls the hook once before it integrates and whenever the chemistry reaches a steady
 state. With `agni_call_frq` above its default of 0, it also calls the hook every `agni_call_frq` steps.
+
+[AGNI climate coupling](../Reference/config.md#agni-climate-coupling-optional) lists the defaults for `agni_call_frq`, `agni_T_rtol` and `agni_max_calls`.
 
 ### What happens after a call
 

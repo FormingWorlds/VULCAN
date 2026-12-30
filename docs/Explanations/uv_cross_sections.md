@@ -69,7 +69,7 @@ These layer-resolved arrays then feed `compute_tau` (optical depth) and `compute
 (photolysis rates), where the T-dependent branch is taken for any species in `T_cross_sp`.
 
 !!! note "Caveat"
-    Above 1000 K, only the files of CO$_2$ at 1160 K and of H$_2$O at 1630 K reach the far UV (from 117 nm). All others
+    Above 1000 K, only the files of CO$_2$ at 1160 K and of H$_2$O at 1630 K reach the far UV (from about 116 nm). All others
     start at 182 nm or at a longer wavelength, so most of the effect of temperature in the far UV is not captured and
     may be larger than the current model implies. The CO$_2$ shielding effect on other species
     is real but, in the cases studied, was found to be masked once sulfur species are included.

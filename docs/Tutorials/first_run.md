@@ -110,7 +110,8 @@ python tools/plot_vulcan.py output/example.pkl H2,H,H2O,CH4,CO,CO2,C2H2 hd189b
 This reads the pickled output and writes `hd189b.png` to `plot_dir`, showing mixing ratio
 versus pressure (or height with `-h`), with the initial (equilibrium) abundances shown as
 dotted lines. Keep the matching `vulcan_cfg.txt` beside the pickle, especially if several runs share a directory.
-If the initial gas and total density differ and the pickle lacks particle and saturation data, the script needs this file to select the sum.
+A column with zero initial density for every non-gas species needs no settings file.
+If any particle density is nonzero and the pickle lacks particle and saturation data, the script needs the file to choose the density sum.
 The log axis spans all positive values of the requested profiles, even very small ones. At least one value must be positive.
 
 ---
